@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: editor-service
+  profiles:
+    default: desktop
+server:
+  port: 8080
+tm:
+  grpc:
+    host: localhost
+    port: 9091

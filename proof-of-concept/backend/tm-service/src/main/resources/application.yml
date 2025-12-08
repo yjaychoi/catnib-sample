@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: tm-service
+  profiles:
+    default: desktop
+server:
+  port: 8081
+grpc:
+  port: 9091

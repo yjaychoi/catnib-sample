@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/catnib_poc
+    username: catnib
+    password: secret
+    hikari:
+      schema: catnib_tm
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    schemas: catnib_tm
+    locations: classpath:db/migration/postgresql
+  kafka:
+    bootstrap-servers: localhost:9092
+
+catnib:
+  profile: saas

@@ -1,0 +1,8 @@
+appId: com.catnib.desktop
+productName: Catnib
+files:
+  - electron/**
+  - dist/**
+  - ../backend/editor-service/build/libs/*.jar
+mac:
+  category: public.app-category.productivity

@@ -1,0 +1,25 @@
+package com.catnib.poc.editor.web;
+
+import com.catnib.poc.editor.grpc.TmGrpcClient;
+import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/grpc")
+class GrpcProbeController {
+
+    private final TmGrpcClient client;
+
+    GrpcProbeController(TmGrpcClient client) {
+        this.client = client;
+    }
+
+    @GetMapping("/hello")
+    Map<String, String> hello(@RequestParam(defaultValue = "world") String name) {
+        String message = client.sayHello(name);
+        return Map.of("message", message);
+    }
+}

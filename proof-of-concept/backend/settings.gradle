@@ -1,0 +1,2 @@
+rootProject.name = 'backend-poc'
+include 'editor-service', 'tm-service'
