@@ -1,0 +1,304 @@
+# Cheat Sheet for Agents: Spring Boot 4 & Java 25
+
+Purpose: Zero-context reference of Spring Boot 4.0 and Java 25 features. In this repo, legacy apps on Java 21/Spring Boot 3.x are reference only; a new app must target Java 25 + Spring Boot 4.
+
+---
+
+## Quick Targets
+- Spring Boot 4.0 (Spring Framework 7 baseline), released Nov 2025; supports Java 17–25; built for Gradle 8.14+/9, Maven 3.9+.
+- Java 25 (LTS, Sept 2025) from Java 21 LTS. Focus: language ergonomics, GC improvements, observability, security.
+
+---
+
+## Spring Boot 4.0 vs 3.x
+
+### Major Additions
+- **Modularized Boot core**: smaller, focused modules; lowers footprint and eases selective adoption.
+- **JSpecify null-safety annotations**: pervasive nullability metadata to aid static analysis.
+```java
+@NullMarked
+class UserService {
+  String greet(@Nullable String name) { return "Hi " + (name == null ? "friend" : name); }
+}
+```
+- **API versioning autoconfig**: first-class support in MVC & WebFlux for versioned REST endpoints.
+```java
+@Configuration
+class ApiVersioningConfig implements WebMvcConfigurer {
+  @Override public void configureApiVersioning(ApiVersionConfigurer c) {
+    c.useRequestHeader("X-API-Version").setDefaultVersion("1.0");
+  }
+}
+
+@RestController @RequestMapping("/api")
+class HelloController {
+  @GetMapping(path = "/hello", version = "1.0") String v1() { return "v1"; }
+  @GetMapping(path = "/hello", version = "2.0") String v2() { return "v2"; }
+}
+```
+- **HTTP Service Clients**: declarative HTTP clients via annotated interfaces (autoconfig + starters).
+```java
+@HttpExchange("/posts")
+interface PostClient { @GetExchange("/{id}") Post one(@PathVariable Integer id); }
+
+@Bean PostClient postClient(RestClient.Builder builder) {
+  var rest = builder.baseUrl("https://api.example.com").build();
+  return HttpServiceProxyFactory.builder(RestClientAdapter.create(rest))
+      .build().createClient(PostClient.class);
+}
+```
+- **Observability**: Micrometer 2.0, OpenTelemetry-first with new `spring-boot-starter-opentelemetry`; OTLP by default; richer tracing/metrics.
+```properties
+dependency: io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter
+management.opentelemetry.tracing.export.otlp.endpoint=http://otel-collector:4318/v1/traces
+otel.resource.attributes=service.name=demo,deployment.environment=prod
+```
+- **Testing**: `RestTestClient` for HTTP-level tests (MockMvc or live server); improved `@SpringBootTest` slicing.
+```java
+@SpringBootTest(webEnvironment = RANDOM_PORT)
+@AutoConfigureRestTestClient
+class HealthIT {
+  @Autowired RestTestClient client;
+  @Test void health() {
+    client.get().uri("/actuator/health").exchange().expectStatus().is2xxSuccessful();
+  }
+}
+```
+- **Messaging**: auto-config for new `JmsClient` API.
+```java
+@Component
+class JmsSender {
+  private final JmsClient jms;
+  JmsSender(JmsClient jms) { this.jms = jms; }
+  public void send() { jms.destination("orders").send("hello"); }
+}
+```
+- **Task execution**: multiple ordered `TaskDecorator` beans supported.
+```java
+@Configuration
+class TaskDecorators {
+  @Bean @Order(1) TaskDecorator logging() {
+    return r -> () -> { System.out.println("before"); r.run(); System.out.println("after"); };
+  }
+  @Bean @Order(2) TaskDecorator timing() {
+    return r -> () -> { long t=System.nanoTime(); r.run(); System.out.println((System.nanoTime()-t)+"ns"); };
+  }
+}
+```
+- **Build tooling**: Gradle 9 support; updated plugin goals; native image support tracks recent GraalVM.
+
+### Behavioral/Config Changes
+- Baseline moves to Spring Framework 7; Jakarta EE remains (jakarta.*) with updates.
+- Default logging/metrics exporters favor OTLP; check Micrometer meter/observation names.
+- Some starters split by new modular structure; coordinates may differ (check release notes when resolving).
+
+### Removals/Deprecations
+- Deprecated 3.x autoconfigs/starters aligned to Spring Framework 6 APIs are removed; prefer new module layout.
+- Legacy Micrometer 1.x shims and older tracing bridges removed; migrate to Micrometer 2 + OTel.
+- Old single `TaskDecorator` assumption deprecated; order now matters if multiple.
+- Gradle older than 8.14 unsupported; Java 8/11 no longer build targets (minimum 17).
+
+---
+
+## Gradle 9.2.1 (vs 8.x) notes
+- Requires JDK 17+ to run the daemon; uses Kotlin 2.2 for Kotlin DSL/plugins (breaking if code assumed Kotlin 1.9/1.8).
+- Toolchain/daemon auto-provisioning improved: honors `JAVA_HOME`, can download matching JDK; can run daemon on a different JDK than CLI.
+- Reproducible archives default: deterministic file order, fixed timestamps/permissions for Jar/War/Zip.
+- Publishing API refinements and clearer dependency verification guidance.
+- Windows ARM now supported.
+- GraalVM/native image capable toolchains better detected when `nativeImageCapable` is set.
+```kotlin
+// gradle.properties or init.gradle.kts can pin toolchain
+java {
+  toolchain {
+    languageVersion.set(JavaLanguageVersion.of(25))
+    vendor.set(JvmVendorSpec.AMAZON)
+  }
+}
+// enforce reproducible archives (default in 9.x, explicit for clarity)
+tasks.withType<Jar>().configureEach {
+  isPreserveFileTimestamps = false
+  isReproducibleFileOrder = true
+}
+```
+
+---
+
+## Spring Framework 7.0 (vs 6.x) highlights
+- Built-in resilience annotations: `@Retryable`, `@ConcurrencyLimit` with `@EnableResilientMethods`.
+```java
+@Configuration
+@EnableResilientMethods
+class ResilienceConfig {}
+
+@Service
+class Notifier {
+  @Retryable(maxAttempts = 5, delay = 2000)
+  @ConcurrencyLimit(10)
+  void send() { /* ... */ }
+}
+```
+- API versioning built into MVC/WebFlux (aligns with Boot 4 API versioning autoconfig).
+```java
+@Configuration
+class ApiVersioning implements WebMvcConfigurer {
+  @Override public void configureApiVersioning(ApiVersionConfigurer c) {
+    c.useRequestHeader("API-Version").setDefaultVersion("1");
+  }
+}
+
+@RestController
+@RequestMapping("/api/commerce")
+class Products {
+  @GetMapping(value="/products", version="1") List<BasicDto> v1() { /*...*/ }
+  @GetMapping(value="/products", version="2") List<DetailedDto> v2() { /*...*/ }
+}
+```
+- `JmsClient` addition for fluent JMS send/receive (matches Boot 4 autoconfig).
+- JSpecify null-safety annotations adopted across framework.
+- `RestTestClient` for HTTP tests without reactive dependency.
+```java
+RestTestClient client = RestTestClient.bindToController(new TestController()).build();
+client.get().uri("/ping").exchange().expectStatus().isOk();
+```
+- `HttpMessageConverters` aggregation simplifies message converter configuration.
+```java
+@Configuration
+class WebConfig implements WebMvcConfigurer {
+  @Override
+  public void configureMessageConverters(HttpMessageConverters.ServerBuilder b) {
+    var mapper = JsonMapper.builder().findAndAddModules().build();
+    b.jsonMessageConverter(new JacksonJsonHttpMessageConverter(mapper));
+  }
+}
+```
+- Test context pausing/resume to speed large test suites.
+- Programmatic bean registration via `BeanRegistrar` alternative to `@Bean`.
+```java
+public class MyRegistrar implements BeanRegistrar {
+  @Override
+  public void register(BeanRegistry registry, Environment env) {
+    registry.registerBean(Foo.class);
+    registry.registerBean("bar", Bar.class, spec -> spec.supplier(ctx -> new Bar(ctx.bean(Foo.class))));
+  }
+}
+
+@Configuration
+@Import(MyRegistrar.class)
+class Beans {}
+```
+
+---
+
+## Java 25 vs Java 21
+
+### Language & Syntax (since 22/23/24/25)
+- **Pattern matching for primitives (preview)**: `instanceof`/`switch` patterns now handle primitives.
+```java
+switch (obj) {
+  case Integer i -> System.out.println("int " + i);
+  case Double d when d > 0 -> System.out.println("positive double " + d);
+  default -> System.out.println("other");
+}
+```
+- **Module import declarations**: import all exports from a module without modularizing the caller.
+```java
+import module java.base;
+import java.util.List;
+
+void main() {
+  List<String> items = List.of("a","b");
+  System.out.println(items);
+}
+```
+- **Compact source files**: implicit class wrappers for tiny programs; instance `main` methods allowed.
+```java
+void main() {
+  System.out.println("Hello from compact source");
+}
+```
+- **Flexible constructor bodies**: statements may precede `super()`/`this()` calls.
+```java
+class PositiveBigInteger extends BigInteger {
+  PositiveBigInteger(long value) {
+    if (value <= 0) throw new IllegalArgumentException("must be >0");
+    super(Long.toString(value));
+  }
+}
+```
+- **String templates** (from JDK 22 preview → either second/third preview or finalized by 25; check flag status).
+```java
+String name = "Duke";
+String msg = STR."Hello, \{name}";
+```
+- **Record & sealed types**: stabilized in 21; unchanged but widely relied upon.
+
+### Concurrency & Performance
+- **Scoped values**: lightweight, safe alternative to `ThreadLocal` for immutable context.
+```java
+static final ScopedValue<String> USER = ScopedValue.newInstance();
+ScopedValue.where(USER, "u123").run(() -> System.out.println(USER.get()));
+```
+- **Structured concurrency**: incubating/preview APIs for task scoping and lifecycle management.
+```java
+try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
+  var a = scope.fork(() -> fetchA());
+  var b = scope.fork(() -> fetchB());
+  scope.join(); scope.throwIfFailed();
+  System.out.println(a.get() + b.get());
+}
+```
+- **Virtual threads (Project Loom)**: finalized in 21; continue as default tool for high-concurrency servers.
+```java
+try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
+  exec.submit(() -> System.out.println(Thread.currentThread()));
+}
+```
+- **Generational Shenandoah GC**: new option; better for many short-lived objects.
+```bash
+java -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational -jar app.jar
+```
+- **Compact object headers**: lower per-object memory overhead on 64-bit.
+
+### Security & Crypto
+- **Key Derivation Function API**: standard PBKDF2 and related algorithms in JDK crypto.
+```java
+KeySpec spec = new PBEKeySpec(password, salt, 600_000, 256);
+SecretKeyFactory f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+SecretKey key = new SecretKeySpec(f.generateSecret(spec).getEncoded(), "AES");
+```
+- **Stricter TLS certificate policies**: tighter validation defaults; may surface cert issues sooner.
+```properties
+jdk.tls.disabledAlgorithms=SHA1, SSLv3, RC4, MD5withRSA
+```
+
+### Monitoring & Tooling
+- **Java Flight Recorder upgrades**: CPU-time profiling on Linux, method timing/tracing, AOT-aware profiling APIs.
+```bash
+java -XX:StartFlightRecording=duration=60s,filename=app.jfr -jar app.jar
+# or on running JVM: jcmd <pid> JFR.start duration=60s filename=app.jfr
+```
+- **JDK tools**: continued JFR event set growth; AOT profiling ergonomics.
+
+### Platform Changes
+- **Removed 32-bit x86 support**: JDK builds target 64-bit only.
+- **Baseline compatibility**: Most 21-targeting code should run; recompile to pick up new classfile features when using new language constructs.
+
+### Deprecations/Removals to Note
+- Older, experimental AOT features from early previews may be gone; rely on shipping preview flags per release.
+- Any remaining `Thread.stop`/applet-era APIs remain deprecated; no new removals specific to 25 are widely reported beyond 32-bit drop.
+
+---
+
+## Combined Impact on Spring Boot Apps
+- New app runs on Java 25 + Boot 4: enable preview features only when used (e.g., primitive pattern matching) and align compiler flags.
+- Virtual threads remain supported for servlet and reactive stacks; structured concurrency previews may influence async utilities but are not yet mainstream in Spring.
+- Observability stack is OpenTelemetry-first; ensure collectors/agents accept OTLP.
+- Build pipelines: use Gradle/Maven wrappers compatible with Boot 4; base images must ship JDK 25.
+
+---
+
+## How to Use This File
+- Use bullets as a feature/map reference when coding or reviewing.
+- If a Java preview feature is used, enable with `--enable-preview` in compiler and runtime and pin to the JDK minor that supports it.
+- For unknown starter/module names, consult Spring Boot 4.0 release notes; module boundaries changed.
