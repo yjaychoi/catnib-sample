@@ -1,5 +1,6 @@
 package com.catnib.poc.tm;
 
+import com.catnib.poc.tm.config.EarlyFlywayInitializer;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -7,6 +8,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class TmServiceApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(TmServiceApplication.class, args);
+        SpringApplication app = new SpringApplication(TmServiceApplication.class);
+        app.addInitializers(new EarlyFlywayInitializer());
+        app.run(args);
     }
 }
