@@ -3,7 +3,9 @@ package com.catnib.poc.editor.web;
 import com.catnib.poc.editor.event.EventBus;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import jakarta.annotation.PostConstruct;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,7 +23,16 @@ class EventBusController {
 
     EventBusController(EventBus eventBus) {
         this.eventBus = eventBus;
-        this.eventBus.subscribe(TOPIC, lastPayload::set);
+    }
+
+    @PostConstruct
+    void subscribe() {
+        try {
+            this.eventBus.subscribe(TOPIC, lastPayload::set);
+        } catch (Exception ex) {
+            // swallow to avoid startup failure if Kafka is unavailable; endpoint publish
+            // will still work
+        }
     }
 
     @PostMapping("/publish")

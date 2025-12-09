@@ -5,6 +5,7 @@ import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.Environment;
+import org.springframework.util.StringUtils;
 
 import javax.sql.DataSource;
 import java.nio.file.Files;
@@ -38,11 +39,17 @@ public class EarlyFlywayInitializer implements ApplicationContextInitializer<Con
                 .password(Optional.ofNullable(env.getProperty("spring.datasource.password")).orElse(""))
                 .build();
 
-        Flyway.configure()
+        String schemasProp = env.getProperty("spring.flyway.schemas");
+
+        var flyway = Flyway.configure()
                 .dataSource(dataSource)
                 .locations(env.getProperty("spring.flyway.locations", "classpath:/db/migration/sqlite"))
-                .baselineOnMigrate(env.getProperty("spring.flyway.baseline-on-migrate", Boolean.class, false))
-                .load()
-                .migrate();
+                .baselineOnMigrate(env.getProperty("spring.flyway.baseline-on-migrate", Boolean.class, false));
+
+        if (StringUtils.hasText(schemasProp)) {
+            flyway.schemas(StringUtils.commaDelimitedListToStringArray(schemasProp));
+        }
+
+        flyway.load().migrate();
     }
 }
