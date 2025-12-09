@@ -29,7 +29,7 @@ class KafkaEventBusTest {
         ProducerFactory<String, String> pf = new DefaultKafkaProducerFactory<>(producerProps);
         kafkaTemplate = new KafkaTemplate<>(pf);
 
-        Map<String, Object> consumerProps = KafkaTestUtils.consumerProps("eventbus-test-group", "true", broker);
+        Map<String, Object> consumerProps = KafkaTestUtils.consumerProps(broker, "eventbus-test-group", true);
         consumerProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         consumerFactory = new DefaultKafkaConsumerFactory<>(consumerProps);
     }
