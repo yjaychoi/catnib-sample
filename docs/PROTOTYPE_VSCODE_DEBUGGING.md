@@ -7,8 +7,8 @@
 ## Launch Configs (see `.vscode/launch.json`)
 - `PoC: Debug Editor Service (desktop)` — Spring Boot app with `-Dspring.profiles.active=desktop`.
 - `PoC: Debug TM Service (desktop)` — Spring Boot app with `-Dspring.profiles.active=desktop`.
-- `PoC: Debug Web Client (Vite)` — Chrome debugger against `http://localhost:5173` (preLaunchTask starts Vite).
-- `PoC: Debug Electron Main` — Electron main process with NODE_ENV=development.
+- `PoC: Web Client (Vite)` — Chrome debugger against `http://localhost:5173` (preLaunchTask starts Vite).
+- `PoC: Electron Main` — Electron main process with NODE_ENV=development.
 - Compound: `PoC Full Stack (desktop)` runs editor + tm + Vite + Electron.
 
 ## Tasks (see `.vscode/tasks.json`)
