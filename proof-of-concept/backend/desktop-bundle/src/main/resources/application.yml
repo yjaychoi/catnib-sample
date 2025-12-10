@@ -3,6 +3,8 @@ spring:
     name: desktop-bundle
   profiles:
     active: desktop
+  flyway:
+    enabled: false # disable Boot auto-run; EarlyFlywayInitializer runs per context below
   jpa:
     database-platform: org.hibernate.community.dialect.SQLiteDialect
     hibernate:
@@ -14,19 +16,19 @@ server:
 catnib:
   flyway:
     contexts:
-      - name: editor-service
-        datasource:
-          url: jdbc:sqlite:${user.dir}/.data/editor.db
-          driver-class-name: org.sqlite.JDBC
-        flyway:
-          locations:
-            - filesystem:${user.dir}/../editor-service/build/resources/main/db/migration/sqlite
-          table: flyway_schema_history_editor
-      - name: tm-service
-        datasource:
-          url: jdbc:sqlite:${user.dir}/.data/tm.db
-          driver-class-name: org.sqlite.JDBC
-        flyway:
-          locations:
-            - filesystem:${user.dir}/../tm-service/build/resources/main/db/migration/sqlite
-          table: flyway_schema_history_tm
+      editor-service:
+        locations:
+          - filesystem:${user.dir}/../editor-service/build/resources/main/db/migration/sqlite
+        table: flyway_schema_history_editor
+      tm-service:
+        locations:
+          - filesystem:${user.dir}/../tm-service/build/resources/main/db/migration/sqlite
+        table: flyway_schema_history_tm
+  datasource:
+    contexts:
+      editor-service:
+        url: jdbc:sqlite:${user.dir}/.data/editor.db
+        driver-class-name: org.sqlite.JDBC
+      tm-service:
+        url: jdbc:sqlite:${user.dir}/.data/tm.db
+        driver-class-name: org.sqlite.JDBC

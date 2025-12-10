@@ -1,54 +1,46 @@
 package com.catnib.poc.desktop.config;
 
-import com.catnib.poc.common.config.FlywayContextsProperties;
-import com.catnib.poc.common.config.FlywayContextsProperties.Context;
-import com.catnib.poc.common.config.FlywayContextsProperties.Datasource;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.jdbc.DataSourceBuilder;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.core.env.Environment;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.util.StringUtils;
 
 @Configuration
-@EnableConfigurationProperties(FlywayContextsProperties.class)
 class DesktopPersistenceConfig {
 
     @Bean
-    @Primary
-    DataSource editorDataSource(FlywayContextsProperties properties) {
-        return createDataSource(resolveContext(properties, "editor-service").getDatasource());
+    @ConfigurationProperties("catnib.datasource.contexts.editor-service")
+    DataSourceProperties editorDataSourceProperties() {
+        return new DataSourceProperties();
     }
 
     @Bean
-    DataSource tmDataSource(FlywayContextsProperties properties) {
-        return createDataSource(resolveContext(properties, "tm-service").getDatasource());
+    @Primary
+    DataSource editorDataSource(@Qualifier("editorDataSourceProperties") DataSourceProperties properties) {
+        return properties.initializeDataSourceBuilder().build();
     }
 
-    private DataSource createDataSource(Datasource datasource) {
-        return DataSourceBuilder.create()
-                .driverClassName(datasource.getDriverClassName())
-                .url(datasource.getUrl())
-                .username(StringUtils.hasText(datasource.getUsername()) ? datasource.getUsername() : "")
-                .password(StringUtils.hasText(datasource.getPassword()) ? datasource.getPassword() : "")
-                .build();
+    @Bean
+    @ConfigurationProperties("catnib.datasource.contexts.tm-service")
+    DataSourceProperties tmDataSourceProperties() {
+        return new DataSourceProperties();
     }
 
-    private Context resolveContext(FlywayContextsProperties properties, String name) {
-        return properties.getContexts().stream()
-                .filter(ctx -> name.equals(ctx.getName()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("Missing flyway context named '" + name + "'"));
+    @Bean
+    DataSource tmDataSource(@Qualifier("tmDataSourceProperties") DataSourceProperties properties) {
+        return properties.initializeDataSourceBuilder().build();
     }
 
     @Configuration
