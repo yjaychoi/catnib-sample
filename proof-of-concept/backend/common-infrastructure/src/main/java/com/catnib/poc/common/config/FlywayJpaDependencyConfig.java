@@ -1,4 +1,4 @@
-package com.catnib.poc.tm.config;
+package com.catnib.poc.common.config;
 
 import java.util.Arrays;
 import org.springframework.beans.BeansException;

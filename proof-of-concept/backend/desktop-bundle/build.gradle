@@ -1,0 +1,26 @@
+plugins {
+    id 'org.springframework.boot'
+    id 'io.spring.dependency-management'
+    id 'java'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+springBoot {
+    mainClass = 'com.catnib.poc.desktop.DesktopBundleApplication'
+}
+
+dependencies {
+    implementation project(':common-infrastructure')
+    implementation project(':editor-service')
+    implementation project(':tm-service')
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+}
+
+bootJar {
+    archiveBaseName = 'desktop-bundle'
+}

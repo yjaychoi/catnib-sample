@@ -2,12 +2,13 @@
   "name": "catnib-desktop",
   "private": true,
   "version": "0.0.1",
-  "type": "module",
+  "main": "electron/main.cjs",
+  "type": "commonjs",
   "scripts": {
     "dev": "concurrently -k \"npm:backend\" \"npm:renderer\" \"npm:electron\"",
-    "backend": "cd ../../backend && ./gradlew :editor-service:bootRun --args='--spring.profiles.active=desktop'",
+    "backend": "cd ../../backend && ./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop'",
     "renderer": "cd ../web-client && npm run dev",
-    "electron": "wait-on http://localhost:5173 && cross-env NODE_ENV=development electron ./electron/main.js",
+    "electron": "wait-on http://localhost:8085 && cross-env NODE_ENV=development electron ./electron/main.cjs",
     "electron:build": "electron-builder"
   },
   "devDependencies": {

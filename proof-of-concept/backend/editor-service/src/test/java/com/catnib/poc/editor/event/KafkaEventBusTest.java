@@ -2,6 +2,7 @@ package com.catnib.poc.editor.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.event.KafkaEventBus;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;

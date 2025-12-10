@@ -1,4 +1,4 @@
-package com.catnib.poc.tm.config;
+package com.catnib.poc.common.config;
 
 import java.io.IOException;
 import java.nio.file.Files;

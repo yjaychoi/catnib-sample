@@ -2,8 +2,27 @@ spring:
   application:
     name: tm-service
   profiles:
-    default: desktop
+    active: saas
+  datasource:
+    url: jdbc:postgresql://localhost:5432/catnib_poc
+    username: catnib
+    password: secret
+    hikari:
+      schema: catnib_tm
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    schemas: catnib_tm
+    locations: classpath:db/migration/postgresql
+    baseline-on-migrate: false
+  kafka:
+    bootstrap-servers: localhost:9092
+
 server:
   port: 8081
+
 grpc:
   port: 9091

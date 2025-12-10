@@ -1,4 +1,4 @@
-package com.catnib.poc.editor.event;
+package com.catnib.poc.common.event;
 
 import java.util.List;
 import java.util.Map;

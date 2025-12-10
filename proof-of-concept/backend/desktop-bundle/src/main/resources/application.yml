@@ -1,6 +1,10 @@
 spring:
+  application:
+    name: desktop-bundle
+  profiles:
+    active: desktop
   datasource:
-    url: jdbc:sqlite:${user.dir}/.data/tm.db
+    url: jdbc:sqlite:${user.dir}/.data/desktop-bundle.db
     driver-class-name: org.sqlite.JDBC
   jpa:
     database-platform: org.hibernate.community.dialect.SQLiteDialect
@@ -11,5 +15,5 @@ spring:
     locations: classpath:db/migration/sqlite
     baseline-on-migrate: false
 
-catnib:
-  profile: desktop
+server:
+  port: 8085

@@ -1,6 +1,6 @@
 package com.catnib.poc.editor;
 
-import com.catnib.poc.editor.config.EarlyFlywayInitializer;
+import com.catnib.poc.common.config.EarlyFlywayInitializer;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 

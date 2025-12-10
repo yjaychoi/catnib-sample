@@ -1,4 +1,4 @@
-package com.catnib.poc.tm.event;
+package com.catnib.poc.common.event;
 
 import java.util.function.Consumer;
 

@@ -1,6 +1,6 @@
 package com.catnib.poc.editor.web;
 
-import com.catnib.poc.editor.event.EventBus;
+import com.catnib.poc.common.event.EventBus;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import jakarta.annotation.PostConstruct;
