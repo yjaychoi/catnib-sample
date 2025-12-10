@@ -100,6 +100,20 @@ class TaskDecorators {
 
 ---
 
+## Spring Boot 4.0 migration gotchas (field notes)
+- Modularization fallout: many annotations/classes moved to smaller modules; when you see “cannot find symbol”, check the 4.0 Javadoc for the new package, find the providing module (e.g., `spring-boot-webtestclient`, `spring-boot-autoconfigure-classic-modules`), and add it explicitly if the starter didn’t.
+- Auto-configs are internal: public members on auto-config classes were removed; don’t extend/call them—only use them in `exclude`/`excludeName` and rely on documented extension points and properties.
+- Dependency bumps everywhere (Framework 7, Jackson 3, Hibernate 7.1, Flyway 11, Tomcat 11, Testcontainers 2): avoid hand-pinning versions already in the Boot BOM unless required; mismatched pins (e.g., Flyway 11.18.0 vs BOM’s 11.11) are a common breakage source.
+- Nullability: Boot dropped interpretation of `javax.annotations.NonNull` and `org.springframework.lang.Nullable`; JSpecify annotations are the expected nullability metadata.
+- Server/packaging removals: Undertow embedded server removed; classic uber-jar loader removed (`loaderImplementation = CLASSIC` must go); embedded Unix launch scripts removed—prefer standard packaging or the Gradle `application` plugin.
+- HTTP converters/Jackson 3: `HttpMessageConverters` bean is deprecated—use `ClientHttpMessageConvertersCustomizer`/`ServerHttpMessageConvertersCustomizer`; Jackson properties moved to `spring.jackson.json.read.*`/`spring.jackson.json.write.*`; `@JsonComponent`/`@JsonMixin` renamed to `@JacksonComponent`/`@JacksonMixin`.
+- Test support reshuffle: several test annotations now need new modules (e.g., `@AutoConfigureWebTestClient` requires `spring-boot-webtestclient`); `@AutoConfigureObservability` removed—use `@AutoConfigureMetrics` and/or `@AutoConfigureTracing`; Testcontainers 2 renamed packages/modules (all prefixed `testcontainers-`), so imports may need updating.
+- Native images: Boot 4 enforces a native-image baseline of Java 25; JVM apps still run on 17–25, but native builds must use a matching toolchain.
+- Config/property changes: examples include `management.tracing.enabled` → `management.tracing.export.enabled`, `spring.dao.exceptiontranslation.enabled` → `spring.persistence.exceptiontranslation.enabled`, SSL health no longer reports `WILL_EXPIRE_SOON`, Redis observability now uses `MicrometerTracing`.
+- Build plugin reminder: for Boot apps prefer `id "org.springframework.boot" version "4.0.0"` plus `io.spring.dependency-management` and let the BOM manage versions; `spring-boot-autoconfigure` is still available but lean on starters unless authoring auto-config.
+
+---
+
 ## Gradle 9.2.1 (vs 8.x) notes
 - Requires JDK 17+ to run the daemon; uses Kotlin 2.2 for Kotlin DSL/plugins (breaking if code assumed Kotlin 1.9/1.8).
 - Toolchain/daemon auto-provisioning improved: honors `JAVA_HOME`, can download matching JDK; can run daemon on a different JDK than CLI.
