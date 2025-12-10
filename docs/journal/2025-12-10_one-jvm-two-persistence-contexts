@@ -1,0 +1,48 @@
+---
+name: desktop-bundle-flyway-split
+overview: Separate Flyway contexts and JPA data sources for editor and tm inside desktop-bundle to avoid migration version collisions while keeping single-service behavior unchanged.
+todos:
+  - id: prop-model
+    content: Add catnib.flyway.contexts properties
+    status: completed
+  - id: init-refactor
+    content: Refactor EarlyFlywayInitializer to loop contexts
+    status: completed
+  - id: bundle-config
+    content: Set editor/tm Flyway contexts in desktop bundle yml
+    status: completed
+  - id: jpa-split
+    content: Define dual datasources/EMFs/repos in desktop bundle
+    status: completed
+  - id: verify-desktop
+    content: Run desktop bundle; ensure separate Flyway tables
+    status: completed
+  - id: verify-saas
+    content: Run editor/tm services standalone; confirm Flyway OK
+    status: completed
+---
+## Plan
+
+1) Add Flyway context properties model
+
+- In `common-infrastructure`, introduce a `catnib.flyway.contexts` properties class (context name, datasource, flyway settings: locations, schemas, table, baselineOnMigrate) with fallback to legacy single-context behavior when absent.
+
+2) Refactor EarlyFlywayInitializer to be property-driven
+
+- Update `EarlyFlywayInitializer` to read the new contexts list; if none, use existing `spring.datasource` + `spring.flyway` values. For each context, build a DataSource and run Flyway with its own `table/locations/schemas/baselineOnMigrate`, no hardcoded URLs.
+
+3) Configure desktop-bundle contexts
+
+- In `desktop-bundle/src/main/resources/application.yml`, define two contexts (editor, tm) with separate SQLite files and Flyway history tables, both pointing to `classpath:db/migration/sqlite` and driver `org.sqlite.JDBC`.
+
+4) Split JPA per service in desktop bundle
+
+- Add two datasources/EMFs/TxManagers in desktop-bundle auto-config: one bound to the editor context, one to the tm context. Wire `@EnableJpaRepositories` for `com.catnib.poc.editor` and `com.catnib.poc.tm` respectively so repos/specs hit the correct datasource.
+
+5) Preserve standalone service behavior
+
+- Ensure editor-service and tm-service keep working unchanged when run alone (no `catnib.flyway.contexts` set); they continue to use their `spring.datasource` and `spring.flyway` config.
+
+6) Verify
+
+- Desktop bundle: start once, confirm two SQLite files, distinct Flyway history tables, and no migration version collision. SaaS: start editor-service and tm-service individually against Postgres; Flyway runs once per service and JPA validates.

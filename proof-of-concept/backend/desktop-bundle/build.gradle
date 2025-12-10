@@ -18,7 +18,9 @@ dependencies {
     implementation project(':common-infrastructure')
     implementation project(':editor-service')
     implementation project(':tm-service')
+    implementation 'org.springframework.boot:spring-boot-autoconfigure'
     implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 }
 
 bootJar {

@@ -3,17 +3,30 @@ spring:
     name: desktop-bundle
   profiles:
     active: desktop
-  datasource:
-    url: jdbc:sqlite:${user.dir}/.data/desktop-bundle.db
-    driver-class-name: org.sqlite.JDBC
   jpa:
     database-platform: org.hibernate.community.dialect.SQLiteDialect
     hibernate:
       ddl-auto: validate
-  flyway:
-    enabled: true
-    locations: classpath:db/migration/sqlite
-    baseline-on-migrate: false
 
 server:
   port: 8085
+
+catnib:
+  flyway:
+    contexts:
+      - name: editor-service
+        datasource:
+          url: jdbc:sqlite:${user.dir}/.data/editor.db
+          driver-class-name: org.sqlite.JDBC
+        flyway:
+          locations:
+            - filesystem:${user.dir}/../editor-service/build/resources/main/db/migration/sqlite
+          table: flyway_schema_history_editor
+      - name: tm-service
+        datasource:
+          url: jdbc:sqlite:${user.dir}/.data/tm.db
+          driver-class-name: org.sqlite.JDBC
+        flyway:
+          locations:
+            - filesystem:${user.dir}/../tm-service/build/resources/main/db/migration/sqlite
+          table: flyway_schema_history_tm
