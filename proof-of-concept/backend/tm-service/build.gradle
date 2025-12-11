@@ -22,12 +22,12 @@ dependencies {
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'org.xerial:sqlite-jdbc'
 
-    implementation "io.grpc:grpc-netty:${rootProject.versions.grpc}"
+    implementation "io.grpc:grpc-netty"
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.kafka:spring-kafka-test'
-    testImplementation "io.grpc:grpc-testing:${rootProject.versions.grpc}"
-    testImplementation "io.grpc:grpc-inprocess:${rootProject.versions.grpc}"
+    testImplementation "io.grpc:grpc-testing"
+    testImplementation "io.grpc:grpc-inprocess"
 }
 
 bootJar {

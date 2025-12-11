@@ -10,8 +10,8 @@ version = '0.0.1-SNAPSHOT'
 
 ext {
     versions = [
-        grpc: '1.74.0',
-        protobuf: '3.25.3',
+        grpc: '1.74.0', // Used for protoc-gen-grpc-java plugin
+        protobuf: '4.26.0',
         flyway: '11.18.0',
         springdoc: '2.2.0'
     ]
@@ -27,6 +27,14 @@ tasks.withType(Test).configureEach {
 
 subprojects {
     apply plugin: 'java'
+    apply plugin: 'io.spring.dependency-management' // Ensure plugin is applied to subprojects to use dependencyManagement
+
+    dependencyManagement {
+        imports {
+            mavenBom 'org.springframework.boot:spring-boot-dependencies:4.0.0'
+            mavenBom 'org.springframework.grpc:spring-grpc-dependencies:1.0.0'
+        }
+    }
 
     group = rootProject.group
     version = rootProject.version
