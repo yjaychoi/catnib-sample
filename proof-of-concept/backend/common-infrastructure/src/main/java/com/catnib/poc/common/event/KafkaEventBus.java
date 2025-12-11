@@ -10,8 +10,19 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.KafkaMessageListenerContainer;
 import org.springframework.kafka.listener.MessageListener;
+import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.stereotype.Service;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
+/**
+ * Kafka-backed implementation of {@link EventBus} for SaaS deployment.
+ * 
+ * <p>
+ * Events are serialized to JSON and published to Kafka topics. Subscribers
+ * receive
+ * events asynchronously via Kafka consumer containers.
+ */
 @Service
 @Profile("saas")
 public class KafkaEventBus implements EventBus {
@@ -19,24 +30,32 @@ public class KafkaEventBus implements EventBus {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ConsumerFactory<String, String> consumerFactory;
     private final Map<String, KafkaMessageListenerContainer<String, String>> containers = new ConcurrentHashMap<>();
+    private final ObjectMapper objectMapper;
 
     public KafkaEventBus(KafkaTemplate<String, String> kafkaTemplate,
             ConsumerFactory<String, String> consumerFactory) {
         this.kafkaTemplate = kafkaTemplate;
         this.consumerFactory = consumerFactory;
+        this.objectMapper = new ObjectMapper();
+        this.objectMapper.registerModule(new JavaTimeModule());
     }
 
     @Override
-    public void publish(String topic, String payload) {
-        kafkaTemplate.send(topic, payload);
+    public void publish(String topic, DomainEvent event) {
+        try {
+            String json = objectMapper.writeValueAsString(event);
+            kafkaTemplate.send(topic, json);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to serialize DomainEvent", e);
+        }
     }
 
     @Override
-    public void subscribe(String topic, Consumer<String> handler) {
+    public void subscribe(String topic, Consumer<DomainEvent> handler) {
         containers.computeIfAbsent(topic, key -> startListener(key, handler));
     }
 
-    private KafkaMessageListenerContainer<String, String> startListener(String topic, Consumer<String> handler) {
+    private KafkaMessageListenerContainer<String, String> startListener(String topic, Consumer<DomainEvent> handler) {
         ContainerProperties properties = new ContainerProperties(topic);
         properties.setMessageListener((MessageListener<String, String>) record -> handleRecord(record, handler));
         KafkaMessageListenerContainer<String, String> container = new KafkaMessageListenerContainer<>(consumerFactory,
@@ -45,7 +64,12 @@ public class KafkaEventBus implements EventBus {
         return container;
     }
 
-    private void handleRecord(ConsumerRecord<String, String> record, Consumer<String> handler) {
-        handler.accept(record.value());
+    private void handleRecord(ConsumerRecord<String, String> record, Consumer<DomainEvent> handler) {
+        try {
+            DomainEvent event = objectMapper.readValue(record.value(), DomainEvent.class);
+            handler.accept(event);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to deserialize DomainEvent", e);
+        }
     }
 }

@@ -8,8 +8,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/grpc")
-class GrpcProbeController {
+@RequestMapping("/api/v1/grpc")
+public class GrpcProbeController {
 
     private final TmGrpcClient client;
 

@@ -1,6 +1,9 @@
 spring:
   application:
     name: editor-service
+  threads:
+    virtual:
+      enabled: true
   profiles:
     active: saas
   datasource:

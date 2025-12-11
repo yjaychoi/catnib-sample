@@ -1,6 +1,9 @@
 spring:
   application:
     name: desktop-bundle
+  threads:
+    virtual:
+      enabled: true
   profiles:
     active: desktop
   flyway:
@@ -27,8 +30,8 @@ catnib:
   datasource:
     contexts:
       editor-service:
-        url: jdbc:sqlite:${user.dir}/.data/editor.db
+        url: jdbc:sqlite:${user.home}/.catnib-poc/editor.db
         driver-class-name: org.sqlite.JDBC
       tm-service:
-        url: jdbc:sqlite:${user.dir}/.data/tm.db
+        url: jdbc:sqlite:${user.home}/.catnib-poc/tm.db
         driver-class-name: org.sqlite.JDBC

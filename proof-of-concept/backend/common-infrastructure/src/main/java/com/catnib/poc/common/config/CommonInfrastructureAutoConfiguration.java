@@ -7,8 +7,6 @@ import org.springframework.context.annotation.Import;
 
 @AutoConfiguration
 @Import({
-        EarlyFlywayInitializer.class,
-        FlywayJpaDependencyConfig.class,
         DesktopDataDirInitializer.class,
         InMemoryEventBus.class,
         KafkaEventBus.class

@@ -5,6 +5,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -15,12 +17,18 @@ public class TranslationMemory {
     @Id
     private UUID id;
 
+    @NotBlank(message = "Name is required")
+    @Size(max = 255, message = "Name must not exceed 255 characters")
     @Column(nullable = false)
     private String name;
 
+    @NotBlank(message = "Source language is required")
+    @Size(max = 10, message = "Language code must not exceed 10 characters")
     @Column(name = "source_lang", nullable = false)
     private String sourceLang;
 
+    @NotBlank(message = "Target language is required")
+    @Size(max = 10, message = "Language code must not exceed 10 characters")
     @Column(name = "target_lang", nullable = false)
     private String targetLang;
 

@@ -1,6 +1,9 @@
 spring:
   application:
     name: tm-service
+  threads:
+    virtual:
+      enabled: true
   profiles:
     active: saas
   datasource:

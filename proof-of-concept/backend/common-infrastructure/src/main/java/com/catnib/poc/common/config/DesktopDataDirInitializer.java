@@ -15,7 +15,7 @@ public class DesktopDataDirInitializer {
     @Bean
     public static BeanFactoryPostProcessor ensureDataDir() {
         return beanFactory -> {
-            Path base = Path.of(System.getProperty("user.dir"), ".data");
+            Path base = Path.of(System.getProperty("user.home"), ".catnib-poc");
             try {
                 Files.createDirectories(base);
             } catch (IOException e) {

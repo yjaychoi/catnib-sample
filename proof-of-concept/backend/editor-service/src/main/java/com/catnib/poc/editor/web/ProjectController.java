@@ -3,6 +3,7 @@ package com.catnib.poc.editor.web;
 import com.catnib.poc.editor.domain.Project;
 import com.catnib.poc.editor.domain.ProjectRepository;
 import com.catnib.poc.editor.domain.ProjectSpecifications;
+import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,9 +13,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * REST controller for managing {@link Project} entities.
+ * <p>
+ * Provides endpoints for creating and listing projects with optional filtering.
+ */
 @RestController
-@RequestMapping("/api/projects")
-class ProjectController {
+@RequestMapping("/api/v1/projects")
+public class ProjectController {
 
     private final ProjectRepository repository;
 
@@ -32,7 +38,7 @@ class ProjectController {
     }
 
     @PostMapping
-    Project create(@RequestBody Project project) {
+    Project create(@RequestBody @Valid Project project) {
         return repository.save(project);
     }
 }

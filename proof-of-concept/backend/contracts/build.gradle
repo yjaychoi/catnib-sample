@@ -1,0 +1,55 @@
+plugins {
+    id 'java-library'
+    id 'io.spring.dependency-management'
+    id 'com.google.protobuf'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencyManagement {
+    imports {
+        mavenBom 'org.springframework.boot:spring-boot-dependencies:4.0.0'
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+    dependencies {
+        api "io.grpc:grpc-protobuf:${rootProject.versions.grpc}"
+        api "io.grpc:grpc-stub:${rootProject.versions.grpc}"
+        compileOnly 'jakarta.annotation:jakarta.annotation-api'
+    }
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${rootProject.versions.protobuf}"
+    }
+    plugins {
+        grpc {
+            artifact = "io.grpc:protoc-gen-grpc-java:${rootProject.versions.grpc}"
+        }
+    }
+    generateProtoTasks {
+        all().configureEach { task ->
+            task.plugins {
+                grpc {}
+            }
+        }
+    }
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir 'build/generated/source/proto/main/java'
+            srcDir 'build/generated/source/proto/main/grpc'
+        }
+    }
+}
+

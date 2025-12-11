@@ -8,6 +8,15 @@ plugins {
 group = 'com.catnib.poc'
 version = '0.0.1-SNAPSHOT'
 
+ext {
+    versions = [
+        grpc: '1.74.0',
+        protobuf: '3.25.3',
+        flyway: '11.18.0',
+        springdoc: '2.2.0'
+    ]
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
