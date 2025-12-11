@@ -16,7 +16,7 @@ spring:
   flyway:
     enabled: true
     schemas: catnib_tm
-    locations: classpath:db/migration/postgresql
+    locations: classpath:db/migration/postgresql/tm
     baseline-on-migrate: false
   kafka:
     bootstrap-servers: localhost:9092

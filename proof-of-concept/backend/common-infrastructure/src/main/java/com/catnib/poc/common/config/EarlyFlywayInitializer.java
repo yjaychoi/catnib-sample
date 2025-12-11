@@ -27,6 +27,12 @@ public class EarlyFlywayInitializer implements ApplicationContextInitializer<Con
     @Override
     public void initialize(ConfigurableApplicationContext applicationContext) {
         ConfigurableEnvironment env = applicationContext.getEnvironment();
+
+        // Only run for desktop profile
+        if (!env.matchesProfiles("desktop")) {
+            return;
+        }
+
         Binder binder = Binder.get(env);
 
         Map<String, FlywayProperties> flywayContexts = binder

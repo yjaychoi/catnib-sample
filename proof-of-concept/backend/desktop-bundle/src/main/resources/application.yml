@@ -18,11 +18,11 @@ catnib:
     contexts:
       editor-service:
         locations:
-          - filesystem:${user.dir}/../editor-service/build/resources/main/db/migration/sqlite
+          - classpath:db/migration/sqlite/editor
         table: flyway_schema_history_editor
       tm-service:
         locations:
-          - filesystem:${user.dir}/../tm-service/build/resources/main/db/migration/sqlite
+          - classpath:db/migration/sqlite/tm
         table: flyway_schema_history_tm
   datasource:
     contexts:

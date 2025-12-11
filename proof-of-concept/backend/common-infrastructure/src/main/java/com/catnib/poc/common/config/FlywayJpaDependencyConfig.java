@@ -6,6 +6,7 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.PriorityOrdered;
 
 /**
@@ -13,6 +14,7 @@ import org.springframework.core.PriorityOrdered;
  * bean definitions. Uses only standard Spring types available in Boot 4.
  */
 @Configuration(proxyBeanMethods = false)
+@Profile("desktop")
 public class FlywayJpaDependencyConfig implements BeanDefinitionRegistryPostProcessor, PriorityOrdered {
 
     private static final String[] FLYWAY_BEANS = { "flywayInitializer", "flyway" };
