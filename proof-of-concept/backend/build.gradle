@@ -33,6 +33,7 @@ subprojects {
         imports {
             mavenBom 'org.springframework.boot:spring-boot-dependencies:4.0.0'
             mavenBom 'org.springframework.grpc:spring-grpc-dependencies:1.0.0'
+            mavenBom 'org.testcontainers:testcontainers-bom:1.20.1'
         }
     }
 

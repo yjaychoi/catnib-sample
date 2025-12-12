@@ -23,11 +23,11 @@ dependencies {
     runtimeOnly 'org.xerial:sqlite-jdbc'
 
     implementation "io.grpc:grpc-netty"
+    implementation "io.grpc:grpc-inprocess"
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.kafka:spring-kafka-test'
     testImplementation "io.grpc:grpc-testing"
-    testImplementation "io.grpc:grpc-inprocess"
 }
 
 bootJar {

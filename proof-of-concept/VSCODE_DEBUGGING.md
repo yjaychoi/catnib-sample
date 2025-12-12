@@ -245,10 +245,17 @@ kill -9 <PID>
 
 ### "gRPC call fails"
 
-In SaaS mode, TM service must be running before Editor service:
+**In SaaS mode:**
+TM service must be running before Editor service (gRPC server on port 9091):
 1. Start `PoC: TM Service (SaaS)` first
 2. Wait for "Started" message
 3. Then start `PoC: Editor Service (SaaS)`
+
+**In Desktop mode:**
+gRPC uses in-process transport (no network). If gRPC fails:
+1. Check logs for `Started in-process gRPC server: tm-service`
+2. Ensure `@Profile("desktop")` is active
+3. Both services must be included via `@ComponentScan` in `DesktopBundleApplication`
 
 ### "Docker containers not starting"
 

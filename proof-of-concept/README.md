@@ -84,7 +84,9 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 │  ┌──────────────────────────────────────────┐                   │
 │  │  Desktop Bundle (Port 8085)              │                   │
 │  │  ├── Editor Service components           │                   │
-│  │  ├── TM Service components               │                   │
+│  │  │   └── In-Process gRPC client ────┐    │                   │
+│  │  ├── TM Service components          │    │                   │
+│  │  │   └── In-Process gRPC server ◄───┘    │                   │
 │  │  └── In-Memory Event Bus                 │                   │
 │  └────────┬─────────────────────┬───────────┘                   │
 │           ▼                     ▼                               │
@@ -110,6 +112,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 3. **Event Bus Abstraction** — `EventBus` interface with `InMemoryEventBus` and `KafkaEventBus` implementations
 4. **Early Flyway Initialization** — Migrations run before JPA validation via `EarlyFlywayInitializer`
 5. **Proto-First Contracts** — gRPC services defined in `.proto` files, Java stubs generated at build time
+6. **In-Process gRPC** — Desktop mode uses `InProcessServerBuilder`/`InProcessChannelBuilder` for same-JVM gRPC; SaaS mode uses network transport
 
 ---
 
@@ -388,11 +391,21 @@ List<Project> projects = repository.findAll(spec);
 
 #### gRPC Client
 
-`TmGrpcClient` calls the TM service's gRPC endpoint:
+`TmGrpcClient` calls the TM service's gRPC endpoint. The underlying channel is profile-aware:
+
+| Profile | Channel Type | Connection |
+|---------|--------------|------------|
+| `desktop` | In-Process | Same JVM (no network) |
+| `saas` | Network | TCP to `localhost:9091` |
 
 ```java
 @Component
 public class TmGrpcClient {
+    @Autowired
+    public TmGrpcClient(@Qualifier("tmChannel") ManagedChannel channel) {
+        this.stub = TmHelloServiceGrpc.newBlockingStub(channel);
+    }
+    
     public String sayHello(String name) {
         HelloResponse response = stub.sayHello(
             HelloRequest.newBuilder().setName(name).build()
@@ -400,7 +413,6 @@ public class TmGrpcClient {
         return response.getMessage();
     }
 }
-```
 
 ### TM Service (`tm-service`)
 
@@ -437,17 +449,36 @@ public class TranslationMemory {
 
 #### gRPC Server
 
-The `GrpcServerRunner` starts a gRPC server on application startup:
+Two gRPC server implementations, activated by profile:
+
+| Profile | Implementation | Transport |
+|---------|----------------|----------|
+| `saas` | `GrpcServerRunner` | Network (port 9091) |
+| `desktop` | `InProcessGrpcServerRunner` | In-process (named `"tm-service"`) |
 
 ```java
+// SaaS mode - network server
 @Component
+@Profile("saas")
 public class GrpcServerRunner implements ApplicationRunner {
     @Override
-    public void run(ApplicationArguments args) throws Exception {
-        server = ServerBuilder.forPort(port)
+    public void run(ApplicationArguments args) {
+        server = ServerBuilder.forPort(9091)
             .addService(helloService)
-            .build()
-            .start();
+            .build().start();
+    }
+}
+
+// Desktop mode - in-process server
+@Component
+@Profile("desktop")
+public class InProcessGrpcServerRunner implements ApplicationRunner {
+    @Override
+    public void run(ApplicationArguments args) {
+        server = InProcessServerBuilder.forName("tm-service")
+            .directExecutor()
+            .addService(helloService)
+            .build().start();
     }
 }
 ```

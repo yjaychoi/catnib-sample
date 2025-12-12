@@ -6,9 +6,15 @@ import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
+/**
+ * gRPC server runner for SaaS mode.
+ * Starts a network-bound gRPC server on the configured port.
+ */
 @Component
+@Profile("saas")
 public class GrpcServerRunner implements ApplicationRunner {
 
     private final TmHelloServiceImpl helloService;

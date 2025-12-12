@@ -56,6 +56,7 @@ cd proof-of-concept/backend
 - **Port:** 8085
 - **Databases:** `~/.catnib-poc/editor.db`, `~/.catnib-poc/tm.db`
 - **Event Bus:** In-Memory
+- **gRPC Transport:** In-Process (no network ports)
 
 #### SaaS Mode (PostgreSQL + Kafka, separate processes)
 
@@ -303,7 +304,12 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 ### "gRPC unavailable"
 
-In SaaS mode, ensure TM service is running (gRPC server on port 9091):
+In **SaaS mode**, ensure TM service is running (gRPC server on port 9091):
 ```bash
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 ```
+
+In **Desktop mode**, gRPC uses in-process transport (no network ports). If gRPC calls fail:
+1. Check the TM service components are being loaded (look for `InProcessGrpcServerRunner` in logs)
+2. Ensure `@Profile("desktop")` is active
+3. Verify logs show: `Started in-process gRPC server: tm-service`
