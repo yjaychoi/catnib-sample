@@ -793,7 +793,7 @@ Password: secret
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/ping` | Health check → `"editor-service-ok"` |
+| `GET` | `/api/v1/editor/ping` | Health check → `"editor-service-ok"` |
 | `GET` | `/api/v1/projects` | List all projects |
 | `GET` | `/api/v1/projects?name=X` | Filter projects by name |
 | `POST` | `/api/v1/projects` | Create a project |
@@ -805,7 +805,7 @@ Password: secret
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/ping` | Health check → `"tm-service-ok"` |
+| `GET` | `/api/v1/tm/ping` | Health check → `"tm-service-ok"` |
 | `GET` | `/api/v1/translation-memories` | List all TMs |
 | `GET` | `/api/v1/translation-memories?name=X` | Filter TMs by name |
 | `POST` | `/api/v1/translation-memories` | Create a TM |

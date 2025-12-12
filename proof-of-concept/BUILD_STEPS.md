@@ -133,11 +133,11 @@ npm run dev
 ```
 
 - **Dev Server:** http://localhost:5173
-- **API Proxy:** Forwards `/api/*` to backend (default: `http://localhost:8085`)
+- **API Proxy:** Forwards `/api/*` to backend (default: `http://localhost:8080` for SaaS)
 
-**For SaaS mode (connecting to editor-service on 8080):**
+**For Desktop mode (connecting to desktop-bundle on 8085):**
 ```bash
-VITE_API_URL=http://localhost:8080 npm run dev
+VITE_API_URL=http://localhost:8085 npm run dev
 ```
 
 ### Electron Desktop
@@ -176,15 +176,15 @@ After starting the backend, verify everything works:
 
 ```bash
 # REST ping (desktop bundle on 8085)
-curl http://localhost:8085/api/v1/ping
+curl http://localhost:8085/api/v1/editor/ping
 # → editor-service-ok
 
 # REST ping (SaaS editor on 8080)
-curl http://localhost:8080/api/v1/ping
+curl http://localhost:8080/api/v1/editor/ping
 # → editor-service-ok
 
 # REST ping (SaaS TM on 8081)
-curl http://localhost:8081/api/v1/ping
+curl http://localhost:8081/api/v1/tm/ping
 # → tm-service-ok
 
 # gRPC bridge (editor → TM via REST)

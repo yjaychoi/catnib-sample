@@ -48,7 +48,8 @@ All launch configurations are in `.vscode/launch.json`.
 
 | Configuration | Components | Use Case |
 |---------------|------------|----------|
-| `PoC: Full Stack (desktop)` | Desktop Bundle + Vite + Electron | Full desktop app debugging |
+| `PoC: Full Stack (Desktop)` | Desktop Bundle + Electron | Full desktop app debugging |
+| `PoC: Full Stack (SaaS)` | TM Service + Editor Service + Web Client | Full SaaS stack debugging |
 
 ---
 
@@ -161,16 +162,20 @@ Then attach:
 
 ### Electron Main Process
 
-The `PoC: Electron Main` launch config uses `pwa-node` for debugging:
+The `PoC: Electron Main` launch config uses `node` type for debugging:
 
 ```jsonc
 {
-  "type": "pwa-node",
+  "type": "node",
   "request": "launch",
   "name": "PoC: Electron Main",
-  "program": "${workspaceFolder}/proof-of-concept/frontend/desktop/node_modules/electron/cli.js",
-  "args": ["${workspaceFolder}/proof-of-concept/frontend/desktop/electron/main.cjs"],
-  "env": { "NODE_ENV": "development" }
+  "runtimeExecutable": "node",
+  "runtimeArgs": [
+    "${workspaceFolder}/proof-of-concept/frontend/desktop/node_modules/electron/cli.js",
+    "${workspaceFolder}/proof-of-concept/frontend/desktop/electron/main.cjs"
+  ],
+  "env": { "NODE_ENV": "development" },
+  "preLaunchTask": "PoC: Vite (desktop-renderer)"
 }
 ```
 
@@ -182,7 +187,7 @@ The `PoC: Web Client (Vite)` configuration opens Chrome with remote debugging:
 
 ```jsonc
 {
-  "type": "pwa-chrome",
+  "type": "chrome",
   "request": "launch",
   "name": "PoC: Web Client (Vite)",
   "url": "http://localhost:5173",
@@ -272,20 +277,26 @@ docker compose -f proof-of-concept/docker-compose.yml logs
 ### Quick Local Development
 ```
 1. F5 → PoC: Backend Desktop Bundle
-2. Task → PoC: Vite (web-client)
+2. Task → PoC: Vite (web-client) (set VITE_API_URL=http://localhost:8085)
 3. Browser → http://localhost:5173
 ```
 
 ### Full Desktop Experience
 ```
-1. F5 → PoC: Full Stack (desktop)
+1. F5 → PoC: Full Stack (Desktop)
 2. Wait for Electron window
 ```
 
-### SaaS Integration Testing
+### Full SaaS Experience
+```
+1. F5 → PoC: Full Stack (SaaS)
+2. Wait for all services + Chrome to open
+```
+
+### SaaS Integration Testing (Manual)
 ```
 1. Task → PoC: Docker Compose (Postgres + Kafka)
 2. F5 → PoC: TM Service (SaaS)
 3. F5 → PoC: Editor Service (SaaS)
-4. Task → PoC: Vite (web-client) with VITE_API_URL=http://localhost:8080
+4. Task → PoC: Vite (web-client)
 ```
