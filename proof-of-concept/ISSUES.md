@@ -70,51 +70,6 @@ if (flywayContexts.isEmpty() || datasourceContexts.isEmpty()) {
 
 ---
 
-### 4. **gRPC Communication Won't Work in Desktop Bundle**
-
-**Location:** `desktop-bundle` + `editor-service/TmGrpcClient.java`
-
-**Issue:** The desktop bundle runs as a single process, but [TmGrpcClient](cci:2://***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/grpc/TmGrpcClient.java:13:0-50:1) still tries to connect to `localhost:9091` via gRPC:
-
-```java
-@Autowired
-public TmGrpcClient(
-        @Value("${tm.grpc.host:localhost}") String host,
-        @Value("${tm.grpc.port:9091}") int port) {
-    // Creates channel to external gRPC server
-}
-```
-
-**Problem:** In desktop mode:
-- There's no separate TM service running
-- No gRPC server is started (GrpcServerRunner is in tm-service, not desktop-bundle)
-- The `/api/v1/grpc/hello` endpoint will fail
-
-**Fix:** 
-- Either start the gRPC server in desktop-bundle, OR
-- Create a direct in-process call path for desktop mode, OR
-- Disable/stub the gRPC endpoints in desktop profile
-
----
-
-### 5. **OpenApiIT Requires PostgreSQL Infrastructure**
-
-**Location:** `editor-service/OpenApiIT.java`
-
-**Issue:** The test uses `@ActiveProfiles(ProfileNames.SAAS)` which requires PostgreSQL:
-
-```java
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-@ActiveProfiles(ProfileNames.SAAS)  // ← Requires Postgres
-class OpenApiIT {
-```
-
-**Problem:** Running `./gradlew :editor-service:test` will **fail without Docker running**. This breaks CI/CD pipelines.
-
-**Fix:** Either use Testcontainers for PostgreSQL, or create a separate test profile with H2/SQLite.
-
----
-
 ## ⚠️ High-Priority Issues
 
 ### 6. **No API Versioning Strategy Established**
@@ -130,33 +85,6 @@ class OpenApiIT {
 
 ---
 
-### 7. **Inconsistent Package Naming Conventions**
-
-**Issue:** Package naming is inconsistent across modules:
-
-```
-common-infrastructure:
-  com.catnib.poc.common.*
-
-editor-service:
-  com.catnib.poc.editor.*
-  com.catnib.poc.editor.domain.*
-  com.catnib.poc.editor.web.*
-
-tm-service:
-  com.catnib.poc.tm.*
-  com.catnib.poc.tm.domain.*
-  com.catnib.poc.tm.web.*
-```
-
-**Issues:**
-1. Is `poc` intended to remain in the final package name?
-2. Why not `com.catnib.editor`? (will require migration later)
-3. No documentation on package naming conventions
-
-**Fix:** Either commit to `poc` as temporary (with migration plan), or establish final package names now.
-
----
 
 ### 8. **Missing package-info.java Files**
 
@@ -209,29 +137,6 @@ void onCreate() {
 
 ---
 
-### 10. **Flyway Migration Naming Inconsistency**
-
-**Location:** Migration files
-
-**Issue:** Migration folder structure is deep and inconsistent:
-
-```
-postgresql/editor/V1__create_projects.sql
-sqlite/editor/V1__create_projects.sql
-postgresql/tm/V1__create_translation_memories.sql
-sqlite/tm/V1__create_translation_memories.sql
-```
-
-**Problems:**
-1. Same version number `V1` in different folders could cause confusion
-2. No documentation on migration numbering strategy
-3. The `editor/` and `tm/` subfolder names duplicate the service name
-
-**Fix:** Document migration naming strategy. Consider:
-- Using date-based versioning: `V20241212_001__create_projects.sql`
-- Removing redundant service name from path since it's already in the service module
-
----
 
 ### 11. **Controllers Expose JPA Entities Directly**
 
@@ -451,13 +356,6 @@ test: com.catnib.poc.editor.event.InMemoryEventBusTest  // Wrong package!
 
 ---
 
-### 26. **Missing README in Backend Root**
-
-**Issue:** `proof-of-concept/backend/` has no README. The only README is in `proof-of-concept/`.
-
-**Fix:** Add a minimal README in backend/ pointing to main docs.
-
----
 
 ### 27. **Frontend Missing TypeScript Strict Mode**
 
@@ -480,17 +378,6 @@ test: com.catnib.poc.editor.event.InMemoryEventBusTest  // Wrong package!
 
 ---
 
-### 29. **Duplicate HelloController Classes**
-
-**Location:** `editor-service/HelloController.java`, `tm-service/HelloController.java`
-
-**Issue:** Both services have identical `HelloController` classes with nearly identical code.
-
-**Fix:** Either:
-- Move to common-infrastructure as configurable bean, OR
-- Document that this duplication is intentional for service independence
-
----
 
 ### 30. **No Application Name in Log Output**
 
@@ -500,45 +387,16 @@ test: com.catnib.poc.editor.event.InMemoryEventBusTest  // Wrong package!
 
 ---
 
-## 📝 Documentation Issues
-
-### 31. **Duplicate Documentation Files**
-
-**Issue:** There are now duplicate docs:
-- `docs/PROTOTYPE_BUILD_STEPS.md`
-- `proof-of-concept/BUILD_STEPS.md`
-- `docs/PROTOTYPE_VSCODE_DEBUGGING.md`  
-- `proof-of-concept/VSCODE_DEBUGGING.md`
-
-**Fix:** Consolidate or clearly document which is authoritative.
-
----
-
-### 32. **Missing Architecture Decision Records (ADRs)**
-
-**Issue:** While `ARCHITECTURE_DECISIONS.md` exists, there's no formal ADR process for ongoing decisions.
-
-**Fix:** Establish ADR format (e.g., MADR) in `docs/adr/` folder.
-
----
-
-### 33. **No CONTRIBUTING.md**
-
-**Issue:** No contributor guidelines document.
-
-**Fix:** Add `CONTRIBUTING.md` with code style, PR process, commit message format.
-
----
 
 ## 📊 Summary Table
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| Critical (Must Fix) | 5 | 🔴 High |
-| High Priority | 7 | 🟠 Medium-High |
+| Critical (Must Fix) | 3 | 🔴 High |
+| High Priority | 5 | 🟠 Medium-High |
 | Medium Priority | 8 | 🟡 Medium |
-| Minor (Nitpicks) | 13 | 🟢 Low |
-| **Total** | **33** | — |
+| Minor (Nitpicks) | 8 | 🟢 Low |
+| **Total** | **24** | — |
 
 ---
 
@@ -546,24 +404,19 @@ test: com.catnib.poc.editor.event.InMemoryEventBusTest  // Wrong package!
 
 ### Immediate (Before Any Phase 1 Work)
 
-1. Fix gRPC in desktop mode (Critical #4)
-2. Fix or remove commented-out test (Critical #3)
-3. Add `@Profile` to `DesktopPersistenceConfig` (Critical #1)
-4. Fix OpenApiIT to use Testcontainers (Critical #5)
-5. Document package/API versioning strategy (High #6, #7)
+1. Fix or remove commented-out test (Critical #3)
+2. Add `@Profile` to `DesktopPersistenceConfig` (Critical #1)
+3. Document API versioning strategy (High #6)
 
 ### Short-term (First Week of Phase 1)
 
-6. Create DTO layer for controllers
-7. Add `package-info.java` with null-safety
-8. Add actuator configuration
-9. Add logging configuration
-10. Consolidate duplicate documentation
+4. Create DTO layer for controllers
+5. Add `package-info.java` with null-safety
+6. Add logging configuration
 
 ### Ongoing
 
-11. Add Git hooks for code quality
-12. Establish ADR process
-13. Add OpenAPI annotations as controllers are created
+7. Add Git hooks for code quality
+8. Add OpenAPI annotations as controllers are created
 
 This detailed analysis should help establish solid conventions before the codebase grows significantly in Phase 1.
