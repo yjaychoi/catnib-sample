@@ -166,25 +166,6 @@ Project create(@RequestBody @Valid Project project) {  // ← Accepts JPA entity
 
 ---
 
-### 12. **No Actuator Configuration**
-
-**Location:** Application configuration files
-
-**Issue:** While Electron's [main.cjs](cci:7://***REMOVED***/catnib/proof-of-concept/frontend/desktop/electron/main.cjs:0:0-0:0) calls `/actuator/health`, there's no actuator dependency or configuration:
-
-```javascript
-await waitForBackend("http://localhost:8085/actuator/health");
-```
-
-**Problems:**
-1. This endpoint may not exist (spring-boot-starter-actuator not explicitly added)
-2. No health indicator configuration
-3. No security configuration for actuator endpoints
-
-**Fix:** Explicitly add actuator dependency and configure health endpoints.
-
----
-
 ## 📋 Medium-Priority Issues
 
 ### 13. **Missing Logging Configuration**
@@ -393,7 +374,7 @@ test: com.catnib.poc.editor.event.InMemoryEventBusTest  // Wrong package!
 | Category | Count | Priority |
 |----------|-------|----------|
 | Critical (Must Fix) | 3 | 🔴 High |
-| High Priority | 5 | 🟠 Medium-High |
+| High Priority | 4 | 🟠 Medium-High |
 | Medium Priority | 8 | 🟡 Medium |
 | Minor (Nitpicks) | 8 | 🟢 Low |
 | **Total** | **24** | — |
