@@ -6,7 +6,7 @@ function App() {
   const [grpcMessage, setGrpcMessage] = useState("");
 
   useEffect(() => {
-    fetch("/api/v1/ping")
+    fetch("/api/v1/editor/ping")
       .then((res) => res.text())
       .then(setRestMessage)
       .catch((err) => setRestMessage(`error: ${err.message}`));
