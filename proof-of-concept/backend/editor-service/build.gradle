@@ -32,6 +32,7 @@ dependencies {
     testImplementation "io.grpc:grpc-testing"
     testImplementation 'org.testcontainers:junit-jupiter'
     testImplementation 'org.testcontainers:postgresql'
+    testRuntimeOnly 'com.h2database:h2'
 }
 
 bootJar {
