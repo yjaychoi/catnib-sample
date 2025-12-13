@@ -3,7 +3,7 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.editor.domain.Project;
+import com.catnib.poc.editor.web.dto.ProjectResponse;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,20 +69,20 @@ class PostgresFlywayIntegrationTest {
         // Create a project
         String projectName = "Integration Test Project " + UUID.randomUUID();
 
-        Project created = webTestClient.post()
+        ProjectResponse created = webTestClient.post()
                 .uri("/api/v1/projects")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"name\": \"" + projectName + "\"}")
                 .exchange()
                 .expectStatus().isOk()
-                .expectBody(Project.class)
+                .expectBody(ProjectResponse.class)
                 .returnResult()
                 .getResponseBody();
 
         assertThat(created).isNotNull();
-        assertThat(created.getId()).isNotNull();
-        assertThat(created.getName()).isEqualTo(projectName);
-        assertThat(created.getCreatedAt()).isNotNull();
+        assertThat(created.id()).isNotNull();
+        assertThat(created.name()).isEqualTo(projectName);
+        assertThat(created.createdAt()).isNotNull();
 
         // Retrieve the project by listing all
         webTestClient.get()
@@ -90,7 +90,7 @@ class PostgresFlywayIntegrationTest {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$[0].id").isEqualTo(created.getId().toString())
+                .jsonPath("$[0].id").isEqualTo(created.id().toString())
                 .jsonPath("$[0].name").isEqualTo(projectName);
     }
 

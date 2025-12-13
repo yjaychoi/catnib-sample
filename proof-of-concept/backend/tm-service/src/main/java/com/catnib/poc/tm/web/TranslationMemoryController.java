@@ -3,6 +3,8 @@ package com.catnib.poc.tm.web;
 import com.catnib.poc.tm.domain.TranslationMemory;
 import com.catnib.poc.tm.domain.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.TranslationMemorySpecifications;
+import com.catnib.poc.tm.web.dto.TranslationMemoryRequest;
+import com.catnib.poc.tm.web.dto.TranslationMemoryResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -32,17 +34,19 @@ public class TranslationMemoryController {
 
     @Operation(operationId = "getApiV1TranslationMemories")
     @GetMapping
-    List<TranslationMemory> list(@RequestParam(name = "name", required = false) String name) {
+    List<TranslationMemoryResponse> list(@RequestParam(name = "name", required = false) String name) {
         Specification<TranslationMemory> spec = null;
         if (name != null && !name.isBlank()) {
             spec = Specification.where(TranslationMemorySpecifications.nameEquals(name));
         }
-        return spec == null ? repository.findAll() : repository.findAll(spec);
+        List<TranslationMemory> entities = spec == null ? repository.findAll() : repository.findAll(spec);
+        return entities.stream().map(TranslationMemoryResponse::fromEntity).toList();
     }
 
     @Operation(operationId = "createApiV1TranslationMemory")
     @PostMapping
-    TranslationMemory create(@RequestBody @Valid TranslationMemory tm) {
-        return repository.save(tm);
+    TranslationMemoryResponse create(@RequestBody @Valid TranslationMemoryRequest request) {
+        TranslationMemory entity = repository.save(request.toEntity());
+        return TranslationMemoryResponse.fromEntity(entity);
     }
 }

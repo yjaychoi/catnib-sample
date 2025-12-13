@@ -2,6 +2,8 @@ package com.catnib.poc.editor.web;
 
 import com.catnib.poc.common.event.DomainEvent;
 import com.catnib.poc.common.event.EventBus;
+import com.catnib.poc.editor.web.dto.LastEventResponse;
+import com.catnib.poc.editor.web.dto.PublishEventRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -13,6 +15,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * REST controller for event bus operations.
+ * <p>
+ * Provides endpoints for publishing events and retrieving the last received
+ * event.
+ */
 @RestController
 @RequestMapping("/api/v1/events")
 public class EventBusController {
@@ -38,8 +46,8 @@ public class EventBusController {
 
     @Operation(operationId = "publishApiV1Event")
     @PostMapping("/publish")
-    ResponseEntity<Void> publish(@RequestBody Map<String, String> payload) {
-        String message = payload.getOrDefault("message", "");
+    ResponseEntity<Void> publish(@RequestBody PublishEventRequest request) {
+        String message = request.message() != null ? request.message() : "";
         DomainEvent event = DomainEvent.of("EchoEvent", "test", Map.of("message", message));
         eventBus.publish(TOPIC, event);
         return ResponseEntity.accepted().build();
@@ -47,15 +55,11 @@ public class EventBusController {
 
     @Operation(operationId = "getApiV1LastEvent")
     @GetMapping("/last")
-    ResponseEntity<Map<String, Object>> last() {
+    LastEventResponse last() {
         DomainEvent event = lastEvent.get();
         if (event == null) {
-            return ResponseEntity.ok(Map.of("message", ""));
+            return LastEventResponse.empty();
         }
-        return ResponseEntity.ok(Map.of(
-                "eventType", event.eventType(),
-                "aggregateId", event.aggregateId(),
-                "timestamp", event.timestamp().toString(),
-                "payload", event.payload()));
+        return LastEventResponse.fromEvent(event);
     }
 }

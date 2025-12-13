@@ -79,35 +79,6 @@ void onCreate() {
 
 ---
 
-
-### 11. **Controllers Expose JPA Entities Directly**
-
-**Location:** [ProjectController.java](cci:7://***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java:0:0-0:0), [TranslationMemoryController.java](cci:7://***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java:0:0-0:0)
-
-**Issue:** JPA entities are directly returned from controllers:
-
-```java
-@GetMapping
-List<Project> list(...) {
-    return repository.findAll(spec);  // ← Returns JPA entity
-}
-
-@PostMapping
-Project create(@RequestBody @Valid Project project) {  // ← Accepts JPA entity
-    return repository.save(project);
-}
-```
-
-**Problems:**
-1. Exposes internal database structure to API consumers
-2. No DTO layer for API evolution
-3. `@Valid` on entity mixes persistence and presentation concerns
-4. `createdAt` is exposed but shouldn't be settable via POST
-
-**Fix:** Create DTOs: `ProjectRequest`, `ProjectResponse`. This is critical for Phase 1.
-
----
-
 ## 📋 Medium-Priority Issues
 
 ### 13. **Missing Logging Configuration**

@@ -3,6 +3,8 @@ package com.catnib.poc.editor.web;
 import com.catnib.poc.editor.domain.Project;
 import com.catnib.poc.editor.domain.ProjectRepository;
 import com.catnib.poc.editor.domain.ProjectSpecifications;
+import com.catnib.poc.editor.web.dto.ProjectRequest;
+import com.catnib.poc.editor.web.dto.ProjectResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -31,17 +33,19 @@ public class ProjectController {
 
     @Operation(operationId = "getApiV1Projects")
     @GetMapping
-    List<Project> list(@RequestParam(name = "name", required = false) String name) {
+    List<ProjectResponse> list(@RequestParam(name = "name", required = false) String name) {
         Specification<Project> spec = null;
         if (name != null && !name.isBlank()) {
             spec = Specification.where(ProjectSpecifications.nameEquals(name));
         }
-        return spec == null ? repository.findAll() : repository.findAll(spec);
+        List<Project> entities = spec == null ? repository.findAll() : repository.findAll(spec);
+        return entities.stream().map(ProjectResponse::fromEntity).toList();
     }
 
     @Operation(operationId = "createApiV1Project")
     @PostMapping
-    Project create(@RequestBody @Valid Project project) {
-        return repository.save(project);
+    ProjectResponse create(@RequestBody @Valid ProjectRequest request) {
+        Project entity = repository.save(request.toEntity());
+        return ProjectResponse.fromEntity(entity);
     }
 }
