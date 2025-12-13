@@ -10,10 +10,11 @@ version = '0.0.1-SNAPSHOT'
 
 ext {
     versions = [
-        grpc: '1.74.0', // Used for protoc-gen-grpc-java plugin
+        // Required for protoc plugin artifacts (not Maven dependencies, not in any BOM)
+        grpc: '1.74.0',
         protobuf: '4.26.0',
-        flyway: '11.18.0',
-        springdoc: '2.2.0'
+        // springdoc is not in Spring Boot BOM
+        springdoc: '3.0.0'
     ]
 }
 
