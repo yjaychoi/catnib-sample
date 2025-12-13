@@ -25,10 +25,11 @@ This document provides comprehensive documentation for the Catnib Phase 0 proof-
 Phase 0 is a **proof-of-concept** that validates critical architectural assumptions before building the MVP in Phase 1. It proves that:
 
 - ✅ **Dual-database architecture works** — Same application logic runs on SQLite (desktop) and PostgreSQL (SaaS)
-- ✅ **Per-service storage works** — Each service has its own database file/schema
-- ✅ **Event bus abstraction works** — In-memory for desktop, Kafka for SaaS
-- ✅ **gRPC inter-service communication works** — Editor service calls TM service via gRPC
+- ✅ **Per-service storage works** — Each service has its own database file/schema with separate Flyway migration streams
+- ✅ **Event bus abstraction works** — In-memory for desktop, Kafka for SaaS, using structured `DomainEvent` records
+- ✅ **gRPC inter-service communication works** — In-process transport for desktop, network transport for SaaS
 - ✅ **Dual-frontend deployment works** — React app runs in both browser and Electron
+- ✅ **Orval code generation works** — Type-safe React Query clients generated from OpenAPI specs
 
 ### Technology Stack
 
@@ -45,6 +46,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 | **Messaging (SaaS)** | Apache Kafka | 4.1.1 |
 | **Inter-service** | gRPC | 1.74.0 |
 | **API Contracts** | Protocol Buffers | 4.26.0 |
+| **API Clients** | Orval + React Query | 6.31.x / 5.x |
 
 ---
 
@@ -61,33 +63,41 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 │  │  Port 5173      │   │  (Embeds JAR)  │                       │
 │  └────────┬────────┘   └───────┬────────┘                       │
 └───────────┼────────────────────┼────────────────────────────────┘
-            │ REST (via proxy)   │ REST (via proxy)
+            │ REST (via Vite     │ REST (Electron loads Vite
+            │ proxy)             │ dev server or dist/)
             ▼                    ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                   BACKEND SERVICES                              │
 │                                                                 │
-│  SaaS Mode (separate processes):                                │
+│  SaaS Mode (separate JVMs):                                     │
 │  ┌──────────────────┐    ┌──────────────────┐                   │
 │  │  Editor Service  │───▶│   TM Service     │                   │
 │  │  Port 8080       │gRPC│   Port 8081      │                   │
 │  │  REST API        │    │   gRPC :9091     │                   │
 │  └────────┬─────────┘    └────────┬─────────┘                   │
 │           │                       │                             │
+│           ├───────────────────────┤                             │
 │           ▼                       ▼                             │
-│  ┌──────────────────┐    ┌──────────────────┐                   │
-│  │  PostgreSQL      │    │  PostgreSQL      │                   │
-│  │  catnib_editor   │    │  catnib_tm       │                   │
-│  │  schema          │    │  schema          │                   │
-│  └──────────────────┘    └──────────────────┘                   │
+│  ┌──────────────────────────────────────────┐                   │
+│  │  PostgreSQL (localhost:5432)             │                   │
+│  │  ├── catnib_editor schema                │                   │
+│  │  └── catnib_tm schema                    │                   │
+│  └──────────────────────────────────────────┘                   │
+│           │                                                     │
+│           ▼                                                     │
+│  ┌──────────────────┐                                           │
+│  │  Kafka           │  KafkaEventBus                            │
+│  │  localhost:9092  │  (async pub/sub)                          │
+│  └──────────────────┘                                           │
 │                                                                 │
-│  Desktop Mode (single process):                                 │
+│  Desktop Mode (single JVM):                                     │
 │  ┌──────────────────────────────────────────┐                   │
 │  │  Desktop Bundle (Port 8085)              │                   │
 │  │  ├── Editor Service components           │                   │
 │  │  │   └── In-Process gRPC client ────┐    │                   │
 │  │  ├── TM Service components          │    │                   │
 │  │  │   └── In-Process gRPC server ◄───┘    │                   │
-│  │  └── In-Memory Event Bus                 │                   │
+│  │  └── InMemoryEventBus (sync pub/sub)     │                   │
 │  └────────┬─────────────────────┬───────────┘                   │
 │           ▼                     ▼                               │
 │  ┌──────────────────┐  ┌──────────────────┐                     │
@@ -100,19 +110,22 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 
 ### Deployment Profiles
 
-| Profile | Database | Event Bus | Use Case |
-|---------|----------|-----------|----------|
-| `desktop` | SQLite (per-service files) | In-Memory | Electron desktop app |
-| `saas` | PostgreSQL (per-service schemas) | Kafka | Web SaaS deployment |
+| Profile | Database | Event Bus | gRPC Transport | Use Case |
+|---------|----------|-----------|----------------|----------|
+| `desktop` | SQLite (per-service files) | InMemoryEventBus | In-Process | Electron desktop app |
+| `saas` | PostgreSQL (per-service schemas) | KafkaEventBus | Network (TCP) | Web SaaS deployment |
 
 ### Key Design Patterns
 
 1. **Specifications Pattern** — Query logic is database-agnostic via Spring Data `JpaSpecificationExecutor`
-2. **Profile-Based DI** — `@Profile("desktop")` and `@Profile("saas")` for swappable implementations
-3. **Event Bus Abstraction** — `EventBus` interface with `InMemoryEventBus` and `KafkaEventBus` implementations
-4. **Early Flyway Initialization** — Migrations run before JPA validation via `EarlyFlywayInitializer`
-5. **Proto-First Contracts** — gRPC services defined in `.proto` files, Java stubs generated at build time
-6. **In-Process gRPC** — Desktop mode uses `InProcessServerBuilder`/`InProcessChannelBuilder` for same-JVM gRPC; SaaS mode uses network transport
+2. **Profile-Based DI** — `@Profile("desktop")` and `@Profile("saas")` swap infrastructure implementations
+3. **Event Bus Abstraction** — `EventBus` interface with `InMemoryEventBus` and `KafkaEventBus`
+4. **Structured Events** — `DomainEvent` record with `eventType`, `aggregateId`, `timestamp`, `payload`
+5. **Early Flyway Initialization** — `EarlyFlywayInitializer` runs migrations before JPA validation
+6. **Proto-First Contracts** — gRPC services defined in `.proto` files, Java stubs generated at build time
+7. **In-Process gRPC** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` for same-JVM calls
+8. **Global Exception Handling** — `GlobalExceptionHandler` provides consistent `ErrorResponse` format
+9. **Type-Safe API Clients** — Orval generates React Query hooks from OpenAPI specifications
 
 ---
 
@@ -121,26 +134,28 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 ```
 proof-of-concept/
 ├── backend/                          # Gradle multi-module project
-│   ├── build.gradle                  # Root build config (versions, plugins)
+│   ├── build.gradle                  # Root build config (centralized versions)
 │   ├── settings.gradle               # Module declarations
 │   ├── gradlew / gradlew.bat         # Gradle wrapper scripts
 │   │
 │   ├── common-infrastructure/        # Shared library module
 │   │   ├── src/main/java/com/catnib/poc/common/
+│   │   │   ├── ProfileNames.java                    # Constants: DESKTOP, SAAS
 │   │   │   ├── config/
-│   │   │   │   ├── CommonInfrastructureAutoConfiguration.java  # Auto-config
-│   │   │   │   ├── DesktopDataDirInitializer.java              # Creates ~/.catnib-poc/
-│   │   │   │   ├── EarlyFlywayInitializer.java                 # Pre-JPA migrations
-│   │   │   │   └── FlywayJpaDependencyConfig.java              # Flyway→JPA ordering
+│   │   │   │   ├── CommonInfrastructureAutoConfiguration.java
+│   │   │   │   ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/
+│   │   │   │   ├── EarlyFlywayInitializer.java      # Pre-JPA migrations
+│   │   │   │   └── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
 │   │   │   ├── event/
-│   │   │   │   ├── DomainEvent.java          # Event record
-│   │   │   │   ├── EventBus.java             # Interface
-│   │   │   │   ├── InMemoryEventBus.java     # Desktop implementation
-│   │   │   │   └── KafkaEventBus.java        # SaaS implementation
-│   │   │   ├── web/
-│   │   │   │   ├── ErrorResponse.java        # Standard error format
-│   │   │   │   └── GlobalExceptionHandler.java  # Exception→HTTP mapping
-│   │   │   └── ProfileNames.java             # Constants: DESKTOP, SAAS
+│   │   │   │   ├── DomainEvent.java                 # Event record
+│   │   │   │   ├── EventBus.java                    # Interface
+│   │   │   │   ├── InMemoryEventBus.java            # @Profile("desktop")
+│   │   │   │   └── KafkaEventBus.java               # @Profile("saas")
+│   │   │   ├── grpc/
+│   │   │   │   └── GrpcServerNames.java             # In-process server names
+│   │   │   └── web/
+│   │   │       ├── ErrorResponse.java               # Standard error format
+│   │   │       └── GlobalExceptionHandler.java      # Exception→HTTP mapping
 │   │   └── src/main/resources/META-INF/spring/
 │   │       └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
 │   │
@@ -149,78 +164,83 @@ proof-of-concept/
 │   │   │   └── tm_hello.proto        # TmHelloService definition
 │   │   └── build.gradle              # Protobuf plugin config
 │   │
-│   ├── editor-service/               # Main editor service
+│   ├── editor-service/               # Editor service
 │   │   ├── src/main/java/com/catnib/poc/editor/
+│   │   │   ├── EditorServiceApplication.java
+│   │   │   ├── ProjectDataInitializer.java          # Seeds sample projects
 │   │   │   ├── domain/
-│   │   │   │   ├── Project.java              # JPA entity
-│   │   │   │   ├── ProjectRepository.java    # JPA + Specifications
-│   │   │   │   └── ProjectSpecifications.java  # Query logic
+│   │   │   │   ├── Project.java                     # JPA entity
+│   │   │   │   ├── ProjectRepository.java           # JPA + Specifications
+│   │   │   │   └── ProjectSpecifications.java       # Query logic
 │   │   │   ├── grpc/
-│   │   │   │   └── TmGrpcClient.java         # Calls TM service
-│   │   │   ├── web/
-│   │   │   │   ├── EventBusController.java   # /api/v1/events/*
-│   │   │   │   ├── GrpcProbeController.java  # /api/v1/grpc/hello
-│   │   │   │   └── ProjectController.java    # /api/v1/projects
-│   │   │   ├── EditorServiceApplication.java # Spring Boot main
-│   │   │   └── ProjectDataInitializer.java   # Seed data on startup
-│   │   ├── src/main/resources/
-│   │   │   ├── application.yml               # SaaS config (default)
-│   │   │   └── db/migration/
-│   │   │       ├── postgresql/editor/V1__create_projects.sql
-│   │   │       └── sqlite/editor/V1__create_projects.sql
-│   │   └── build.gradle
+│   │   │   │   ├── GrpcClientConfig.java            # Profile-aware channel
+│   │   │   │   └── TmGrpcClient.java                # Calls TM service
+│   │   │   └── web/
+│   │   │       ├── EventBusController.java          # /api/v1/events/*
+│   │   │       ├── GrpcProbeController.java         # /api/v1/grpc/hello
+│   │   │       └── ProjectController.java           # /api/v1/projects
+│   │   └── src/main/resources/
+│   │       ├── application.yml                      # SaaS config (default)
+│   │       └── db/migration/
+│   │           ├── postgresql/editor/V1__create_projects.sql
+│   │           └── sqlite/editor/V1__create_projects.sql
 │   │
 │   ├── tm-service/                   # Translation memory service
 │   │   ├── src/main/java/com/catnib/poc/tm/
+│   │   │   ├── TmServiceApplication.java
+│   │   │   ├── TranslationMemoryDataInitializer.java # Seeds sample TMs
 │   │   │   ├── domain/
 │   │   │   │   ├── TranslationMemory.java
 │   │   │   │   ├── TranslationMemoryRepository.java
 │   │   │   │   └── TranslationMemorySpecifications.java
 │   │   │   ├── grpc/
-│   │   │   │   ├── GrpcServerRunner.java     # Starts gRPC server
-│   │   │   │   └── TmHelloServiceImpl.java   # gRPC implementation
-│   │   │   ├── web/
-│   │   │   │   └── TranslationMemoryController.java
-│   │   │   └── TmServiceApplication.java     # Spring Boot main
-│   │   ├── src/main/resources/
-│   │   │   ├── application.yml               # SaaS config
-│   │   │   └── db/migration/
-│   │   │       ├── postgresql/tm/V1__create_translation_memories.sql
-│   │   │       └── sqlite/tm/V1__create_translation_memories.sql
-│   │   └── build.gradle
+│   │   │   │   ├── GrpcServerRunner.java            # @Profile("saas") - network
+│   │   │   │   ├── InProcessGrpcServerRunner.java   # @Profile("desktop")
+│   │   │   │   └── TmHelloServiceImpl.java          # gRPC implementation
+│   │   │   └── web/
+│   │   │       └── TranslationMemoryController.java # /api/v1/translation-memories
+│   │   └── src/main/resources/
+│   │       ├── application.yml
+│   │       └── db/migration/
+│   │           ├── postgresql/tm/V1__create_translation_memories.sql
+│   │           └── sqlite/tm/V1__create_translation_memories.sql
 │   │
 │   └── desktop-bundle/               # Combined desktop build
 │       ├── src/main/java/com/catnib/poc/desktop/
-│       │   ├── config/
-│       │   │   └── DesktopPersistenceConfig.java  # Dual EMF setup
-│       │   └── DesktopBundleApplication.java      # Spring Boot main
-│       ├── src/main/resources/
-│       │   └── application.yml                    # Desktop config
-│       └── build.gradle
+│       │   ├── DesktopBundleApplication.java        # @ComponentScan all modules
+│       │   └── config/
+│       │       └── DesktopPersistenceConfig.java    # Dual EMF setup
+│       └── src/main/resources/
+│           └── application.yml                      # Desktop config
 │
 ├── frontend/
 │   ├── web-client/                   # React SPA
 │   │   ├── src/
-│   │   │   ├── components/
-│   │   │   │   └── ErrorBoundary.tsx
 │   │   │   ├── api/
 │   │   │   │   └── generated/        # Orval-generated clients (gitignored)
-│   │   │   ├── App.tsx               # Main component
+│   │   │   │       ├── editor-service.ts
+│   │   │   │       └── tm-service.ts
+│   │   │   ├── components/
+│   │   │   │   └── ErrorBoundary.tsx
+│   │   │   ├── App.tsx               # Main component using Orval hooks
 │   │   │   ├── App.css
-│   │   │   ├── main.tsx              # Entry point
+│   │   │   ├── main.tsx              # Entry with QueryClientProvider
 │   │   │   └── index.css
 │   │   ├── orval.config.ts           # OpenAPI → TypeScript codegen
-│   │   ├── vite.config.ts            # Vite + API proxy config
+│   │   ├── vite.config.ts            # Vite + profile-aware API proxy
 │   │   ├── package.json
 │   │   └── tsconfig.json
 │   │
 │   └── desktop/                      # Electron wrapper
 │       ├── electron/
-│       │   └── main.cjs              # Electron main process
+│       │   └── main.cjs              # Backend spawn + health check
 │       ├── electron-builder.yml      # Packaging config
 │       └── package.json
 │
 ├── docker-compose.yml                # PostgreSQL + Kafka
+├── BUILD_STEPS.md                    # Build instructions
+├── ISSUES.md                         # Known issues
+├── VSCODE_DEBUGGING.md               # VS Code debugging guide
 └── README.md                         # This file
 ```
 
@@ -251,7 +271,7 @@ cd proof-of-concept/backend
 # 3. In another terminal, run the frontend
 cd ../frontend/web-client
 npm install
-npm run dev
+VITE_API_URL=http://localhost:8085 npm run dev
 
 # 4. Open http://localhost:5173 in your browser
 ```
@@ -265,17 +285,18 @@ SaaS mode runs services separately with PostgreSQL and Kafka.
 cd proof-of-concept
 docker compose up -d
 
-# 2. Run editor service (terminal 1)
+# 2. Run TM service first (terminal 1) - provides gRPC server
 cd backend
-./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
-
-# 3. Run TM service (terminal 2)
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
+
+# 3. Run editor service (terminal 2) - connects to TM via gRPC
+./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 
 # 4. Run frontend (terminal 3)
 cd ../frontend/web-client
 npm install
-VITE_API_URL=http://localhost:8080 npm run dev
+npm run generate:api  # Generate Orval clients from OpenAPI
+npm run dev
 
 # 5. Open http://localhost:5173 in your browser
 ```
@@ -309,30 +330,49 @@ Shared library providing cross-cutting concerns.
 The `EventBus` interface provides publish/subscribe messaging with profile-based implementations:
 
 ```java
-// Publishing an event
-eventBus.publish("topic.name", DomainEvent.of("ProjectCreated", projectId, Map.of("name", "Test")));
+// Publishing a structured event
+DomainEvent event = DomainEvent.of("ProjectCreated", projectId, 
+    Map.of("name", "Test Project", "createdBy", "user123"));
+eventBus.publish("projects.events", event);
 
 // Subscribing to events
-eventBus.subscribe("topic.name", event -> {
-    System.out.println("Received: " + event.eventType());
+eventBus.subscribe("projects.events", event -> {
+    log.info("Received {}: {}", event.eventType(), event.aggregateId());
 });
 ```
 
 | Implementation | Profile | Behavior |
 |----------------|---------|----------|
 | `InMemoryEventBus` | desktop | Synchronous delivery on publishing thread |
-| `KafkaEventBus` | saas | Async delivery via Kafka topics |
+| `KafkaEventBus` | saas | Async delivery via Kafka topics (JSON serialization) |
+
+#### DomainEvent Record
+
+```java
+public record DomainEvent(
+    String eventType,      // e.g., "ProjectCreated", "SegmentTranslated"
+    String aggregateId,    // ID of the entity that produced the event
+    Instant timestamp,     // When the event occurred
+    Map<String, Object> payload  // Event-specific data
+) {
+    public static DomainEvent of(String eventType, String aggregateId, Map<String, Object> payload) {
+        return new DomainEvent(eventType, aggregateId, Instant.now(), payload);
+    }
+}
+```
 
 #### Early Flyway Initialization
 
 `EarlyFlywayInitializer` runs Flyway migrations **before** Spring's ApplicationContext refresh, ensuring tables exist before Hibernate validation:
 
 ```java
-// In your main class:
+// In Application class main method:
 SpringApplication app = new SpringApplication(MyApplication.class);
 app.addInitializers(new EarlyFlywayInitializer());
 app.run(args);
 ```
+
+This is critical for desktop mode where SQLite databases are created from scratch.
 
 #### Global Exception Handler
 
@@ -355,10 +395,10 @@ The main application service managing projects and coordinating with TM service.
 
 #### Configuration
 
-| Profile | Port | Database | Config File |
-|---------|------|----------|-------------|
-| `saas` | 8080 | PostgreSQL (`catnib_editor` schema) | `application.yml` |
-| `desktop` | — | Via desktop-bundle | — |
+| Profile | Port | Database | Flyway Location |
+|---------|------|----------|-----------------|
+| `saas` | 8080 | PostgreSQL (`catnib_editor` schema) | `db/migration/postgresql/editor` |
+| `desktop` | — | Via desktop-bundle | `db/migration/sqlite/editor` |
 
 #### Domain Model
 
@@ -367,13 +407,13 @@ The main application service managing projects and coordinating with TM service.
 @Table(name = "projects")
 public class Project {
     @Id
-    private UUID id;
+    private UUID id;  // Generated in @PrePersist if null
     
-    @NotBlank
-    @Size(max = 255)
+    @NotBlank(message = "Project name is required")
+    @Size(max = 255, message = "Project name must not exceed 255 characters")
     private String name;
     
-    private Instant createdAt;
+    private Instant createdAt;  // Set in @PrePersist
 }
 ```
 
@@ -391,26 +431,28 @@ List<Project> projects = repository.findAll(spec);
 
 `TmGrpcClient` calls the TM service's gRPC endpoint. The underlying channel is profile-aware:
 
-| Profile | Channel Type | Connection |
-|---------|--------------|------------|
-| `desktop` | In-Process | Same JVM (no network) |
-| `saas` | Network | TCP to `localhost:9091` |
-
 ```java
-@Component
-public class TmGrpcClient {
-    @Autowired
-    public TmGrpcClient(@Qualifier("tmChannel") ManagedChannel channel) {
-        this.stub = TmHelloServiceGrpc.newBlockingStub(channel);
-    }
-    
-    public String sayHello(String name) {
-        HelloResponse response = stub.sayHello(
-            HelloRequest.newBuilder().setName(name).build()
-        );
-        return response.getMessage();
+@Configuration
+public class GrpcClientConfig {
+    @Bean("tmChannel")
+    ManagedChannel tmChannel(Environment environment, 
+            @Value("${tm.grpc.host:localhost}") String host,
+            @Value("${tm.grpc.port:9091}") int port) {
+        
+        if (environment.matchesProfiles("desktop")) {
+            // In-process: same JVM, no network
+            return InProcessChannelBuilder.forName(GrpcServerNames.TM_SERVICE)
+                    .directExecutor()
+                    .build();
+        } else {
+            // Network: separate JVM
+            return ManagedChannelBuilder.forAddress(host, port)
+                    .usePlaintext()
+                    .build();
+        }
     }
 }
+```
 
 ### TM Service (`tm-service`)
 
@@ -421,7 +463,7 @@ Translation memory service with gRPC server.
 | Profile | HTTP Port | gRPC Port | Database |
 |---------|-----------|-----------|----------|
 | `saas` | 8081 | 9091 | PostgreSQL (`catnib_tm` schema) |
-| `desktop` | — | — | Via desktop-bundle |
+| `desktop` | — | — (in-process) | Via desktop-bundle |
 
 #### Domain Model
 
@@ -432,13 +474,13 @@ public class TranslationMemory {
     @Id
     private UUID id;
     
-    @NotBlank
+    @NotBlank(message = "Name is required")
     private String name;
     
-    @NotBlank
+    @NotBlank(message = "Source language is required")
     private String sourceLang;  // e.g., "en-US"
     
-    @NotBlank
+    @NotBlank(message = "Target language is required")
     private String targetLang;  // e.g., "ko-KR"
     
     private Instant createdAt;
@@ -455,28 +497,17 @@ Two gRPC server implementations, activated by profile:
 | `desktop` | `InProcessGrpcServerRunner` | In-process (named `"tm-service"`) |
 
 ```java
-// SaaS mode - network server
-@Component
-@Profile("saas")
-public class GrpcServerRunner implements ApplicationRunner {
-    @Override
-    public void run(ApplicationArguments args) {
-        server = ServerBuilder.forPort(9091)
-            .addService(helloService)
-            .build().start();
-    }
-}
-
 // Desktop mode - in-process server
 @Component
 @Profile("desktop")
 public class InProcessGrpcServerRunner implements ApplicationRunner {
     @Override
-    public void run(ApplicationArguments args) {
-        server = InProcessServerBuilder.forName("tm-service")
-            .directExecutor()
-            .addService(helloService)
-            .build().start();
+    public void run(ApplicationArguments args) throws Exception {
+        server = InProcessServerBuilder.forName(GrpcServerNames.TM_SERVICE)
+                .directExecutor()
+                .addService(helloService)
+                .build().start();
+        log.info("In-process gRPC server started with name: {}", GrpcServerNames.TM_SERVICE);
     }
 }
 ```
@@ -485,6 +516,22 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
 
 Combines editor and TM service into a single Spring Boot application for desktop deployment.
 
+#### Component Scanning
+
+```java
+@SpringBootApplication
+@ComponentScan(basePackages = {
+    "com.catnib.poc.desktop",
+    "com.catnib.poc.common",
+    "com.catnib.poc.editor",
+    "com.catnib.poc.tm"
+}, excludeFilters = @ComponentScan.Filter(
+    type = FilterType.ASSIGNABLE_TYPE, 
+    classes = { EditorServiceApplication.class, TmServiceApplication.class }
+))
+public class DesktopBundleApplication { ... }
+```
+
 #### Dual Persistence Configuration
 
 `DesktopPersistenceConfig` creates two separate JPA `EntityManagerFactory` instances:
@@ -492,14 +539,19 @@ Combines editor and TM service into a single Spring Boot application for desktop
 ```java
 @Configuration
 class DesktopPersistenceConfig {
-    // Editor service uses ~/.catnib-poc/editor.db
-    @Bean
-    @Primary
+    // Editor: ~/.catnib-poc/editor.db
+    @Bean @Primary
     LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(...) { ... }
     
-    // TM service uses ~/.catnib-poc/tm.db
+    @Bean @Primary
+    JpaTransactionManager editorTransactionManager(...) { ... }
+    
+    // TM: ~/.catnib-poc/tm.db
     @Bean
     LocalContainerEntityManagerFactoryBean tmEntityManagerFactory(...) { ... }
+    
+    @Bean
+    JpaTransactionManager tmTransactionManager(...) { ... }
 }
 ```
 
@@ -508,6 +560,14 @@ class DesktopPersistenceConfig {
 ```yaml
 server:
   port: 8085
+
+spring:
+  profiles:
+    active: desktop
+  jpa:
+    database-platform: org.hibernate.community.dialect.SQLiteDialect
+    hibernate:
+      ddl-auto: validate
 
 catnib:
   datasource:
@@ -539,9 +599,11 @@ React 19 + TypeScript SPA built with Vite 7.
 | Technology | Version | Purpose |
 |------------|---------|---------|
 | React | 19.x | UI framework |
-| TypeScript | 5.9.x | Type safety |
+| TypeScript | 5.9.x | Type safety (strict mode enabled) |
 | Vite | 7.x | Dev server & bundler |
 | Orval | 6.31.x | OpenAPI → TypeScript codegen |
+| React Query | 5.x | Data fetching & caching |
+| Axios | 1.x | HTTP client for Orval |
 
 #### Running Development Server
 
@@ -561,58 +623,60 @@ The Vite dev server runs on `http://localhost:5173` and proxies `/api/*` request
 | `npm run build` | TypeScript check + production build |
 | `npm run preview` | Preview production build locally |
 | `npm run lint` | Run ESLint |
-| `npm run generate:api` | Generate TypeScript client from OpenAPI |
+| `npm run generate:api` | Generate TypeScript clients from OpenAPI |
 
 #### API Proxy Configuration
 
 ```typescript
-// vite.config.ts
+// vite.config.ts - Profile-aware proxy routing
 export default defineConfig(() => {
-  const apiTarget = process.env.VITE_API_URL || "http://localhost:8085";
-  return {
-    plugins: [react()],
-    server: {
-      proxy: {
-        "/api": {
-          target: apiTarget,
-          changeOrigin: true,
-        },
-      },
-    },
-  };
+  const apiUrl = process.env.VITE_API_URL;
+  
+  if (apiUrl) {
+    // Desktop mode: all /api goes to desktop bundle
+    proxyConfig["/api"] = { target: apiUrl, changeOrigin: true };
+  } else {
+    // SaaS mode: route by path
+    proxyConfig["/api/v1/translation-memories"] = { 
+      target: "http://localhost:8081", changeOrigin: true 
+    };
+    proxyConfig["/api"] = { 
+      target: "http://localhost:8080", changeOrigin: true 
+    };
+  }
 });
 ```
 
 | Environment | Backend URL |
 |-------------|-------------|
-| Desktop mode | `http://localhost:8085` (default) |
-| SaaS mode | Set `VITE_API_URL=http://localhost:8080` |
+| Desktop mode | `VITE_API_URL=http://localhost:8085` |
+| SaaS mode | Default (routes to Editor:8080 and TM:8081) |
 
-#### OpenAPI Client Generation
-
-Use Orval to generate TypeScript API clients from the backend's OpenAPI spec:
+#### OpenAPI Client Generation (Orval)
 
 ```bash
-# Ensure backend is running, then:
+# Ensure backend services are running, then:
 npm run generate:api
 ```
 
-Generated clients are placed in `src/api/generated/`.
+Generated clients are placed in `src/api/generated/`:
+- `editor-service.ts` — Projects, gRPC probe, Event Bus hooks
+- `tm-service.ts` — Translation Memories hooks
 
 **Orval Configuration:**
 
 ```typescript
-// orval.config.ts - Generates clients from both services
+// orval.config.ts
 export default defineConfig({
   editorService: {
-    input: "http://localhost:8080/v3/api-docs",  // Editor Service OpenAPI
+    input: "http://localhost:8080/v3/api-docs",
     output: {
       target: "./src/api/generated/editor-service.ts",
       client: "react-query",
     },
   },
   tmService: {
-    input: "http://localhost:8081/v3/api-docs",  // TM Service OpenAPI
+    input: "http://localhost:8081/v3/api-docs",
     output: {
       target: "./src/api/generated/tm-service.ts",
       client: "react-query",
@@ -621,55 +685,18 @@ export default defineConfig({
 });
 ```
 
-**Usage Example:**
+**Usage in Components:**
 
 ```tsx
-import { useGetApiV1Projects } from './api/generated/editor-service';
+import { useGetApiV1Projects, useGetApiV1GrpcHello } from './api/generated/editor-service';
 import { useGetApiV1TranslationMemories } from './api/generated/tm-service';
 
 function App() {
   const { data: projects, isLoading } = useGetApiV1Projects();
   const { data: tms } = useGetApiV1TranslationMemories();
+  const { data: grpc } = useGetApiV1GrpcHello({ name: "Vite" });
   // ...
 }
-```
-
-#### Main Component
-```tsx
-// App.tsx - Lists projects using Orval-generated React Query hooks
-import { useGetApiV1Projects } from "./api/generated/catnib";
-
-function App() {
-  const { data: projects, isLoading, error } = useGetApiV1Projects();
-
-  return (
-    <div className="app">
-      <h1>Catnib Phase 0</h1>
-      <section>
-        <h2>Projects (via Orval/React Query)</h2>
-        {isLoading && <p>Loading projects...</p>}
-        {error && <p className="error">Error: {error.message}</p>}
-        {projects && (
-          <ul>
-            {projects.map((project) => (
-              <li key={project.id}>{project.name}</li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
-}
-```
-
-**Expected UI when everything is working:**
-
-```
-Catnib Phase 0
-
-Projects (via Orval/React Query)
-• Sample Project A
-• Sample Project B
 ```
 
 #### Error Handling
@@ -680,27 +707,14 @@ The `ErrorBoundary` component catches React errors and displays a fallback UI:
 // main.tsx
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
+    <QueryClientProvider client={queryClient}>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </QueryClientProvider>
   </StrictMode>
 );
 ```
-
-#### Building for Production
-
-```bash
-# Type check + build
-npm run build
-
-# Output in dist/
-ls dist/
-# → index.html, assets/
-```
-
-The production build is used by:
-- Electron desktop app (embedded in Electron bundle)
-- SaaS web deployment (served by CDN or static host)
 
 ### Desktop (Electron) (`frontend/desktop`)
 
@@ -716,8 +730,8 @@ npm run dev
 
 This runs three processes concurrently:
 1. Backend (`desktop-bundle:bootRun`)
-2. Vite dev server
-3. Electron (connects to Vite)
+2. Vite dev server (loads from web-client)
+3. Electron (connects to Vite at localhost:5173)
 
 #### Production Mode
 
@@ -734,24 +748,16 @@ async function startBackend() {
     "--spring.profiles.active=desktop"
   ]);
   
+  // Wait for health check
   await waitForBackend("http://localhost:8085/actuator/health");
 }
-```
 
-#### Building for Distribution
-
-```bash
-# 1. Build backend JAR
-cd proof-of-concept/backend
-./gradlew :desktop-bundle:bootJar
-
-# 2. Build frontend
-cd ../frontend/web-client
-npm run build
-
-# 3. Package Electron
-cd ../desktop
-npm run electron:build
+// Graceful shutdown
+app.on("before-quit", () => {
+  if (backendProcess) {
+    backendProcess.kill("SIGTERM");
+  }
+});
 ```
 
 ---
@@ -765,8 +771,7 @@ npm run electron:build
 docker compose -f proof-of-concept/docker-compose.yml up -d
 
 # View logs
-docker compose -f proof-of-concept/docker-compose.yml logs -f postgres
-docker compose -f proof-of-concept/docker-compose.yml logs -f kafka
+docker compose -f proof-of-concept/docker-compose.yml logs -f
 
 # Stop
 docker compose -f proof-of-concept/docker-compose.yml down
@@ -774,18 +779,22 @@ docker compose -f proof-of-concept/docker-compose.yml down
 
 #### Services
 
-| Service | Port | Credentials |
-|---------|------|-------------|
-| PostgreSQL | 5432 | `catnib` / `secret` |
-| Kafka | 9092 | — |
+| Service | Image | Port | Credentials |
+|---------|-------|------|-------------|
+| PostgreSQL | `postgres:18.1` | 5432 | `catnib` / `secret` |
+| Kafka | `apache/kafka:4.1.1` | 9092 | — |
 
 #### Database Connection
 
 ```
-jdbc:postgresql://localhost:5432/catnib_poc
+JDBC URL: jdbc:postgresql://localhost:5432/catnib_poc
 Username: catnib
 Password: secret
 ```
+
+Each service uses a separate schema:
+- Editor: `catnib_editor`
+- TM: `catnib_tm`
 
 ---
 
@@ -813,6 +822,9 @@ Password: secret
 ### gRPC Services
 
 ```protobuf
+syntax = "proto3";
+package catnib.tm.v1;
+
 service TmHelloService {
   rpc SayHello(HelloRequest) returns (HelloResponse);
 }
@@ -825,6 +837,14 @@ message HelloResponse {
   string message = 1;
 }
 ```
+
+### OpenAPI / Swagger
+
+| Service | OpenAPI Spec | Swagger UI |
+|---------|--------------|------------|
+| Editor (SaaS) | http://localhost:8080/v3/api-docs | http://localhost:8080/swagger-ui.html |
+| TM (SaaS) | http://localhost:8081/v3/api-docs | http://localhost:8081/swagger-ui.html |
+| Desktop Bundle | http://localhost:8085/v3/api-docs | http://localhost:8085/swagger-ui.html |
 
 ---
 
@@ -842,6 +862,7 @@ cd proof-of-concept/backend
 ./gradlew :common-infrastructure:test
 ./gradlew :editor-service:test
 ./gradlew :tm-service:test
+./gradlew :desktop-bundle:test
 ```
 
 ### Adding a New Entity
@@ -850,7 +871,18 @@ cd proof-of-concept/backend
    ```java
    @Entity
    @Table(name = "my_entities")
-   public class MyEntity { ... }
+   public class MyEntity {
+       @Id
+       private UUID id;
+       
+       @NotBlank(message = "Name is required")
+       private String name;
+       
+       @PrePersist
+       void onCreate() {
+           if (id == null) id = UUID.randomUUID();
+       }
+   }
    ```
 
 2. **Create repository** with Specifications support:
@@ -863,8 +895,8 @@ cd proof-of-concept/backend
 3. **Create Specifications** class:
    ```java
    public class MyEntitySpecifications {
-       public static Specification<MyEntity> byField(String value) {
-           return (root, query, cb) -> cb.equal(root.get("field"), value);
+       public static Specification<MyEntity> byName(String name) {
+           return (root, query, cb) -> cb.equal(root.get("name"), name);
        }
    }
    ```
@@ -877,12 +909,21 @@ cd proof-of-concept/backend
    ```java
    @RestController
    @RequestMapping("/api/v1/my-entities")
-   public class MyEntityController { ... }
+   public class MyEntityController {
+       @Operation(operationId = "getApiV1MyEntities")
+       @GetMapping
+       List<MyEntity> list() { ... }
+   }
+   ```
+
+6. **Regenerate Orval clients** after backend restart:
+   ```bash
+   npm run generate:api
    ```
 
 ### Debugging with VS Code
 
-See [PROTOTYPE_VSCODE_DEBUGGING.md](../docs/PROTOTYPE_VSCODE_DEBUGGING.md) for VS Code launch configurations.
+See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configurations.
 
 ---
 
@@ -901,11 +942,22 @@ See [PROTOTYPE_VSCODE_DEBUGGING.md](../docs/PROTOTYPE_VSCODE_DEBUGGING.md) for V
 ```bash
 # Kafka integration test (uses Testcontainers)
 ./gradlew :common-infrastructure:test --tests "KafkaEventBusIntegrationTest"
+
+# gRPC integration tests
+./gradlew :editor-service:test --tests "SaasGrpcIntegrationTest"
+./gradlew :desktop-bundle:test --tests "DesktopGrpcIntegrationTest"
+
+# OpenAPI test
+./gradlew :editor-service:test --tests "OpenApiIntegrationTest"
 ```
 
 ### Smoke Tests (Manual)
 
 ```bash
+# Health check
+curl http://localhost:8085/actuator/health
+# → {"status":"UP"}
+
 # Projects list
 curl http://localhost:8085/api/v1/projects
 # → [{"id":"...","name":"Sample Project A",...},...]
@@ -931,9 +983,7 @@ curl http://localhost:8085/api/v1/events/last
 #### "Port already in use"
 
 ```bash
-# Find process using port
 lsof -i :8085
-# Kill it
 kill -9 <PID>
 ```
 
@@ -954,10 +1004,12 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 
 #### "gRPC call failed"
 
-In SaaS mode, ensure TM service is running first (port 9091):
+**SaaS mode:** TM service must be running first (port 9091):
 ```bash
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 ```
+
+**Desktop mode:** Check logs for `In-process gRPC server started with name: tm-service`
 
 #### "React proxy not working"
 
@@ -967,39 +1019,22 @@ Check that the backend is running on the expected port:
 
 Set `VITE_API_URL` environment variable if needed:
 ```bash
-VITE_API_URL=http://localhost:8080 npm run dev
+VITE_API_URL=http://localhost:8085 npm run dev
 ```
 
-#### "Failed to fetch" or CORS errors (Frontend)
-
-1. Ensure backend is running on expected port
-2. Check `VITE_API_URL` matches backend port
-3. Verify proxy config in `vite.config.ts`
-
-#### API client generation fails (Orval)
+#### "API client generation fails" (Orval)
 
 1. Ensure backend is running and accessible
 2. Check OpenAPI endpoint: http://localhost:8085/v3/api-docs
 3. Verify orval.config.ts has correct URL
-
-### Logs
-
-```bash
-# Backend logs (Gradle console output)
-./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop' 2>&1 | tee backend.log
-
-# Docker services
-docker compose -f proof-of-concept/docker-compose.yml logs -f
-```
 
 ---
 
 ## Next Steps
 
 After Phase 0 validation, Phase 1 builds the MVP with:
-- Document import/export (DOCX, XLSX, XLIFF, etc.)
 - Translation editor grid
-- TM matching with Levenshtein algorithm
+- TM matching with N-gram + Levenshtein algorithm
 - Termbase management
-- Multi-language data model
+- Multi-language data model with proper BCP-47 language tags
 

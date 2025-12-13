@@ -244,18 +244,107 @@ datasource:
 
 ---
 
-### 18. **Missing OpenAPI Annotations**
+### 18. **Incomplete OpenAPI Documentation**
 
 **Location:** All REST controllers
 
-**Issue:** Controllers lack OpenAPI documentation annotations:
+**Issue:** Controllers have minimal `@Operation(operationId=...)` but lack comprehensive Swagger documentation:
 
 ```java
+// Current state - minimal annotations:
+@Operation(operationId = "getApiV1Projects")  // ← Only operationId, no description
 @GetMapping
 List<Project> list(@RequestParam(name = "name", required = false) String name) {
 ```
 
-**Fix:** Add `@Operation`, `@ApiResponse`, `@Schema` annotations. This is especially important since Orval generates clients from OpenAPI.
+**Missing annotations:**
+- **`@Tag`** - Controller-level grouping (e.g., "Projects", "Translation Memories")
+- **`summary`/`description`** in `@Operation` - Human-readable endpoint documentation
+- **`@ApiResponse`** - Response codes (200, 400, 404, 500) with descriptions
+- **`@Parameter`** - Query parameter descriptions with examples
+- **`@Schema`** - Request/response body documentation
+- **`@ExampleObject`** - Sample request/response payloads for each endpoint
+
+**Expected state (example):**
+
+First, create DTOs with **type-safe example instances** (similar to Kotlin companion objects):
+
+```java
+// ProjectRequest.java - DTO with example instance
+public record ProjectRequest(
+    @NotBlank(message = "Project name is required")
+    @Schema(description = "Name of the project", example = "My Translation Project")
+    String name
+) {
+    /** Example instance for OpenAPI documentation - compile-time safe */
+    public static final ProjectRequest EXAMPLE = new ProjectRequest("My Translation Project");
+}
+
+// ProjectResponse.java - DTO with example instance
+public record ProjectResponse(
+    @Schema(description = "Unique project identifier")
+    UUID id,
+    @Schema(description = "Name of the project")
+    String name,
+    @Schema(description = "When the project was created")
+    Instant createdAt
+) {
+    /** Example instance for OpenAPI documentation - compile-time safe */
+    public static final ProjectResponse EXAMPLE = new ProjectResponse(
+        UUID.fromString("550e8400-e29b-41d4-a716-446655440000"),
+        "My Translation Project",
+        Instant.parse("2024-01-15T10:30:00Z")
+    );
+}
+```
+
+Then reference these type-safe examples in controllers:
+
+```java
+@Tag(name = "Projects", description = "Project management endpoints")
+@RestController
+@RequestMapping("/api/v1/projects")
+public class ProjectController {
+
+    @Operation(
+        operationId = "getApiV1Projects",  // ← KEEP existing operationId for frontend compatibility
+        summary = "List projects",
+        description = "Returns all projects, optionally filtered by exact name match"
+    )
+    @ApiResponse(responseCode = "200", description = "Projects retrieved successfully")
+    @GetMapping
+    List<ProjectResponse> list(
+        @Parameter(description = "Filter by exact name match", example = "My Project")
+        @RequestParam(name = "name", required = false) String name) {
+        // ...
+    }
+
+    @Operation(
+        operationId = "createApiV1Project",  // ← KEEP existing operationId
+        summary = "Create a project",
+        description = "Creates a new project with the given name"
+    )
+    @ApiResponse(responseCode = "200", description = "Project created successfully")
+    @ApiResponse(responseCode = "400", description = "Validation error",
+        content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @PostMapping
+    ProjectResponse create(@RequestBody @Valid ProjectRequest request) {
+        // ...
+    }
+}
+```
+
+> **⚠️ Important:** Do NOT use hardcoded JSON strings in `@ExampleObject(value = "...")`. If the DTO contract changes, hardcoded JSON won't trigger compiler errors, leading to stale documentation. Using `static final` example instances on DTOs ensures compile-time safety.
+
+**Why this matters:** Orval generates TypeScript clients from OpenAPI specs. Better documentation means better-typed clients with JSDoc comments, improving developer experience. The `operationId` values are used by Orval to generate function names (e.g., `useGetApiV1Projects`), so they **must not be changed**.
+
+**Fix:** Add comprehensive OpenAPI annotations to all controllers:
+1. Create DTOs with `static final EXAMPLE` instances for type-safe documentation
+2. Controller-level `@Tag` for grouping
+3. `@Operation` with `operationId` (keep existing), `summary`, and `description`
+4. `@ApiResponse` for each possible status code
+5. `@Parameter` for query/path parameters with descriptions and examples
+6. `@Schema` annotations on DTO fields with descriptions
 
 ---
 
@@ -280,6 +369,76 @@ const apiTarget = process.env.VITE_API_URL || "http://localhost:8085";
 **Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production will need it.
 
 **Fix:** Add CORS configuration with profile-based settings (more permissive for desktop, restrictive for SaaS).
+
+---
+
+### 20a. **KafkaEventBus Missing @PreDestroy Cleanup**
+
+**Location:** `common-infrastructure/KafkaEventBus.java`
+
+**Issue:** No `@PreDestroy` method to stop Kafka listener containers on shutdown:
+
+```java
+private final Map<String, KafkaMessageListenerContainer<...>> containers = new ConcurrentHashMap<>();
+// No @PreDestroy to call container.stop() on each
+```
+
+**Problem:** Listener containers may not be properly stopped during application shutdown, leading to orphaned threads or connection leaks.
+
+**Fix:** Add `@PreDestroy` method that iterates `containers.values()` and calls `stop()` on each.
+
+---
+
+### 20b. **gRPC Channel Not Properly Shutdown on Error**
+
+**Location:** `editor-service/grpc/TmGrpcClient.java`
+
+**Issue:** The `@PreDestroy` method calls `channel.shutdown()` but doesn't wait for termination:
+
+```java
+@PreDestroy
+public void shutdown() {
+    channel.shutdown();  // ← Doesn't wait for pending RPCs
+}
+```
+
+**Problem:** In-flight gRPC calls may be abruptly terminated. The `shutdown()` method returns immediately; `awaitTermination()` should be called for graceful shutdown.
+
+**Fix:** Use `channel.shutdown().awaitTermination(5, TimeUnit.SECONDS)` and handle `InterruptedException`.
+
+---
+
+### 20c. **Orval Config Points to SaaS Ports Only**
+
+**Location:** `web-client/orval.config.ts`
+
+**Issue:** Orval config hardcodes SaaS ports:
+
+```typescript
+editorService: {
+  input: "http://localhost:8080/v3/api-docs",  // ← SaaS port
+},
+tmService: {
+  input: "http://localhost:8081/v3/api-docs",  // ← SaaS port
+},
+```
+
+**Problem:** Desktop mode runs on port 8085 with merged OpenAPI spec. Developers in desktop mode must remember to run SaaS services or manually adjust config.
+
+**Fix:** Either:
+- Add a desktop-specific Orval config, OR
+- Document that SaaS services must be running for Orval generation, OR
+- Use environment variables for Orval input URLs
+
+---
+
+### 20d. **No Health Indicator for gRPC Connectivity**
+
+**Location:** `editor-service`
+
+**Issue:** No Spring Boot Actuator health indicator for gRPC connectivity to TM service. If TM service is down, the only way to discover this is via failed `/api/v1/grpc/hello` calls.
+
+**Fix:** Create a custom `HealthIndicator` that performs a lightweight gRPC health check.
 
 ---
 
@@ -337,14 +496,34 @@ test: com.catnib.poc.editor.event.InMemoryEventBusTest  // Wrong package!
 
 ---
 
+### 27a. **Electron main.cjs Uses waitForBackend with Fixed Timeout**
 
-### 27. **Frontend Missing TypeScript Strict Mode**
+**Location:** `desktop/electron/main.cjs`
 
-**Location:** `web-client/tsconfig.json`
+**Issue:** The `waitForBackend()` function has a fixed retry count and interval:
 
-**Issue:** Should verify `strict: true` is enabled for maximum type safety.
+```javascript
+async function waitForBackend(url, retries = 30, interval = 1000) {
+```
 
-**Fix:** Ensure strictest TypeScript settings.
+**Problem:** 30 seconds may not be enough on slower machines, especially cold starts. No configuration option exists.
+
+**Fix:** Make timeout configurable via environment variable or increase default.
+
+---
+
+### 27b. **No Electron Crash Recovery**
+
+**Location:** `desktop/electron/main.cjs`
+
+**Issue:** If the backend JAR crashes during runtime, Electron doesn't detect or recover:
+
+```javascript
+backendProcess = spawn("java", [...]);
+// No 'exit' or 'error' event handlers
+```
+
+**Fix:** Add `backendProcess.on('exit', ...)` handler to show error dialog or attempt restart.
 
 ---
 
@@ -375,9 +554,9 @@ test: com.catnib.poc.editor.event.InMemoryEventBusTest  // Wrong package!
 |----------|-------|----------|
 | Critical (Must Fix) | 3 | 🔴 High |
 | High Priority | 4 | 🟠 Medium-High |
-| Medium Priority | 8 | 🟡 Medium |
-| Minor (Nitpicks) | 8 | 🟢 Low |
-| **Total** | **24** | — |
+| Medium Priority | 12 | 🟡 Medium |
+| Minor (Nitpicks) | 9 | 🟢 Low |
+| **Total** | **28** | — |
 
 ---
 

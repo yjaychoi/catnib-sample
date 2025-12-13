@@ -1,4 +1,4 @@
-# Prototype VS Code / Cursor Debugging (Phase 0)
+# Proof-of-Concept VS Code / Cursor Debugging (Phase 0)
 
 Complete guide for debugging the Phase 0 proof-of-concept in VS Code or Cursor.
 
@@ -8,6 +8,7 @@ Ensure you have the following VS Code extensions installed:
 - **Extension Pack for Java** (includes Java debugger)
 - **Gradle for Java**
 - **ESLint** (for TypeScript)
+- **JavaScript Debugger** (built-in)
 
 ---
 
@@ -17,7 +18,7 @@ The workspace is configured in `.vscode/settings.json`:
 
 | Runtime | Path | Used For |
 |---------|------|----------|
-| Java 25 | `/opt/homebrew/opt/openjdk@25/...` | Prototype (default) |
+| Java 25 | `/opt/homebrew/opt/openjdk@25/...` | Proof-of-Concept (default) |
 | Node 22 | `/opt/homebrew/opt/node@22/bin` | Frontend, Electron |
 
 ```jsonc
@@ -34,7 +35,7 @@ The workspace is configured in `.vscode/settings.json`:
 
 All launch configurations are in `.vscode/launch.json`.
 
-### Prototype Configurations
+### Proof-of-Concept Configurations
 
 | Configuration | Type | Description |
 |---------------|------|-------------|
@@ -44,7 +45,7 @@ All launch configurations are in `.vscode/launch.json`.
 | `PoC: Web Client (Vite)` | Chrome | Debug React app via Chrome DevTools |
 | `PoC: Electron Main` | Node | Debug Electron main process |
 
-### Compound Configurations
+### Compound Configurations (Full Stack)
 
 | Configuration | Components | Use Case |
 |---------------|------------|----------|
@@ -55,15 +56,15 @@ All launch configurations are in `.vscode/launch.json`.
 
 ## Tasks
 
-All tasks are in `.vscode/tasks.json`.
+All tasks are defined in `.vscode/tasks.json`.
 
 ### Infrastructure Tasks
 
 | Task | Description |
 |------|-------------|
 | `PoC: Docker Compose (Postgres + Kafka)` | Start PostgreSQL and Kafka containers |
-| `PoC: Docker Logs (Postgres)` | Tail PostgreSQL logs |
-| `PoC: Docker Logs (Kafka)` | Tail Kafka logs |
+| `PoC: Docker Logs (Postgres)` | Tail PostgreSQL container logs |
+| `PoC: Docker Logs (Kafka)` | Tail Kafka container logs |
 
 ### Backend Build Tasks
 
@@ -73,23 +74,23 @@ All tasks are in `.vscode/tasks.json`.
 | `PoC: Build TM Service` | Compile tm-service classes |
 | `PoC: Build Desktop Bundle` | Compile desktop-bundle classes |
 
-### Prep Tasks (Pre-Launch Dependencies)
+### Backend Prep Tasks (Pre-Launch Dependencies)
 
-| Task | Description |
-|------|-------------|
-| `PoC: Prep Editor Service (saas)` | Docker Compose + Build Editor Service |
-| `PoC: Prep TM Service (saas)` | Docker Compose + Build TM Service |
+| Task | Dependencies | Description |
+|------|--------------|-------------|
+| `PoC: Prep Editor Service (saas)` | Docker Compose + Build Editor | Used by SaaS editor launch |
+| `PoC: Prep TM Service (saas)` | Docker Compose + Build TM | Used by SaaS TM launch |
 
 ### Frontend Tasks
 
 | Task | Description |
 |------|-------------|
 | `PoC: Vite (web-client)` | Wait for backend → Generate Orval clients → Start Vite dev server |
-| `PoC: Vite (desktop-renderer)` | Wait for backend → Generate Orval clients → Start desktop renderer |
-| `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients from OpenAPI spec |
-| `PoC: Electron Dev` | Start Electron in dev mode |
+| `PoC: Vite (desktop-renderer)` | Wait for desktop bundle → Generate Orval clients → Start Vite |
+| `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients from OpenAPI specs |
+| `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
 
-> **Note:** Full Stack launches automatically regenerate Orval clients after the backend is healthy.
+> **Note:** Full Stack launches automatically regenerate Orval clients after backends are healthy.
 > If you modify API contracts while the frontend is running, run `PoC: Generate Orval Clients` manually.
 > Vite's HMR will hot-reload the regenerated client files automatically.
 
@@ -97,57 +98,138 @@ All tasks are in `.vscode/tasks.json`.
 
 ## Debugging Workflows
 
-### Desktop Profile (SQLite + In-Memory Events)
+### Desktop Profile (SQLite + In-Memory Events + In-Process gRPC)
 
-The simplest setup for local development:
+The simplest setup for local development with a single JVM.
 
-**Option A: Single Backend + Vite (Recommended)**
+#### Option A: Single Backend + Vite (Recommended)
 
-1. Start the desktop bundle:
-   - Press `F5` → Select `PoC: Backend Desktop Bundle`
-   - Wait for "Started DesktopBundleApplication"
+1. **Start the desktop bundle:**
+   - Press `F5` → Select **`PoC: Backend Desktop Bundle`**
+   - Wait for "Started DesktopBundleApplication" in console
+   - Look for: `In-process gRPC server started with name: tm-service`
 
-2. Start the frontend:
-   - Run task: `PoC: Vite (web-client)`
-   - Or manually: `cd proof-of-concept/frontend/web-client && npm run dev`
+2. **Start the frontend:**
+   - Run task: `PoC: Vite (web-client)` (`Cmd+Shift+P` → "Tasks: Run Task")
+   - Or manually:
+     ```bash
+     cd proof-of-concept/frontend/web-client
+     VITE_API_URL=http://localhost:8085 npm run dev
+     ```
 
-3. Open browser: http://localhost:5173
+3. **Open browser:** http://localhost:5173
 
-4. Set breakpoints in:
+4. **Set breakpoints in:**
    - Java controllers (e.g., `ProjectController.java`)
+   - Java gRPC client (e.g., `TmGrpcClient.java`)
+   - Java gRPC server (e.g., `TmHelloServiceImpl.java`)
    - React components (e.g., `App.tsx` via Chrome DevTools)
 
-**Option B: Full Stack with Electron**
+**Debugging the in-process gRPC flow:**
+```
+Browser → /api/v1/grpc/hello → GrpcProbeController → TmGrpcClient → [in-process] → TmHelloServiceImpl
+```
 
-1. Press `F5` → Select `PoC: Full Stack (desktop)`
-2. Wait for all three processes to start
+Set breakpoints at:
+1. `GrpcProbeController.hello()` - HTTP entry point
+2. `TmGrpcClient.sayHello()` - gRPC client call
+3. `TmHelloServiceImpl.sayHello()` - gRPC server implementation
+
+#### Option B: Full Stack with Electron
+
+1. Press `F5` → Select **`PoC: Full Stack (Desktop)`**
+2. Wait for all processes to start (backend + Vite + Electron)
 3. Electron window opens automatically
 4. Set breakpoints in Java, React, or Electron main process
 
-### SaaS Profile (PostgreSQL + Kafka)
+### SaaS Profile (PostgreSQL + Kafka + Network gRPC)
 
-For testing the distributed architecture:
+For testing the distributed microservices architecture.
+
+#### Step-by-Step Launch Order
 
 1. **Start infrastructure:**
    - Run task: `PoC: Docker Compose (Postgres + Kafka)`
-   - Wait for containers to be healthy
+   - Wait for containers to be healthy (check with `docker compose ps`)
 
 2. **Start TM Service first (gRPC server):**
-   - Press `F5` → Select `PoC: TM Service (SaaS)`
+   - Press `F5` → Select **`PoC: TM Service (SaaS)`**
    - Wait for "Started TmServiceApplication"
+   - gRPC server starts on port 9091
 
 3. **Start Editor Service:**
-   - Press `F5` → Select `PoC: Editor Service (SaaS)`
+   - Press `F5` → Select **`PoC: Editor Service (SaaS)`**
    - Wait for "Started EditorServiceApplication"
+   - Connects to TM Service gRPC on port 9091
 
 4. **Start frontend:**
    - Run task: `PoC: Vite (web-client)`
-   - Set environment: `VITE_API_URL=http://localhost:8080`
+   - The task will wait for both services, generate Orval clients, then start Vite
+   - No `VITE_API_URL` needed (default proxy routes to both services)
 
-5. **Set breakpoints:**
-   - Editor service: `ProjectController`, `TmGrpcClient`
-   - TM service: `TranslationMemoryController`, `TmHelloServiceImpl`
-   - gRPC calls: `TmGrpcClient.sayHello()` ↔ `TmHelloServiceImpl.sayHello()`
+5. **Open browser:** http://localhost:5173
+
+**Set breakpoints for cross-service debugging:**
+- Editor service: `ProjectController`, `TmGrpcClient`
+- TM service: `TranslationMemoryController`, `TmHelloServiceImpl`
+- gRPC calls: `TmGrpcClient.sayHello()` ↔ `TmHelloServiceImpl.sayHello()`
+
+**Debugging network gRPC:**
+```
+Browser → Editor:8080/api/v1/grpc/hello → GrpcProbeController → TmGrpcClient → [network:9091] → TmHelloServiceImpl
+```
+
+#### Or Use Compound Configuration
+
+1. Press `F5` → Select **`PoC: Full Stack (SaaS)`**
+2. This launches TM Service + Editor Service + Web Client together
+3. All three are debuggable simultaneously
+
+---
+
+## Orval Client Generation
+
+### Automatic Generation (During Launch)
+
+The `PoC: Vite (web-client)` and `PoC: Vite (desktop-renderer)` tasks automatically:
+1. Wait for backend health check
+2. Run `npm run generate:api` to regenerate Orval clients
+3. Start the Vite dev server
+
+### Manual Regeneration
+
+When you modify API contracts and want to regenerate clients:
+
+1. Run task: `PoC: Generate Orval Clients`
+2. Or manually:
+   ```bash
+   cd proof-of-concept/frontend/web-client
+   npm run generate:api
+   ```
+
+### Orval Configuration
+
+```typescript
+// orval.config.ts
+export default defineConfig({
+  editorService: {
+    input: "http://localhost:8080/v3/api-docs",
+    output: {
+      target: "./src/api/generated/editor-service.ts",
+      client: "react-query",
+    },
+  },
+  tmService: {
+    input: "http://localhost:8081/v3/api-docs",
+    output: {
+      target: "./src/api/generated/tm-service.ts",
+      client: "react-query",
+    },
+  },
+});
+```
+
+**Note:** For desktop mode, Orval queries the desktop bundle on port 8085 which exposes both services' OpenAPI specs merged.
 
 ---
 
@@ -159,12 +241,21 @@ If running via Gradle CLI, add debug flags:
 
 ```bash
 ./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop' \
-  -Dorg.gradle.jvmargs='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005'
+  -Dorg.gradle.jvmargs='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005'
 ```
 
 Then attach:
-1. Press `F5` → Create new "Attach to Remote JVM" configuration
-2. Host: `localhost`, Port: `5005`
+1. Create a new launch configuration in `launch.json`:
+   ```jsonc
+   {
+     "type": "java",
+     "request": "attach",
+     "name": "Attach to Backend",
+     "hostName": "localhost",
+     "port": 5005
+   }
+   ```
+2. Press `F5` → Select "Attach to Backend"
 
 ### Electron Main Process
 
@@ -185,7 +276,10 @@ The `PoC: Electron Main` launch config uses `node` type for debugging:
 }
 ```
 
-Set breakpoints in `electron/main.cjs`.
+Set breakpoints in `electron/main.cjs`:
+- `waitForBackend()` - Health check polling
+- `startBackend()` - JAR spawning (production only)
+- `createWindow()` - Window creation
 
 ### Chrome DevTools (React)
 
@@ -208,21 +302,62 @@ Set breakpoints in `.tsx` files. Source maps are automatically resolved.
 
 ## Hot Reload
 
-### Backend
+### Backend (Spring Boot DevTools)
 
-Spring Boot with DevTools reloads classes automatically. For faster feedback:
+Spring Boot with DevTools reloads classes automatically:
 
 1. Save Java file → DevTools detects change
 2. Application context reloads (2-5 seconds)
 3. Next request uses new code
 
-### Frontend
+**Tip:** Keep the console visible to see reload messages.
 
-Vite provides HMR (Hot Module Replacement):
+### Frontend (Vite HMR)
+
+Vite provides Hot Module Replacement:
 
 1. Save `.tsx`/`.css` file
 2. Browser updates instantly (<100ms)
 3. React state is preserved
+
+**Orval clients:** After regenerating with `npm run generate:api`, Vite HMR hot-reloads the generated files without full page refresh.
+
+---
+
+## Debugging Tests
+
+### Running Tests with Debugger
+
+1. Open a test file (e.g., `DesktopGrpcIntegrationTest.java`)
+2. Click the green play button next to a test method
+3. Select "Debug Test"
+4. Breakpoints in test code and application code are hit
+
+### Key Test Classes
+
+| Test | Module | What It Tests |
+|------|--------|---------------|
+| `ProfileConditionsTest` | common-infrastructure | EventBus profile selection |
+| `KafkaEventBusIntegrationTest` | common-infrastructure | Kafka with Testcontainers |
+| `GlobalExceptionHandlerTest` | common-infrastructure | Exception handling |
+| `TmGrpcClientTest` | editor-service | gRPC client with mock server |
+| `SaasGrpcIntegrationTest` | editor-service | Network gRPC with mock server |
+| `OpenApiIntegrationTest` | editor-service | OpenAPI spec accessibility |
+| `TmHelloServiceImplTest` | tm-service | gRPC service implementation |
+| `DesktopGrpcIntegrationTest` | desktop-bundle | In-process gRPC integration |
+
+### Running All Tests
+
+```bash
+cd proof-of-concept/backend
+./gradlew test
+```
+
+### Running Specific Test
+
+```bash
+./gradlew :desktop-bundle:test --tests "DesktopGrpcIntegrationTest"
+```
 
 ---
 
@@ -232,8 +367,8 @@ Vite provides HMR (Hot Module Replacement):
 
 Ensure the project is imported correctly:
 1. `Cmd+Shift+P` → "Java: Clean Java Language Server Workspace"
-2. Reload window
-3. Wait for Gradle sync to complete
+2. Reload window (`Cmd+Shift+P` → "Developer: Reload Window")
+3. Wait for Gradle sync to complete (watch status bar)
 
 ### "Port already in use"
 
@@ -244,29 +379,30 @@ kill -9 <PID>
 
 ### "Breakpoint not hit" (Java)
 
-1. Ensure you're debugging the correct configuration (desktop vs saas)
+1. Ensure you're debugging the correct configuration (desktop vs saas profile)
 2. Check that the class is in the correct module's classpath
-3. Verify the JAR was built with debug info: `./gradlew :module:classes`
+3. Verify the code was compiled: `./gradlew :module:classes`
+4. Check if the code path is actually executed
 
 ### "Breakpoint not hit" (React)
 
 1. Ensure Vite is running before launching Chrome debugger
-2. Check source maps are enabled in `tsconfig.json`
+2. Check source maps are enabled in `tsconfig.json` (they are by default)
 3. Verify `webRoot` in launch config matches your source directory
+4. Check browser DevTools → Sources → your file is listed
 
 ### "gRPC call fails"
 
 **In SaaS mode:**
-TM service must be running before Editor service (gRPC server on port 9091):
-1. Start `PoC: TM Service (SaaS)` first
-2. Wait for "Started" message
-3. Then start `PoC: Editor Service (SaaS)`
+- TM service must be running before Editor service
+- Check TM service logs for "gRPC server started on port 9091"
+- Verify no port conflicts on 9091
 
 **In Desktop mode:**
-gRPC uses in-process transport (no network). If gRPC fails:
-1. Check logs for `Started in-process gRPC server: tm-service`
-2. Ensure `@Profile("desktop")` is active
-3. Both services must be included via `@ComponentScan` in `DesktopBundleApplication`
+- gRPC uses in-process transport (no network ports)
+- Check logs for "In-process gRPC server started with name: tm-service"
+- Ensure `@Profile("desktop")` is active
+- Verify `InProcessGrpcServerRunner` and `GrpcClientConfig` are both loaded
 
 ### "Docker containers not starting"
 
@@ -276,33 +412,74 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 docker compose -f proof-of-concept/docker-compose.yml logs
 ```
 
+### "Orval generation fails"
+
+1. Ensure backend services are running and accessible
+2. Check OpenAPI endpoints:
+   - Desktop: http://localhost:8085/v3/api-docs
+   - SaaS Editor: http://localhost:8080/v3/api-docs
+   - SaaS TM: http://localhost:8081/v3/api-docs
+3. Verify `orval.config.ts` URLs match running services
+
+### "Frontend can't connect to backend"
+
+1. Check `VITE_API_URL` environment variable matches backend port
+2. Verify proxy config in `vite.config.ts`
+3. Check browser DevTools → Network tab for failed requests
+4. Desktop mode: port 8085
+5. SaaS mode: ports 8080 (Editor) and 8081 (TM)
+
 ---
 
 ## Summary: Recommended Debug Flows
 
-### Quick Local Development
+### Quick Local Development (Desktop)
 ```
 1. F5 → PoC: Backend Desktop Bundle
-2. Task → PoC: Vite (web-client) (set VITE_API_URL=http://localhost:8085)
-3. Browser → http://localhost:5173
+2. Wait for "In-process gRPC server started with name: tm-service"
+3. Task → PoC: Vite (web-client)
+4. Browser → http://localhost:5173
 ```
 
-### Full Desktop Experience
+### Full Desktop Experience (Electron)
 ```
 1. F5 → PoC: Full Stack (Desktop)
-2. Wait for Electron window
+2. Wait for Electron window to open
 ```
 
-### Full SaaS Experience
-```
-1. F5 → PoC: Full Stack (SaaS)
-2. Wait for all services + Chrome to open
-```
-
-### SaaS Integration Testing (Manual)
+### Full SaaS Experience (Microservices)
 ```
 1. Task → PoC: Docker Compose (Postgres + Kafka)
-2. F5 → PoC: TM Service (SaaS)
-3. F5 → PoC: Editor Service (SaaS)
-4. Task → PoC: Vite (web-client)
+2. F5 → PoC: Full Stack (SaaS)
+3. Wait for Chrome to open
 ```
+
+### SaaS Integration Testing (Manual Control)
+```
+1. Task → PoC: Docker Compose (Postgres + Kafka)
+2. F5 → PoC: TM Service (SaaS)    # Start first (gRPC server)
+3. F5 → PoC: Editor Service (SaaS) # Start second (gRPC client)
+4. Task → PoC: Vite (web-client)   # Generates clients, starts Vite
+```
+
+### Debugging Specific Scenarios
+
+**Event Bus (Desktop):**
+1. Set breakpoint in `InMemoryEventBus.publish()`
+2. POST to http://localhost:8085/api/v1/events/publish
+3. Step through synchronous delivery
+
+**Event Bus (SaaS):**
+1. Set breakpoint in `KafkaEventBus.publish()` and `handleRecord()`
+2. POST to http://localhost:8080/api/v1/events/publish
+3. Observe async delivery via Kafka
+
+**gRPC Flow (Desktop):**
+1. Set breakpoints in `GrpcProbeController`, `TmGrpcClient`, `TmHelloServiceImpl`
+2. GET http://localhost:8085/api/v1/grpc/hello?name=debug
+3. Step through in-process call chain
+
+**gRPC Flow (SaaS):**
+1. Set breakpoints in Editor's `TmGrpcClient` and TM's `TmHelloServiceImpl`
+2. GET http://localhost:8080/api/v1/grpc/hello?name=debug
+3. Observe network boundary between services
