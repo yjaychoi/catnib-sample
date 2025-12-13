@@ -216,6 +216,7 @@ build/
 !.vscode/launch.json
 !.vscode/tasks.json
 !.vscode/settings.json
+!.vscode/eclipse-formatter.xml
 
 ### Gradle ###
 .gradle/
