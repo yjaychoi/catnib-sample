@@ -162,7 +162,6 @@ proof-of-concept/
 │   │   │   │   ├── GrpcProbeController.java  # /api/v1/grpc/hello
 │   │   │   │   └── ProjectController.java    # /api/v1/projects
 │   │   │   ├── EditorServiceApplication.java # Spring Boot main
-│   │   │   ├── HelloController.java          # /api/v1/ping
 │   │   │   └── ProjectDataInitializer.java   # Seed data on startup
 │   │   ├── src/main/resources/
 │   │   │   ├── application.yml               # SaaS config (default)
@@ -182,8 +181,7 @@ proof-of-concept/
 │   │   │   │   └── TmHelloServiceImpl.java   # gRPC implementation
 │   │   │   ├── web/
 │   │   │   │   └── TranslationMemoryController.java
-│   │   │   ├── TmServiceApplication.java     # Spring Boot main
-│   │   │   └── HelloController.java          # /api/v1/ping
+│   │   │   └── TmServiceApplication.java     # Spring Boot main
 │   │   ├── src/main/resources/
 │   │   │   ├── application.yml               # SaaS config
 │   │   │   └── db/migration/
@@ -599,18 +597,25 @@ Use Orval to generate TypeScript API clients from the backend's OpenAPI spec:
 npm run generate:api
 ```
 
-Generated clients are placed in `src/api/generated/catnib.ts`.
+Generated clients are placed in `src/api/generated/`.
 
 **Orval Configuration:**
 
 ```typescript
-// orval.config.ts
+// orval.config.ts - Generates clients from both services
 export default defineConfig({
-  catnib: {
-    input: "http://localhost:8085/v3/api-docs",  // OpenAPI endpoint
+  editorService: {
+    input: "http://localhost:8080/v3/api-docs",  // Editor Service OpenAPI
     output: {
-      target: "./src/api/generated/catnib.ts",
-      client: "react-query",  // Generates React Query hooks
+      target: "./src/api/generated/editor-service.ts",
+      client: "react-query",
+    },
+  },
+  tmService: {
+    input: "http://localhost:8081/v3/api-docs",  // TM Service OpenAPI
+    output: {
+      target: "./src/api/generated/tm-service.ts",
+      client: "react-query",
     },
   },
 });
@@ -619,40 +624,39 @@ export default defineConfig({
 **Usage Example:**
 
 ```tsx
-import { useGetApiV1Projects } from './api/generated/catnib';
+import { useGetApiV1Projects } from './api/generated/editor-service';
+import { useGetApiV1TranslationMemories } from './api/generated/tm-service';
 
-function ProjectList() {
+function App() {
   const { data: projects, isLoading } = useGetApiV1Projects();
-  if (isLoading) return <p>Loading...</p>;
-  return <ul>{projects?.map(p => <li key={p.id}>{p.name}</li>)}</ul>;
+  const { data: tms } = useGetApiV1TranslationMemories();
+  // ...
 }
 ```
 
 #### Main Component
-
 ```tsx
-// App.tsx - Tests REST and gRPC connectivity
+// App.tsx - Lists projects using Orval-generated React Query hooks
+import { useGetApiV1Projects } from "./api/generated/catnib";
+
 function App() {
-  const [restMessage, setRestMessage] = useState("loading...");
-  const [grpcMessage, setGrpcMessage] = useState("");
-
-  useEffect(() => {
-    // Test REST API
-    fetch("/api/v1/ping")
-      .then((res) => res.text())
-      .then(setRestMessage);  // → "editor-service-ok"
-
-    // Test gRPC via REST bridge
-    fetch("/api/v1/grpc/hello?name=Vite")
-      .then((res) => res.json())
-      .then((body) => setGrpcMessage(body.message));  // → "Hello from TM: Vite"
-  }, []);
+  const { data: projects, isLoading, error } = useGetApiV1Projects();
 
   return (
-    <div>
+    <div className="app">
       <h1>Catnib Phase 0</h1>
-      <p>REST: {restMessage}</p>
-      <p>gRPC: {grpcMessage}</p>
+      <section>
+        <h2>Projects (via Orval/React Query)</h2>
+        {isLoading && <p>Loading projects...</p>}
+        {error && <p className="error">Error: {error.message}</p>}
+        {projects && (
+          <ul>
+            {projects.map((project) => (
+              <li key={project.id}>{project.name}</li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
@@ -663,11 +667,9 @@ function App() {
 ```
 Catnib Phase 0
 
-REST Ping
-editor-service-ok
-
-gRPC via Editor → TM
-Hello from TM: Vite
+Projects (via Orval/React Query)
+• Sample Project A
+• Sample Project B
 ```
 
 #### Error Handling
@@ -793,7 +795,6 @@ Password: secret
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/editor/ping` | Health check → `"editor-service-ok"` |
 | `GET` | `/api/v1/projects` | List all projects |
 | `GET` | `/api/v1/projects?name=X` | Filter projects by name |
 | `POST` | `/api/v1/projects` | Create a project |
@@ -805,7 +806,6 @@ Password: secret
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/tm/ping` | Health check → `"tm-service-ok"` |
 | `GET` | `/api/v1/translation-memories` | List all TMs |
 | `GET` | `/api/v1/translation-memories?name=X` | Filter TMs by name |
 | `POST` | `/api/v1/translation-memories` | Create a TM |
@@ -906,10 +906,6 @@ See [PROTOTYPE_VSCODE_DEBUGGING.md](../docs/PROTOTYPE_VSCODE_DEBUGGING.md) for V
 ### Smoke Tests (Manual)
 
 ```bash
-# REST ping (desktop bundle)
-curl http://localhost:8085/api/v1/ping
-# → "editor-service-ok"
-
 # Projects list
 curl http://localhost:8085/api/v1/projects
 # → [{"id":"...","name":"Sample Project A",...},...]

@@ -3,6 +3,7 @@ package com.catnib.poc.editor.web;
 import com.catnib.poc.editor.domain.Project;
 import com.catnib.poc.editor.domain.ProjectRepository;
 import com.catnib.poc.editor.domain.ProjectSpecifications;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.data.jpa.domain.Specification;
@@ -28,6 +29,7 @@ public class ProjectController {
         this.repository = repository;
     }
 
+    @Operation(operationId = "getApiV1Projects")
     @GetMapping
     List<Project> list(@RequestParam(name = "name", required = false) String name) {
         Specification<Project> spec = null;
@@ -37,6 +39,7 @@ public class ProjectController {
         return spec == null ? repository.findAll() : repository.findAll(spec);
     }
 
+    @Operation(operationId = "createApiV1Project")
     @PostMapping
     Project create(@RequestBody @Valid Project project) {
         return repository.save(project);

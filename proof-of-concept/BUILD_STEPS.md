@@ -124,6 +124,24 @@ docker compose -f proof-of-concept/docker-compose.yml down -v
 
 ## Frontend
 
+### Prerequisites: Generate API Clients
+
+Before running the frontend, generate TypeScript API clients from backend OpenAPI specs using Orval:
+
+```bash
+cd proof-of-concept/frontend/web-client
+
+# Requires backend services to be running for OpenAPI specs:
+# - SaaS mode: Editor Service (8080) + TM Service (8081)
+# - Desktop mode: Desktop Bundle (8085)
+
+npm run generate:api
+```
+
+This generates React Query hooks in `src/api/generated/`:
+- `editor-service.ts` — From Editor Service OpenAPI
+- `tm-service.ts` — From TM Service OpenAPI
+
 ### Web Client (Vite + React)
 
 ```bash
@@ -133,9 +151,18 @@ npm run dev
 ```
 
 - **Dev Server:** http://localhost:5173
-- **API Proxy:** Forwards `/api/*` to backend (default: `http://localhost:8080` for SaaS)
+- **Generated Hooks:** Use type-safe hooks like `useGetApiV1Projects()`
 
-**For Desktop mode (connecting to desktop-bundle on 8085):**
+### API Proxy Configuration
+
+The Vite dev server proxies `/api` requests to simulate an API gateway:
+
+| Mode | Environment Variable | Routing |
+|------|---------------------|---------|
+| SaaS (default) | — | `/api/v1/translation-memories` → TM:8081, `/api/*` → Editor:8080 |
+| Desktop | `VITE_API_URL=http://localhost:8085` | All `/api/*` → Desktop Bundle |
+
+**Desktop mode example:**
 ```bash
 VITE_API_URL=http://localhost:8085 npm run dev
 ```
@@ -175,29 +202,25 @@ In production:
 After starting the backend, verify everything works:
 
 ```bash
-# REST ping (desktop bundle on 8085)
-curl http://localhost:8085/api/v1/editor/ping
-# → editor-service-ok
+# Projects list (desktop bundle on 8085)
+curl http://localhost:8085/api/v1/projects
+# → [{"id":"...","name":"Sample Project A","createdAt":"..."},...]
 
-# REST ping (SaaS editor on 8080)
-curl http://localhost:8080/api/v1/editor/ping
-# → editor-service-ok
+# Projects list (SaaS editor on 8080)
+curl http://localhost:8080/api/v1/projects
+# → [{"id":"...","name":"Sample Project A","createdAt":"..."},...]
 
-# REST ping (SaaS TM on 8081)
-curl http://localhost:8081/api/v1/tm/ping
-# → tm-service-ok
+# Translation memories list (SaaS TM on 8081)
+curl http://localhost:8081/api/v1/translation-memories
+# → []
 
 # gRPC bridge (editor → TM via REST)
 curl "http://localhost:8085/api/v1/grpc/hello?name=test"
 # → {"message":"Hello from TM: test"}
 
-# Projects list
-curl http://localhost:8085/api/v1/projects
-# → [{"id":"...","name":"Sample Project A","createdAt":"..."},...]
-
-# Translation memories list
-curl http://localhost:8085/api/v1/translation-memories
-# → []
+# Actuator health check
+curl http://localhost:8085/actuator/health
+# → {"status":"UP","groups":["liveness","readiness"]}
 
 # Event bus publish/consume (desktop mode)
 curl -X POST http://localhost:8085/api/v1/events/publish \
@@ -219,10 +242,13 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 | `PoC: Build Editor Service` | Compile editor-service |
 | `PoC: Build TM Service` | Compile tm-service |
 | `PoC: Build Desktop Bundle` | Compile desktop-bundle |
-| `PoC: Vite (web-client)` | Start Vite dev server |
+| `PoC: Vite (web-client)` | Wait for backend → Generate Orval clients → Start Vite |
+| `PoC: Generate Orval Clients` | Manually regenerate API clients after contract changes |
 | `PoC: Electron Dev` | Start Electron with backend |
 
 Run with: `Cmd+Shift+P` → `Tasks: Run Task` → Select task
+
+> **Note:** Vite's HMR will hot-reload regenerated Orval clients automatically.
 
 ---
 

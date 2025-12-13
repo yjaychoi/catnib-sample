@@ -2,6 +2,7 @@ package com.catnib.poc.editor.web;
 
 import com.catnib.poc.common.event.DomainEvent;
 import com.catnib.poc.common.event.EventBus;
+import io.swagger.v3.oas.annotations.Operation;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import jakarta.annotation.PostConstruct;
@@ -35,6 +36,7 @@ public class EventBusController {
         }
     }
 
+    @Operation(operationId = "publishApiV1Event")
     @PostMapping("/publish")
     ResponseEntity<Void> publish(@RequestBody Map<String, String> payload) {
         String message = payload.getOrDefault("message", "");
@@ -43,6 +45,7 @@ public class EventBusController {
         return ResponseEntity.accepted().build();
     }
 
+    @Operation(operationId = "getApiV1LastEvent")
     @GetMapping("/last")
     ResponseEntity<Map<String, Object>> last() {
         DomainEvent event = lastEvent.get();

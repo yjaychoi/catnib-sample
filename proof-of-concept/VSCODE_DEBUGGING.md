@@ -84,8 +84,14 @@ All tasks are in `.vscode/tasks.json`.
 
 | Task | Description |
 |------|-------------|
-| `PoC: Vite (web-client)` | Start Vite dev server |
+| `PoC: Vite (web-client)` | Wait for backend → Generate Orval clients → Start Vite dev server |
+| `PoC: Vite (desktop-renderer)` | Wait for backend → Generate Orval clients → Start desktop renderer |
+| `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients from OpenAPI spec |
 | `PoC: Electron Dev` | Start Electron in dev mode |
+
+> **Note:** Full Stack launches automatically regenerate Orval clients after the backend is healthy.
+> If you modify API contracts while the frontend is running, run `PoC: Generate Orval Clients` manually.
+> Vite's HMR will hot-reload the regenerated client files automatically.
 
 ---
 

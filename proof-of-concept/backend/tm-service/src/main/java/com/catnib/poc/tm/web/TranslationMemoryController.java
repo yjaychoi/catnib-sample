@@ -3,6 +3,7 @@ package com.catnib.poc.tm.web;
 import com.catnib.poc.tm.domain.TranslationMemory;
 import com.catnib.poc.tm.domain.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.TranslationMemorySpecifications;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.data.jpa.domain.Specification;
@@ -29,6 +30,7 @@ public class TranslationMemoryController {
         this.repository = repository;
     }
 
+    @Operation(operationId = "getApiV1TranslationMemories")
     @GetMapping
     List<TranslationMemory> list(@RequestParam(name = "name", required = false) String name) {
         Specification<TranslationMemory> spec = null;
@@ -38,6 +40,7 @@ public class TranslationMemoryController {
         return spec == null ? repository.findAll() : repository.findAll(spec);
     }
 
+    @Operation(operationId = "createApiV1TranslationMemory")
     @PostMapping
     TranslationMemory create(@RequestBody @Valid TranslationMemory tm) {
         return repository.save(tm);
