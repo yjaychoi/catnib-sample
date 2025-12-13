@@ -65,7 +65,6 @@ class ModuleDependencyRulesTest {
         noClasses().that().resideInAPackage(COMMON_PKG)
                 .should().dependOnClassesThat()
                 .resideInAnyPackage(EDITOR_PKG, TM_PKG, DESKTOP_PKG)
-                .allowEmptyShould(true)
                 .because("common-infrastructure is the base module")
                 .check(importedClasses);
     }
@@ -75,7 +74,6 @@ class ModuleDependencyRulesTest {
         noClasses().that().resideInAPackage(EDITOR_PKG)
                 .should().dependOnClassesThat()
                 .resideInAPackage(TM_PKG)
-                .allowEmptyShould(true)
                 .because("editor-service should use contracts module, not tm-service directly")
                 .check(importedClasses);
     }
@@ -85,7 +83,6 @@ class ModuleDependencyRulesTest {
         noClasses().that().resideInAPackage(TM_PKG)
                 .should().dependOnClassesThat()
                 .resideInAPackage(EDITOR_PKG)
-                .allowEmptyShould(true)
                 .because("tm-service should not depend on editor-service")
                 .check(importedClasses);
     }
@@ -95,7 +92,6 @@ class ModuleDependencyRulesTest {
         noClasses().that().resideInAnyPackage(COMMON_PKG, EDITOR_PKG, TM_PKG)
                 .should().dependOnClassesThat()
                 .resideInAPackage(DESKTOP_PKG)
-                .allowEmptyShould(true)
                 .because("only desktop-bundle module should import desktop classes")
                 .check(importedClasses);
     }
