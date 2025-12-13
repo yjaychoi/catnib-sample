@@ -1,5 +1,6 @@
 import { defineConfig, type ProxyOptions, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { resolve } from "path";
 
 /**
  * Vite Development Server Configuration
@@ -20,8 +21,9 @@ export default defineConfig((): UserConfig => {
 
   // Check for single-backend mode (desktop bundle or unified gateway)
   const apiUrl = process.env.VITE_API_URL;
+  const isDesktopMode = !!apiUrl;
 
-  if (apiUrl) {
+  if (isDesktopMode) {
     // Desktop mode or single gateway: route all /api to one backend
     proxyConfig["/api"] = { target: apiUrl, changeOrigin: true };
   } else {
@@ -40,5 +42,19 @@ export default defineConfig((): UserConfig => {
   return {
     plugins: [react()],
     server: { proxy: proxyConfig },
+    resolve: {
+      alias: [
+        {
+          // Swap the index.ts with the mode-specific index file at build time
+          find: /.*\/api\/generated(\/index)?$/,
+          replacement: resolve(
+            __dirname,
+            isDesktopMode
+              ? "./src/api/generated/index-desktop.ts"
+              : "./src/api/generated/index-saas.ts"
+          ),
+        },
+      ],
+    },
   };
 });
