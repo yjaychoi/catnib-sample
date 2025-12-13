@@ -215,23 +215,39 @@ This generates React Query hooks in `src/api/generated/`:
 - `tm-service.ts` — Translation Memories endpoints
 
 **Orval Configuration (`orval.config.ts`):**
-```typescript
-export default defineConfig({
-  editorService: {
-    input: "http://localhost:8080/v3/api-docs",
-    output: {
-      target: "./src/api/generated/editor-service.ts",
-      client: "react-query",
-    },
-  },
-  tmService: {
-    input: "http://localhost:8081/v3/api-docs",
-    output: {
-      target: "./src/api/generated/tm-service.ts",
-      client: "react-query",
-    },
-  },
-});
+```typesc// orval.config.ts
+const apiUrl = process.env.VITE_API_URL;
+
+export default defineConfig(
+  apiUrl
+    ? {
+        // Desktop mode: single backend serves all APIs
+        desktopBundle: {
+          input: `${apiUrl}/v3/api-docs`,
+          output: {
+            target: "./src/api/generated/editor-service.ts",
+            client: "react-query",
+          },
+        },
+      }
+    : {
+        // SaaS mode: separate services
+        editorService: {
+          input: "http://localhost:8080/v3/api-docs",
+          output: {
+            target: "./src/api/generated/editor-service.ts",
+            client: "react-query",
+          },
+        },
+        tmService: {
+          input: "http://localhost:8081/v3/api-docs",
+          output: {
+            target: "./src/api/generated/tm-service.ts",
+            client: "react-query",
+          },
+        },
+      }
+);
 ```
 
 ### Step 2: Run Web Client (Vite Dev Server)

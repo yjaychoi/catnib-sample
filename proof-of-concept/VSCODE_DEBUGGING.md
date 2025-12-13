@@ -211,22 +211,38 @@ When you modify API contracts and want to regenerate clients:
 
 ```typescript
 // orval.config.ts
-export default defineConfig({
-  editorService: {
-    input: "http://localhost:8080/v3/api-docs",
-    output: {
-      target: "./src/api/generated/editor-service.ts",
-      client: "react-query",
-    },
-  },
-  tmService: {
-    input: "http://localhost:8081/v3/api-docs",
-    output: {
-      target: "./src/api/generated/tm-service.ts",
-      client: "react-query",
-    },
-  },
-});
+const apiUrl = process.env.VITE_API_URL;
+
+export default defineConfig(
+  apiUrl
+    ? {
+        // Desktop mode: single backend serves all APIs
+        desktopBundle: {
+          input: `${apiUrl}/v3/api-docs`,
+          output: {
+            target: "./src/api/generated/editor-service.ts",
+            client: "react-query",
+          },
+        },
+      }
+    : {
+        // SaaS mode: separate services
+        editorService: {
+          input: "http://localhost:8080/v3/api-docs",
+          output: {
+            target: "./src/api/generated/editor-service.ts",
+            client: "react-query",
+          },
+        },
+        tmService: {
+          input: "http://localhost:8081/v3/api-docs",
+          output: {
+            target: "./src/api/generated/tm-service.ts",
+            client: "react-query",
+          },
+        },
+      }
+);
 ```
 
 **Note:** For desktop mode, Orval queries the desktop bundle on port 8085 which exposes both services' OpenAPI specs merged.

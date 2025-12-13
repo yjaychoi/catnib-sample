@@ -176,6 +176,12 @@ proof-of-concept/
 │   │   │   │   ├── GrpcClientConfig.java            # Profile-aware channel
 │   │   │   │   └── TmGrpcClient.java                # Calls TM service
 │   │   │   └── web/
+│   │   │       ├── dto/
+│   │   │       │   ├── ProjectRequest.java
+│   │   │       │   ├── ProjectResponse.java
+│   │   │       │   ├── PublishEventRequest.java
+│   │   │       │   ├── LastEventResponse.java
+│   │   │       │   └── GrpcHelloResponse.java
 │   │   │       ├── EventBusController.java          # /api/v1/events/*
 │   │   │       ├── GrpcProbeController.java         # /api/v1/grpc/hello
 │   │   │       └── ProjectController.java           # /api/v1/projects
@@ -198,6 +204,9 @@ proof-of-concept/
 │   │   │   │   ├── InProcessGrpcServerRunner.java   # @Profile("desktop")
 │   │   │   │   └── TmHelloServiceImpl.java          # gRPC implementation
 │   │   │   └── web/
+│   │   │       ├── dto/
+│   │   │       │   ├── TranslationMemoryRequest.java
+│   │   │       │   └── TranslationMemoryResponse.java
 │   │   │       └── TranslationMemoryController.java # /api/v1/translation-memories
 │   │   └── src/main/resources/
 │   │       ├── application.yml
@@ -412,12 +421,12 @@ The main application service managing projects and coordinating with TM service.
 @Table(name = "projects")
 public class Project {
     @Id
-    private UUID id;  // Generated in @PrePersist if null
+    private UUID id = UUID.randomUUID();
     
-    @NotBlank(message = "Project name is required")
-    @Size(max = 255, message = "Project name must not exceed 255 characters")
+    @Column(nullable = false)
     private String name;
     
+    @Column(name = "created_at")
     private Instant createdAt;  // Set in @PrePersist
 }
 ```
@@ -477,17 +486,18 @@ Translation memory service with gRPC server.
 @Table(name = "translation_memories")
 public class TranslationMemory {
     @Id
-    private UUID id;
+    private UUID id = UUID.randomUUID();
     
-    @NotBlank(message = "Name is required")
+    @Column(nullable = false)
     private String name;
     
-    @NotBlank(message = "Source language is required")
+    @Column(name = "source_lang", nullable = false)
     private String sourceLang;  // e.g., "en-US"
     
-    @NotBlank(message = "Target language is required")
+    @Column(name = "target_lang", nullable = false)
     private String targetLang;  // e.g., "ko-KR"
     
+    @Column(name = "created_at")
     private Instant createdAt;
 }
 ```
@@ -672,22 +682,38 @@ Generated clients are placed in `src/api/generated/`:
 
 ```typescript
 // orval.config.ts
-export default defineConfig({
-  editorService: {
-    input: "http://localhost:8080/v3/api-docs",
-    output: {
-      target: "./src/api/generated/editor-service.ts",
-      client: "react-query",
-    },
-  },
-  tmService: {
-    input: "http://localhost:8081/v3/api-docs",
-    output: {
-      target: "./src/api/generated/tm-service.ts",
-      client: "react-query",
-    },
-  },
-});
+const apiUrl = process.env.VITE_API_URL;
+
+export default defineConfig(
+  apiUrl
+    ? {
+        // Desktop mode: single backend serves all APIs
+        desktopBundle: {
+          input: `${apiUrl}/v3/api-docs`,
+          output: {
+            target: "./src/api/generated/editor-service.ts",
+            client: "react-query",
+          },
+        },
+      }
+    : {
+        // SaaS mode: separate services
+        editorService: {
+          input: "http://localhost:8080/v3/api-docs",
+          output: {
+            target: "./src/api/generated/editor-service.ts",
+            client: "react-query",
+          },
+        },
+        tmService: {
+          input: "http://localhost:8081/v3/api-docs",
+          output: {
+            target: "./src/api/generated/tm-service.ts",
+            client: "react-query",
+          },
+        },
+      }
+);
 ```
 
 **Usage in Components:**
@@ -910,18 +936,43 @@ cd proof-of-concept/backend
    - `db/migration/postgresql/<service>/V2__create_my_entities.sql`
    - `db/migration/sqlite/<service>/V2__create_my_entities.sql`
 
-5. **Create REST controller**:
+5. **Create DTOs** in `web/dto/` package:
+   ```java
+   public record MyEntityRequest(
+       @NotBlank(message = "Name is required") String name
+   ) {
+       public MyEntity toEntity() { return new MyEntity(name); }
+   }
+
+   public record MyEntityResponse(UUID id, String name, Instant createdAt) {
+       public static MyEntityResponse fromEntity(MyEntity e) {
+           return new MyEntityResponse(e.getId(), e.getName(), e.getCreatedAt());
+       }
+   }
+   ```
+
+6. **Create REST controller**:
    ```java
    @RestController
    @RequestMapping("/api/v1/my-entities")
    public class MyEntityController {
        @Operation(operationId = "getApiV1MyEntities")
        @GetMapping
-       List<MyEntity> list() { ... }
+       List<MyEntityResponse> list() { 
+           return repository.findAll().stream()
+               .map(MyEntityResponse::fromEntity)
+               .toList();
+       }
+       
+       @PostMapping
+       MyEntityResponse create(@RequestBody @Valid MyEntityRequest request) {
+           MyEntity entity = repository.save(request.toEntity());
+           return MyEntityResponse.fromEntity(entity);
+       }
    }
    ```
 
-6. **Regenerate Orval clients** after backend restart:
+7. **Regenerate Orval clients** after backend restart:
    ```bash
    npm run generate:api
    ```
