@@ -5,8 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -17,8 +16,6 @@ public class Project {
     @Id
     private UUID id;
 
-    @NotBlank(message = "Project name is required")
-    @Size(max = 255, message = "Project name must not exceed 255 characters")
     @Column(nullable = false)
     private String name;
 
