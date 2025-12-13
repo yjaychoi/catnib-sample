@@ -20,38 +20,37 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Integration test for gRPC communication in SaaS mode.
  * <p>
- * Uses Testcontainers for PostgreSQL and starts a mock gRPC server
+ * Uses H2 in-memory database and starts a mock gRPC server
  * to simulate the TM service.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles(ProfileNames.SAAS)
-@Testcontainers
 class SaasGrpcIntegrationTest {
 
     private static final int GRPC_TEST_PORT = 19091;
-
-    @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18.1")
-            .withDatabaseName("catnib_test")
-            .withUsername("test")
-            .withPassword("test");
 
     private static Server grpcServer;
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.flyway.schemas", () -> "catnib_editor");
-        registry.add("spring.datasource.hikari.schema", () -> "catnib_editor");
+        // H2 in-memory database (no Docker needed)
+        registry.add("spring.datasource.url",
+                () -> "jdbc:h2:mem:grpctest;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;" +
+                        "INIT=CREATE SCHEMA IF NOT EXISTS catnib_editor\\;SET SCHEMA catnib_editor");
+        registry.add("spring.datasource.driver-class-name", () -> "org.h2.Driver");
+        registry.add("spring.datasource.username", () -> "sa");
+        registry.add("spring.datasource.password", () -> "");
+        registry.add("spring.datasource.hikari.schema", () -> "CATNIB_EDITOR");
+        // Use Hibernate DDL instead of Flyway
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
+        registry.add("spring.jpa.database-platform", () -> "org.hibernate.dialect.H2Dialect");
+        registry.add("spring.jpa.properties.hibernate.default_schema", () -> "CATNIB_EDITOR");
+        registry.add("spring.flyway.enabled", () -> false);
+        // gRPC config
         registry.add("tm.grpc.host", () -> "localhost");
         registry.add("tm.grpc.port", () -> GRPC_TEST_PORT);
     }

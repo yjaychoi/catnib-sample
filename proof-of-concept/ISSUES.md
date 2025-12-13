@@ -12,29 +12,6 @@ However, as this is the foundation for a significant codebase, I've identified *
 
 ---
 
-## 🚨 Critical Issues (Must Fix)
-
-### 3. **Disabled/Commented-Out Test**
-
-**Location:** `desktop-bundle/DesktopIntegrationTest.java`
-
-**Issue:** The entire test is commented out with a TODO explaining SQLite/Hibernate validation issues:
-
-```java
-// TODO: Fix failing DesktopIntegrationTest
-// This test is currently failing due to SchemaManagementException with SQLite
-/*
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-...
-*/
-```
-
-**Problem:** This leaves the desktop bundle **without any integration test coverage**. The Phase 0 goal of validating desktop+SQLite isn't fully tested.
-
-**Fix:** Either fix the test or add a simpler unit test that validates the configuration loads correctly.
-
----
-
 ## ⚠️ High-Priority Issues
 
 ### 6. **No API Versioning Strategy Established**
@@ -449,7 +426,6 @@ backendProcess = spawn("java", [...]);
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| Critical (Must Fix) | 1 | 🔴 High |
 | High Priority | 4 | 🟠 Medium-High |
 | Medium Priority | 10 | 🟡 Medium |
 | Minor (Nitpicks) | 7 | 🟢 Low |
@@ -461,19 +437,17 @@ backendProcess = spawn("java", [...]);
 
 ### Immediate (Before Any Phase 1 Work)
 
-1. Fix or remove commented-out test (Critical #3)
-2. Add `@Profile` to `DesktopPersistenceConfig` (Critical #1)
-3. Document API versioning strategy (High #6)
+1. Document API versioning strategy (High #6)
 
 ### Short-term (First Week of Phase 1)
 
-4. Create DTO layer for controllers
-5. Add `package-info.java` with null-safety
-6. Add logging configuration
+2. Create DTO layer for controllers
+3. Add `package-info.java` with null-safety
+4. Add logging configuration
 
 ### Ongoing
 
-7. Add Git hooks for code quality
-8. Add OpenAPI annotations as controllers are created
+5. Add Git hooks for code quality
+6. Add OpenAPI annotations as controllers are created
 
 This detailed analysis should help establish solid conventions before the codebase grows significantly in Phase 1.
