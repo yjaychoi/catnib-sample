@@ -313,22 +313,6 @@ public class ProjectController {
 
 ---
 
-### 19. **Vite Proxy Default May Cause Confusion**
-
-**Location:** [web-client/vite.config.ts](cci:7://***REMOVED***/catnib/proof-of-concept/frontend/web-client/vite.config.ts:0:0-0:0)
-
-**Issue:** Default proxy target is desktop port (8085):
-
-```typescript
-const apiTarget = process.env.VITE_API_URL || "http://localhost:8085";
-```
-
-**Problem:** SaaS mode documentation says to set `VITE_API_URL=http://localhost:8080`, but this is easy to forget.
-
-**Fix:** Consider environment-aware defaults or better error messaging when API is unreachable.
-
----
-
 ### 20. **No CORS Configuration**
 
 **Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production will need it.
@@ -370,30 +354,6 @@ public void shutdown() {
 **Problem:** In-flight gRPC calls may be abruptly terminated. The `shutdown()` method returns immediately; `awaitTermination()` should be called for graceful shutdown.
 
 **Fix:** Use `channel.shutdown().awaitTermination(5, TimeUnit.SECONDS)` and handle `InterruptedException`.
-
----
-
-### 20c. **Orval Config Points to SaaS Ports Only**
-
-**Location:** `web-client/orval.config.ts`
-
-**Issue:** Orval config hardcodes SaaS ports:
-
-```typescript
-editorService: {
-  input: "http://localhost:8080/v3/api-docs",  // ← SaaS port
-},
-tmService: {
-  input: "http://localhost:8081/v3/api-docs",  // ← SaaS port
-},
-```
-
-**Problem:** Desktop mode runs on port 8085 with merged OpenAPI spec. Developers in desktop mode must remember to run SaaS services or manually adjust config.
-
-**Fix:** Either:
-- Add a desktop-specific Orval config, OR
-- Document that SaaS services must be running for Orval generation, OR
-- Use environment variables for Orval input URLs
 
 ---
 
@@ -491,9 +451,9 @@ backendProcess = spawn("java", [...]);
 |----------|-------|----------|
 | Critical (Must Fix) | 1 | 🔴 High |
 | High Priority | 4 | 🟠 Medium-High |
-| Medium Priority | 12 | 🟡 Medium |
+| Medium Priority | 10 | 🟡 Medium |
 | Minor (Nitpicks) | 7 | 🟢 Low |
-| **Total** | **24** | — |
+| **Total** | **23** | — |
 
 ---
 
