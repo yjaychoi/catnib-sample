@@ -15,8 +15,8 @@ class ProjectDataInitializer {
         return args -> {
             if (repository.count() == 0) {
                 repository.saveAll(List.of(
-                        new Project(null, "Sample Project A"),
-                        new Project(null, "Sample Project B")));
+                        new Project("Website Redesign"),
+                        new Project("Mobile App Localization")));
             }
         };
     }

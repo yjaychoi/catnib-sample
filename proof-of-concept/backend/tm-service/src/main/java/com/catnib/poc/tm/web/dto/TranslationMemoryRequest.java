@@ -20,6 +20,6 @@ public record TranslationMemoryRequest(
      * Converts this request to a domain entity.
      */
     public TranslationMemory toEntity() {
-        return new TranslationMemory(null, name, sourceLang, targetLang);
+        return new TranslationMemory(name, sourceLang, targetLang);
     }
 }

@@ -47,38 +47,6 @@ import org.springframework.lang.NonNullFields;
 
 ---
 
-### 9. **Entity ID Assignment Strategy is Problematic**
-
-**Location:** `Project.java`, [TranslationMemory.java](cci:7://***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/TranslationMemory.java:0:0-0:0)
-
-**Issue:** UUIDs are generated in `@PrePersist` but constructor accepts `null`:
-
-```java
-public Project(UUID id, String name) {
-    this.id = id;  // Can be null
-    this.name = name;
-}
-
-@PrePersist
-void onCreate() {
-    if (id == null) {
-        id = UUID.randomUUID();  // Generated here
-    }
-}
-```
-
-**Problems:**
-1. Constructor contract is unclear (can ID be null or not?)
-2. SQLite stores UUIDs as `BLOB(16)`, but Hibernate's default UUID type may cause issues
-3. No `@GeneratedValue` strategy specified
-
-**Fix:** Either:
-- Use `@GeneratedValue(strategy = GenerationType.UUID)` (JPA 3.1+), OR
-- Always generate UUID in constructor, OR
-- Use a factory method pattern
-
----
-
 ## 📋 Medium-Priority Issues
 
 ### 13. **Missing Logging Configuration**

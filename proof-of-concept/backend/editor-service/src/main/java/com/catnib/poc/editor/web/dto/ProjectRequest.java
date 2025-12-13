@@ -14,6 +14,6 @@ public record ProjectRequest(
      * Converts this request to a domain entity.
      */
     public Project toEntity() {
-        return new Project(null, name);
+        return new Project(name);
     }
 }

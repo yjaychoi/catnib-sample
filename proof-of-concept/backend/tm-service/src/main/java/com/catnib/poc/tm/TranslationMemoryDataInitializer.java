@@ -15,8 +15,8 @@ class TranslationMemoryDataInitializer {
         return args -> {
             if (repository.count() == 0) {
                 repository.saveAll(List.of(
-                        new TranslationMemory(null, "General TM", "en", "es"),
-                        new TranslationMemory(null, "Product TM", "en", "fr")));
+                        new TranslationMemory("English -> Spanish", "en", "es"),
+                        new TranslationMemory("English -> French", "en", "fr")));
             }
         };
     }

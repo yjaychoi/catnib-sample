@@ -14,7 +14,7 @@ import java.util.UUID;
 public class TranslationMemory {
 
     @Id
-    private UUID id;
+    private UUID id = UUID.randomUUID();
 
     @Column(nullable = false)
     private String name;
@@ -31,8 +31,7 @@ public class TranslationMemory {
     protected TranslationMemory() {
     }
 
-    public TranslationMemory(UUID id, String name, String sourceLang, String targetLang) {
-        this.id = id;
+    public TranslationMemory(String name, String sourceLang, String targetLang) {
         this.name = name;
         this.sourceLang = sourceLang;
         this.targetLang = targetLang;
@@ -60,9 +59,6 @@ public class TranslationMemory {
 
     @PrePersist
     void onCreate() {
-        if (id == null) {
-            id = UUID.randomUUID();
-        }
         if (createdAt == null) {
             createdAt = Instant.now();
         }

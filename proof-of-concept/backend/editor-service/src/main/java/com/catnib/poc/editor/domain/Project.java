@@ -14,7 +14,7 @@ import java.util.UUID;
 public class Project {
 
     @Id
-    private UUID id;
+    private UUID id = UUID.randomUUID();
 
     @Column(nullable = false)
     private String name;
@@ -25,8 +25,7 @@ public class Project {
     protected Project() {
     }
 
-    public Project(UUID id, String name) {
-        this.id = id;
+    public Project(String name) {
         this.name = name;
     }
 
@@ -44,9 +43,6 @@ public class Project {
 
     @PrePersist
     void onCreate() {
-        if (id == null) {
-            id = UUID.randomUUID();
-        }
         if (createdAt == null) {
             createdAt = Instant.now();
         }
