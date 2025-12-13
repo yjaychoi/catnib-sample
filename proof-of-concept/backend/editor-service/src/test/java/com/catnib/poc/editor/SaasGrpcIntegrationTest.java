@@ -3,9 +3,9 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.tm.contracts.HelloRequest;
-import com.catnib.poc.tm.contracts.HelloResponse;
-import com.catnib.poc.tm.contracts.TmHelloServiceGrpc;
+import com.catnib.poc.contracts.HelloRequest;
+import com.catnib.poc.contracts.HelloResponse;
+import com.catnib.poc.contracts.TmHelloServiceGrpc;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import io.grpc.stub.StreamObserver;

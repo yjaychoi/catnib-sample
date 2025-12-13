@@ -118,14 +118,15 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 ### Key Design Patterns
 
 1. **Specifications Pattern** — Query logic is database-agnostic via Spring Data `JpaSpecificationExecutor`
-2. **Profile-Based DI** — `@Profile("desktop")` and `@Profile("saas")` swap infrastructure implementations
+2. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants
 3. **Event Bus Abstraction** — `EventBus` interface with `InMemoryEventBus` and `KafkaEventBus`
 4. **Structured Events** — `DomainEvent` record with `eventType`, `aggregateId`, `timestamp`, `payload`
-5. **Early Flyway Initialization** — `EarlyFlywayInitializer` runs migrations before JPA validation
-6. **Proto-First Contracts** — gRPC services defined in `.proto` files, Java stubs generated at build time
+5. **Desktop Flyway Initialization** — `DesktopFlywayInitializer` runs multi-context SQLite migrations before JPA
+6. **Proto-First Contracts** — gRPC services defined in `.proto` files, Java stubs generated in `com.catnib.poc.contracts`
 7. **In-Process gRPC** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` for same-JVM calls
 8. **Global Exception Handling** — `GlobalExceptionHandler` provides consistent `ErrorResponse` format
 9. **Type-Safe API Clients** — Orval generates React Query hooks from OpenAPI specifications
+10. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
 
 ---
 
@@ -141,16 +142,15 @@ proof-of-concept/
 │   ├── common-infrastructure/        # Shared library module
 │   │   ├── src/main/java/com/catnib/poc/common/
 │   │   │   ├── ProfileNames.java                    # Constants: DESKTOP, SAAS
+│   │   │   ├── DesktopCondition.java                # @Conditional for desktop profile
+│   │   │   ├── SaasCondition.java                   # @Conditional for saas profile
 │   │   │   ├── config/
-│   │   │   │   ├── CommonInfrastructureAutoConfiguration.java
-│   │   │   │   ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/
-│   │   │   │   ├── EarlyFlywayInitializer.java      # Pre-JPA migrations
-│   │   │   │   └── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
+│   │   │   │   └── CommonInfrastructureAutoConfiguration.java
 │   │   │   ├── event/
 │   │   │   │   ├── DomainEvent.java                 # Event record
 │   │   │   │   ├── EventBus.java                    # Interface
-│   │   │   │   ├── InMemoryEventBus.java            # @Profile("desktop")
-│   │   │   │   └── KafkaEventBus.java               # @Profile("saas")
+│   │   │   │   ├── InMemoryEventBus.java            # @Conditional(DesktopCondition.class)
+│   │   │   │   └── KafkaEventBus.java               # @Conditional(SaasCondition.class)
 │   │   │   ├── grpc/
 │   │   │   │   └── GrpcServerNames.java             # In-process server names
 │   │   │   └── web/
@@ -209,7 +209,12 @@ proof-of-concept/
 │       ├── src/main/java/com/catnib/poc/desktop/
 │       │   ├── DesktopBundleApplication.java        # @ComponentScan all modules
 │       │   └── config/
+│       │       ├── DesktopFlywayInitializer.java    # Pre-JPA SQLite migrations
+│       │       ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/
+│       │       ├── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
 │       │       └── DesktopPersistenceConfig.java    # Dual EMF setup
+│       ├── src/test/java/.../architecture/
+│       │   └── ModuleDependencyRulesTest.java       # ArchUnit dependency tests
 │       └── src/main/resources/
 │           └── application.yml                      # Desktop config
 │
@@ -361,18 +366,18 @@ public record DomainEvent(
 }
 ```
 
-#### Early Flyway Initialization
+#### Desktop Flyway Initialization
 
-`EarlyFlywayInitializer` runs Flyway migrations **before** Spring's ApplicationContext refresh, ensuring tables exist before Hibernate validation:
+`DesktopFlywayInitializer` (in `desktop-bundle`) runs Flyway migrations **before** Spring's ApplicationContext refresh, ensuring tables exist before Hibernate validation:
 
 ```java
-// In Application class main method:
-SpringApplication app = new SpringApplication(MyApplication.class);
-app.addInitializers(new EarlyFlywayInitializer());
+// In DesktopBundleApplication main method:
+SpringApplication app = new SpringApplication(DesktopBundleApplication.class);
+app.addInitializers(new DesktopFlywayInitializer());
 app.run(args);
 ```
 
-This is critical for desktop mode where SQLite databases are created from scratch.
+This handles multi-context SQLite migrations for desktop mode. SaaS services use standard Spring Boot Flyway auto-configuration.
 
 #### Global Exception Handler
 

@@ -93,7 +93,7 @@ cd proof-of-concept/backend
 | **Flyway Tables** | `flyway_schema_history_editor`, `flyway_schema_history_tm` |
 
 **What happens on startup:**
-1. `EarlyFlywayInitializer` runs Flyway migrations before Spring context
+1. `DesktopFlywayInitializer` runs Flyway migrations before Spring context
 2. `DesktopDataDirInitializer` ensures `~/.catnib-poc/` exists
 3. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` beans
 4. `InProcessGrpcServerRunner` starts gRPC server with name `"tm-service"`
@@ -471,7 +471,7 @@ rm -rf ~/.catnib-poc/*.db
 
 ### "Flyway baseline" errors
 
-The desktop bundle uses `EarlyFlywayInitializer` to run migrations before JPA validation. If you see baseline errors, delete the database files and restart:
+The desktop bundle uses `DesktopFlywayInitializer` to run migrations before JPA validation. If you see baseline errors, delete the database files and restart:
 ```bash
 rm -rf ~/.catnib-poc/*.db
 ./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop'

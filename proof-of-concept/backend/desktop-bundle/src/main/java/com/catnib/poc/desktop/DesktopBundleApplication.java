@@ -1,6 +1,6 @@
 package com.catnib.poc.desktop;
 
-import com.catnib.poc.common.config.EarlyFlywayInitializer;
+import com.catnib.poc.desktop.config.DesktopFlywayInitializer;
 import com.catnib.poc.editor.EditorServiceApplication;
 import com.catnib.poc.tm.TmServiceApplication;
 import org.springframework.boot.SpringApplication;
@@ -22,7 +22,7 @@ public class DesktopBundleApplication {
 
     public static void main(String[] args) {
         SpringApplication app = new SpringApplication(DesktopBundleApplication.class);
-        app.addInitializers(new EarlyFlywayInitializer());
+        app.addInitializers(new DesktopFlywayInitializer());
         app.run(args);
     }
 }

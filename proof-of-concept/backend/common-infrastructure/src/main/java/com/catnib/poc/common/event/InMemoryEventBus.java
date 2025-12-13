@@ -5,8 +5,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
-import org.springframework.context.annotation.Profile;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
+import com.catnib.poc.common.DesktopCondition;
 
 /**
  * In-memory implementation of {@link EventBus} for desktop deployment.
@@ -18,7 +19,7 @@ import org.springframework.stereotype.Service;
  * operations.
  */
 @Service
-@Profile("desktop")
+@Conditional(DesktopCondition.class)
 public class InMemoryEventBus implements EventBus {
 
     private final Map<String, List<Consumer<DomainEvent>>> subscribers = new ConcurrentHashMap<>();

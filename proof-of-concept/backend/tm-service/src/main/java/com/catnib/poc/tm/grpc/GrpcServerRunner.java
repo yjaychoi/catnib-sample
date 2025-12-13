@@ -1,12 +1,13 @@
 package com.catnib.poc.tm.grpc;
 
+import com.catnib.poc.common.SaasCondition;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.context.annotation.Profile;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -14,7 +15,7 @@ import org.springframework.stereotype.Component;
  * Starts a network-bound gRPC server on the configured port.
  */
 @Component
-@Profile("saas")
+@Conditional(SaasCondition.class)
 public class GrpcServerRunner implements ApplicationRunner {
 
     private final TmHelloServiceImpl helloService;

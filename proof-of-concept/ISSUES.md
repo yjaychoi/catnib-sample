@@ -14,41 +14,6 @@ However, as this is the foundation for a significant codebase, I've identified *
 
 ## 🚨 Critical Issues (Must Fix)
 
-### 1. **Missing `@Profile` on Desktop Configuration Classes**
-
-**Location:** `desktop-bundle/DesktopPersistenceConfig.java`
-
-**Issue:** The `DesktopPersistenceConfig` class is **not profile-scoped**, but it creates dual EntityManagerFactory beans that should only exist in desktop mode.
-
-```java
-@Configuration  // ← Missing @Profile("desktop")
-class DesktopPersistenceConfig {
-```
-
-**Problem:** If this class is accidentally included in SaaS mode (via component scan), it would create conflicting bean definitions.
-
-**Fix:** Add `@Profile(ProfileNames.DESKTOP)` (though you'd need to use the literal `"desktop"` since annotations require constants).
-
----
-
-### 2. **EarlyFlywayInitializer Runs Even When No Contexts Configured**
-
-**Location:** `common-infrastructure/EarlyFlywayInitializer.java`
-
-**Issue:** In SaaS mode, this initializer runs but does nothing because `catnib.flyway.contexts` isn't set. However:
-1. Lines 44-46 silently skip without logging
-2. No clear indication why it's added to **every** application's main class
-
-```java
-if (flywayContexts.isEmpty() || datasourceContexts.isEmpty()) {
-    return;  // ← Silent exit, no logging
-}
-```
-
-**Fix:** Add trace/debug logging, or restrict to desktop profile only since SaaS uses standard Spring Boot Flyway.
-
----
-
 ### 3. **Disabled/Commented-Out Test**
 
 **Location:** `desktop-bundle/DesktopIntegrationTest.java`
@@ -452,34 +417,6 @@ tmService: {
 
 ---
 
-### 22. **Magic Strings in Code**
-
-**Issue:** Profile names, topic names, paths are scattered:
-
-```java
-@Profile("desktop")  // Should use constant
-@Profile("saas")     // Should use constant
-
-private static final String TOPIC = "poc.eventbus.echo";  // Undocumented
-```
-
-**Fix:** Centralize all magic strings. `ProfileNames` exists but isn't usable in annotations.
-
----
-
-### 23. **Test Package Structure Doesn't Match Main**
-
-**Issue:** Test classes are in different sub-packages than what they test:
-
-```
-main: com.catnib.poc.common.event.InMemoryEventBus
-test: com.catnib.poc.editor.event.InMemoryEventBusTest  // Wrong package!
-```
-
-**Fix:** Tests should mirror main package structure exactly.
-
----
-
 ### 24. **No .editorconfig File**
 
 **Issue:** No `.editorconfig` for consistent formatting across IDEs.
@@ -552,11 +489,11 @@ backendProcess = spawn("java", [...]);
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| Critical (Must Fix) | 3 | 🔴 High |
+| Critical (Must Fix) | 1 | 🔴 High |
 | High Priority | 4 | 🟠 Medium-High |
 | Medium Priority | 12 | 🟡 Medium |
-| Minor (Nitpicks) | 9 | 🟢 Low |
-| **Total** | **28** | — |
+| Minor (Nitpicks) | 7 | 🟢 Low |
+| **Total** | **24** | — |
 
 ---
 

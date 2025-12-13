@@ -1,9 +1,9 @@
 package com.catnib.poc.editor.grpc;
 
-import com.catnib.poc.tm.contracts.HelloRequest;
-import com.catnib.poc.tm.contracts.HelloResponse;
-import com.catnib.poc.tm.contracts.TmHelloServiceGrpc;
-import com.catnib.poc.tm.contracts.TmHelloServiceGrpc.TmHelloServiceBlockingStub;
+import com.catnib.poc.contracts.HelloRequest;
+import com.catnib.poc.contracts.HelloResponse;
+import com.catnib.poc.contracts.TmHelloServiceGrpc;
+import com.catnib.poc.contracts.TmHelloServiceGrpc.TmHelloServiceBlockingStub;
 import io.grpc.ManagedChannel;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -1,4 +1,4 @@
-package com.catnib.poc.common.config;
+package com.catnib.poc.desktop.config;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,19 +18,23 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 /**
- * Runs Flyway migrations before the ApplicationContext is refreshed, ensuring
- * tables exist before any JPA validation.
+ * Runs Flyway migrations for multiple SQLite databases before the
+ * ApplicationContext
+ * is refreshed, ensuring tables exist before any JPA validation.
+ * <p>
+ * This initializer reads from {@code catnib.flyway.contexts} and
+ * {@code catnib.datasource.contexts}
+ * to run migrations for each configured service (e.g., editor-service,
+ * tm-service).
+ * <p>
+ * Desktop-bundle specific: This class is only used in the desktop-bundle
+ * module.
  */
-public class EarlyFlywayInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+public class DesktopFlywayInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
     @Override
     public void initialize(ConfigurableApplicationContext applicationContext) {
         ConfigurableEnvironment env = applicationContext.getEnvironment();
-
-        // Only run for desktop profile
-        if (!env.matchesProfiles("desktop")) {
-            return;
-        }
 
         Binder binder = Binder.get(env);
 

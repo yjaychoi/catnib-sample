@@ -7,9 +7,8 @@ import org.springframework.context.annotation.Import;
 
 @AutoConfiguration
 @Import({
-        DesktopDataDirInitializer.class,
-        InMemoryEventBus.class,
-        KafkaEventBus.class
+                InMemoryEventBus.class,
+                KafkaEventBus.class
 })
 public class CommonInfrastructureAutoConfiguration {
 }

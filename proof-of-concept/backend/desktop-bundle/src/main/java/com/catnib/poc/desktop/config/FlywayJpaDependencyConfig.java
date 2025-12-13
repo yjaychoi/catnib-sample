@@ -1,4 +1,4 @@
-package com.catnib.poc.common.config;
+package com.catnib.poc.desktop.config;
 
 import java.util.Arrays;
 import org.springframework.beans.BeansException;
@@ -6,15 +6,16 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.PriorityOrdered;
 
 /**
  * Make JPA wait for Flyway by adding a depends-on to the EntityManagerFactory
  * bean definitions. Uses only standard Spring types available in Boot 4.
+ * <p>
+ * Desktop-bundle specific: No @Profile needed since this is only in
+ * desktop-bundle module.
  */
 @Configuration(proxyBeanMethods = false)
-@Profile("desktop")
 public class FlywayJpaDependencyConfig implements BeanDefinitionRegistryPostProcessor, PriorityOrdered {
 
     private static final String[] FLYWAY_BEANS = { "flywayInitializer", "flyway" };

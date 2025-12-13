@@ -1,8 +1,8 @@
 package com.catnib.poc.tm.grpc;
 
-import com.catnib.poc.tm.contracts.HelloRequest;
-import com.catnib.poc.tm.contracts.HelloResponse;
-import com.catnib.poc.tm.contracts.TmHelloServiceGrpc;
+import com.catnib.poc.contracts.HelloRequest;
+import com.catnib.poc.contracts.HelloResponse;
+import com.catnib.poc.contracts.TmHelloServiceGrpc;
 import io.grpc.stub.StreamObserver;
 import org.springframework.stereotype.Component;
 

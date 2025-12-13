@@ -1,4 +1,4 @@
-package com.catnib.poc.editor.event;
+package com.catnib.poc.common.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -401,7 +401,7 @@ kill -9 <PID>
 **In Desktop mode:**
 - gRPC uses in-process transport (no network ports)
 - Check logs for "In-process gRPC server started with name: tm-service"
-- Ensure `@Profile("desktop")` is active
+- Ensure `desktop` profile is active (components use `@Conditional(DesktopCondition.class)`)
 - Verify `InProcessGrpcServerRunner` and `GrpcClientConfig` are both loaded
 
 ### "Docker containers not starting"
@@ -465,12 +465,12 @@ docker compose -f proof-of-concept/docker-compose.yml logs
 ### Debugging Specific Scenarios
 
 **Event Bus (Desktop):**
-1. Set breakpoint in `InMemoryEventBus.publish()`
+1. Set breakpoint in `InMemoryEventBus.publish()` (uses `@Conditional(DesktopCondition.class)`)
 2. POST to http://localhost:8085/api/v1/events/publish
 3. Step through synchronous delivery
 
 **Event Bus (SaaS):**
-1. Set breakpoint in `KafkaEventBus.publish()` and `handleRecord()`
+1. Set breakpoint in `KafkaEventBus.publish()` and `handleRecord()` (uses `@Conditional(SaasCondition.class)`)
 2. POST to http://localhost:8080/api/v1/events/publish
 3. Observe async delivery via Kafka
 

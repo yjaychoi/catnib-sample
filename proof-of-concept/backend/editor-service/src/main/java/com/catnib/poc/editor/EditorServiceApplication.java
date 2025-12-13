@@ -1,6 +1,5 @@
 package com.catnib.poc.editor;
 
-import com.catnib.poc.common.config.EarlyFlywayInitializer;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -8,8 +7,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class EditorServiceApplication {
 
     public static void main(String[] args) {
-        SpringApplication app = new SpringApplication(EditorServiceApplication.class);
-        app.addInitializers(new EarlyFlywayInitializer());
-        app.run(args);
+        SpringApplication.run(EditorServiceApplication.class, args);
     }
 }

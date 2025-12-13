@@ -2,9 +2,9 @@ package com.catnib.poc.editor.grpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.tm.contracts.HelloRequest;
-import com.catnib.poc.tm.contracts.HelloResponse;
-import com.catnib.poc.tm.contracts.TmHelloServiceGrpc.TmHelloServiceImplBase;
+import com.catnib.poc.contracts.HelloRequest;
+import com.catnib.poc.contracts.HelloResponse;
+import com.catnib.poc.contracts.TmHelloServiceGrpc.TmHelloServiceImplBase;
 import io.grpc.ManagedChannel;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;

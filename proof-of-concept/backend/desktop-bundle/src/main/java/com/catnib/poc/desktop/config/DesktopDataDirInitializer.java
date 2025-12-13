@@ -1,4 +1,4 @@
-package com.catnib.poc.common.config;
+package com.catnib.poc.desktop.config;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -6,10 +6,15 @@ import java.nio.file.Path;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 
+/**
+ * Ensures the desktop data directory (~/.catnib-poc) exists before any beans
+ * are created.
+ * <p>
+ * Desktop-bundle specific: No @Profile needed since this is only in
+ * desktop-bundle module.
+ */
 @Configuration
-@Profile("desktop")
 public class DesktopDataDirInitializer {
 
     @Bean

@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.context.annotation.Profile;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ContainerProperties;
@@ -12,6 +12,7 @@ import org.springframework.kafka.listener.KafkaMessageListenerContainer;
 import org.springframework.kafka.listener.MessageListener;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.stereotype.Service;
+import com.catnib.poc.common.SaasCondition;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
@@ -24,7 +25,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
  * events asynchronously via Kafka consumer containers.
  */
 @Service
-@Profile("saas")
+@Conditional(SaasCondition.class)
 public class KafkaEventBus implements EventBus {
 
     private final KafkaTemplate<String, String> kafkaTemplate;

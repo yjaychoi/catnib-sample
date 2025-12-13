@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.grpc;
 
+import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.grpc.GrpcServerNames;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessServerBuilder;
@@ -8,7 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.context.annotation.Profile;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component;
  * @see GrpcServerNames#TM_SERVICE
  */
 @Component
-@Profile("desktop")
+@Conditional(DesktopCondition.class)
 public class InProcessGrpcServerRunner implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(InProcessGrpcServerRunner.class);
