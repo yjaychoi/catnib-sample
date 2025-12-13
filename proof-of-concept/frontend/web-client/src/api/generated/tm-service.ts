@@ -27,9 +27,15 @@ export type GetApiV1TranslationMemoriesParams = {
 name?: string;
 };
 
-export interface TranslationMemory {
+export interface TranslationMemoryResponse {
   createdAt?: string;
   id?: string;
+  name?: string;
+  sourceLang?: string;
+  targetLang?: string;
+}
+
+export interface TranslationMemoryRequest {
   /**
    * @minLength 0
    * @maxLength 255
@@ -53,7 +59,7 @@ export interface TranslationMemory {
 
 export const getApiV1TranslationMemories = (
     params?: GetApiV1TranslationMemoriesParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<TranslationMemory[]>> => {
+ ): Promise<AxiosResponse<TranslationMemoryResponse[]>> => {
     
     return axios.default.get(
       `/api/v1/translation-memories`,{
@@ -107,26 +113,26 @@ export const useGetApiV1TranslationMemories = <TData = Awaited<ReturnType<typeof
 
 
 export const createApiV1TranslationMemory = (
-    translationMemory: TranslationMemory, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<TranslationMemory>> => {
+    translationMemoryRequest: TranslationMemoryRequest, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<TranslationMemoryResponse>> => {
     
     return axios.default.post(
       `/api/v1/translation-memories`,
-      translationMemory,options
+      translationMemoryRequest,options
     );
   }
 
 
 
 export const getCreateApiV1TranslationMemoryMutationOptions = <TError = AxiosError<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemory}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemory}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext> => {
 const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
 
       
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, {data: TranslationMemory}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, {data: TranslationMemoryRequest}> = (props) => {
           const {data} = props ?? {};
 
           return  createApiV1TranslationMemory(data,axiosOptions)
@@ -138,15 +144,15 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateApiV1TranslationMemoryMutationResult = NonNullable<Awaited<ReturnType<typeof createApiV1TranslationMemory>>>
-    export type CreateApiV1TranslationMemoryMutationBody = TranslationMemory
+    export type CreateApiV1TranslationMemoryMutationBody = TranslationMemoryRequest
     export type CreateApiV1TranslationMemoryMutationError = AxiosError<unknown>
 
     export const useCreateApiV1TranslationMemory = <TError = AxiosError<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemory}, TContext>, axios?: AxiosRequestConfig}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationResult<
         Awaited<ReturnType<typeof createApiV1TranslationMemory>>,
         TError,
-        {data: TranslationMemory},
+        {data: TranslationMemoryRequest},
         TContext
       > => {
 

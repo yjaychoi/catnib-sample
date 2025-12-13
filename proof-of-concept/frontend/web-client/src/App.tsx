@@ -2,8 +2,8 @@ import {
   useGetApiV1Projects,
   useGetApiV1GrpcHello,
   useGetApiV1LastEvent,
-} from "./api/generated/editor-service";
-import { useGetApiV1TranslationMemories } from "./api/generated/tm-service";
+  useGetApiV1TranslationMemories,
+} from "./api/generated";
 import "./App.css";
 
 function App() {

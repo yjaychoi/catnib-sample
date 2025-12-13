@@ -23,23 +23,42 @@ import type {
   AxiosRequestConfig,
   AxiosResponse
 } from 'axios'
-export type GetApiV1LastEvent200 = {[key: string]: { [key: string]: unknown }};
-
-export type GetApiV1GrpcHello200 = {[key: string]: string};
-
 export type GetApiV1GrpcHelloParams = {
 name?: string;
 };
-
-export type PublishApiV1EventBody = {[key: string]: string};
 
 export type GetApiV1ProjectsParams = {
 name?: string;
 };
 
-export interface Project {
+export type GetApiV1TranslationMemoriesParams = {
+name?: string;
+};
+
+export type LastEventResponsePayload = {[key: string]: unknown};
+
+export interface LastEventResponse {
+  aggregateId?: string;
+  eventType?: string;
+  payload?: LastEventResponsePayload;
+  timestamp?: string;
+}
+
+export interface GrpcHelloResponse {
+  message?: string;
+}
+
+export interface PublishEventRequest {
+  message?: string;
+}
+
+export interface ProjectResponse {
   createdAt?: string;
   id?: string;
+  name?: string;
+}
+
+export interface ProjectRequest {
   /**
    * @minLength 0
    * @maxLength 255
@@ -47,13 +66,143 @@ export interface Project {
   name: string;
 }
 
+export interface TranslationMemoryResponse {
+  createdAt?: string;
+  id?: string;
+  name?: string;
+  sourceLang?: string;
+  targetLang?: string;
+}
+
+export interface TranslationMemoryRequest {
+  /**
+   * @minLength 0
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * @minLength 0
+   * @maxLength 10
+   */
+  sourceLang: string;
+  /**
+   * @minLength 0
+   * @maxLength 10
+   */
+  targetLang: string;
+}
 
 
 
 
+
+export const getApiV1TranslationMemories = (
+    params?: GetApiV1TranslationMemoriesParams, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<TranslationMemoryResponse[]>> => {
+    
+    return axios.default.get(
+      `/api/v1/translation-memories`,{
+    ...options,
+        params: {...params, ...options?.params},}
+    );
+  }
+
+
+export const getGetApiV1TranslationMemoriesQueryKey = (params?: GetApiV1TranslationMemoriesParams,) => {
+    return [`/api/v1/translation-memories`, ...(params ? [params]: [])] as const;
+    }
+
+    
+export const getGetApiV1TranslationMemoriesQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1TranslationMemories>>, TError = AxiosError<unknown>>(params?: GetApiV1TranslationMemoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationMemories>>, TError, TData>>, axios?: AxiosRequestConfig}
+) => {
+
+const {query: queryOptions, axios: axiosOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1TranslationMemoriesQueryKey(params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1TranslationMemories>>> = ({ signal }) => getApiV1TranslationMemories(params, { signal, ...axiosOptions });
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationMemories>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetApiV1TranslationMemoriesQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1TranslationMemories>>>
+export type GetApiV1TranslationMemoriesQueryError = AxiosError<unknown>
+
+export const useGetApiV1TranslationMemories = <TData = Awaited<ReturnType<typeof getApiV1TranslationMemories>>, TError = AxiosError<unknown>>(
+ params?: GetApiV1TranslationMemoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationMemories>>, TError, TData>>, axios?: AxiosRequestConfig}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getGetApiV1TranslationMemoriesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
+export const createApiV1TranslationMemory = (
+    translationMemoryRequest: TranslationMemoryRequest, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<TranslationMemoryResponse>> => {
+    
+    return axios.default.post(
+      `/api/v1/translation-memories`,
+      translationMemoryRequest,options
+    );
+  }
+
+
+
+export const getCreateApiV1TranslationMemoryMutationOptions = <TError = AxiosError<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext> => {
+const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, {data: TranslationMemoryRequest}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createApiV1TranslationMemory(data,axiosOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateApiV1TranslationMemoryMutationResult = NonNullable<Awaited<ReturnType<typeof createApiV1TranslationMemory>>>
+    export type CreateApiV1TranslationMemoryMutationBody = TranslationMemoryRequest
+    export type CreateApiV1TranslationMemoryMutationError = AxiosError<unknown>
+
+    export const useCreateApiV1TranslationMemory = <TError = AxiosError<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationResult<
+        Awaited<ReturnType<typeof createApiV1TranslationMemory>>,
+        TError,
+        {data: TranslationMemoryRequest},
+        TContext
+      > => {
+
+      const mutationOptions = getCreateApiV1TranslationMemoryMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    
 export const getApiV1Projects = (
     params?: GetApiV1ProjectsParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<Project[]>> => {
+ ): Promise<AxiosResponse<ProjectResponse[]>> => {
     
     return axios.default.get(
       `/api/v1/projects`,{
@@ -107,26 +256,26 @@ export const useGetApiV1Projects = <TData = Awaited<ReturnType<typeof getApiV1Pr
 
 
 export const createApiV1Project = (
-    project: Project, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<Project>> => {
+    projectRequest: ProjectRequest, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<ProjectResponse>> => {
     
     return axios.default.post(
       `/api/v1/projects`,
-      project,options
+      projectRequest,options
     );
   }
 
 
 
 export const getCreateApiV1ProjectMutationOptions = <TError = AxiosError<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: Project}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: Project}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: ProjectRequest}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: ProjectRequest}, TContext> => {
 const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
 
       
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApiV1Project>>, {data: Project}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApiV1Project>>, {data: ProjectRequest}> = (props) => {
           const {data} = props ?? {};
 
           return  createApiV1Project(data,axiosOptions)
@@ -138,15 +287,15 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateApiV1ProjectMutationResult = NonNullable<Awaited<ReturnType<typeof createApiV1Project>>>
-    export type CreateApiV1ProjectMutationBody = Project
+    export type CreateApiV1ProjectMutationBody = ProjectRequest
     export type CreateApiV1ProjectMutationError = AxiosError<unknown>
 
     export const useCreateApiV1Project = <TError = AxiosError<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: Project}, TContext>, axios?: AxiosRequestConfig}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: ProjectRequest}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationResult<
         Awaited<ReturnType<typeof createApiV1Project>>,
         TError,
-        {data: Project},
+        {data: ProjectRequest},
         TContext
       > => {
 
@@ -156,26 +305,26 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
     }
     
 export const publishApiV1Event = (
-    publishApiV1EventBody: PublishApiV1EventBody, options?: AxiosRequestConfig
+    publishEventRequest: PublishEventRequest, options?: AxiosRequestConfig
  ): Promise<AxiosResponse<void>> => {
     
     return axios.default.post(
       `/api/v1/events/publish`,
-      publishApiV1EventBody,options
+      publishEventRequest,options
     );
   }
 
 
 
 export const getPublishApiV1EventMutationOptions = <TError = AxiosError<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishApiV1EventBody}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishApiV1EventBody}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishEventRequest}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishEventRequest}, TContext> => {
 const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
 
       
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishApiV1Event>>, {data: PublishApiV1EventBody}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishApiV1Event>>, {data: PublishEventRequest}> = (props) => {
           const {data} = props ?? {};
 
           return  publishApiV1Event(data,axiosOptions)
@@ -187,15 +336,15 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
   return  { mutationFn, ...mutationOptions }}
 
     export type PublishApiV1EventMutationResult = NonNullable<Awaited<ReturnType<typeof publishApiV1Event>>>
-    export type PublishApiV1EventMutationBody = PublishApiV1EventBody
+    export type PublishApiV1EventMutationBody = PublishEventRequest
     export type PublishApiV1EventMutationError = AxiosError<unknown>
 
     export const usePublishApiV1Event = <TError = AxiosError<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishApiV1EventBody}, TContext>, axios?: AxiosRequestConfig}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishEventRequest}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationResult<
         Awaited<ReturnType<typeof publishApiV1Event>>,
         TError,
-        {data: PublishApiV1EventBody},
+        {data: PublishEventRequest},
         TContext
       > => {
 
@@ -206,7 +355,7 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
     
 export const getApiV1GrpcHello = (
     params?: GetApiV1GrpcHelloParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<GetApiV1GrpcHello200>> => {
+ ): Promise<AxiosResponse<GrpcHelloResponse>> => {
     
     return axios.default.get(
       `/api/v1/grpc/hello`,{
@@ -261,7 +410,7 @@ export const useGetApiV1GrpcHello = <TData = Awaited<ReturnType<typeof getApiV1G
 
 export const getApiV1LastEvent = (
      options?: AxiosRequestConfig
- ): Promise<AxiosResponse<GetApiV1LastEvent200>> => {
+ ): Promise<AxiosResponse<LastEventResponse>> => {
     
     return axios.default.get(
       `/api/v1/events/last`,options
