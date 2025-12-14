@@ -14,13 +14,7 @@ Purpose: Zero-context reference of Spring Boot 4.0 and Java 25 features. In this
 
 ### Major Additions
 - **Modularized Boot core**: smaller, focused modules; lowers footprint and eases selective adoption.
-- **JSpecify null-safety annotations**: pervasive nullability metadata to aid static analysis.
-```java
-@NullMarked
-class UserService {
-  String greet(@Nullable String name) { return "Hi " + (name == null ? "friend" : name); }
-}
-```
+- **JSpecify null-safety annotations**: see dedicated section below.
 - **API versioning autoconfig**: first-class support in MVC & WebFlux for versioned REST endpoints.
 ```java
 @Configuration
@@ -100,11 +94,184 @@ class TaskDecorators {
 
 ---
 
+## JSpecify Null-Safety (Spring Framework 7 / Boot 4)
+
+This codebase uses **JSpecify annotations** + **NullAway** for compile-time null-safety enforcement. **This is mandatory knowledge for all agents working on this codebase.**
+
+### Configuration (build.gradle)
+
+```groovy
+plugins {
+    id 'net.ltgt.errorprone' version '4.3.0' apply false
+    id 'net.ltgt.nullaway' version '2.3.0' apply false
+}
+
+subprojects {
+    apply plugin: 'net.ltgt.errorprone'
+    apply plugin: 'net.ltgt.nullaway'
+
+    dependencies {
+        errorprone "com.google.errorprone:error_prone_core:${versions.errorProne}"
+        errorprone "com.uber.nullaway:nullaway:${versions.nullaway}"
+        compileOnly 'org.jspecify:jspecify'  // Version from Spring Boot BOM
+    }
+
+    nullaway {
+        annotatedPackages.add('com.catnib.poc')
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.errorprone {
+            excludedPaths = '.*/build/generated/.*'
+        }
+        options.errorprone.nullaway {
+            error()
+            customContractAnnotations.add('org.springframework.lang.Contract')
+            jspecifyMode = true
+        }
+    }
+}
+```
+
+### Non-Null by Default
+
+All code in `com.catnib.poc.*` is treated as **non-null by default**. This is enforced by NullAway's `annotatedPackages` configuration (not `@NullMarked` package-info.java files, for maintainability).
+
+### Explicit Nullability with @Nullable
+
+Only annotate when null is explicitly allowed:
+
+```java
+import org.jspecify.annotations.Nullable;
+
+// Field
+private @Nullable String cached;
+
+// Method parameter
+public void setNickname(@Nullable String nickname) { ... }
+
+// Method return type
+public @Nullable User findById(UUID id) { ... }
+```
+
+**Style**: Place `@Nullable` immediately before the type on the same line (type-use annotation style).
+
+### Arrays and Varargs
+
+```java
+// Elements can be null, array cannot be null
+@Nullable Object[] array;
+
+// Elements cannot be null, array CAN be null
+Object @Nullable [] array;
+
+// Both elements AND array can be null
+@Nullable Object @Nullable [] array;
+```
+
+### Generics
+
+```java
+// List of non-null elements (default in null-marked code)
+List<String> names;
+
+// List of nullable elements
+List<@Nullable String> optionalNames;
+```
+
+⚠️ Generic type nullability is not yet fully supported by NullAway.
+
+### Nested/Fully Qualified Types
+
+Annotations must be placed **after the last dot**:
+
+```java
+Cache.@Nullable ValueWrapper wrapper;
+jakarta.validation.@Nullable Validator validator;
+```
+
+### Method Overriding
+
+JSpecify annotations are **NOT inherited** from overridden methods. Copy annotations to the overriding method:
+
+```java
+// Superclass
+public @Nullable String getName() { ... }
+
+// Subclass - MUST redeclare @Nullable
+@Override
+public @Nullable String getName() { ... }
+```
+
+### Suppressing NullAway Warnings
+
+Use `@SuppressWarnings` with documented reason for valid edge cases:
+
+```java
+// JPA no-arg constructor (fields set by Hibernate)
+@SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
+protected MyEntity() {}
+
+// Lazy initialization (e.g., InitializingBean)
+@SuppressWarnings("NullAway.Init") // Initialized in afterPropertiesSet()
+private Service service;
+
+// Dataflow analysis limitations
+@SuppressWarnings("NullAway") // Dataflow analysis limitation
+// ... code where NullAway can't detect the null check
+
+// Lambda context
+@SuppressWarnings("NullAway") // Lambda
+// ... when assertions outside lambda aren't recognized inside
+
+// Reflection
+@SuppressWarnings("NullAway") // Reflection
+// ... when reflection returns known non-null
+
+// Well-known map keys
+@SuppressWarnings("NullAway") // Well-known map keys
+// ... when Map#get is called with keys known to be present
+
+// External dependency without nullability
+@SuppressWarnings("NullAway") // Overridden method does not define nullability
+```
+
+### @Contract Annotation
+
+Spring's `@Contract` annotation helps NullAway understand method contracts:
+
+```java
+// Assert.notNull is annotated with @Contract("null, _ -> fail")
+// After successful call, NullAway knows value is non-null
+Assert.notNull(value, "Value must not be null");
+doSomethingWith(value);  // NullAway knows value is non-null here
+```
+
+### Migrating from Spring Annotations (DEPRECATED)
+
+Spring's old annotations in `org.springframework.lang` are **deprecated** in Spring Framework 7:
+- `@Nullable` → `org.jspecify.annotations.Nullable`
+- `@NonNull` → (not needed, non-null is default)
+- `@NonNullApi` → (use NullAway annotatedPackages instead)
+- `@NonNullFields` → (use NullAway annotatedPackages instead)
+
+**Key difference**: Spring annotations apply to fields/params/returns; JSpecify applies to **type usage** (more precise for arrays/generics).
+
+### Safeguard Test
+
+The codebase includes `NullSafetyConfigurationTest.java` that validates:
+- JSpecify annotations are on the classpath
+- Nullable behavior works correctly
+
+If this test fails, NullAway/JSpecify configuration is broken.
+
+---
+
 ## Spring Boot 4.0 migration gotchas (field notes)
-- Modularization fallout: many annotations/classes moved to smaller modules; when you see “cannot find symbol”, check the 4.0 Javadoc for the new package, find the providing module (e.g., `spring-boot-webtestclient`, `spring-boot-autoconfigure-classic-modules`), and add it explicitly if the starter didn’t.
-- Auto-configs are internal: public members on auto-config classes were removed; don’t extend/call them—only use them in `exclude`/`excludeName` and rely on documented extension points and properties.
-- Dependency bumps everywhere (Framework 7, Jackson 3, Hibernate 7.1, Flyway 11, Tomcat 11, Testcontainers 2): avoid hand-pinning versions already in the Boot BOM unless required; mismatched pins (e.g., Flyway 11.18.0 vs BOM’s 11.11) are a common breakage source.
-- Nullability: Boot dropped interpretation of `javax.annotations.NonNull` and `org.springframework.lang.Nullable`; JSpecify annotations are the expected nullability metadata.
+- Modularization fallout: many annotations/classes moved to smaller modules; when you see "cannot find symbol", check the 4.0 Javadoc for the new package, find the providing module (e.g., `spring-boot-webtestclient`, `spring-boot-autoconfigure-classic-modules`), and add it explicitly if the starter didn't.
+- Auto-configs are internal: public members on auto-config classes were removed; don't extend/call them—only use them in `exclude`/`excludeName` and rely on documented extension points and properties.
+- Dependency bumps everywhere (Framework 7, Jackson 3, Hibernate 7.1, Flyway 11, Tomcat 11, Testcontainers 2): avoid hand-pinning versions already in the Boot BOM unless required; mismatched pins (e.g., Flyway 11.18.0 vs BOM's 11.11) are a common breakage source.
+- **Nullability**: Boot dropped interpretation of `javax.annotations.NonNull` and `org.springframework.lang.Nullable`; JSpecify annotations are the expected nullability metadata. See dedicated section above.
 - Server/packaging removals: Undertow embedded server removed; classic uber-jar loader removed (`loaderImplementation = CLASSIC` must go); embedded Unix launch scripts removed—prefer standard packaging or the Gradle `application` plugin.
 - HTTP converters/Jackson 3: `HttpMessageConverters` bean is deprecated—use `ClientHttpMessageConvertersCustomizer`/`ServerHttpMessageConvertersCustomizer`; Jackson properties moved to `spring.jackson.json.read.*`/`spring.jackson.json.write.*`; `@JsonComponent`/`@JsonMixin` renamed to `@JacksonComponent`/`@JacksonMixin`.
 - Test support reshuffle: several test annotations now need new modules (e.g., `@AutoConfigureWebTestClient` requires `spring-boot-webtestclient`); `@AutoConfigureObservability` removed—use `@AutoConfigureMetrics` and/or `@AutoConfigureTracing`; Testcontainers 2 renamed packages/modules (all prefixed `testcontainers-`), so imports may need updating.

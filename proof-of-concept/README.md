@@ -127,6 +127,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 8. **Global Exception Handling** — `GlobalExceptionHandler` provides consistent `ErrorResponse` format
 9. **Type-Safe API Clients** — Orval generates React Query hooks from OpenAPI specifications
 10. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
+11. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations` (see `AGENTS.md`)
 
 ---
 
@@ -417,6 +418,8 @@ The main application service managing projects and coordinating with TM service.
 #### Domain Model
 
 ```java
+import org.jspecify.annotations.Nullable;
+
 @Entity
 @Table(name = "projects")
 public class Project {
@@ -427,7 +430,7 @@ public class Project {
     private String name;
     
     @Column(name = "created_at")
-    private Instant createdAt;  // Set in @PrePersist
+    private @Nullable Instant createdAt;  // Set in @PrePersist
 }
 ```
 
@@ -482,6 +485,8 @@ Translation memory service with gRPC server.
 #### Domain Model
 
 ```java
+import org.jspecify.annotations.Nullable;
+
 @Entity
 @Table(name = "translation_memories")
 public class TranslationMemory {
@@ -498,7 +503,7 @@ public class TranslationMemory {
     private String targetLang;  // e.g., "ko-KR"
     
     @Column(name = "created_at")
-    private Instant createdAt;
+    private @Nullable Instant createdAt;
 }
 ```
 
