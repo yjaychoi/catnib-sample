@@ -54,7 +54,7 @@ class KafkaEventBusIntegrationTest {
 
     @Test
     void publishAndReceive() throws Exception {
-        KafkaEventBus bus = new KafkaEventBus(kafkaTemplate, consumerFactory);
+        KafkaEventBus bus = new KafkaEventBus(kafkaTemplate, consumerFactory, "test-group");
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<DomainEvent> received = new AtomicReference<>();
 

@@ -23,6 +23,11 @@ spring:
     baseline-on-migrate: false
   kafka:
     bootstrap-servers: localhost:9092
+    consumer:
+      group-id: tm-service
+      auto-offset-reset: latest
+    producer:
+      client-id: tm-service-producer
 
 server:
   port: 8081

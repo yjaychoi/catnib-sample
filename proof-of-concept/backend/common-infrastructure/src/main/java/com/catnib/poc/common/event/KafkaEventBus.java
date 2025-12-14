@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -27,15 +28,18 @@ public class KafkaEventBus implements EventBus {
 
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ConsumerFactory<String, String> consumerFactory;
+    private final String consumerGroupId;
     private final Map<String, KafkaMessageListenerContainer<String, String>> containers =
             new ConcurrentHashMap<>();
     private final ObjectMapper objectMapper;
 
     public KafkaEventBus(
             KafkaTemplate<String, String> kafkaTemplate,
-            ConsumerFactory<String, String> consumerFactory) {
+            ConsumerFactory<String, String> consumerFactory,
+            @Value("${spring.kafka.consumer.group-id}") String consumerGroupId) {
         this.kafkaTemplate = kafkaTemplate;
         this.consumerFactory = consumerFactory;
+        this.consumerGroupId = consumerGroupId;
         this.objectMapper = new ObjectMapper();
         this.objectMapper.registerModule(new JavaTimeModule());
     }
@@ -58,6 +62,8 @@ public class KafkaEventBus implements EventBus {
     private KafkaMessageListenerContainer<String, String> startListener(
             String topic, Consumer<DomainEvent> handler) {
         ContainerProperties properties = new ContainerProperties(topic);
+        // Use injected group ID with topic suffix for independent consumption per topic
+        properties.setGroupId(consumerGroupId + "-" + topic.replace(".", "-"));
         properties.setMessageListener(
                 (MessageListener<String, String>) record -> handleRecord(record, handler));
         KafkaMessageListenerContainer<String, String> container =
