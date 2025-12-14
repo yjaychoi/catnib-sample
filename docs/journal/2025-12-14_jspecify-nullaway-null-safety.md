@@ -66,7 +66,7 @@ This means:
 
 ## Implementation
 
-### [build.gradle](***REMOVED***/catnib/proof-of-concept/backend/build.gradle)
+### [build.gradle](../../proof-of-concept/backend/build.gradle)
 
 #### Plugins
 
@@ -127,23 +127,23 @@ Added `@Nullable` annotations and `@SuppressWarnings("NullAway.Init")` as needed
 
 | Module | File | Change |
 |--------|------|--------|
-| common-infrastructure | [ErrorResponse.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/ErrorResponse.java) | `@Nullable fieldErrors` |
-| editor-service | [Project.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/Project.java) | `@Nullable createdAt`, suppress JPA constructor |
-| editor-service | [ProjectResponse.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/dto/ProjectResponse.java) | `@Nullable createdAt` |
-| editor-service | [LastEventResponse.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/dto/LastEventResponse.java) | All fields `@Nullable` |
-| editor-service | [EventBusController.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java) | `AtomicReference<@Nullable DomainEvent>` |
-| tm-service | [TranslationMemory.java](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/TranslationMemory.java) | `@Nullable createdAt`, suppress JPA constructor |
-| tm-service | [TranslationMemoryResponse.java](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/dto/TranslationMemoryResponse.java) | `@Nullable createdAt` |
-| tm-service | [GrpcServerRunner.java](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/grpc/GrpcServerRunner.java) | `@Nullable server` |
-| tm-service | [InProcessGrpcServerRunner.java](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/grpc/InProcessGrpcServerRunner.java) | `@Nullable server` |
-| desktop-bundle | [DesktopPersistenceConfig.java](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java) | `Objects.requireNonNull()` |
-| desktop-bundle | [DesktopFlywayInitializer.java](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java) | `@Nullable url` param |
+| common-infrastructure | [ErrorResponse.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/ErrorResponse.java) | `@Nullable fieldErrors` |
+| editor-service | [Project.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/Project.java) | `@Nullable createdAt`, suppress JPA constructor |
+| editor-service | [ProjectResponse.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/dto/ProjectResponse.java) | `@Nullable createdAt` |
+| editor-service | [LastEventResponse.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/dto/LastEventResponse.java) | All fields `@Nullable` |
+| editor-service | [EventBusController.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java) | `AtomicReference<@Nullable DomainEvent>` |
+| tm-service | [TranslationMemory.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/TranslationMemory.java) | `@Nullable createdAt`, suppress JPA constructor |
+| tm-service | [TranslationMemoryResponse.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/dto/TranslationMemoryResponse.java) | `@Nullable createdAt` |
+| tm-service | [GrpcServerRunner.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/grpc/GrpcServerRunner.java) | `@Nullable server` |
+| tm-service | [InProcessGrpcServerRunner.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/grpc/InProcessGrpcServerRunner.java) | `@Nullable server` |
+| desktop-bundle | [DesktopPersistenceConfig.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java) | `Objects.requireNonNull()` |
+| desktop-bundle | [DesktopFlywayInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java) | `@Nullable url` param |
 
 ---
 
 ### Safeguard Test
 
-Created [NullSafetyConfigurationTest.java](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/NullSafetyConfigurationTest.java) that validates:
+Created [NullSafetyConfigurationTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/NullSafetyConfigurationTest.java) that validates:
 - JSpecify annotations are on the classpath (`@Nullable`, `@NullMarked`, `@NullUnmarked`)
 - Nullable behavior works correctly at runtime
 

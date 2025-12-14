@@ -22,7 +22,7 @@ Several architectural issues needed addressing:
 
 ### 1. ArchUnit Dependency Tests
 
-Created [ModuleDependencyRulesTest.java](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/ModuleDependencyRulesTest.java) in `desktop-bundle` with rules:
+Created [ModuleDependencyRulesTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/ModuleDependencyRulesTest.java) in `desktop-bundle` with rules:
 
 | Rule | Purpose |
 |------|---------|
@@ -40,8 +40,8 @@ Replaced `@Profile("desktop")` and `@Profile("saas")` with `@Conditional` using 
 
 | Class | Checks |
 |-------|--------|
-| [DesktopCondition.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/DesktopCondition.java) | `ProfileNames.DESKTOP` is active |
-| [SaasCondition.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/SaasCondition.java) | `ProfileNames.SAAS` is active |
+| [DesktopCondition.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/DesktopCondition.java) | `ProfileNames.DESKTOP` is active |
+| [SaasCondition.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/SaasCondition.java) | `ProfileNames.SAAS` is active |
 
 **Updated classes:**
 
@@ -60,9 +60,9 @@ Moved from `common-infrastructure` to `desktop-bundle`:
 
 | File | Old Location | New Location |
 |------|--------------|--------------|
-| `EarlyFlywayInitializer` → `DesktopFlywayInitializer` | `common-infrastructure/.../config/` | [desktop-bundle/.../config/DesktopFlywayInitializer.java](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java) |
-| `DesktopDataDirInitializer` | `common-infrastructure/.../config/` | [desktop-bundle/.../config/DesktopDataDirInitializer.java](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopDataDirInitializer.java) |
-| `FlywayJpaDependencyConfig` | `common-infrastructure/.../config/` | [desktop-bundle/.../config/FlywayJpaDependencyConfig.java](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/FlywayJpaDependencyConfig.java) |
+| `EarlyFlywayInitializer` → `DesktopFlywayInitializer` | `common-infrastructure/.../config/` | [desktop-bundle/.../config/DesktopFlywayInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java) |
+| `DesktopDataDirInitializer` | `common-infrastructure/.../config/` | [desktop-bundle/.../config/DesktopDataDirInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopDataDirInitializer.java) |
+| `FlywayJpaDependencyConfig` | `common-infrastructure/.../config/` | [desktop-bundle/.../config/FlywayJpaDependencyConfig.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/FlywayJpaDependencyConfig.java) |
 
 **Renamed:** `EarlyFlywayInitializer` → `DesktopFlywayInitializer` (clearer purpose).
 

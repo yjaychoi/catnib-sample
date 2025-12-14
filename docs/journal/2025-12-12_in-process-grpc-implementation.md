@@ -50,7 +50,7 @@ graph TB
 
 ### New Files
 
-#### [GrpcServerNames.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java)
+#### [GrpcServerNames.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java)
 Shared constants for in-process server names.
 
 ```java
@@ -62,7 +62,7 @@ public final class GrpcServerNames {
 
 ---
 
-#### [InProcessGrpcServerRunner.java](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/grpc/InProcessGrpcServerRunner.java)
+#### [InProcessGrpcServerRunner.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/grpc/InProcessGrpcServerRunner.java)
 In-process gRPC server runner for desktop mode.
 
 ```java
@@ -82,7 +82,7 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
 
 ---
 
-#### [GrpcClientConfig.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/grpc/GrpcClientConfig.java)
+#### [GrpcClientConfig.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/grpc/GrpcClientConfig.java)
 Configuration that creates appropriate channel based on active profile.
 
 ```java
@@ -109,7 +109,7 @@ public class GrpcClientConfig {
 
 ### Modified Files
 
-#### [MODIFY] [GrpcServerRunner.java](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/grpc/GrpcServerRunner.java)
+#### [MODIFY] [GrpcServerRunner.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/grpc/GrpcServerRunner.java)
 Added `@Profile("saas")` to restrict network server to SaaS mode.
 
 ```diff
@@ -119,7 +119,7 @@ Added `@Profile("saas")` to restrict network server to SaaS mode.
 
 ---
 
-#### [MODIFY] [TmGrpcClient.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/grpc/TmGrpcClient.java)
+#### [MODIFY] [TmGrpcClient.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/grpc/TmGrpcClient.java)
 Refactored to accept injected `ManagedChannel` instead of constructing its own.
 
 ```diff
@@ -131,7 +131,7 @@ Refactored to accept injected `ManagedChannel` instead of constructing its own.
 
 ---
 
-#### [MODIFY] [DesktopBundleApplication.java](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java)
+#### [MODIFY] [DesktopBundleApplication.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java)
 Added component scan for editor/tm packages, excluding standalone application classes.
 
 ```java
@@ -158,8 +158,8 @@ Added component scan for editor/tm packages, excluding standalone application cl
 
 | Old | New | Endpoint |
 |-----|-----|----------|
-| `editor-service/HelloController` | [EditorPingController](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/EditorPingController.java) | `/api/v1/editor/ping` |
-| `tm-service/HelloController` | [TmPingController](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/TmPingController.java) | `/api/v1/tm/ping` |
+| `editor-service/HelloController` | [EditorPingController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/EditorPingController.java) | `/api/v1/editor/ping` |
+| `tm-service/HelloController` | [TmPingController](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/TmPingController.java) | `/api/v1/tm/ping` |
 
 ---
 
@@ -179,7 +179,7 @@ Added component scan for editor/tm packages, excluding standalone application cl
 
 ### New Test Files
 
-#### [DesktopGrpcIntegrationTest.java](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/DesktopGrpcIntegrationTest.java)
+#### [DesktopGrpcIntegrationTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/DesktopGrpcIntegrationTest.java)
 Integration test verifying in-process gRPC communication.
 
 ```java
@@ -200,7 +200,7 @@ class DesktopGrpcIntegrationTest {
 
 ---
 
-#### [SaasGrpcIntegrationTest.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SaasGrpcIntegrationTest.java)
+#### [SaasGrpcIntegrationTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SaasGrpcIntegrationTest.java)
 Integration test verifying network gRPC with Testcontainers PostgreSQL.
 
 ---

@@ -75,13 +75,13 @@ Added `@Operation(operationId = "...")` annotations to control generated hook na
 
 | Controller | Method | operationId | Generated Hook |
 |------------|--------|-------------|----------------|
-| [ProjectController](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java) | list | `getApiV1Projects` | `useGetApiV1Projects()` |
-| [ProjectController](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java) | create | `createApiV1Project` | `useCreateApiV1Project()` |
-| [EventBusController](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java) | publish | `publishApiV1Event` | `usePublishApiV1Event()` |
-| [EventBusController](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java) | last | `getApiV1LastEvent` | `useGetApiV1LastEvent()` |
-| [GrpcProbeController](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/GrpcProbeController.java) | hello | `getApiV1GrpcHello` | `useGetApiV1GrpcHello()` |
-| [TranslationMemoryController](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java) | list | `getApiV1TranslationMemories` | `useGetApiV1TranslationMemories()` |
-| [TranslationMemoryController](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java) | create | `createApiV1TranslationMemory` | `useCreateApiV1TranslationMemory()` |
+| [ProjectController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java) | list | `getApiV1Projects` | `useGetApiV1Projects()` |
+| [ProjectController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java) | create | `createApiV1Project` | `useCreateApiV1Project()` |
+| [EventBusController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java) | publish | `publishApiV1Event` | `usePublishApiV1Event()` |
+| [EventBusController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java) | last | `getApiV1LastEvent` | `useGetApiV1LastEvent()` |
+| [GrpcProbeController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/GrpcProbeController.java) | hello | `getApiV1GrpcHello` | `useGetApiV1GrpcHello()` |
+| [TranslationMemoryController](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java) | list | `getApiV1TranslationMemories` | `useGetApiV1TranslationMemories()` |
+| [TranslationMemoryController](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java) | create | `createApiV1TranslationMemory` | `useCreateApiV1TranslationMemory()` |
 
 Example annotation:
 
@@ -95,13 +95,13 @@ List<Project> list(@RequestParam(name = "name", required = false) String name) {
 
 #### Springdoc Added to TM Service
 
-Added `springdoc-openapi-starter-webmvc-ui` dependency to [tm-service/build.gradle](***REMOVED***/catnib/proof-of-concept/backend/tm-service/build.gradle) for OpenAPI spec generation.
+Added `springdoc-openapi-starter-webmvc-ui` dependency to [tm-service/build.gradle](../../proof-of-concept/backend/tm-service/build.gradle) for OpenAPI spec generation.
 
 ---
 
 ### Frontend Changes
 
-#### [orval.config.ts](***REMOVED***/catnib/proof-of-concept/frontend/web-client/orval.config.ts)
+#### [orval.config.ts](../../proof-of-concept/frontend/web-client/orval.config.ts)
 
 Generates clients from both services' OpenAPI specs:
 
@@ -126,7 +126,7 @@ export default defineConfig({
 
 ---
 
-#### [vite.config.ts](***REMOVED***/catnib/proof-of-concept/frontend/web-client/vite.config.ts)
+#### [vite.config.ts](../../proof-of-concept/frontend/web-client/vite.config.ts)
 
 Simulates API gateway routing for local development:
 
@@ -139,7 +139,7 @@ Simulates API gateway routing for local development:
 
 ---
 
-#### [main.tsx](***REMOVED***/catnib/proof-of-concept/frontend/web-client/src/main.tsx)
+#### [main.tsx](../../proof-of-concept/frontend/web-client/src/main.tsx)
 
 Added React Query provider:
 
@@ -161,7 +161,7 @@ createRoot(document.getElementById("root")!).render(
 
 ---
 
-#### [App.tsx](***REMOVED***/catnib/proof-of-concept/frontend/web-client/src/App.tsx)
+#### [App.tsx](../../proof-of-concept/frontend/web-client/src/App.tsx)
 
 Uses generated hooks from both services:
 
@@ -182,7 +182,7 @@ function App() {
 
 ---
 
-#### New Dependencies ([package.json](***REMOVED***/catnib/proof-of-concept/frontend/web-client/package.json))
+#### New Dependencies ([package.json](../../proof-of-concept/frontend/web-client/package.json))
 
 | Package | Purpose |
 |---------|---------|
@@ -193,7 +193,7 @@ function App() {
 
 ### VS Code Tasks
 
-Updated [.vscode/tasks.json](***REMOVED***/catnib/.vscode/tasks.json):
+Updated [.vscode/tasks.json](../../.vscode/tasks.json):
 
 | Task | Behavior |
 |------|----------|

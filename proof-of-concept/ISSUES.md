@@ -91,7 +91,7 @@ void subscribe() {
 
 ### 17. **Hard-coded Credentials**
 
-**Location:** [application.yml](cci:7://***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/resources/application.yml:0:0-0:0), [docker-compose.yml](cci:7://***REMOVED***/catnib/proof-of-concept/docker-compose.yml:0:0-0:0)
+**Location:** [application.yml](./backend/tm-service/src/main/resources/application.yml), [docker-compose.yml](./docker-compose.yml)
 
 **Issue:** Database credentials are hard-coded:
 
@@ -283,7 +283,7 @@ public void shutdown() {
 
 ### 25. **Gradle Wrapper Version Mismatch Documentation**
 
-**Issue:** [BUILD_STEPS.md](cci:7://***REMOVED***/catnib/proof-of-concept/BUILD_STEPS.md:0:0-0:0) says Gradle 9.2.1, but no explicit verification this is what's in `gradle-wrapper.properties`.
+**Issue:** [BUILD_STEPS.md](./BUILD_STEPS.md) says Gradle 9.2.1, but no explicit verification this is what's in `gradle-wrapper.properties`.
 
 **Fix:** Document how to verify Gradle version and update wrapper.
 

@@ -11,10 +11,10 @@ Comprehensive plan to address 24 identified issues in the Catnib Phase 0 prototy
 
 ### 1.4 Fix Data Directory (`user.home` vs `user.dir`)
 
-#### [MODIFY] [DesktopDataDirInitializer.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/DesktopDataDirInitializer.java)
+#### [MODIFY] [DesktopDataDirInitializer.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/DesktopDataDirInitializer.java)
 - Change `Path.of(System.getProperty("user.dir"), ".data")` → `Path.of(System.getProperty("user.home"), ".catnib-poc")`
 
-#### [MODIFY] [application.yml](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml)
+#### [MODIFY] [application.yml](../../proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml)
 - Change `${user.dir}/.data/editor.db` → `${user.home}/.catnib-poc/editor.db`
 - Change `${user.dir}/.data/tm.db` → `${user.home}/.catnib-poc/tm.db`
 
@@ -24,7 +24,7 @@ Comprehensive plan to address 24 identified issues in the Catnib Phase 0 prototy
 
 ### 2.1 Desktop-Only Flyway Initializers
 
-#### [MODIFY] [CommonInfrastructureAutoConfiguration.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java)
+#### [MODIFY] [CommonInfrastructureAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java)
 - Remove `EarlyFlywayInitializer.class` and `FlywayJpaDependencyConfig.class` from `@Import`
 - These classes already have `@Profile("desktop")` but are manually added via `app.addInitializers()` in Application classes
 
@@ -35,7 +35,7 @@ Comprehensive plan to address 24 identified issues in the Catnib Phase 0 prototy
 
 ### 2.2 Create Shared Proto Module
 
-#### [NEW] [contracts/build.gradle](***REMOVED***/catnib/proof-of-concept/backend/contracts/build.gradle)
+#### [NEW] [contracts/build.gradle](../../proof-of-concept/backend/contracts/build.gradle)
 ```gradle
 plugins {
     id 'java-library'
@@ -53,14 +53,14 @@ protobuf {
 }
 ```
 
-#### [NEW] [contracts/src/main/proto/tm_hello.proto](***REMOVED***/catnib/proof-of-concept/backend/contracts/src/main/proto/tm_hello.proto)
+#### [NEW] [contracts/src/main/proto/tm_hello.proto](../../proof-of-concept/backend/contracts/src/main/proto/tm_hello.proto)
 - Move shared proto definitions here
 
-#### [DELETE] [editor-service/.../tm_hello.proto](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/proto/tm_hello.proto)
+#### [DELETE] [editor-service/.../tm_hello.proto](../../proof-of-concept/backend/editor-service/src/main/proto/tm_hello.proto)
 
-#### [DELETE] [tm-service/.../tm_hello.proto](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/proto/tm_hello.proto)
+#### [DELETE] [tm-service/.../tm_hello.proto](../../proof-of-concept/backend/tm-service/src/main/proto/tm_hello.proto)
 
-#### [MODIFY] [settings.gradle](***REMOVED***/catnib/proof-of-concept/backend/settings.gradle)
+#### [MODIFY] [settings.gradle](../../proof-of-concept/backend/settings.gradle)
 ```diff
 -include 'common-infrastructure', 'editor-service', 'tm-service', 'desktop-bundle'
 +include 'common-infrastructure', 'contracts', 'editor-service', 'tm-service', 'desktop-bundle'
@@ -84,7 +84,7 @@ protobuf {
 
 ### 2.4 Structured DomainEvent in EventBus
 
-#### [NEW] [DomainEvent.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/DomainEvent.java)
+#### [NEW] [DomainEvent.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/DomainEvent.java)
 ```java
 public record DomainEvent(
     String eventType,
@@ -94,7 +94,7 @@ public record DomainEvent(
 ) {}
 ```
 
-#### [MODIFY] [EventBus.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/EventBus.java)
+#### [MODIFY] [EventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/EventBus.java)
 ```diff
 -void publish(String topic, String payload);
 -void subscribe(String topic, Consumer<String> handler);
@@ -102,10 +102,10 @@ public record DomainEvent(
 +void subscribe(String topic, Consumer<DomainEvent> handler);
 ```
 
-#### [MODIFY] [InMemoryEventBus.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/InMemoryEventBus.java)
+#### [MODIFY] [InMemoryEventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/InMemoryEventBus.java)
 - Update to use `DomainEvent`
 
-#### [MODIFY] [KafkaEventBus.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java)
+#### [MODIFY] [KafkaEventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java)
 - Add JSON serialization/deserialization for `DomainEvent`
 - Use `spring-kafka` `JsonSerializer`/`JsonDeserializer`
 
@@ -120,11 +120,11 @@ public record DomainEvent(
 ```
 
 Files:
-- [ProjectController.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java)
-- [TranslationMemoryController.java](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java)
-- [EventBusController.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java)
-- [GrpcProbeController.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/GrpcProbeController.java)
-- [HelloController.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/HelloController.java) (and tm-service)
+- [ProjectController.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java)
+- [TranslationMemoryController.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java)
+- [EventBusController.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java)
+- [GrpcProbeController.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/GrpcProbeController.java)
+- [HelloController.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/HelloController.java) (and tm-service)
 
 ---
 
@@ -144,7 +144,7 @@ Add documentation to:
 
 ### 3.2 Profile Name Constants
 
-#### [NEW] [ProfileNames.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ProfileNames.java)
+#### [NEW] [ProfileNames.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ProfileNames.java)
 ```java
 public final class ProfileNames {
     public static final String DESKTOP = "desktop";
@@ -160,7 +160,7 @@ public final class ProfileNames {
 
 ### 3.4 Input Validation on Controllers
 
-#### [MODIFY] [build.gradle (editor-service)](***REMOVED***/catnib/proof-of-concept/backend/editor-service/build.gradle)
+#### [MODIFY] [build.gradle (editor-service)](../../proof-of-concept/backend/editor-service/build.gradle)
 ```gradle
 implementation 'org.springframework.boot:spring-boot-starter-validation'
 ```
@@ -183,7 +183,7 @@ private String name;
 
 ### 3.5 Global Exception Handler
 
-#### [NEW] [GlobalExceptionHandler.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java)
+#### [NEW] [GlobalExceptionHandler.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java)
 ```java
 @ControllerAdvice
 public class GlobalExceptionHandler {
@@ -195,7 +195,7 @@ public class GlobalExceptionHandler {
 }
 ```
 
-#### [NEW] [ErrorResponse.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/ErrorResponse.java)
+#### [NEW] [ErrorResponse.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/ErrorResponse.java)
 ```java
 public record ErrorResponse(
     String code,
@@ -209,13 +209,13 @@ public record ErrorResponse(
 
 ### 3.6 Fix Controller Visibility
 
-#### [MODIFY] [ProjectController.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java)
+#### [MODIFY] [ProjectController.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java)
 ```diff
 -class ProjectController {
 +public class ProjectController {
 ```
 
-#### [MODIFY] [HelloController.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/HelloController.java)
+#### [MODIFY] [HelloController.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/HelloController.java)
 ```diff
 -class HelloController {
 +public class HelloController {
@@ -229,7 +229,7 @@ Same for tm-service HelloController.
 
 ### 4.1 Centralize Dependency Versions
 
-#### [MODIFY] [build.gradle (root)](***REMOVED***/catnib/proof-of-concept/backend/build.gradle)
+#### [MODIFY] [build.gradle (root)](../../proof-of-concept/backend/build.gradle)
 Add version catalog:
 ```gradle
 ext {
@@ -242,30 +242,30 @@ ext {
 }
 ```
 
-#### [MODIFY] [build.gradle (editor-service)](***REMOVED***/catnib/proof-of-concept/backend/editor-service/build.gradle)
+#### [MODIFY] [build.gradle (editor-service)](../../proof-of-concept/backend/editor-service/build.gradle)
 - Replace hardcoded versions with `${versions.grpc}`, etc.
 
-#### [MODIFY] [build.gradle (tm-service)](***REMOVED***/catnib/proof-of-concept/backend/tm-service/build.gradle)
+#### [MODIFY] [build.gradle (tm-service)](../../proof-of-concept/backend/tm-service/build.gradle)
 - Replace hardcoded versions with `${versions.grpc}`, etc.
 
 ---
 
 ### 4.3 Flyway Version Consistency
 
-#### [MODIFY] [build.gradle (common-infrastructure)](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/build.gradle)
+#### [MODIFY] [build.gradle (common-infrastructure)](../../proof-of-concept/backend/common-infrastructure/build.gradle)
 - Remove explicit Flyway versions, use Spring Boot BOM, or add comment explaining override reason
 
 ---
 
 ### 4.4 Replace javax.annotation with Jakarta
 
-#### [MODIFY] [build.gradle (editor-service)](***REMOVED***/catnib/proof-of-concept/backend/editor-service/build.gradle)
+#### [MODIFY] [build.gradle (editor-service)](../../proof-of-concept/backend/editor-service/build.gradle)
 ```diff
 -compileOnly 'javax.annotation:javax.annotation-api:1.3.2'
 +compileOnly 'jakarta.annotation:jakarta.annotation-api'
 ```
 
-#### [MODIFY] [build.gradle (tm-service)](***REMOVED***/catnib/proof-of-concept/backend/tm-service/build.gradle)
+#### [MODIFY] [build.gradle (tm-service)](../../proof-of-concept/backend/tm-service/build.gradle)
 ```diff
 -compileOnly 'javax.annotation:javax.annotation-api:1.3.2'
 +compileOnly 'jakarta.annotation:jakarta.annotation-api'
@@ -277,7 +277,7 @@ ext {
 
 ### 5.1 React Error Boundary
 
-#### [NEW] [ErrorBoundary.tsx](***REMOVED***/catnib/proof-of-concept/frontend/web-client/src/components/ErrorBoundary.tsx)
+#### [NEW] [ErrorBoundary.tsx](../../proof-of-concept/frontend/web-client/src/components/ErrorBoundary.tsx)
 ```tsx
 class ErrorBoundary extends React.Component<Props, State> {
     static getDerivedStateFromError(error: Error) { ... }
@@ -286,7 +286,7 @@ class ErrorBoundary extends React.Component<Props, State> {
 }
 ```
 
-#### [MODIFY] [main.tsx](***REMOVED***/catnib/proof-of-concept/frontend/web-client/src/main.tsx)
+#### [MODIFY] [main.tsx](../../proof-of-concept/frontend/web-client/src/main.tsx)
 ```tsx
 <ErrorBoundary>
   <App />
@@ -297,7 +297,7 @@ class ErrorBoundary extends React.Component<Props, State> {
 
 ### 5.2 Electron Backend Spawning
 
-#### [MODIFY] [main.cjs](***REMOVED***/catnib/proof-of-concept/frontend/desktop/electron/main.cjs)
+#### [MODIFY] [main.cjs](../../proof-of-concept/frontend/desktop/electron/main.cjs)
 ```javascript
 const { spawn } = require('child_process');
 let backendProcess = null;
@@ -316,14 +316,14 @@ app.on('before-quit', () => {
 });
 ```
 
-#### [MODIFY] [launch.json](***REMOVED***/catnib/.vscode/launch.json)
+#### [MODIFY] [launch.json](../../.vscode/launch.json)
 Update `"PoC: Full Stack (desktop)"` compound to include backend service.
 
 ---
 
 ### 5.3 TypeScript Strict Mode
 
-#### [MODIFY] [tsconfig.json](***REMOVED***/catnib/proof-of-concept/frontend/web-client/tsconfig.json)
+#### [MODIFY] [tsconfig.json](../../proof-of-concept/frontend/web-client/tsconfig.json)
 ```json
 {
   "compilerOptions": {
@@ -338,7 +338,7 @@ Update `"PoC: Full Stack (desktop)"` compound to include backend service.
 
 ### 5.4 Vite Proxy Configuration
 
-#### [MODIFY] [vite.config.ts](***REMOVED***/catnib/proof-of-concept/frontend/web-client/vite.config.ts)
+#### [MODIFY] [vite.config.ts](../../proof-of-concept/frontend/web-client/vite.config.ts)
 ```typescript
 export default defineConfig({
   server: {
@@ -352,7 +352,7 @@ export default defineConfig({
 });
 ```
 
-#### [MODIFY] [App.tsx](***REMOVED***/catnib/proof-of-concept/frontend/web-client/src/App.tsx)
+#### [MODIFY] [App.tsx](../../proof-of-concept/frontend/web-client/src/App.tsx)
 - Remove hardcoded `apiBase`, use relative paths: `fetch('/api/ping')`
 
 ---
@@ -361,13 +361,13 @@ export default defineConfig({
 
 ### 6.1 Replace Embedded Kafka with Testcontainers
 
-#### [MODIFY] [build.gradle (common-infrastructure)](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/build.gradle)
+#### [MODIFY] [build.gradle (common-infrastructure)](../../proof-of-concept/backend/common-infrastructure/build.gradle)
 ```gradle
 testImplementation 'org.testcontainers:kafka'
 testImplementation 'org.testcontainers:junit-jupiter'
 ```
 
-#### [NEW] [KafkaEventBusIT.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIT.java)
+#### [NEW] [KafkaEventBusIT.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIT.java)
 ```java
 @Testcontainers
 class KafkaEventBusIT {
@@ -380,18 +380,18 @@ class KafkaEventBusIT {
 
 ### 6.2 Integration Tests for Full Stack
 
-#### [NEW] [EditorServiceIT.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceIT.java)
+#### [NEW] [EditorServiceIT.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceIT.java)
 - Test REST → JPA → SQLite flow
 - Use `@SpringBootTest` with `@ActiveProfiles("desktop")`
 
-#### [NEW] [GrpcIntegrationIT.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/GrpcIntegrationIT.java)
+#### [NEW] [GrpcIntegrationIT.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/GrpcIntegrationIT.java)
 - Test editor → TM gRPC communication
 
 ---
 
 ### 6.3 Profile-Based Bean Loading Tests
 
-#### [NEW] [ProfileConditionsTest.java](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/ProfileConditionsTest.java)
+#### [NEW] [ProfileConditionsTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/ProfileConditionsTest.java)
 ```java
 @SpringBootTest
 @ActiveProfiles("desktop")
@@ -418,7 +418,7 @@ class DesktopProfileTest {
 
 ### 7.2 Orval Integration
 
-#### [NEW] [orval.config.ts](***REMOVED***/catnib/proof-of-concept/frontend/web-client/orval.config.ts)
+#### [NEW] [orval.config.ts](../../proof-of-concept/frontend/web-client/orval.config.ts)
 ```typescript
 export default defineConfig({
   catnib: {
@@ -431,7 +431,7 @@ export default defineConfig({
 });
 ```
 
-#### [MODIFY] [package.json](***REMOVED***/catnib/proof-of-concept/frontend/web-client/package.json)
+#### [MODIFY] [package.json](../../proof-of-concept/frontend/web-client/package.json)
 ```json
 {
   "scripts": {
@@ -447,7 +447,7 @@ export default defineConfig({
 
 ### 7.3 OpenAPI Verification
 
-#### [NEW] [OpenApiIT.java](***REMOVED***/catnib/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/OpenApiIT.java)
+#### [NEW] [OpenApiIT.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/OpenApiIT.java)
 ```java
 @SpringBootTest(webEnvironment = RANDOM_PORT)
 class OpenApiIT {
@@ -464,7 +464,7 @@ class OpenApiIT {
 
 ### Remove Duplicate Imports Between Modules
 
-#### [MODIFY] [build.gradle (desktop-bundle)](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/build.gradle)
+#### [MODIFY] [build.gradle (desktop-bundle)](../../proof-of-concept/backend/desktop-bundle/build.gradle)
 - Remove redundant dependencies already provided by `editor-service` and `tm-service`:
 ```diff
 -implementation 'org.springframework.boot:spring-boot-starter-web'
