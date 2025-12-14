@@ -18,9 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * REST controller for managing {@link TranslationMemory} entities.
- * <p>
- * Provides endpoints for creating and listing translation memories with
- * optional filtering.
+ *
+ * <p>Provides endpoints for creating and listing translation memories with optional filtering.
  */
 @RestController
 @RequestMapping("/api/v1/translation-memories")
@@ -34,12 +33,14 @@ public class TranslationMemoryController {
 
     @Operation(operationId = "getApiV1TranslationMemories")
     @GetMapping
-    List<TranslationMemoryResponse> list(@RequestParam(name = "name", required = false) String name) {
+    List<TranslationMemoryResponse> list(
+            @RequestParam(name = "name", required = false) String name) {
         Specification<TranslationMemory> spec = null;
         if (name != null && !name.isBlank()) {
             spec = Specification.where(TranslationMemorySpecifications.nameEquals(name));
         }
-        List<TranslationMemory> entities = spec == null ? repository.findAll() : repository.findAll(spec);
+        List<TranslationMemory> entities =
+                spec == null ? repository.findAll() : repository.findAll(spec);
         return entities.stream().map(TranslationMemoryResponse::fromEntity).toList();
     }
 

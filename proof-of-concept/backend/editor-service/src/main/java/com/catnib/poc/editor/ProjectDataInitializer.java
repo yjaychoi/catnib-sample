@@ -14,9 +14,10 @@ class ProjectDataInitializer {
     CommandLineRunner seedProjects(ProjectRepository repository) {
         return args -> {
             if (repository.count() == 0) {
-                repository.saveAll(List.of(
-                        new Project("Website Redesign"),
-                        new Project("Mobile App Localization")));
+                repository.saveAll(
+                        List.of(
+                                new Project("Website Redesign"),
+                                new Project("Mobile App Localization")));
             }
         };
     }

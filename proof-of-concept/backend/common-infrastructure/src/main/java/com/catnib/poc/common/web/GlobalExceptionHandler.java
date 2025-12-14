@@ -10,52 +10,50 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 
 /**
  * Global exception handler for REST controllers.
- * 
- * <p>
- * Provides consistent error response format across all API endpoints.
+ *
+ * <p>Provides consistent error response format across all API endpoints.
  */
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
-    /**
-     * Handles validation errors from @Valid annotated request bodies.
-     */
+    /** Handles validation errors from @Valid annotated request bodies. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidationErrors(MethodArgumentNotValidException ex) {
-        Map<String, String> fieldErrors = ex.getBindingResult()
-                .getFieldErrors()
-                .stream()
-                .collect(Collectors.toMap(
-                        error -> error.getField(),
-                        error -> error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid value",
-                        (first, second) -> first));
+    public ResponseEntity<ErrorResponse> handleValidationErrors(
+            MethodArgumentNotValidException ex) {
+        Map<String, String> fieldErrors =
+                ex.getBindingResult().getFieldErrors().stream()
+                        .collect(
+                                Collectors.toMap(
+                                        error -> error.getField(),
+                                        error ->
+                                                error.getDefaultMessage() != null
+                                                        ? error.getDefaultMessage()
+                                                        : "Invalid value",
+                                        (first, second) -> first));
 
-        ErrorResponse response = ErrorResponse.withFieldErrors(
-                "VALIDATION_ERROR",
-                "Request validation failed",
-                fieldErrors);
+        ErrorResponse response =
+                ErrorResponse.withFieldErrors(
+                        "VALIDATION_ERROR", "Request validation failed", fieldErrors);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
-    /**
-     * Handles generic runtime exceptions.
-     */
+    /** Handles generic runtime exceptions. */
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ErrorResponse> handleRuntimeException(RuntimeException ex) {
-        ErrorResponse response = ErrorResponse.of(
-                "INTERNAL_ERROR",
-                ex.getMessage() != null ? ex.getMessage() : "An unexpected error occurred");
+        ErrorResponse response =
+                ErrorResponse.of(
+                        "INTERNAL_ERROR",
+                        ex.getMessage() != null ? ex.getMessage() : "An unexpected error occurred");
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
     }
 
-    /**
-     * Handles IllegalArgumentException as bad request.
-     */
+    /** Handles IllegalArgumentException as bad request. */
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
-        ErrorResponse response = ErrorResponse.of(
-                "BAD_REQUEST",
-                ex.getMessage() != null ? ex.getMessage() : "Invalid request");
+        ErrorResponse response =
+                ErrorResponse.of(
+                        "BAD_REQUEST",
+                        ex.getMessage() != null ? ex.getMessage() : "Invalid request");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 }

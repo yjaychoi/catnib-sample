@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
-import org.springframework.boot.flyway.autoconfigure.FlywayProperties;
-import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.flyway.autoconfigure.FlywayProperties;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -18,19 +18,17 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 /**
- * Runs Flyway migrations for multiple SQLite databases before the
- * ApplicationContext
- * is refreshed, ensuring tables exist before any JPA validation.
- * <p>
- * This initializer reads from {@code catnib.flyway.contexts} and
- * {@code catnib.datasource.contexts}
- * to run migrations for each configured service (e.g., editor-service,
+ * Runs Flyway migrations for multiple SQLite databases before the ApplicationContext is refreshed,
+ * ensuring tables exist before any JPA validation.
+ *
+ * <p>This initializer reads from {@code catnib.flyway.contexts} and {@code
+ * catnib.datasource.contexts} to run migrations for each configured service (e.g., editor-service,
  * tm-service).
- * <p>
- * Desktop-bundle specific: This class is only used in the desktop-bundle
- * module.
+ *
+ * <p>Desktop-bundle specific: This class is only used in the desktop-bundle module.
  */
-public class DesktopFlywayInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+public class DesktopFlywayInitializer
+        implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
     @Override
     public void initialize(ConfigurableApplicationContext applicationContext) {
@@ -38,23 +36,28 @@ public class DesktopFlywayInitializer implements ApplicationContextInitializer<C
 
         Binder binder = Binder.get(env);
 
-        Map<String, FlywayProperties> flywayContexts = binder
-                .bind("catnib.flyway.contexts", Bindable.mapOf(String.class, FlywayProperties.class))
-                .orElseGet(HashMap::new);
-        Map<String, DataSourceProperties> datasourceContexts = binder
-                .bind("catnib.datasource.contexts", Bindable.mapOf(String.class, DataSourceProperties.class))
-                .orElseGet(HashMap::new);
+        Map<String, FlywayProperties> flywayContexts =
+                binder.bind(
+                                "catnib.flyway.contexts",
+                                Bindable.mapOf(String.class, FlywayProperties.class))
+                        .orElseGet(HashMap::new);
+        Map<String, DataSourceProperties> datasourceContexts =
+                binder.bind(
+                                "catnib.datasource.contexts",
+                                Bindable.mapOf(String.class, DataSourceProperties.class))
+                        .orElseGet(HashMap::new);
 
         if (flywayContexts.isEmpty() || datasourceContexts.isEmpty()) {
             return;
         }
 
-        flywayContexts.forEach((name, flywayProps) -> {
-            DataSourceProperties dsProps = datasourceContexts.get(name);
-            if (dsProps != null) {
-                runFlywayForContext(flywayProps, dsProps);
-            }
-        });
+        flywayContexts.forEach(
+                (name, flywayProps) -> {
+                    DataSourceProperties dsProps = datasourceContexts.get(name);
+                    if (dsProps != null) {
+                        runFlywayForContext(flywayProps, dsProps);
+                    }
+                });
     }
 
     private void runFlywayForContext(FlywayProperties flywayProps, DataSourceProperties dsProps) {
@@ -62,10 +65,11 @@ public class DesktopFlywayInitializer implements ApplicationContextInitializer<C
 
         DataSource dataSource = dsProps.initializeDataSourceBuilder().build();
 
-        var flywayConfig = Flyway.configure()
-                .dataSource(dataSource)
-                .locations(toLocations(flywayProps.getLocations()))
-                .baselineOnMigrate(flywayProps.isBaselineOnMigrate());
+        var flywayConfig =
+                Flyway.configure()
+                        .dataSource(dataSource)
+                        .locations(toLocations(flywayProps.getLocations()))
+                        .baselineOnMigrate(flywayProps.isBaselineOnMigrate());
 
         if (!CollectionUtils.isEmpty(flywayProps.getSchemas())) {
             flywayConfig.schemas(flywayProps.getSchemas().toArray(String[]::new));
@@ -95,7 +99,8 @@ public class DesktopFlywayInitializer implements ApplicationContextInitializer<C
 
     private String[] toLocations(List<String> locations) {
         List<String> effective = CollectionUtils.isEmpty(locations) ? List.of() : locations;
-        List<String> chosen = effective.isEmpty() ? List.of("classpath:/db/migration/sqlite") : effective;
+        List<String> chosen =
+                effective.isEmpty() ? List.of("classpath:/db/migration/sqlite") : effective;
         return chosen.toArray(String[]::new);
     }
 }

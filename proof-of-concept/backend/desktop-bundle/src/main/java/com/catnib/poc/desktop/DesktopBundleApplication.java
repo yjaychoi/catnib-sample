@@ -9,15 +9,17 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 
 @SpringBootApplication
-@ComponentScan(basePackages = {
-        "com.catnib.poc.desktop",
-        "com.catnib.poc.common",
-        "com.catnib.poc.editor",
-        "com.catnib.poc.tm"
-}, excludeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
-        EditorServiceApplication.class,
-        TmServiceApplication.class
-}))
+@ComponentScan(
+        basePackages = {
+            "com.catnib.poc.desktop",
+            "com.catnib.poc.common",
+            "com.catnib.poc.editor",
+            "com.catnib.poc.tm"
+        },
+        excludeFilters =
+                @ComponentScan.Filter(
+                        type = FilterType.ASSIGNABLE_TYPE,
+                        classes = {EditorServiceApplication.class, TmServiceApplication.class}))
 public class DesktopBundleApplication {
 
     public static void main(String[] args) {

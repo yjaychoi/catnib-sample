@@ -18,8 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * REST controller for managing {@link Project} entities.
- * <p>
- * Provides endpoints for creating and listing projects with optional filtering.
+ *
+ * <p>Provides endpoints for creating and listing projects with optional filtering.
  */
 @RestController
 @RequestMapping("/api/v1/projects")

@@ -5,7 +5,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-
 import java.time.Instant;
 import java.util.UUID;
 
@@ -13,8 +12,7 @@ import java.util.UUID;
 @Table(name = "projects")
 public class Project {
 
-    @Id
-    private UUID id = UUID.randomUUID();
+    @Id private UUID id = UUID.randomUUID();
 
     @Column(nullable = false)
     private String name;
@@ -22,8 +20,7 @@ public class Project {
     @Column(name = "created_at")
     private Instant createdAt;
 
-    protected Project() {
-    }
+    protected Project() {}
 
     public Project(String name) {
         this.name = name;

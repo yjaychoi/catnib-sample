@@ -1,5 +1,6 @@
 package com.catnib.poc.common.event;
 
+import com.catnib.poc.common.DesktopCondition;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -7,16 +8,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
-import com.catnib.poc.common.DesktopCondition;
 
 /**
  * In-memory implementation of {@link EventBus} for desktop deployment.
- * 
- * <p>
- * Events are delivered synchronously to all subscribers on the publishing
- * thread.
- * This implementation is thread-safe for concurrent publish/subscribe
- * operations.
+ *
+ * <p>Events are delivered synchronously to all subscribers on the publishing thread. This
+ * implementation is thread-safe for concurrent publish/subscribe operations.
  */
 @Service
 @Conditional(DesktopCondition.class)

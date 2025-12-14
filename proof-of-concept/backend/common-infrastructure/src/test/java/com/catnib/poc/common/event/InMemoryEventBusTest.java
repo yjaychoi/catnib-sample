@@ -2,8 +2,6 @@ package com.catnib.poc.common.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.event.DomainEvent;
-import com.catnib.poc.common.event.InMemoryEventBus;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -18,10 +16,12 @@ class InMemoryEventBusTest {
         AtomicReference<DomainEvent> received = new AtomicReference<>();
         CountDownLatch latch = new CountDownLatch(1);
 
-        bus.subscribe("topic", event -> {
-            received.set(event);
-            latch.countDown();
-        });
+        bus.subscribe(
+                "topic",
+                event -> {
+                    received.set(event);
+                    latch.countDown();
+                });
 
         DomainEvent event = DomainEvent.of("TestEvent", "123", Map.of("message", "hello-memory"));
         bus.publish("topic", event);

@@ -12,11 +12,12 @@ import org.springframework.stereotype.Component;
 
 /**
  * gRPC client for communicating with the TM service.
- * <p>
- * Uses a {@link ManagedChannel} that is injected based on the active profile:
+ *
+ * <p>Uses a {@link ManagedChannel} that is injected based on the active profile:
+ *
  * <ul>
- * <li>{@code saas} - Network channel to remote TM service</li>
- * <li>{@code desktop} - In-process channel for same-JVM communication</li>
+ *   <li>{@code saas} - Network channel to remote TM service
+ *   <li>{@code desktop} - In-process channel for same-JVM communication
  * </ul>
  *
  * @see GrpcClientConfig
@@ -38,9 +39,7 @@ public class TmGrpcClient {
         this.stub = TmHelloServiceGrpc.newBlockingStub(channel);
     }
 
-    /**
-     * Package-private constructor for testing with a custom channel.
-     */
+    /** Package-private constructor for testing with a custom channel. */
     TmGrpcClient(ManagedChannel channel, boolean unused) {
         this.channel = channel;
         this.stub = TmHelloServiceGrpc.newBlockingStub(channel);

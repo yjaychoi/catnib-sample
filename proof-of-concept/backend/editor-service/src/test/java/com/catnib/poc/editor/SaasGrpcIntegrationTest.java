@@ -1,7 +1,5 @@
 package com.catnib.poc.editor;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.contracts.HelloRequest;
 import com.catnib.poc.contracts.HelloResponse;
@@ -23,9 +21,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * Integration test for gRPC communication in SaaS mode.
- * <p>
- * Uses H2 in-memory database and starts a mock gRPC server
- * to simulate the TM service.
+ *
+ * <p>Uses H2 in-memory database and starts a mock gRPC server to simulate the TM service.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles(ProfileNames.SAAS)
@@ -38,9 +35,11 @@ class SaasGrpcIntegrationTest {
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
         // H2 in-memory database (no Docker needed)
-        registry.add("spring.datasource.url",
-                () -> "jdbc:h2:mem:grpctest;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;" +
-                        "INIT=CREATE SCHEMA IF NOT EXISTS catnib_editor\\;SET SCHEMA catnib_editor");
+        registry.add(
+                "spring.datasource.url",
+                () ->
+                        "jdbc:h2:mem:grpctest;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;"
+                                + "INIT=CREATE SCHEMA IF NOT EXISTS catnib_editor\\;SET SCHEMA catnib_editor");
         registry.add("spring.datasource.driver-class-name", () -> "org.h2.Driver");
         registry.add("spring.datasource.username", () -> "sa");
         registry.add("spring.datasource.password", () -> "");
@@ -57,18 +56,25 @@ class SaasGrpcIntegrationTest {
 
     @BeforeAll
     static void startGrpcServer() throws Exception {
-        grpcServer = ServerBuilder.forPort(GRPC_TEST_PORT)
-                .addService(new TmHelloServiceGrpc.TmHelloServiceImplBase() {
-                    @Override
-                    public void sayHello(HelloRequest request, StreamObserver<HelloResponse> responseObserver) {
-                        responseObserver.onNext(HelloResponse.newBuilder()
-                                .setMessage("Hello from TM: " + request.getName())
-                                .build());
-                        responseObserver.onCompleted();
-                    }
-                })
-                .build()
-                .start();
+        grpcServer =
+                ServerBuilder.forPort(GRPC_TEST_PORT)
+                        .addService(
+                                new TmHelloServiceGrpc.TmHelloServiceImplBase() {
+                                    @Override
+                                    public void sayHello(
+                                            HelloRequest request,
+                                            StreamObserver<HelloResponse> responseObserver) {
+                                        responseObserver.onNext(
+                                                HelloResponse.newBuilder()
+                                                        .setMessage(
+                                                                "Hello from TM: "
+                                                                        + request.getName())
+                                                        .build());
+                                        responseObserver.onCompleted();
+                                    }
+                                })
+                        .build()
+                        .start();
     }
 
     @AfterAll
@@ -78,37 +84,41 @@ class SaasGrpcIntegrationTest {
         }
     }
 
-    @LocalServerPort
-    private int port;
+    @LocalServerPort private int port;
 
     private WebTestClient webTestClient;
 
     @BeforeEach
     void setUp() {
-        this.webTestClient = WebTestClient.bindToServer()
-                .baseUrl("http://localhost:" + port)
-                .build();
+        this.webTestClient =
+                WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     }
 
     @Test
     void grpcHelloEndpointShouldCallRemoteService() {
-        webTestClient.get()
+        webTestClient
+                .get()
                 .uri("/api/v1/grpc/hello?name=saas-test")
                 .exchange()
-                .expectStatus().isOk()
+                .expectStatus()
+                .isOk()
                 .expectBody()
-                .jsonPath("$.message").isEqualTo("Hello from TM: saas-test");
+                .jsonPath("$.message")
+                .isEqualTo("Hello from TM: saas-test");
     }
 
     @Test
     void multipleGrpcCallsShouldSucceed() {
         for (int i = 0; i < 5; i++) {
-            webTestClient.get()
+            webTestClient
+                    .get()
                     .uri("/api/v1/grpc/hello?name=saas-call-" + i)
                     .exchange()
-                    .expectStatus().isOk()
+                    .expectStatus()
+                    .isOk()
                     .expectBody()
-                    .jsonPath("$.message").isEqualTo("Hello from TM: saas-call-" + i);
+                    .jsonPath("$.message")
+                    .isEqualTo("Hello from TM: saas-call-" + i);
         }
     }
 }

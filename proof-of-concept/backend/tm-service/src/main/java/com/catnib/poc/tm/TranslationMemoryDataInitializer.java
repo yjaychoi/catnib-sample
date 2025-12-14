@@ -14,9 +14,10 @@ class TranslationMemoryDataInitializer {
     CommandLineRunner seedTms(TranslationMemoryRepository repository) {
         return args -> {
             if (repository.count() == 0) {
-                repository.saveAll(List.of(
-                        new TranslationMemory("English -> Spanish", "en", "es"),
-                        new TranslationMemory("English -> French", "en", "fr")));
+                repository.saveAll(
+                        List.of(
+                                new TranslationMemory("English -> Spanish", "en", "es"),
+                                new TranslationMemory("English -> French", "en", "fr")));
             }
         };
     }

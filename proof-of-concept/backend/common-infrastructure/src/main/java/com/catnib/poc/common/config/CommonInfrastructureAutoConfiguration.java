@@ -6,9 +6,5 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Import;
 
 @AutoConfiguration
-@Import({
-                InMemoryEventBus.class,
-                KafkaEventBus.class
-})
-public class CommonInfrastructureAutoConfiguration {
-}
+@Import({InMemoryEventBus.class, KafkaEventBus.class})
+public class CommonInfrastructureAutoConfiguration {}

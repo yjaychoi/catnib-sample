@@ -12,11 +12,12 @@ import org.springframework.core.env.Environment;
 
 /**
  * Configuration for gRPC client channels.
- * <p>
- * Provides profile-based channel creation:
+ *
+ * <p>Provides profile-based channel creation:
+ *
  * <ul>
- * <li>{@code saas} - Network channel connecting to remote TM service</li>
- * <li>{@code desktop} - In-process channel for same-JVM communication</li>
+ *   <li>{@code saas} - Network channel connecting to remote TM service
+ *   <li>{@code desktop} - In-process channel for same-JVM communication
  * </ul>
  *
  * @see GrpcServerNames
@@ -25,9 +26,8 @@ import org.springframework.core.env.Environment;
 public class GrpcClientConfig {
 
     /**
-     * Creates the appropriate gRPC channel based on the active profile.
-     * For desktop mode, uses in-process transport; for SaaS mode, uses network
-     * transport.
+     * Creates the appropriate gRPC channel based on the active profile. For desktop mode, uses
+     * in-process transport; for SaaS mode, uses network transport.
      */
     @Bean("tmChannel")
     ManagedChannel tmChannel(
@@ -42,9 +42,7 @@ public class GrpcClientConfig {
                     .directExecutor()
                     .build();
         } else {
-            return ManagedChannelBuilder.forAddress(host, port)
-                    .usePlaintext()
-                    .build();
+            return ManagedChannelBuilder.forAddress(host, port).usePlaintext().build();
         }
     }
 }

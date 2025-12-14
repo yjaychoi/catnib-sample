@@ -26,7 +26,8 @@ import org.testcontainers.utility.DockerImageName;
 class KafkaEventBusIntegrationTest {
 
     @Container
-    static final KafkaContainer kafka = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.4.0"));
+    static final KafkaContainer kafka =
+            new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.4.0"));
 
     private KafkaTemplate<String, String> kafkaTemplate;
     private DefaultKafkaConsumerFactory<String, String> consumerFactory;
@@ -57,12 +58,15 @@ class KafkaEventBusIntegrationTest {
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<DomainEvent> received = new AtomicReference<>();
 
-        bus.subscribe("eventbus-test", event -> {
-            received.set(event);
-            latch.countDown();
-        });
+        bus.subscribe(
+                "eventbus-test",
+                event -> {
+                    received.set(event);
+                    latch.countDown();
+                });
 
-        DomainEvent event = DomainEvent.of("TestEvent", "456", Map.of("message", "hello-testcontainers"));
+        DomainEvent event =
+                DomainEvent.of("TestEvent", "456", Map.of("message", "hello-testcontainers"));
         bus.publish("eventbus-test", event);
 
         assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();

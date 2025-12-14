@@ -10,7 +10,6 @@ import com.catnib.poc.common.event.KafkaEventBus;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,8 +39,7 @@ class ProfileConditionsTest {
     @ActiveProfiles(ProfileNames.DESKTOP)
     class DesktopProfileTest {
 
-        @Autowired
-        private EventBus eventBus;
+        @Autowired private EventBus eventBus;
 
         @Test
         void eventBusShouldBeInMemory() {
@@ -54,8 +52,7 @@ class ProfileConditionsTest {
     @ActiveProfiles(ProfileNames.SAAS)
     class SaasProfileTest {
 
-        @Autowired
-        private EventBus eventBus;
+        @Autowired private EventBus eventBus;
 
         @Test
         void eventBusShouldBeKafka() {

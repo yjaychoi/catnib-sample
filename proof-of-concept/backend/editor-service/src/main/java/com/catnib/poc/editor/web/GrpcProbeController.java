@@ -10,8 +10,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * REST controller for probing gRPC connectivity.
- * <p>
- * Provides an endpoint to verify gRPC communication with the TM service.
+ *
+ * <p>Provides an endpoint to verify gRPC communication with the TM service.
  */
 @RestController
 @RequestMapping("/api/v1/grpc")

@@ -6,10 +6,9 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
  * Condition that matches when the "desktop" profile is active.
- * <p>
- * Use with {@code @Conditional(DesktopCondition.class)} instead of
- * {@code @Profile("desktop")} to reference {@link ProfileNames#DESKTOP}
- * programmatically.
+ *
+ * <p>Use with {@code @Conditional(DesktopCondition.class)} instead of {@code @Profile("desktop")}
+ * to reference {@link ProfileNames#DESKTOP} programmatically.
  */
 public class DesktopCondition implements Condition {
 

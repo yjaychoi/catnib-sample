@@ -5,7 +5,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-
 import java.time.Instant;
 import java.util.UUID;
 
@@ -13,8 +12,7 @@ import java.util.UUID;
 @Table(name = "translation_memories")
 public class TranslationMemory {
 
-    @Id
-    private UUID id = UUID.randomUUID();
+    @Id private UUID id = UUID.randomUUID();
 
     @Column(nullable = false)
     private String name;
@@ -28,8 +26,7 @@ public class TranslationMemory {
     @Column(name = "created_at")
     private Instant createdAt;
 
-    protected TranslationMemory() {
-    }
+    protected TranslationMemory() {}
 
     public TranslationMemory(String name, String sourceLang, String targetLang) {
         this.name = name;

@@ -21,12 +21,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Integration test using PostgreSQL Testcontainer with Flyway migrations.
- * <p>
- * Validates the full lifecycle:
+ *
+ * <p>Validates the full lifecycle:
+ *
  * <ol>
- * <li>PostgreSQL Testcontainer startup</li>
- * <li>Flyway migration (schema initialization)</li>
- * <li>Data persistence through REST API</li>
+ *   <li>PostgreSQL Testcontainer startup
+ *   <li>Flyway migration (schema initialization)
+ *   <li>Data persistence through REST API
  * </ol>
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
@@ -35,10 +36,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class PostgresFlywayIntegrationTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18.1")
-            .withDatabaseName("catnib_test")
-            .withUsername("test")
-            .withPassword("test");
+    static PostgreSQLContainer<?> postgres =
+            new PostgreSQLContainer<>("postgres:18.1")
+                    .withDatabaseName("catnib_test")
+                    .withUsername("test")
+                    .withPassword("test");
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -52,16 +54,14 @@ class PostgresFlywayIntegrationTest {
         registry.add("tm.grpc.port", () -> 9999);
     }
 
-    @LocalServerPort
-    private int port;
+    @LocalServerPort private int port;
 
     private WebTestClient webTestClient;
 
     @BeforeEach
     void setUp() {
-        this.webTestClient = WebTestClient.bindToServer()
-                .baseUrl("http://localhost:" + port)
-                .build();
+        this.webTestClient =
+                WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     }
 
     @Test
@@ -69,15 +69,18 @@ class PostgresFlywayIntegrationTest {
         // Create a project
         String projectName = "Integration Test Project " + UUID.randomUUID();
 
-        ProjectResponse created = webTestClient.post()
-                .uri("/api/v1/projects")
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"name\": \"" + projectName + "\"}")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(ProjectResponse.class)
-                .returnResult()
-                .getResponseBody();
+        ProjectResponse created =
+                webTestClient
+                        .post()
+                        .uri("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue("{\"name\": \"" + projectName + "\"}")
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(ProjectResponse.class)
+                        .returnResult()
+                        .getResponseBody();
 
         assertThat(created).isNotNull();
         assertThat(created.id()).isNotNull();
@@ -85,34 +88,44 @@ class PostgresFlywayIntegrationTest {
         assertThat(created.createdAt()).isNotNull();
 
         // Retrieve the project by listing all
-        webTestClient.get()
+        webTestClient
+                .get()
                 .uri("/api/v1/projects?name=" + projectName)
                 .exchange()
-                .expectStatus().isOk()
+                .expectStatus()
+                .isOk()
                 .expectBody()
-                .jsonPath("$[0].id").isEqualTo(created.id().toString())
-                .jsonPath("$[0].name").isEqualTo(projectName);
+                .jsonPath("$[0].id")
+                .isEqualTo(created.id().toString())
+                .jsonPath("$[0].name")
+                .isEqualTo(projectName);
     }
 
     @Test
     void createProjectWithValidation() {
         // Attempt to create project with empty name
-        webTestClient.post()
+        webTestClient
+                .post()
                 .uri("/api/v1/projects")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"name\": \"\"}")
                 .exchange()
-                .expectStatus().isBadRequest();
+                .expectStatus()
+                .isBadRequest();
     }
 
     @Test
     void listProjectsReturnsEmptyWhenNoMatch() {
-        webTestClient.get()
+        webTestClient
+                .get()
                 .uri("/api/v1/projects?name=NonExistent_" + UUID.randomUUID())
                 .exchange()
-                .expectStatus().isOk()
+                .expectStatus()
+                .isOk()
                 .expectBody()
-                .jsonPath("$").isArray()
-                .jsonPath("$.length()").isEqualTo(0);
+                .jsonPath("$")
+                .isArray()
+                .jsonPath("$.length()")
+                .isEqualTo(0);
     }
 }

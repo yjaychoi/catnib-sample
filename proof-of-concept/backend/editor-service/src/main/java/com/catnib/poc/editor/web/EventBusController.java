@@ -5,9 +5,9 @@ import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.editor.web.dto.LastEventResponse;
 import com.catnib.poc.editor.web.dto.PublishEventRequest;
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.annotation.PostConstruct;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
-import jakarta.annotation.PostConstruct;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,9 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * REST controller for event bus operations.
- * <p>
- * Provides endpoints for publishing events and retrieving the last received
- * event.
+ *
+ * <p>Provides endpoints for publishing events and retrieving the last received event.
  */
 @RestController
 @RequestMapping("/api/v1/events")

@@ -10,10 +10,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
-/**
- * gRPC server runner for SaaS mode.
- * Starts a network-bound gRPC server on the configured port.
- */
+/** gRPC server runner for SaaS mode. Starts a network-bound gRPC server on the configured port. */
 @Component
 @Conditional(SaasCondition.class)
 public class GrpcServerRunner implements ApplicationRunner {
@@ -22,18 +19,14 @@ public class GrpcServerRunner implements ApplicationRunner {
     private final int port;
     private Server server;
 
-    public GrpcServerRunner(TmHelloServiceImpl helloService,
-            @Value("${grpc.port:9091}") int port) {
+    public GrpcServerRunner(TmHelloServiceImpl helloService, @Value("${grpc.port:9091}") int port) {
         this.helloService = helloService;
         this.port = port;
     }
 
     @Override
     public void run(ApplicationArguments args) throws Exception {
-        server = ServerBuilder.forPort(port)
-                .addService(helloService)
-                .build()
-                .start();
+        server = ServerBuilder.forPort(port).addService(helloService).build().start();
     }
 
     @PreDestroy

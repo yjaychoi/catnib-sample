@@ -6,10 +6,9 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
  * Condition that matches when the "saas" profile is active.
- * <p>
- * Use with {@code @Conditional(SaasCondition.class)} instead of
- * {@code @Profile("saas")} to reference {@link ProfileNames#SAAS}
- * programmatically.
+ *
+ * <p>Use with {@code @Conditional(SaasCondition.class)} instead of {@code @Profile("saas")} to
+ * reference {@link ProfileNames#SAAS} programmatically.
  */
 public class SaasCondition implements Condition {
 

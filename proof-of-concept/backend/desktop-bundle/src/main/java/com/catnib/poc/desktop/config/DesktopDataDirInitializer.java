@@ -8,11 +8,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Ensures the desktop data directory (~/.catnib-poc) exists before any beans
- * are created.
- * <p>
- * Desktop-bundle specific: No @Profile needed since this is only in
- * desktop-bundle module.
+ * Ensures the desktop data directory (~/.catnib-poc) exists before any beans are created.
+ *
+ * <p>Desktop-bundle specific: No @Profile needed since this is only in desktop-bundle module.
  */
 @Configuration
 public class DesktopDataDirInitializer {

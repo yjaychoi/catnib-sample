@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -28,7 +28,8 @@ class DesktopPersistenceConfig {
 
     @Bean
     @Primary
-    DataSource editorDataSource(@Qualifier("editorDataSourceProperties") DataSourceProperties properties) {
+    DataSource editorDataSource(
+            @Qualifier("editorDataSourceProperties") DataSourceProperties properties) {
         return properties.initializeDataSourceBuilder().build();
     }
 
@@ -44,33 +45,38 @@ class DesktopPersistenceConfig {
     }
 
     @Configuration
-    @EnableJpaRepositories(basePackages = "com.catnib.poc.editor", entityManagerFactoryRef = "editorEntityManagerFactory", transactionManagerRef = "editorTransactionManager")
+    @EnableJpaRepositories(
+            basePackages = "com.catnib.poc.editor",
+            entityManagerFactoryRef = "editorEntityManagerFactory",
+            transactionManagerRef = "editorTransactionManager")
     static class EditorJpaConfig {
 
         @Bean
         @Primary
         LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(
-                @Qualifier("editorDataSource") DataSource dataSource,
-                Environment environment) {
+                @Qualifier("editorDataSource") DataSource dataSource, Environment environment) {
             return buildEmf("editor", dataSource, environment, List.of("com.catnib.poc.editor"));
         }
 
         @Bean
         @Primary
         JpaTransactionManager editorTransactionManager(
-                @Qualifier("editorEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
+                @Qualifier("editorEntityManagerFactory")
+                        LocalContainerEntityManagerFactoryBean emf) {
             return new JpaTransactionManager(emf.getObject());
         }
     }
 
     @Configuration
-    @EnableJpaRepositories(basePackages = "com.catnib.poc.tm", entityManagerFactoryRef = "tmEntityManagerFactory", transactionManagerRef = "tmTransactionManager")
+    @EnableJpaRepositories(
+            basePackages = "com.catnib.poc.tm",
+            entityManagerFactoryRef = "tmEntityManagerFactory",
+            transactionManagerRef = "tmTransactionManager")
     static class TmJpaConfig {
 
         @Bean
         LocalContainerEntityManagerFactoryBean tmEntityManagerFactory(
-                @Qualifier("tmDataSource") DataSource dataSource,
-                Environment environment) {
+                @Qualifier("tmDataSource") DataSource dataSource, Environment environment) {
             return buildEmf("tm", dataSource, environment, List.of("com.catnib.poc.tm"));
         }
 
@@ -87,7 +93,8 @@ class DesktopPersistenceConfig {
             Environment environment,
             List<String> packages) {
         HibernateJpaVendorAdapter vendorAdapter = new HibernateJpaVendorAdapter();
-        LocalContainerEntityManagerFactoryBean factoryBean = new LocalContainerEntityManagerFactoryBean();
+        LocalContainerEntityManagerFactoryBean factoryBean =
+                new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(dataSource);
         factoryBean.setJpaVendorAdapter(vendorAdapter);
         factoryBean.setPackagesToScan(packages.toArray(new String[0]));

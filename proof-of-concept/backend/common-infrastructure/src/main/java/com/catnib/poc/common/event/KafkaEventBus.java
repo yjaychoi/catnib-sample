@@ -1,5 +1,8 @@
 package com.catnib.poc.common.event;
 
+import com.catnib.poc.common.SaasCondition;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -10,19 +13,13 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.KafkaMessageListenerContainer;
 import org.springframework.kafka.listener.MessageListener;
-import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.stereotype.Service;
-import com.catnib.poc.common.SaasCondition;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 /**
  * Kafka-backed implementation of {@link EventBus} for SaaS deployment.
- * 
- * <p>
- * Events are serialized to JSON and published to Kafka topics. Subscribers
- * receive
- * events asynchronously via Kafka consumer containers.
+ *
+ * <p>Events are serialized to JSON and published to Kafka topics. Subscribers receive events
+ * asynchronously via Kafka consumer containers.
  */
 @Service
 @Conditional(SaasCondition.class)
@@ -30,10 +27,12 @@ public class KafkaEventBus implements EventBus {
 
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ConsumerFactory<String, String> consumerFactory;
-    private final Map<String, KafkaMessageListenerContainer<String, String>> containers = new ConcurrentHashMap<>();
+    private final Map<String, KafkaMessageListenerContainer<String, String>> containers =
+            new ConcurrentHashMap<>();
     private final ObjectMapper objectMapper;
 
-    public KafkaEventBus(KafkaTemplate<String, String> kafkaTemplate,
+    public KafkaEventBus(
+            KafkaTemplate<String, String> kafkaTemplate,
             ConsumerFactory<String, String> consumerFactory) {
         this.kafkaTemplate = kafkaTemplate;
         this.consumerFactory = consumerFactory;
@@ -56,16 +55,19 @@ public class KafkaEventBus implements EventBus {
         containers.computeIfAbsent(topic, key -> startListener(key, handler));
     }
 
-    private KafkaMessageListenerContainer<String, String> startListener(String topic, Consumer<DomainEvent> handler) {
+    private KafkaMessageListenerContainer<String, String> startListener(
+            String topic, Consumer<DomainEvent> handler) {
         ContainerProperties properties = new ContainerProperties(topic);
-        properties.setMessageListener((MessageListener<String, String>) record -> handleRecord(record, handler));
-        KafkaMessageListenerContainer<String, String> container = new KafkaMessageListenerContainer<>(consumerFactory,
-                properties);
+        properties.setMessageListener(
+                (MessageListener<String, String>) record -> handleRecord(record, handler));
+        KafkaMessageListenerContainer<String, String> container =
+                new KafkaMessageListenerContainer<>(consumerFactory, properties);
         container.start();
         return container;
     }
 
-    private void handleRecord(ConsumerRecord<String, String> record, Consumer<DomainEvent> handler) {
+    private void handleRecord(
+            ConsumerRecord<String, String> record, Consumer<DomainEvent> handler) {
         try {
             DomainEvent event = objectMapper.readValue(record.value(), DomainEvent.class);
             handler.accept(event);

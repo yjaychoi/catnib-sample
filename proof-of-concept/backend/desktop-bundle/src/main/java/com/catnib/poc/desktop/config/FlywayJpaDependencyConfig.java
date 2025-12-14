@@ -9,27 +9,29 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.PriorityOrdered;
 
 /**
- * Make JPA wait for Flyway by adding a depends-on to the EntityManagerFactory
- * bean definitions. Uses only standard Spring types available in Boot 4.
- * <p>
- * Desktop-bundle specific: No @Profile needed since this is only in
- * desktop-bundle module.
+ * Make JPA wait for Flyway by adding a depends-on to the EntityManagerFactory bean definitions.
+ * Uses only standard Spring types available in Boot 4.
+ *
+ * <p>Desktop-bundle specific: No @Profile needed since this is only in desktop-bundle module.
  */
 @Configuration(proxyBeanMethods = false)
-public class FlywayJpaDependencyConfig implements BeanDefinitionRegistryPostProcessor, PriorityOrdered {
+public class FlywayJpaDependencyConfig
+        implements BeanDefinitionRegistryPostProcessor, PriorityOrdered {
 
-    private static final String[] FLYWAY_BEANS = { "flywayInitializer", "flyway" };
-    private static final String[] EMF_BEANS = { "entityManagerFactory", "&entityManagerFactory" };
+    private static final String[] FLYWAY_BEANS = {"flywayInitializer", "flyway"};
+    private static final String[] EMF_BEANS = {"entityManagerFactory", "&entityManagerFactory"};
 
     @Override
-    public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry) throws BeansException {
+    public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry)
+            throws BeansException {
         boolean hasFlyway = Arrays.stream(FLYWAY_BEANS).anyMatch(registry::containsBeanDefinition);
         if (!hasFlyway) {
             return;
         }
-        String[] flywayDeps = Arrays.stream(FLYWAY_BEANS)
-                .filter(registry::containsBeanDefinition)
-                .toArray(String[]::new);
+        String[] flywayDeps =
+                Arrays.stream(FLYWAY_BEANS)
+                        .filter(registry::containsBeanDefinition)
+                        .toArray(String[]::new);
         for (String emfName : EMF_BEANS) {
             if (!registry.containsBeanDefinition(emfName)) {
                 continue;

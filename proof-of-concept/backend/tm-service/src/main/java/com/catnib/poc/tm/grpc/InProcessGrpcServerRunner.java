@@ -14,10 +14,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * In-process gRPC server runner for desktop mode.
- * <p>
- * Uses gRPC's in-process transport to enable same-JVM communication
- * without opening network ports. The server is identified by a name
- * that clients use to connect.
+ *
+ * <p>Uses gRPC's in-process transport to enable same-JVM communication without opening network
+ * ports. The server is identified by a name that clients use to connect.
  *
  * @see GrpcServerNames#TM_SERVICE
  */
@@ -36,11 +35,12 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) throws Exception {
-        server = InProcessServerBuilder.forName(GrpcServerNames.TM_SERVICE)
-                .directExecutor()
-                .addService(helloService)
-                .build()
-                .start();
+        server =
+                InProcessServerBuilder.forName(GrpcServerNames.TM_SERVICE)
+                        .directExecutor()
+                        .addService(helloService)
+                        .build()
+                        .start();
         log.info("In-process gRPC server started with name: {}", GrpcServerNames.TM_SERVICE);
     }
 
