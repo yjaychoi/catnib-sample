@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,8 +33,9 @@ class GlobalExceptionHandlerTest {
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().code()).isEqualTo("VALIDATION_ERROR");
-        assertThat(response.getBody().fieldErrors()).containsEntry("fieldName", "error message");
+        var body = Objects.requireNonNull(response.getBody());
+        assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+        assertThat(body.fieldErrors()).containsEntry("fieldName", "error message");
     }
 
     @Test
@@ -47,8 +49,9 @@ class GlobalExceptionHandlerTest {
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().code()).isEqualTo("INTERNAL_ERROR");
-        assertThat(response.getBody().message()).isEqualTo("Something went wrong");
+        var body = Objects.requireNonNull(response.getBody());
+        assertThat(body.code()).isEqualTo("INTERNAL_ERROR");
+        assertThat(body.message()).isEqualTo("Something went wrong");
     }
 
     @Test
@@ -62,7 +65,8 @@ class GlobalExceptionHandlerTest {
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().code()).isEqualTo("BAD_REQUEST");
-        assertThat(response.getBody().message()).isEqualTo("Invalid argument");
+        var body = Objects.requireNonNull(response.getBody());
+        assertThat(body.code()).isEqualTo("BAD_REQUEST");
+        assertThat(body.message()).isEqualTo("Invalid argument");
     }
 }

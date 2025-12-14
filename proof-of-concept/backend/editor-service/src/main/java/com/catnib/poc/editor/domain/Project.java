@@ -7,6 +7,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "projects")
@@ -18,8 +19,9 @@ public class Project {
     private String name;
 
     @Column(name = "created_at")
-    private Instant createdAt;
+    private @Nullable Instant createdAt;
 
+    @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
     protected Project() {}
 
     public Project(String name) {
@@ -34,7 +36,7 @@ public class Project {
         return name;
     }
 
-    public Instant getCreatedAt() {
+    public @Nullable Instant getCreatedAt() {
         return createdAt;
     }
 

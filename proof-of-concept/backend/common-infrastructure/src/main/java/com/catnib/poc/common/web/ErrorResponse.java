@@ -2,6 +2,7 @@ package com.catnib.poc.common.web;
 
 import java.time.Instant;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Standard error response format for API error handling.
@@ -12,7 +13,8 @@ import java.util.Map;
  * @param timestamp when the error occurred
  */
 public record ErrorResponse(
-        String code, String message, Map<String, String> fieldErrors, Instant timestamp) {
+        /** Creates an ErrorResponse with the current timestamp. */
+        String code, String message, @Nullable Map<String, String> fieldErrors, Instant timestamp) {
     /** Creates an ErrorResponse with the current timestamp. */
     public static ErrorResponse of(String code, String message) {
         return new ErrorResponse(code, message, null, Instant.now());

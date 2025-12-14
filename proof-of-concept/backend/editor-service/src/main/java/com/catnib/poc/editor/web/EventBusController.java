@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import jakarta.annotation.PostConstruct;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,7 +28,7 @@ public class EventBusController {
     private static final String TOPIC = "poc.eventbus.echo";
 
     private final EventBus eventBus;
-    private final AtomicReference<DomainEvent> lastEvent = new AtomicReference<>(null);
+    private final AtomicReference<@Nullable DomainEvent> lastEvent = new AtomicReference<>();
 
     EventBusController(EventBus eventBus) {
         this.eventBus = eventBus;

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.flyway.autoconfigure.FlywayProperties;
@@ -85,7 +86,7 @@ public class DesktopFlywayInitializer
         flywayConfig.load().migrate();
     }
 
-    private void ensureSqliteDirectoryExists(String url) {
+    private void ensureSqliteDirectoryExists(@Nullable String url) {
         if (!StringUtils.hasText(url) || !url.startsWith("jdbc:sqlite:")) {
             return;
         }

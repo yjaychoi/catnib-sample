@@ -27,7 +27,9 @@ class DesktopGrpcIntegrationTest {
 
     private WebTestClient webTestClient;
 
-    @TempDir static Path tempDir;
+    @TempDir
+    @SuppressWarnings("NullAway.Init") // Initialized by JUnit before tests
+    static Path tempDir;
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {

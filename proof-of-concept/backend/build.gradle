@@ -4,6 +4,8 @@ plugins {
     id 'java'
     id 'com.google.protobuf' version '0.9.4' apply false
     id 'com.diffplug.spotless' version '8.1.0' apply false
+    id 'net.ltgt.errorprone' version '4.3.0' apply false
+    id 'net.ltgt.nullaway' version '2.3.0' apply false
 }
 
 group = 'com.catnib.poc'
@@ -17,7 +19,10 @@ ext {
         // springdoc is not in Spring Boot BOM
         springdoc: '3.0.0',
         // Google Java Format for Spotless
-        googleJavaFormat: '1.33.0'
+        googleJavaFormat: '1.33.0',
+        // Error Prone and NullAway - not in Spring Boot BOM
+        errorProne: '2.45.0',
+        nullaway: '0.12.12'
     ]
 }
 
@@ -33,6 +38,8 @@ subprojects {
     apply plugin: 'java'
     apply plugin: 'io.spring.dependency-management' // Ensure plugin is applied to subprojects to use dependencyManagement
     apply plugin: 'com.diffplug.spotless'
+    apply plugin: 'net.ltgt.errorprone'
+    apply plugin: 'net.ltgt.nullaway'
 
     dependencyManagement {
         imports {
@@ -40,6 +47,19 @@ subprojects {
             mavenBom 'org.springframework.grpc:spring-grpc-dependencies:1.0.0'
             mavenBom 'org.testcontainers:testcontainers-bom:1.20.1'
         }
+    }
+
+    dependencies {
+        // Error Prone and NullAway - versions managed manually (not in Spring Boot BOM)
+        errorprone "com.google.errorprone:error_prone_core:${rootProject.ext.versions.errorProne}"
+        errorprone "com.uber.nullaway:nullaway:${rootProject.ext.versions.nullaway}"
+        // JSpecify - version managed by Spring Boot BOM
+        compileOnly 'org.jspecify:jspecify'
+    }
+
+    // NullAway configuration - treat com.catnib.poc.* as non-null by default
+    nullaway {
+        annotatedPackages.add('com.catnib.poc')
     }
 
     group = rootProject.group
@@ -57,6 +77,15 @@ subprojects {
 
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
+        options.errorprone {
+            // Exclude generated code (gRPC stubs, MapStruct, etc.)
+            excludedPaths = '.*/build/generated/.*'
+        }
+        options.errorprone.nullaway {
+            error()
+            customContractAnnotations.add('org.springframework.lang.Contract')
+            jspecifyMode = true
+        }
     }
 
     tasks.withType(Test).configureEach {

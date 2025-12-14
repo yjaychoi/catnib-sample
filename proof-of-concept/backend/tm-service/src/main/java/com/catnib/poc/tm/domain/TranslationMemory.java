@@ -7,6 +7,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "translation_memories")
@@ -24,8 +25,9 @@ public class TranslationMemory {
     private String targetLang;
 
     @Column(name = "created_at")
-    private Instant createdAt;
+    private @Nullable Instant createdAt;
 
+    @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
     protected TranslationMemory() {}
 
     public TranslationMemory(String name, String sourceLang, String targetLang) {
@@ -50,7 +52,7 @@ public class TranslationMemory {
         return targetLang;
     }
 
-    public Instant getCreatedAt() {
+    public @Nullable Instant getCreatedAt() {
         return createdAt;
     }
 

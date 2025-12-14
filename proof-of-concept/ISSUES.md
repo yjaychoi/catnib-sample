@@ -27,26 +27,6 @@ However, as this is the foundation for a significant codebase, I've identified *
 
 ---
 
-
-### 8. **Missing package-info.java Files**
-
-**Location:** All packages
-
-**Issue:** No `package-info.java` files for module documentation or null-safety annotations like `@NonNullApi`.
-
-**Fix:** Add `package-info.java` with `@NonNullApi` and `@NonNullFields` to establish null-safety from day one:
-
-```java
-@NonNullApi
-@NonNullFields
-package com.catnib.poc.editor.domain;
-
-import org.springframework.lang.NonNullApi;
-import org.springframework.lang.NonNullFields;
-```
-
----
-
 ## 📋 Medium-Priority Issues
 
 ### 13. **Missing Logging Configuration**

@@ -3,6 +3,7 @@ package com.catnib.poc.desktop.config;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -63,7 +64,7 @@ class DesktopPersistenceConfig {
         JpaTransactionManager editorTransactionManager(
                 @Qualifier("editorEntityManagerFactory")
                         LocalContainerEntityManagerFactoryBean emf) {
-            return new JpaTransactionManager(emf.getObject());
+            return new JpaTransactionManager(Objects.requireNonNull(emf.getObject()));
         }
     }
 
@@ -83,7 +84,7 @@ class DesktopPersistenceConfig {
         @Bean
         JpaTransactionManager tmTransactionManager(
                 @Qualifier("tmEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
-            return new JpaTransactionManager(emf.getObject());
+            return new JpaTransactionManager(Objects.requireNonNull(emf.getObject()));
         }
     }
 

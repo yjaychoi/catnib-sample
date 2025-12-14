@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.editor.web.dto.ProjectResponse;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,9 +84,10 @@ class PostgresFlywayIntegrationTest {
                         .getResponseBody();
 
         assertThat(created).isNotNull();
-        assertThat(created.id()).isNotNull();
-        assertThat(created.name()).isEqualTo(projectName);
-        assertThat(created.createdAt()).isNotNull();
+        var createdBody = Objects.requireNonNull(created);
+        assertThat(createdBody.id()).isNotNull();
+        assertThat(createdBody.name()).isEqualTo(projectName);
+        assertThat(createdBody.createdAt()).isNotNull();
 
         // Retrieve the project by listing all
         webTestClient
@@ -96,7 +98,7 @@ class PostgresFlywayIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$[0].id")
-                .isEqualTo(created.id().toString())
+                .isEqualTo(createdBody.id().toString())
                 .jsonPath("$[0].name")
                 .isEqualTo(projectName);
     }

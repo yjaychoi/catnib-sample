@@ -5,6 +5,7 @@ import com.catnib.poc.common.grpc.GrpcServerNames;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessServerBuilder;
 import jakarta.annotation.PreDestroy;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -27,7 +28,7 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(InProcessGrpcServerRunner.class);
 
     private final TmHelloServiceImpl helloService;
-    private Server server;
+    private @Nullable Server server;
 
     public InProcessGrpcServerRunner(TmHelloServiceImpl helloService) {
         this.helloService = helloService;
