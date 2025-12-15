@@ -30,6 +30,13 @@ export type GetApiV1GrpcHelloParams = {
 name?: string;
 };
 
+export type SearchApiV1ProjectsParams = {
+/**
+ * Search query for fuzzy name matching
+ */
+q: string;
+};
+
 export type GetApiV1ProjectsParams = {
 /**
  * Filter projects by exact name match
@@ -40,51 +47,61 @@ name?: string;
 /**
  * Additional event data as key-value pairs
  */
-export type LastEventResponsePayload = {[key: string]: unknown};
+export type LastEventDataPayload = {[key: string]: unknown};
 
 /**
  * The last event received from the event bus
  */
-export interface LastEventResponse {
+export interface LastEventData {
   /** ID of the aggregate that produced the event */
   aggregateId?: string;
   /** Type of the event */
   eventType?: string;
   /** Additional event data as key-value pairs */
-  payload?: LastEventResponsePayload;
+  payload?: LastEventDataPayload;
   /** When the event occurred (ISO-8601) */
   timestamp?: string;
 }
 
 /**
- * Response from the gRPC hello probe endpoint
+ * Response from the TM service hello probe
  */
-export interface GrpcHelloResponse {
+export interface HelloData {
   /** Greeting message from the TM service via gRPC */
   message?: string;
 }
 
 /**
- * Request payload for publishing an event to the event bus
+ * Command to publish an event to the event bus
  */
-export interface PublishEventRequest {
+export interface PublishEventCommand {
   /** Message content to include in the event payload */
   message?: string;
 }
 
+/**
+ * Map of field names to validation error messages (null if not a validation error)
+ */
 export type ErrorResponseFieldErrors = {[key: string]: string};
 
+/**
+ * Standard error response format for API errors
+ */
 export interface ErrorResponse {
+  /** Error code indicating the type of error */
   code?: string;
+  /** Map of field names to validation error messages (null if not a validation error) */
   fieldErrors?: ErrorResponseFieldErrors;
+  /** Human-readable error message */
   message?: string;
+  /** When the error occurred (ISO-8601) */
   timestamp?: string;
 }
 
 /**
- * Project data returned from the API
+ * Project summary
  */
-export interface ProjectResponse {
+export interface ProjectSummary {
   /** When the project was created */
   createdAt?: string;
   /** Unique project identifier */
@@ -94,9 +111,9 @@ export interface ProjectResponse {
 }
 
 /**
- * Request payload for creating a new project
+ * Command to create a new project
  */
-export interface ProjectRequest {
+export interface CreateProjectCommand {
   /**
    * Name of the project
    * @minLength 0
@@ -115,7 +132,7 @@ export interface ProjectRequest {
  */
 export const getApiV1Projects = (
     params?: GetApiV1ProjectsParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<ProjectResponse[]>> => {
+ ): Promise<AxiosResponse<ProjectSummary[]>> => {
     
     return axios.default.get(
       `/api/v1/projects`,{
@@ -176,26 +193,26 @@ export const useGetApiV1Projects = <TData = Awaited<ReturnType<typeof getApiV1Pr
  * @summary Create a new project
  */
 export const createApiV1Project = (
-    projectRequest: ProjectRequest, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<ProjectResponse>> => {
+    createProjectCommand: CreateProjectCommand, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<ProjectSummary>> => {
     
     return axios.default.post(
       `/api/v1/projects`,
-      projectRequest,options
+      createProjectCommand,options
     );
   }
 
 
 
 export const getCreateApiV1ProjectMutationOptions = <TError = AxiosError<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: ProjectRequest}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: ProjectRequest}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: CreateProjectCommand}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: CreateProjectCommand}, TContext> => {
 const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
 
       
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApiV1Project>>, {data: ProjectRequest}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApiV1Project>>, {data: CreateProjectCommand}> = (props) => {
           const {data} = props ?? {};
 
           return  createApiV1Project(data,axiosOptions)
@@ -207,18 +224,18 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateApiV1ProjectMutationResult = NonNullable<Awaited<ReturnType<typeof createApiV1Project>>>
-    export type CreateApiV1ProjectMutationBody = ProjectRequest
+    export type CreateApiV1ProjectMutationBody = CreateProjectCommand
     export type CreateApiV1ProjectMutationError = AxiosError<ErrorResponse>
 
     /**
  * @summary Create a new project
  */
 export const useCreateApiV1Project = <TError = AxiosError<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: ProjectRequest}, TContext>, axios?: AxiosRequestConfig}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: CreateProjectCommand}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationResult<
         Awaited<ReturnType<typeof createApiV1Project>>,
         TError,
-        {data: ProjectRequest},
+        {data: CreateProjectCommand},
         TContext
       > => {
 
@@ -232,26 +249,26 @@ export const useCreateApiV1Project = <TError = AxiosError<ErrorResponse>,
  * @summary Publish an event
  */
 export const publishApiV1Event = (
-    publishEventRequest: PublishEventRequest, options?: AxiosRequestConfig
+    publishEventCommand: PublishEventCommand, options?: AxiosRequestConfig
  ): Promise<AxiosResponse<void>> => {
     
     return axios.default.post(
       `/api/v1/events/publish`,
-      publishEventRequest,options
+      publishEventCommand,options
     );
   }
 
 
 
 export const getPublishApiV1EventMutationOptions = <TError = AxiosError<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishEventRequest}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishEventRequest}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishEventCommand}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishEventCommand}, TContext> => {
 const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
 
       
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishApiV1Event>>, {data: PublishEventRequest}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishApiV1Event>>, {data: PublishEventCommand}> = (props) => {
           const {data} = props ?? {};
 
           return  publishApiV1Event(data,axiosOptions)
@@ -263,18 +280,18 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
   return  { mutationFn, ...mutationOptions }}
 
     export type PublishApiV1EventMutationResult = NonNullable<Awaited<ReturnType<typeof publishApiV1Event>>>
-    export type PublishApiV1EventMutationBody = PublishEventRequest
+    export type PublishApiV1EventMutationBody = PublishEventCommand
     export type PublishApiV1EventMutationError = AxiosError<unknown>
 
     /**
  * @summary Publish an event
  */
 export const usePublishApiV1Event = <TError = AxiosError<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishEventRequest}, TContext>, axios?: AxiosRequestConfig}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishEventCommand}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationResult<
         Awaited<ReturnType<typeof publishApiV1Event>>,
         TError,
-        {data: PublishEventRequest},
+        {data: PublishEventCommand},
         TContext
       > => {
 
@@ -284,12 +301,134 @@ export const usePublishApiV1Event = <TError = AxiosError<unknown>,
     }
     
 /**
+ * Retrieves a single project by its unique identifier.
+ * @summary Get a project by ID
+ */
+export const getApiV1Project = (
+    id: string, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<ProjectSummary>> => {
+    
+    return axios.default.get(
+      `/api/v1/projects/${id}`,options
+    );
+  }
+
+
+export const getGetApiV1ProjectQueryKey = (id: string,) => {
+    return [`/api/v1/projects/${id}`] as const;
+    }
+
+    
+export const getGetApiV1ProjectQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1Project>>, TError = AxiosError<ErrorResponse>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Project>>, TError, TData>>, axios?: AxiosRequestConfig}
+) => {
+
+const {query: queryOptions, axios: axiosOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1ProjectQueryKey(id);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1Project>>> = ({ signal }) => getApiV1Project(id, { signal, ...axiosOptions });
+
+      
+
+      
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1Project>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetApiV1ProjectQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1Project>>>
+export type GetApiV1ProjectQueryError = AxiosError<ErrorResponse>
+
+/**
+ * @summary Get a project by ID
+ */
+export const useGetApiV1Project = <TData = Awaited<ReturnType<typeof getApiV1Project>>, TError = AxiosError<ErrorResponse>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Project>>, TError, TData>>, axios?: AxiosRequestConfig}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getGetApiV1ProjectQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
+/**
+ * Searches for projects using fuzzy name matching. Uses pg_trgm in PostgreSQL (SaaS mode) or LIKE search in SQLite (Desktop mode).
+ * @summary Search projects by name
+ */
+export const searchApiV1Projects = (
+    params: SearchApiV1ProjectsParams, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<ProjectSummary[]>> => {
+    
+    return axios.default.get(
+      `/api/v1/projects/search`,{
+    ...options,
+        params: {...params, ...options?.params},}
+    );
+  }
+
+
+export const getSearchApiV1ProjectsQueryKey = (params: SearchApiV1ProjectsParams,) => {
+    return [`/api/v1/projects/search`, ...(params ? [params]: [])] as const;
+    }
+
+    
+export const getSearchApiV1ProjectsQueryOptions = <TData = Awaited<ReturnType<typeof searchApiV1Projects>>, TError = AxiosError<unknown>>(params: SearchApiV1ProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchApiV1Projects>>, TError, TData>>, axios?: AxiosRequestConfig}
+) => {
+
+const {query: queryOptions, axios: axiosOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchApiV1ProjectsQueryKey(params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchApiV1Projects>>> = ({ signal }) => searchApiV1Projects(params, { signal, ...axiosOptions });
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchApiV1Projects>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type SearchApiV1ProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof searchApiV1Projects>>>
+export type SearchApiV1ProjectsQueryError = AxiosError<unknown>
+
+/**
+ * @summary Search projects by name
+ */
+export const useSearchApiV1Projects = <TData = Awaited<ReturnType<typeof searchApiV1Projects>>, TError = AxiosError<unknown>>(
+ params: SearchApiV1ProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchApiV1Projects>>, TError, TData>>, axios?: AxiosRequestConfig}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getSearchApiV1ProjectsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
+/**
  * Sends a hello request to the TM service via gRPC and returns the greeting. This is useful for verifying that gRPC communication is working correctly between the Editor and TM services.
  * @summary Test gRPC connectivity
  */
 export const getApiV1GrpcHello = (
     params?: GetApiV1GrpcHelloParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<GrpcHelloResponse>> => {
+ ): Promise<AxiosResponse<HelloData>> => {
     
     return axios.default.get(
       `/api/v1/grpc/hello`,{
@@ -351,7 +490,7 @@ export const useGetApiV1GrpcHello = <TData = Awaited<ReturnType<typeof getApiV1G
  */
 export const getApiV1LastEvent = (
      options?: AxiosRequestConfig
- ): Promise<AxiosResponse<LastEventResponse>> => {
+ ): Promise<AxiosResponse<LastEventData>> => {
     
     return axios.default.get(
       `/api/v1/events/last`,options

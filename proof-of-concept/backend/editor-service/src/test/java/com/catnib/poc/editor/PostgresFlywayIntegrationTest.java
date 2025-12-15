@@ -3,7 +3,7 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.editor.web.dto.ProjectResponse;
+import com.catnib.poc.editor.dto.project.ProjectSummary;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,7 +69,7 @@ class PostgresFlywayIntegrationTest {
     // Create a project
     String projectName = "Integration Test Project " + UUID.randomUUID();
 
-    ProjectResponse created =
+    ProjectSummary created =
         webTestClient
             .post()
             .uri("/api/v1/projects")
@@ -77,8 +77,8 @@ class PostgresFlywayIntegrationTest {
             .bodyValue("{\"name\": \"" + projectName + "\"}")
             .exchange()
             .expectStatus()
-            .isOk()
-            .expectBody(ProjectResponse.class)
+            .isCreated()
+            .expectBody(ProjectSummary.class)
             .returnResult()
             .getResponseBody();
 

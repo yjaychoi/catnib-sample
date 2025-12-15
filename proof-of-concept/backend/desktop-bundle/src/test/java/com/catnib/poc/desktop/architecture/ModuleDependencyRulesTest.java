@@ -109,4 +109,28 @@ class ModuleDependencyRulesTest {
         .because("only desktop-bundle module should import desktop classes")
         .check(importedClasses);
   }
+
+  @Test
+  void api_classes_should_only_be_imported_by_api_classes() {
+    noClasses()
+        .that()
+        .resideOutsideOfPackages("..api.rest..", "..api.grpc..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage("..api.rest..", "..api.grpc..")
+        .because("api (rest/grpc) is an outer layer and should not be imported by inner layers")
+        .check(importedClasses);
+  }
+
+  @Test
+  void infrastructure_classes_should_only_be_imported_by_infrastructure_classes() {
+    noClasses()
+        .that()
+        .resideOutsideOfPackage("..infrastructure..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("..infrastructure..")
+        .because("infrastructure is an outer layer and should not be imported by inner layers")
+        .check(importedClasses);
+  }
 }

@@ -1,0 +1,23 @@
+package com.catnib.poc.tm.usecase.tm;
+
+import com.catnib.poc.tm.domain.tm.TranslationMemory;
+import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
+import com.catnib.poc.tm.dto.tm.CreateTranslationMemoryCommand;
+import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
+import org.springframework.stereotype.Service;
+
+/** Use case for creating a new translation memory. */
+@Service
+public class CreateTranslationMemory {
+
+  private final TranslationMemoryRepository repository;
+
+  public CreateTranslationMemory(TranslationMemoryRepository repository) {
+    this.repository = repository;
+  }
+
+  public TranslationMemorySummary execute(CreateTranslationMemoryCommand command) {
+    TranslationMemory tm = repository.save(command.toEntity());
+    return TranslationMemorySummary.from(tm);
+  }
+}

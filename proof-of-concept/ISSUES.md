@@ -60,9 +60,9 @@ public void subscribe(String topic, Consumer<DomainEvent> handler) {
 
 ---
 
-### 15. **Error Swallowing in EventBusController**
+### 15. **Error Swallowing in GetLastEvent**
 
-**Location:** `editor-service/EventBusController.java`
+**Location:** `editor-service/usecase/event/GetLastEvent.java`
 
 **Issue:** Subscription errors are silently swallowed:
 
@@ -133,9 +133,7 @@ private final Map<String, KafkaMessageListenerContainer<...>> containers = new C
 
 ### 20b. **gRPC Channel Not Properly Shutdown on Error**
 
-**Location:** `editor-service/grpc/TmGrpcClient.java`
-
-**Issue:** The `@PreDestroy` method calls `channel.shutdown()` but doesn't wait for termination:
+**Issue:** The `@PreDestroy` method in `editor-service/TmGrpcClient calls `channel.shutdown()` but doesn't wait for termination:
 
 ```java
 @PreDestroy

@@ -53,4 +53,14 @@ public class GlobalExceptionHandler {
             "BAD_REQUEST", ex.getMessage() != null ? ex.getMessage() : "Invalid request");
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
   }
+
+  /** Handles ResourceNotFoundException as 404. */
+  @ExceptionHandler(com.catnib.poc.common.exception.ResourceNotFoundException.class)
+  public ResponseEntity<ErrorResponse> handleResourceNotFound(
+      com.catnib.poc.common.exception.ResourceNotFoundException ex) {
+    ErrorResponse response =
+        ErrorResponse.of(
+            "NOT_FOUND", ex.getMessage() != null ? ex.getMessage() : "Resource not found");
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+  }
 }

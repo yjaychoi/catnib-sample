@@ -69,4 +69,20 @@ class GlobalExceptionHandlerTest {
     assertThat(body.code()).isEqualTo("BAD_REQUEST");
     assertThat(body.message()).isEqualTo("Invalid argument");
   }
+
+  @Test
+  void handleResourceNotFound_shouldReturnNotFound() {
+    // Arrange
+    var ex = new com.catnib.poc.common.exception.ResourceNotFoundException("Project not found");
+
+    // Act
+    ResponseEntity<ErrorResponse> response = handler.handleResourceNotFound(ex);
+
+    // Assert
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(response.getBody()).isNotNull();
+    var body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("NOT_FOUND");
+    assertThat(body.message()).isEqualTo("Project not found");
+  }
 }

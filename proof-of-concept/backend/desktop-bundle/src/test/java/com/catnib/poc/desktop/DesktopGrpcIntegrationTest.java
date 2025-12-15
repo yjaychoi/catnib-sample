@@ -58,7 +58,7 @@ class DesktopGrpcIntegrationTest {
         .isOk()
         .expectBody()
         .jsonPath("$.message")
-        .isEqualTo("Hello from TM: desktop-test");
+        .isEqualTo("Hello from TM: desktop-test [Relayed via Editor]");
   }
 
   @Test
@@ -72,7 +72,7 @@ class DesktopGrpcIntegrationTest {
           .isOk()
           .expectBody()
           .jsonPath("$.message")
-          .isEqualTo("Hello from TM: call-" + i);
+          .isEqualTo("Hello from TM: call-" + i + " [Relayed via Editor]");
     }
   }
 
@@ -86,6 +86,6 @@ class DesktopGrpcIntegrationTest {
         .isOk()
         .expectBody()
         .jsonPath("$.message")
-        .isEqualTo("Hello from TM: hello world");
+        .isEqualTo("Hello from TM: hello world [Relayed via Editor]");
   }
 }

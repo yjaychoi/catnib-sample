@@ -100,7 +100,7 @@ class SaasGrpcIntegrationTest {
         .isOk()
         .expectBody()
         .jsonPath("$.message")
-        .isEqualTo("Hello from TM: saas-test");
+        .isEqualTo("Hello from TM: saas-test [Relayed via Editor]");
   }
 
   @Test
@@ -114,7 +114,7 @@ class SaasGrpcIntegrationTest {
           .isOk()
           .expectBody()
           .jsonPath("$.message")
-          .isEqualTo("Hello from TM: saas-call-" + i);
+          .isEqualTo("Hello from TM: saas-call-" + i + " [Relayed via Editor]");
     }
   }
 }

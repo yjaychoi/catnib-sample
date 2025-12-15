@@ -23,6 +23,13 @@ import type {
   AxiosRequestConfig,
   AxiosResponse
 } from 'axios'
+export type SearchApiV1TranslationMemoriesParams = {
+/**
+ * Search query for fuzzy name matching
+ */
+q: string;
+};
+
 export type GetApiV1TranslationMemoriesParams = {
 /**
  * Filter translation memories by exact name match
@@ -30,19 +37,29 @@ export type GetApiV1TranslationMemoriesParams = {
 name?: string;
 };
 
+/**
+ * Map of field names to validation error messages (null if not a validation error)
+ */
 export type ErrorResponseFieldErrors = {[key: string]: string};
 
+/**
+ * Standard error response format for API errors
+ */
 export interface ErrorResponse {
+  /** Error code indicating the type of error */
   code?: string;
+  /** Map of field names to validation error messages (null if not a validation error) */
   fieldErrors?: ErrorResponseFieldErrors;
+  /** Human-readable error message */
   message?: string;
+  /** When the error occurred (ISO-8601) */
   timestamp?: string;
 }
 
 /**
- * Translation memory data returned from the API
+ * Translation memory summary
  */
-export interface TranslationMemoryResponse {
+export interface TranslationMemorySummary {
   /** When the translation memory was created */
   createdAt?: string;
   /** Unique translation memory identifier */
@@ -56,9 +73,9 @@ export interface TranslationMemoryResponse {
 }
 
 /**
- * Request payload for creating a new translation memory
+ * Command to create a new translation memory
  */
-export interface TranslationMemoryRequest {
+export interface CreateTranslationMemoryCommand {
   /**
    * Name of the translation memory
    * @minLength 0
@@ -89,7 +106,7 @@ export interface TranslationMemoryRequest {
  */
 export const getApiV1TranslationMemories = (
     params?: GetApiV1TranslationMemoriesParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<TranslationMemoryResponse[]>> => {
+ ): Promise<AxiosResponse<TranslationMemorySummary[]>> => {
     
     return axios.default.get(
       `/api/v1/translation-memories`,{
@@ -150,26 +167,26 @@ export const useGetApiV1TranslationMemories = <TData = Awaited<ReturnType<typeof
  * @summary Create a new translation memory
  */
 export const createApiV1TranslationMemory = (
-    translationMemoryRequest: TranslationMemoryRequest, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<TranslationMemoryResponse>> => {
+    createTranslationMemoryCommand: CreateTranslationMemoryCommand, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<TranslationMemorySummary>> => {
     
     return axios.default.post(
       `/api/v1/translation-memories`,
-      translationMemoryRequest,options
+      createTranslationMemoryCommand,options
     );
   }
 
 
 
 export const getCreateApiV1TranslationMemoryMutationOptions = <TError = AxiosError<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext>, axios?: AxiosRequestConfig}
-): UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: CreateTranslationMemoryCommand}, TContext>, axios?: AxiosRequestConfig}
+): UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: CreateTranslationMemoryCommand}, TContext> => {
 const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
 
       
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, {data: TranslationMemoryRequest}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, {data: CreateTranslationMemoryCommand}> = (props) => {
           const {data} = props ?? {};
 
           return  createApiV1TranslationMemory(data,axiosOptions)
@@ -181,18 +198,18 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateApiV1TranslationMemoryMutationResult = NonNullable<Awaited<ReturnType<typeof createApiV1TranslationMemory>>>
-    export type CreateApiV1TranslationMemoryMutationBody = TranslationMemoryRequest
+    export type CreateApiV1TranslationMemoryMutationBody = CreateTranslationMemoryCommand
     export type CreateApiV1TranslationMemoryMutationError = AxiosError<ErrorResponse>
 
     /**
  * @summary Create a new translation memory
  */
 export const useCreateApiV1TranslationMemory = <TError = AxiosError<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext>, axios?: AxiosRequestConfig}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: CreateTranslationMemoryCommand}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationResult<
         Awaited<ReturnType<typeof createApiV1TranslationMemory>>,
         TError,
-        {data: TranslationMemoryRequest},
+        {data: CreateTranslationMemoryCommand},
         TContext
       > => {
 
@@ -201,3 +218,125 @@ export const useCreateApiV1TranslationMemory = <TError = AxiosError<ErrorRespons
       return useMutation(mutationOptions);
     }
     
+/**
+ * Retrieves a single translation memory by its unique identifier.
+ * @summary Get a translation memory by ID
+ */
+export const getApiV1TranslationMemory = (
+    id: string, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<TranslationMemorySummary>> => {
+    
+    return axios.default.get(
+      `/api/v1/translation-memories/${id}`,options
+    );
+  }
+
+
+export const getGetApiV1TranslationMemoryQueryKey = (id: string,) => {
+    return [`/api/v1/translation-memories/${id}`] as const;
+    }
+
+    
+export const getGetApiV1TranslationMemoryQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1TranslationMemory>>, TError = AxiosError<ErrorResponse>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationMemory>>, TError, TData>>, axios?: AxiosRequestConfig}
+) => {
+
+const {query: queryOptions, axios: axiosOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1TranslationMemoryQueryKey(id);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1TranslationMemory>>> = ({ signal }) => getApiV1TranslationMemory(id, { signal, ...axiosOptions });
+
+      
+
+      
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationMemory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetApiV1TranslationMemoryQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1TranslationMemory>>>
+export type GetApiV1TranslationMemoryQueryError = AxiosError<ErrorResponse>
+
+/**
+ * @summary Get a translation memory by ID
+ */
+export const useGetApiV1TranslationMemory = <TData = Awaited<ReturnType<typeof getApiV1TranslationMemory>>, TError = AxiosError<ErrorResponse>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationMemory>>, TError, TData>>, axios?: AxiosRequestConfig}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getGetApiV1TranslationMemoryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
+/**
+ * Searches for translation memories using fuzzy name matching. Uses pg_trgm in PostgreSQL (SaaS mode) or LIKE search in SQLite (Desktop mode).
+ * @summary Search translation memories by name
+ */
+export const searchApiV1TranslationMemories = (
+    params: SearchApiV1TranslationMemoriesParams, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<TranslationMemorySummary[]>> => {
+    
+    return axios.default.get(
+      `/api/v1/translation-memories/search`,{
+    ...options,
+        params: {...params, ...options?.params},}
+    );
+  }
+
+
+export const getSearchApiV1TranslationMemoriesQueryKey = (params: SearchApiV1TranslationMemoriesParams,) => {
+    return [`/api/v1/translation-memories/search`, ...(params ? [params]: [])] as const;
+    }
+
+    
+export const getSearchApiV1TranslationMemoriesQueryOptions = <TData = Awaited<ReturnType<typeof searchApiV1TranslationMemories>>, TError = AxiosError<unknown>>(params: SearchApiV1TranslationMemoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchApiV1TranslationMemories>>, TError, TData>>, axios?: AxiosRequestConfig}
+) => {
+
+const {query: queryOptions, axios: axiosOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchApiV1TranslationMemoriesQueryKey(params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchApiV1TranslationMemories>>> = ({ signal }) => searchApiV1TranslationMemories(params, { signal, ...axiosOptions });
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchApiV1TranslationMemories>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type SearchApiV1TranslationMemoriesQueryResult = NonNullable<Awaited<ReturnType<typeof searchApiV1TranslationMemories>>>
+export type SearchApiV1TranslationMemoriesQueryError = AxiosError<unknown>
+
+/**
+ * @summary Search translation memories by name
+ */
+export const useSearchApiV1TranslationMemories = <TData = Awaited<ReturnType<typeof searchApiV1TranslationMemories>>, TError = AxiosError<unknown>>(
+ params: SearchApiV1TranslationMemoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchApiV1TranslationMemories>>, TError, TData>>, axios?: AxiosRequestConfig}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getSearchApiV1TranslationMemoriesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
