@@ -126,8 +126,11 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 7. **In-Process gRPC** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` for same-JVM calls
 8. **Global Exception Handling** — `GlobalExceptionHandler` provides consistent `ErrorResponse` format
 9. **Type-Safe API Clients** — Orval generates React Query hooks from OpenAPI specifications
-10. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
-11. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations` (see `AGENTS.md`)
+10. **Use Case First Architecture** — "Screaming Architecture" where use cases are top-level citizens (one class per use case), keeping controllers thin and domain logic isolated
+11. **Composed Annotations** — Reduce boilerplate with purpose-specific annotations like `@ProjectRestController` (combines `@RestController`, `@RequestMapping`, `@Tag`)
+12. **Generic Exception Handling** — `GlobalExceptionHandler` maps shared `ResourceNotFoundException` to 404s, avoiding entity-specific exception classes
+13. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
+14. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations` (see `AGENTS.md`)
 
 ---
 
@@ -164,55 +167,114 @@ proof-of-concept/
 │   │   ├── src/main/proto/
 │   │   │   └── tm_hello.proto        # TmHelloService definition
 │   │   └── build.gradle              # Protobuf plugin config
-│   │
-│   ├── editor-service/               # Editor service
+│   │   ├── editor-service/               # Editor service
 │   │   ├── src/main/java/com/catnib/poc/editor/
 │   │   │   ├── EditorServiceApplication.java
-│   │   │   ├── ProjectDataInitializer.java          # Seeds sample projects
+│   │   │   ├── api/
+│   │   │   │   ├── rest/
+│   │   │   │   │   ├── event/
+│   │   │   │   │   │   ├── GetLastEventController.java
+│   │   │   │   │   │   └── PublishEventController.java
+│   │   │   │   │   ├── hello/
+│   │   │   │   │   │   └── RelayHelloController.java    # /api/v1/grpc/hello
+│   │   │   │   │   └── project/
+│   │   │   │   │       ├── CreateProjectController.java # /api/v1/projects
+│   │   │   │   │       ├── GetProjectController.java
+│   │   │   │   │       ├── ListProjectsController.java
+│   │   │   │   │       └── SearchProjectsController.java
 │   │   │   ├── domain/
-│   │   │   │   ├── Project.java                     # JPA entity
-│   │   │   │   ├── ProjectRepository.java           # JPA + Specifications
-│   │   │   │   └── ProjectSpecifications.java       # Query logic
-│   │   │   ├── grpc/
-│   │   │   │   ├── GrpcClientConfig.java            # Profile-aware channel
-│   │   │   │   └── TmGrpcClient.java                # Calls TM service
-│   │   │   └── web/
-│   │   │       ├── dto/
-│   │   │       │   ├── ProjectRequest.java
-│   │   │       │   ├── ProjectResponse.java
-│   │   │       │   ├── PublishEventRequest.java
-│   │   │       │   ├── LastEventResponse.java
-│   │   │       │   └── GrpcHelloResponse.java
-│   │   │       ├── EventBusController.java          # /api/v1/events/*
-│   │   │       ├── GrpcProbeController.java         # /api/v1/grpc/hello
-│   │   │       └── ProjectController.java           # /api/v1/projects
+│   │   │   │   └── project/
+│   │   │   │       ├── Project.java                     # JPA entity
+│   │   │   │       ├── ProjectRepository.java           # JPA + Specifications
+│   │   │   │       └── ProjectSpecifications.java       # Query logic
+│   │   │   ├── dto/
+│   │   │   │   ├── event/
+│   │   │   │   │   ├── LastEventData.java
+│   │   │   │   │   └── PublishEventCommand.java
+│   │   │   │   ├── hello/
+│   │   │   │   │   └── HelloData.java
+│   │   │   │   └── project/
+│   │   │   │       ├── CreateProjectCommand.java
+│   │   │   │       ├── ProjectSummary.java
+│   │   │   │       └── SearchProjectsCommand.java
+│   │   │   ├── infrastructure/
+│   │   │   │   ├── grpc/
+│   │   │   │   │   ├── GrpcClientConfig.java            # Profile-aware channel
+│   │   │   │   │   └── TmGrpcClient.java                # Functional bean @Configuration
+│   │   │   │   ├── persistence/
+│   │   │   │   │   ├── postgresql/
+│   │   │   │   │   │   └── PostgresProjectRepository.java
+│   │   │   │   │   └── sqlite/
+│   │   │   │   │       └── SqliteProjectRepository.java
+│   │   │   │   └── seed/
+│   │   │   │       └── ProjectDataInitializer.java
+│   │   │   └── usecase/
+│   │   │       ├── event/
+│   │   │       │   ├── GetLastEvent.java
+│   │   │       │   └── PublishEvent.java
+│   │   │       ├── hello/
+│   │   │       │   └── RelayHello.java
+│   │   │       └── project/
+│   │   │           ├── CreateProject.java
+│   │   │           ├── GetProject.java
+│   │   │           ├── ListProjects.java
+│   │   │           └── SearchProjects.java
 │   │   └── src/main/resources/
 │   │       ├── application.yml                      # SaaS config (default)
 │   │       └── db/migration/
-│   │           ├── postgresql/editor/V1__create_projects.sql
+│   │           ├── postgresql/editor/
+│   │           │   ├── V1__create_projects.sql
+│   │           │   └── V2__enable_pg_trgm.sql
 │   │           └── sqlite/editor/V1__create_projects.sql
 │   │
 │   ├── tm-service/                   # Translation memory service
 │   │   ├── src/main/java/com/catnib/poc/tm/
 │   │   │   ├── TmServiceApplication.java
-│   │   │   ├── TranslationMemoryDataInitializer.java # Seeds sample TMs
+│   │   │   ├── api/
+│   │   │   │   ├── grpc/
+│   │   │   │   │   └── hello/
+│   │   │   │   │       └── HelloGrpcHandler.java    # gRPC handler
+│   │   │   │   └── rest/
+│   │   │   │       └── tm/
+│   │   │   │           ├── CreateTranslationMemoryController.java
+│   │   │   │           ├── GetTranslationMemoryController.java
+│   │   │   │           ├── ListTranslationMemoriesController.java
+│   │   │   │           └── SearchTranslationMemoriesController.java
 │   │   │   ├── domain/
-│   │   │   │   ├── TranslationMemory.java
-│   │   │   │   ├── TranslationMemoryRepository.java
-│   │   │   │   └── TranslationMemorySpecifications.java
-│   │   │   ├── grpc/
-│   │   │   │   ├── GrpcServerRunner.java            # @Profile("saas") - network
-│   │   │   │   ├── InProcessGrpcServerRunner.java   # @Profile("desktop")
-│   │   │   │   └── TmHelloServiceImpl.java          # gRPC implementation
-│   │   │   └── web/
-│   │   │       ├── dto/
-│   │   │       │   ├── TranslationMemoryRequest.java
-│   │   │       │   └── TranslationMemoryResponse.java
-│   │   │       └── TranslationMemoryController.java # /api/v1/translation-memories
+│   │   │   │   └── tm/
+│   │   │   │       ├── TranslationMemory.java
+│   │   │   │       ├── TranslationMemoryRepository.java
+│   │   │   │       └── TranslationMemorySpecifications.java
+│   │   │   ├── dto/
+│   │   │   │   └── tm/
+│   │   │   │       ├── CreateTranslationMemoryCommand.java
+│   │   │   │       ├── SearchTranslationMemoriesCommand.java
+│   │   │   │       └── TranslationMemorySummary.java
+│   │   │   ├── infrastructure/
+│   │   │   │   ├── grpc/
+│   │   │   │   │   ├── GrpcServerRunner.java            # @Profile("saas") - network
+│   │   │   │   │   └── InProcessGrpcServerRunner.java   # @Profile("desktop")
+│   │   │   │   ├── persistence/
+│   │   │   │   │   ├── postgresql/
+│   │   │   │   │   │   └── PostgresTranslationMemoryRepository.java
+│   │   │   │   │   └── sqlite/
+│   │   │   │   │       └── SqliteTranslationMemoryRepository.java
+│   │   │   │   └── seed/
+│   │   │   │       └── TranslationMemoryDataInitializer.java # Seeds sample TMs
+│   │   │   └── usecase/
+│   │   │       ├── hello/
+│   │   │       │   └── RespondToHello.java
+│   │   │       └── tm/
+│   │   │           ├── CreateTranslationMemory.java
+│   │   │           ├── GetTranslationMemory.java
+│   │   │           ├── ListTranslationMemories.java
+│   │   │           └── SearchTranslationMemories.java
 │   │   └── src/main/resources/
 │   │       ├── application.yml
 │   │       └── db/migration/
-│   │           ├── postgresql/tm/V1__create_translation_memories.sql
+│   │           ├── postgresql/tm/
+│   │           │   ├── V1__create_translation_memories.sql
+│   │           │   └── V2__enable_pg_trgm.sql
 │   │           └── sqlite/tm/V1__create_translation_memories.sql
 │   │
 │   └── desktop-bundle/               # Combined desktop build
@@ -469,6 +531,22 @@ public class GrpcClientConfig {
         }
     }
 }
+
+// Infrastructure adapter configuration
+@Configuration
+public class TmGrpcClient {
+    private final ManagedChannel channel;
+
+    public TmGrpcClient(@Qualifier("tmChannel") ManagedChannel channel) {
+        this.channel = channel;
+    }
+
+    @Bean
+    public Function<HelloRequest, HelloResponse> helloRelay() {
+        var stub = TmHelloServiceGrpc.newBlockingStub(channel);
+        return stub::sayHello;
+    }
+}
 ```
 
 ### TM Service (`tm-service`)
@@ -521,12 +599,21 @@ Two gRPC server implementations, activated by profile:
 @Component
 @Profile("desktop")
 public class InProcessGrpcServerRunner implements ApplicationRunner {
+    private final List<BindableService> grpcServices; // Auto-discovery
+
+    public InProcessGrpcServerRunner(List<BindableService> grpcServices) {
+        this.grpcServices = grpcServices;
+    }
+
     @Override
     public void run(ApplicationArguments args) throws Exception {
-        server = InProcessServerBuilder.forName(GrpcServerNames.TM_SERVICE)
-                .directExecutor()
-                .addService(helloService)
-                .build().start();
+        var builder = InProcessServerBuilder.forName(GrpcServerNames.TM_SERVICE)
+                .directExecutor();
+        
+        // Register all discoverable gRPC services
+        grpcServices.forEach(builder::addService);
+        
+        server = builder.build().start();
         log.info("In-process gRPC server started with name: {}", GrpcServerNames.TM_SERVICE);
     }
 }

@@ -22,8 +22,8 @@ proof-of-concept/backend/
 ├── settings.gradle           # Module declarations
 ├── common-infrastructure/    # Shared library (EventBus, exceptions, Flyway)
 ├── contracts/                # gRPC proto definitions and generated stubs
-├── editor-service/           # Editor service (projects, gRPC client)
-├── tm-service/               # TM service (translation memories, gRPC server)
+├── editor-service/           # Editor service (projects, gRPC client, use cases)
+├── tm-service/               # TM service (translation memories, gRPC server, use cases)
 └── desktop-bundle/           # Combined desktop build (single JVM)
 ```
 
