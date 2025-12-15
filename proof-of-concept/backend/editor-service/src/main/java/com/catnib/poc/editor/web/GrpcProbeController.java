@@ -17,16 +17,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/grpc")
 public class GrpcProbeController {
 
-    private final TmGrpcClient client;
+  private final TmGrpcClient client;
 
-    GrpcProbeController(TmGrpcClient client) {
-        this.client = client;
-    }
+  GrpcProbeController(TmGrpcClient client) {
+    this.client = client;
+  }
 
-    @Operation(operationId = "getApiV1GrpcHello")
-    @GetMapping("/hello")
-    GrpcHelloResponse hello(@RequestParam(defaultValue = "world") String name) {
-        String message = client.sayHello(name);
-        return new GrpcHelloResponse(message);
-    }
+  @Operation(operationId = "getApiV1GrpcHello")
+  @GetMapping("/hello")
+  GrpcHelloResponse hello(@RequestParam(defaultValue = "world") String name) {
+    String message = client.sayHello(name);
+    return new GrpcHelloResponse(message);
+  }
 }

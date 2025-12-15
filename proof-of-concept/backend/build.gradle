@@ -96,7 +96,7 @@ subprojects {
     spotless {
         java {
             target 'src/**/*.java'
-            googleJavaFormat(rootProject.ext.versions.googleJavaFormat).aosp()
+            googleJavaFormat(rootProject.ext.versions.googleJavaFormat)
             removeUnusedImports()
             trimTrailingWhitespace()
             endWithNewline()

@@ -20,43 +20,43 @@ import org.springframework.test.context.ActiveProfiles;
 
 class ProfileConditionsTest {
 
-    @Configuration
-    @Import(CommonInfrastructureAutoConfiguration.class)
-    static class TestConfig {
-        @Bean
-        KafkaTemplate<String, String> kafkaTemplate() {
-            return mock(KafkaTemplate.class);
-        }
-
-        @Bean
-        ConsumerFactory<String, String> consumerFactory() {
-            return mock(ConsumerFactory.class);
-        }
+  @Configuration
+  @Import(CommonInfrastructureAutoConfiguration.class)
+  static class TestConfig {
+    @Bean
+    KafkaTemplate<String, String> kafkaTemplate() {
+      return mock(KafkaTemplate.class);
     }
 
-    @Nested
-    @SpringBootTest(classes = TestConfig.class)
-    @ActiveProfiles(ProfileNames.DESKTOP)
-    class DesktopProfileTest {
-
-        @Autowired private EventBus eventBus;
-
-        @Test
-        void eventBusShouldBeInMemory() {
-            assertThat(eventBus).isInstanceOf(InMemoryEventBus.class);
-        }
+    @Bean
+    ConsumerFactory<String, String> consumerFactory() {
+      return mock(ConsumerFactory.class);
     }
+  }
 
-    @Nested
-    @SpringBootTest(classes = TestConfig.class)
-    @ActiveProfiles(ProfileNames.SAAS)
-    class SaasProfileTest {
+  @Nested
+  @SpringBootTest(classes = TestConfig.class)
+  @ActiveProfiles(ProfileNames.DESKTOP)
+  class DesktopProfileTest {
 
-        @Autowired private EventBus eventBus;
+    @Autowired private EventBus eventBus;
 
-        @Test
-        void eventBusShouldBeKafka() {
-            assertThat(eventBus).isInstanceOf(KafkaEventBus.class);
-        }
+    @Test
+    void eventBusShouldBeInMemory() {
+      assertThat(eventBus).isInstanceOf(InMemoryEventBus.class);
     }
+  }
+
+  @Nested
+  @SpringBootTest(classes = TestConfig.class)
+  @ActiveProfiles(ProfileNames.SAAS)
+  class SaasProfileTest {
+
+    @Autowired private EventBus eventBus;
+
+    @Test
+    void eventBusShouldBeKafka() {
+      assertThat(eventBus).isInstanceOf(KafkaEventBus.class);
+    }
+  }
 }

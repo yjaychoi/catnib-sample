@@ -9,13 +9,13 @@ package com.catnib.poc.common;
  */
 public final class ProfileNames {
 
-    /** Profile for desktop/Electron deployment using SQLite and in-memory event bus. */
-    public static final String DESKTOP = "desktop";
+  /** Profile for desktop/Electron deployment using SQLite and in-memory event bus. */
+  public static final String DESKTOP = "desktop";
 
-    /** Profile for SaaS deployment using PostgreSQL and Kafka. */
-    public static final String SAAS = "saas";
+  /** Profile for SaaS deployment using PostgreSQL and Kafka. */
+  public static final String SAAS = "saas";
 
-    private ProfileNames() {
-        // Utility class - prevent instantiation
-    }
+  private ProfileNames() {
+    // Utility class - prevent instantiation
+  }
 }

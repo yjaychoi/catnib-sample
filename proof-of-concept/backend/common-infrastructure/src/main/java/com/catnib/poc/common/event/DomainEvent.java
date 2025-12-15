@@ -15,17 +15,16 @@ import java.util.Map;
  * @param payload additional event-specific data as key-value pairs
  */
 public record DomainEvent(
-        String eventType, String aggregateId, Instant timestamp, Map<String, Object> payload) {
-    /**
-     * Creates a new DomainEvent with the current timestamp.
-     *
-     * @param eventType the type/name of the event
-     * @param aggregateId the ID of the aggregate
-     * @param payload additional event data
-     * @return a new DomainEvent instance
-     */
-    public static DomainEvent of(
-            String eventType, String aggregateId, Map<String, Object> payload) {
-        return new DomainEvent(eventType, aggregateId, Instant.now(), payload);
-    }
+    String eventType, String aggregateId, Instant timestamp, Map<String, Object> payload) {
+  /**
+   * Creates a new DomainEvent with the current timestamp.
+   *
+   * @param eventType the type/name of the event
+   * @param aggregateId the ID of the aggregate
+   * @param payload additional event data
+   * @return a new DomainEvent instance
+   */
+  public static DomainEvent of(String eventType, String aggregateId, Map<String, Object> payload) {
+    return new DomainEvent(eventType, aggregateId, Instant.now(), payload);
+  }
 }

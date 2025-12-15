@@ -10,15 +10,13 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 class ProjectDataInitializer {
 
-    @Bean
-    CommandLineRunner seedProjects(ProjectRepository repository) {
-        return args -> {
-            if (repository.count() == 0) {
-                repository.saveAll(
-                        List.of(
-                                new Project("Website Redesign"),
-                                new Project("Mobile App Localization")));
-            }
-        };
-    }
+  @Bean
+  CommandLineRunner seedProjects(ProjectRepository repository) {
+    return args -> {
+      if (repository.count() == 0) {
+        repository.saveAll(
+            List.of(new Project("Website Redesign"), new Project("Mobile App Localization")));
+      }
+    };
+  }
 }

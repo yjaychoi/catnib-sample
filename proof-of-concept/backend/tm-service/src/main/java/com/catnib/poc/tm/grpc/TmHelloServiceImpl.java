@@ -9,10 +9,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class TmHelloServiceImpl extends TmHelloServiceGrpc.TmHelloServiceImplBase {
 
-    @Override
-    public void sayHello(HelloRequest request, StreamObserver<HelloResponse> responseObserver) {
-        String message = "Hello from TM: " + request.getName();
-        responseObserver.onNext(HelloResponse.newBuilder().setMessage(message).build());
-        responseObserver.onCompleted();
-    }
+  @Override
+  public void sayHello(HelloRequest request, StreamObserver<HelloResponse> responseObserver) {
+    String message = "Hello from TM: " + request.getName();
+    responseObserver.onNext(HelloResponse.newBuilder().setMessage(message).build());
+    responseObserver.onCompleted();
+  }
 }

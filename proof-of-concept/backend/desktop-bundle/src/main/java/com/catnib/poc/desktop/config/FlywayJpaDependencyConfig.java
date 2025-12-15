@@ -16,47 +16,45 @@ import org.springframework.core.PriorityOrdered;
  */
 @Configuration(proxyBeanMethods = false)
 public class FlywayJpaDependencyConfig
-        implements BeanDefinitionRegistryPostProcessor, PriorityOrdered {
+    implements BeanDefinitionRegistryPostProcessor, PriorityOrdered {
 
-    private static final String[] FLYWAY_BEANS = {"flywayInitializer", "flyway"};
-    private static final String[] EMF_BEANS = {"entityManagerFactory", "&entityManagerFactory"};
+  private static final String[] FLYWAY_BEANS = {"flywayInitializer", "flyway"};
+  private static final String[] EMF_BEANS = {"entityManagerFactory", "&entityManagerFactory"};
 
-    @Override
-    public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry)
-            throws BeansException {
-        boolean hasFlyway = Arrays.stream(FLYWAY_BEANS).anyMatch(registry::containsBeanDefinition);
-        if (!hasFlyway) {
-            return;
-        }
-        String[] flywayDeps =
-                Arrays.stream(FLYWAY_BEANS)
-                        .filter(registry::containsBeanDefinition)
-                        .toArray(String[]::new);
-        for (String emfName : EMF_BEANS) {
-            if (!registry.containsBeanDefinition(emfName)) {
-                continue;
-            }
-            BeanDefinition bd = registry.getBeanDefinition(emfName);
-            String[] existing = bd.getDependsOn();
-            if (existing == null || existing.length == 0) {
-                bd.setDependsOn(flywayDeps);
-            } else {
-                String[] combined = Arrays.copyOf(existing, existing.length + flywayDeps.length);
-                System.arraycopy(flywayDeps, 0, combined, existing.length, flywayDeps.length);
-                bd.setDependsOn(combined);
-            }
-        }
+  @Override
+  public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry)
+      throws BeansException {
+    boolean hasFlyway = Arrays.stream(FLYWAY_BEANS).anyMatch(registry::containsBeanDefinition);
+    if (!hasFlyway) {
+      return;
     }
-
-    @Override
-    public void postProcessBeanFactory(
-            org.springframework.beans.factory.config.ConfigurableListableBeanFactory beanFactory)
-            throws BeansException {
-        // no-op
+    String[] flywayDeps =
+        Arrays.stream(FLYWAY_BEANS).filter(registry::containsBeanDefinition).toArray(String[]::new);
+    for (String emfName : EMF_BEANS) {
+      if (!registry.containsBeanDefinition(emfName)) {
+        continue;
+      }
+      BeanDefinition bd = registry.getBeanDefinition(emfName);
+      String[] existing = bd.getDependsOn();
+      if (existing == null || existing.length == 0) {
+        bd.setDependsOn(flywayDeps);
+      } else {
+        String[] combined = Arrays.copyOf(existing, existing.length + flywayDeps.length);
+        System.arraycopy(flywayDeps, 0, combined, existing.length, flywayDeps.length);
+        bd.setDependsOn(combined);
+      }
     }
+  }
 
-    @Override
-    public int getOrder() {
-        return PriorityOrdered.HIGHEST_PRECEDENCE;
-    }
+  @Override
+  public void postProcessBeanFactory(
+      org.springframework.beans.factory.config.ConfigurableListableBeanFactory beanFactory)
+      throws BeansException {
+    // no-op
+  }
+
+  @Override
+  public int getOrder() {
+    return PriorityOrdered.HIGHEST_PRECEDENCE;
+  }
 }

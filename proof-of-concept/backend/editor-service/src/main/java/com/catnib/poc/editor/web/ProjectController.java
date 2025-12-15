@@ -25,27 +25,27 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/projects")
 public class ProjectController {
 
-    private final ProjectRepository repository;
+  private final ProjectRepository repository;
 
-    ProjectController(ProjectRepository repository) {
-        this.repository = repository;
-    }
+  ProjectController(ProjectRepository repository) {
+    this.repository = repository;
+  }
 
-    @Operation(operationId = "getApiV1Projects")
-    @GetMapping
-    List<ProjectResponse> list(@RequestParam(name = "name", required = false) String name) {
-        Specification<Project> spec = null;
-        if (name != null && !name.isBlank()) {
-            spec = Specification.where(ProjectSpecifications.nameEquals(name));
-        }
-        List<Project> entities = spec == null ? repository.findAll() : repository.findAll(spec);
-        return entities.stream().map(ProjectResponse::fromEntity).toList();
+  @Operation(operationId = "getApiV1Projects")
+  @GetMapping
+  List<ProjectResponse> list(@RequestParam(name = "name", required = false) String name) {
+    Specification<Project> spec = null;
+    if (name != null && !name.isBlank()) {
+      spec = Specification.where(ProjectSpecifications.nameEquals(name));
     }
+    List<Project> entities = spec == null ? repository.findAll() : repository.findAll(spec);
+    return entities.stream().map(ProjectResponse::fromEntity).toList();
+  }
 
-    @Operation(operationId = "createApiV1Project")
-    @PostMapping
-    ProjectResponse create(@RequestBody @Valid ProjectRequest request) {
-        Project entity = repository.save(request.toEntity());
-        return ProjectResponse.fromEntity(entity);
-    }
+  @Operation(operationId = "createApiV1Project")
+  @PostMapping
+  ProjectResponse create(@RequestBody @Valid ProjectRequest request) {
+    Project entity = repository.save(request.toEntity());
+    return ProjectResponse.fromEntity(entity);
+  }
 }

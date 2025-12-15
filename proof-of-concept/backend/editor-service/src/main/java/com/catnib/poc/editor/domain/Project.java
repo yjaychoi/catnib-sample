@@ -13,37 +13,37 @@ import org.jspecify.annotations.Nullable;
 @Table(name = "projects")
 public class Project {
 
-    @Id private UUID id = UUID.randomUUID();
+  @Id private UUID id = UUID.randomUUID();
 
-    @Column(nullable = false)
-    private String name;
+  @Column(nullable = false)
+  private String name;
 
-    @Column(name = "created_at")
-    private @Nullable Instant createdAt;
+  @Column(name = "created_at")
+  private @Nullable Instant createdAt;
 
-    @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
-    protected Project() {}
+  @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
+  protected Project() {}
 
-    public Project(String name) {
-        this.name = name;
+  public Project(String name) {
+    this.name = name;
+  }
+
+  public UUID getId() {
+    return id;
+  }
+
+  public String getName() {
+    return name;
+  }
+
+  public @Nullable Instant getCreatedAt() {
+    return createdAt;
+  }
+
+  @PrePersist
+  void onCreate() {
+    if (createdAt == null) {
+      createdAt = Instant.now();
     }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public @Nullable Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    @PrePersist
-    void onCreate() {
-        if (createdAt == null) {
-            createdAt = Instant.now();
-        }
-    }
+  }
 }

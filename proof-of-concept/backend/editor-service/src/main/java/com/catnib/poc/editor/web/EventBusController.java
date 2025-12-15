@@ -25,41 +25,41 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/events")
 public class EventBusController {
 
-    private static final String TOPIC = "poc.eventbus.echo";
+  private static final String TOPIC = "poc.eventbus.echo";
 
-    private final EventBus eventBus;
-    private final AtomicReference<@Nullable DomainEvent> lastEvent = new AtomicReference<>();
+  private final EventBus eventBus;
+  private final AtomicReference<@Nullable DomainEvent> lastEvent = new AtomicReference<>();
 
-    EventBusController(EventBus eventBus) {
-        this.eventBus = eventBus;
+  EventBusController(EventBus eventBus) {
+    this.eventBus = eventBus;
+  }
+
+  @PostConstruct
+  void subscribe() {
+    try {
+      this.eventBus.subscribe(TOPIC, lastEvent::set);
+    } catch (Exception ex) {
+      // swallow to avoid startup failure if Kafka is unavailable; endpoint publish
+      // will still work
     }
+  }
 
-    @PostConstruct
-    void subscribe() {
-        try {
-            this.eventBus.subscribe(TOPIC, lastEvent::set);
-        } catch (Exception ex) {
-            // swallow to avoid startup failure if Kafka is unavailable; endpoint publish
-            // will still work
-        }
-    }
+  @Operation(operationId = "publishApiV1Event")
+  @PostMapping("/publish")
+  ResponseEntity<Void> publish(@RequestBody PublishEventRequest request) {
+    String message = request.message() != null ? request.message() : "";
+    DomainEvent event = DomainEvent.of("EchoEvent", "test", Map.of("message", message));
+    eventBus.publish(TOPIC, event);
+    return ResponseEntity.accepted().build();
+  }
 
-    @Operation(operationId = "publishApiV1Event")
-    @PostMapping("/publish")
-    ResponseEntity<Void> publish(@RequestBody PublishEventRequest request) {
-        String message = request.message() != null ? request.message() : "";
-        DomainEvent event = DomainEvent.of("EchoEvent", "test", Map.of("message", message));
-        eventBus.publish(TOPIC, event);
-        return ResponseEntity.accepted().build();
+  @Operation(operationId = "getApiV1LastEvent")
+  @GetMapping("/last")
+  LastEventResponse last() {
+    DomainEvent event = lastEvent.get();
+    if (event == null) {
+      return LastEventResponse.empty();
     }
-
-    @Operation(operationId = "getApiV1LastEvent")
-    @GetMapping("/last")
-    LastEventResponse last() {
-        DomainEvent event = lastEvent.get();
-        if (event == null) {
-            return LastEventResponse.empty();
-        }
-        return LastEventResponse.fromEvent(event);
-    }
+    return LastEventResponse.fromEvent(event);
+  }
 }

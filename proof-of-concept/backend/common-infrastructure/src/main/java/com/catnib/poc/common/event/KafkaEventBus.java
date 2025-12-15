@@ -26,59 +26,58 @@ import org.springframework.stereotype.Service;
 @Conditional(SaasCondition.class)
 public class KafkaEventBus implements EventBus {
 
-    private final KafkaTemplate<String, String> kafkaTemplate;
-    private final ConsumerFactory<String, String> consumerFactory;
-    private final String consumerGroupId;
-    private final Map<String, KafkaMessageListenerContainer<String, String>> containers =
-            new ConcurrentHashMap<>();
-    private final ObjectMapper objectMapper;
+  private final KafkaTemplate<String, String> kafkaTemplate;
+  private final ConsumerFactory<String, String> consumerFactory;
+  private final String consumerGroupId;
+  private final Map<String, KafkaMessageListenerContainer<String, String>> containers =
+      new ConcurrentHashMap<>();
+  private final ObjectMapper objectMapper;
 
-    public KafkaEventBus(
-            KafkaTemplate<String, String> kafkaTemplate,
-            ConsumerFactory<String, String> consumerFactory,
-            @Value("${spring.kafka.consumer.group-id}") String consumerGroupId) {
-        this.kafkaTemplate = kafkaTemplate;
-        this.consumerFactory = consumerFactory;
-        this.consumerGroupId = consumerGroupId;
-        this.objectMapper = new ObjectMapper();
-        this.objectMapper.registerModule(new JavaTimeModule());
-    }
+  public KafkaEventBus(
+      KafkaTemplate<String, String> kafkaTemplate,
+      ConsumerFactory<String, String> consumerFactory,
+      @Value("${spring.kafka.consumer.group-id}") String consumerGroupId) {
+    this.kafkaTemplate = kafkaTemplate;
+    this.consumerFactory = consumerFactory;
+    this.consumerGroupId = consumerGroupId;
+    this.objectMapper = new ObjectMapper();
+    this.objectMapper.registerModule(new JavaTimeModule());
+  }
 
-    @Override
-    public void publish(String topic, DomainEvent event) {
-        try {
-            String json = objectMapper.writeValueAsString(event);
-            kafkaTemplate.send(topic, json);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to serialize DomainEvent", e);
-        }
+  @Override
+  public void publish(String topic, DomainEvent event) {
+    try {
+      String json = objectMapper.writeValueAsString(event);
+      kafkaTemplate.send(topic, json);
+    } catch (Exception e) {
+      throw new RuntimeException("Failed to serialize DomainEvent", e);
     }
+  }
 
-    @Override
-    public void subscribe(String topic, Consumer<DomainEvent> handler) {
-        containers.computeIfAbsent(topic, key -> startListener(key, handler));
-    }
+  @Override
+  public void subscribe(String topic, Consumer<DomainEvent> handler) {
+    containers.computeIfAbsent(topic, key -> startListener(key, handler));
+  }
 
-    private KafkaMessageListenerContainer<String, String> startListener(
-            String topic, Consumer<DomainEvent> handler) {
-        ContainerProperties properties = new ContainerProperties(topic);
-        // Use injected group ID with topic suffix for independent consumption per topic
-        properties.setGroupId(consumerGroupId + "-" + topic.replace(".", "-"));
-        properties.setMessageListener(
-                (MessageListener<String, String>) record -> handleRecord(record, handler));
-        KafkaMessageListenerContainer<String, String> container =
-                new KafkaMessageListenerContainer<>(consumerFactory, properties);
-        container.start();
-        return container;
-    }
+  private KafkaMessageListenerContainer<String, String> startListener(
+      String topic, Consumer<DomainEvent> handler) {
+    ContainerProperties properties = new ContainerProperties(topic);
+    // Use injected group ID with topic suffix for independent consumption per topic
+    properties.setGroupId(consumerGroupId + "-" + topic.replace(".", "-"));
+    properties.setMessageListener(
+        (MessageListener<String, String>) record -> handleRecord(record, handler));
+    KafkaMessageListenerContainer<String, String> container =
+        new KafkaMessageListenerContainer<>(consumerFactory, properties);
+    container.start();
+    return container;
+  }
 
-    private void handleRecord(
-            ConsumerRecord<String, String> record, Consumer<DomainEvent> handler) {
-        try {
-            DomainEvent event = objectMapper.readValue(record.value(), DomainEvent.class);
-            handler.accept(event);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to deserialize DomainEvent", e);
-        }
+  private void handleRecord(ConsumerRecord<String, String> record, Consumer<DomainEvent> handler) {
+    try {
+      DomainEvent event = objectMapper.readValue(record.value(), DomainEvent.class);
+      handler.accept(event);
+    } catch (Exception e) {
+      throw new RuntimeException("Failed to deserialize DomainEvent", e);
     }
+  }
 }

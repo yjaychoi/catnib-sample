@@ -21,99 +21,95 @@ import org.springframework.util.StringUtils;
 @Configuration
 class DesktopPersistenceConfig {
 
+  @Bean
+  @ConfigurationProperties("catnib.datasource.contexts.editor-service")
+  DataSourceProperties editorDataSourceProperties() {
+    return new DataSourceProperties();
+  }
+
+  @Bean
+  @Primary
+  DataSource editorDataSource(
+      @Qualifier("editorDataSourceProperties") DataSourceProperties properties) {
+    return properties.initializeDataSourceBuilder().build();
+  }
+
+  @Bean
+  @ConfigurationProperties("catnib.datasource.contexts.tm-service")
+  DataSourceProperties tmDataSourceProperties() {
+    return new DataSourceProperties();
+  }
+
+  @Bean
+  DataSource tmDataSource(@Qualifier("tmDataSourceProperties") DataSourceProperties properties) {
+    return properties.initializeDataSourceBuilder().build();
+  }
+
+  @Configuration
+  @EnableJpaRepositories(
+      basePackages = "com.catnib.poc.editor",
+      entityManagerFactoryRef = "editorEntityManagerFactory",
+      transactionManagerRef = "editorTransactionManager")
+  static class EditorJpaConfig {
+
     @Bean
-    @ConfigurationProperties("catnib.datasource.contexts.editor-service")
-    DataSourceProperties editorDataSourceProperties() {
-        return new DataSourceProperties();
+    @Primary
+    LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(
+        @Qualifier("editorDataSource") DataSource dataSource, Environment environment) {
+      return buildEmf("editor", dataSource, environment, List.of("com.catnib.poc.editor"));
     }
 
     @Bean
     @Primary
-    DataSource editorDataSource(
-            @Qualifier("editorDataSourceProperties") DataSourceProperties properties) {
-        return properties.initializeDataSourceBuilder().build();
+    JpaTransactionManager editorTransactionManager(
+        @Qualifier("editorEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
+      return new JpaTransactionManager(Objects.requireNonNull(emf.getObject()));
+    }
+  }
+
+  @Configuration
+  @EnableJpaRepositories(
+      basePackages = "com.catnib.poc.tm",
+      entityManagerFactoryRef = "tmEntityManagerFactory",
+      transactionManagerRef = "tmTransactionManager")
+  static class TmJpaConfig {
+
+    @Bean
+    LocalContainerEntityManagerFactoryBean tmEntityManagerFactory(
+        @Qualifier("tmDataSource") DataSource dataSource, Environment environment) {
+      return buildEmf("tm", dataSource, environment, List.of("com.catnib.poc.tm"));
     }
 
     @Bean
-    @ConfigurationProperties("catnib.datasource.contexts.tm-service")
-    DataSourceProperties tmDataSourceProperties() {
-        return new DataSourceProperties();
+    JpaTransactionManager tmTransactionManager(
+        @Qualifier("tmEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
+      return new JpaTransactionManager(Objects.requireNonNull(emf.getObject()));
     }
+  }
 
-    @Bean
-    DataSource tmDataSource(@Qualifier("tmDataSourceProperties") DataSourceProperties properties) {
-        return properties.initializeDataSourceBuilder().build();
+  private static LocalContainerEntityManagerFactoryBean buildEmf(
+      String unitName, DataSource dataSource, Environment environment, List<String> packages) {
+    HibernateJpaVendorAdapter vendorAdapter = new HibernateJpaVendorAdapter();
+    LocalContainerEntityManagerFactoryBean factoryBean =
+        new LocalContainerEntityManagerFactoryBean();
+    factoryBean.setDataSource(dataSource);
+    factoryBean.setJpaVendorAdapter(vendorAdapter);
+    factoryBean.setPackagesToScan(packages.toArray(new String[0]));
+    factoryBean.setPersistenceUnitName(unitName);
+    factoryBean.setJpaPropertyMap(determineJpaProperties(environment));
+    return factoryBean;
+  }
+
+  private static Map<String, Object> determineJpaProperties(Environment environment) {
+    Map<String, Object> props = new HashMap<>();
+    String dialect = environment.getProperty("spring.jpa.database-platform");
+    if (StringUtils.hasText(dialect)) {
+      props.put("hibernate.dialect", dialect);
     }
-
-    @Configuration
-    @EnableJpaRepositories(
-            basePackages = "com.catnib.poc.editor",
-            entityManagerFactoryRef = "editorEntityManagerFactory",
-            transactionManagerRef = "editorTransactionManager")
-    static class EditorJpaConfig {
-
-        @Bean
-        @Primary
-        LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(
-                @Qualifier("editorDataSource") DataSource dataSource, Environment environment) {
-            return buildEmf("editor", dataSource, environment, List.of("com.catnib.poc.editor"));
-        }
-
-        @Bean
-        @Primary
-        JpaTransactionManager editorTransactionManager(
-                @Qualifier("editorEntityManagerFactory")
-                        LocalContainerEntityManagerFactoryBean emf) {
-            return new JpaTransactionManager(Objects.requireNonNull(emf.getObject()));
-        }
+    String ddlAuto = environment.getProperty("spring.jpa.hibernate.ddl-auto");
+    if (StringUtils.hasText(ddlAuto)) {
+      props.put("hibernate.hbm2ddl.auto", ddlAuto);
     }
-
-    @Configuration
-    @EnableJpaRepositories(
-            basePackages = "com.catnib.poc.tm",
-            entityManagerFactoryRef = "tmEntityManagerFactory",
-            transactionManagerRef = "tmTransactionManager")
-    static class TmJpaConfig {
-
-        @Bean
-        LocalContainerEntityManagerFactoryBean tmEntityManagerFactory(
-                @Qualifier("tmDataSource") DataSource dataSource, Environment environment) {
-            return buildEmf("tm", dataSource, environment, List.of("com.catnib.poc.tm"));
-        }
-
-        @Bean
-        JpaTransactionManager tmTransactionManager(
-                @Qualifier("tmEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
-            return new JpaTransactionManager(Objects.requireNonNull(emf.getObject()));
-        }
-    }
-
-    private static LocalContainerEntityManagerFactoryBean buildEmf(
-            String unitName,
-            DataSource dataSource,
-            Environment environment,
-            List<String> packages) {
-        HibernateJpaVendorAdapter vendorAdapter = new HibernateJpaVendorAdapter();
-        LocalContainerEntityManagerFactoryBean factoryBean =
-                new LocalContainerEntityManagerFactoryBean();
-        factoryBean.setDataSource(dataSource);
-        factoryBean.setJpaVendorAdapter(vendorAdapter);
-        factoryBean.setPackagesToScan(packages.toArray(new String[0]));
-        factoryBean.setPersistenceUnitName(unitName);
-        factoryBean.setJpaPropertyMap(determineJpaProperties(environment));
-        return factoryBean;
-    }
-
-    private static Map<String, Object> determineJpaProperties(Environment environment) {
-        Map<String, Object> props = new HashMap<>();
-        String dialect = environment.getProperty("spring.jpa.database-platform");
-        if (StringUtils.hasText(dialect)) {
-            props.put("hibernate.dialect", dialect);
-        }
-        String ddlAuto = environment.getProperty("spring.jpa.hibernate.ddl-auto");
-        if (StringUtils.hasText(ddlAuto)) {
-            props.put("hibernate.hbm2ddl.auto", ddlAuto);
-        }
-        return props;
-    }
+    return props;
+  }
 }

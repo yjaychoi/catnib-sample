@@ -13,16 +13,16 @@ import org.jspecify.annotations.Nullable;
  * @param timestamp when the error occurred
  */
 public record ErrorResponse(
-        /** Creates an ErrorResponse with the current timestamp. */
-        String code, String message, @Nullable Map<String, String> fieldErrors, Instant timestamp) {
     /** Creates an ErrorResponse with the current timestamp. */
-    public static ErrorResponse of(String code, String message) {
-        return new ErrorResponse(code, message, null, Instant.now());
-    }
+    String code, String message, @Nullable Map<String, String> fieldErrors, Instant timestamp) {
+  /** Creates an ErrorResponse with the current timestamp. */
+  public static ErrorResponse of(String code, String message) {
+    return new ErrorResponse(code, message, null, Instant.now());
+  }
 
-    /** Creates an ErrorResponse with field validation errors. */
-    public static ErrorResponse withFieldErrors(
-            String code, String message, Map<String, String> fieldErrors) {
-        return new ErrorResponse(code, message, fieldErrors, Instant.now());
-    }
+  /** Creates an ErrorResponse with field validation errors. */
+  public static ErrorResponse withFieldErrors(
+      String code, String message, Map<String, String> fieldErrors) {
+    return new ErrorResponse(code, message, fieldErrors, Instant.now());
+  }
 }

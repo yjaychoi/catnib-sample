@@ -28,85 +28,85 @@ import org.junit.jupiter.api.Test;
  */
 class ModuleDependencyRulesTest {
 
-    private static JavaClasses importedClasses;
+  private static JavaClasses importedClasses;
 
-    private static final String COMMON_PKG = "com.catnib.poc.common..";
-    private static final String EDITOR_PKG = "com.catnib.poc.editor..";
-    private static final String TM_PKG = "com.catnib.poc.tm..";
-    private static final String DESKTOP_PKG = "com.catnib.poc.desktop..";
+  private static final String COMMON_PKG = "com.catnib.poc.common..";
+  private static final String EDITOR_PKG = "com.catnib.poc.editor..";
+  private static final String TM_PKG = "com.catnib.poc.tm..";
+  private static final String DESKTOP_PKG = "com.catnib.poc.desktop..";
 
-    // contracts package (com.catnib.poc.contracts..) is intentionally NOT
-    // restricted
+  // contracts package (com.catnib.poc.contracts..) is intentionally NOT
+  // restricted
 
-    @BeforeAll
-    static void setUp() {
-        List<URL> urls = new ArrayList<>();
+  @BeforeAll
+  static void setUp() {
+    List<URL> urls = new ArrayList<>();
 
-        Class<?>[] anchorClasses = {
-            com.catnib.poc.common.ProfileNames.class,
-            com.catnib.poc.editor.EditorServiceApplication.class,
-            com.catnib.poc.tm.TmServiceApplication.class,
-            com.catnib.poc.desktop.DesktopBundleApplication.class
-        };
+    Class<?>[] anchorClasses = {
+      com.catnib.poc.common.ProfileNames.class,
+      com.catnib.poc.editor.EditorServiceApplication.class,
+      com.catnib.poc.tm.TmServiceApplication.class,
+      com.catnib.poc.desktop.DesktopBundleApplication.class
+    };
 
-        for (Class<?> anchor : anchorClasses) {
-            URL location = anchor.getProtectionDomain().getCodeSource().getLocation();
-            if (location != null && !urls.contains(location)) {
-                urls.add(location);
-            }
-        }
-
-        importedClasses =
-                new ClassFileImporter()
-                        .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                        .importUrls(urls);
+    for (Class<?> anchor : anchorClasses) {
+      URL location = anchor.getProtectionDomain().getCodeSource().getLocation();
+      if (location != null && !urls.contains(location)) {
+        urls.add(location);
+      }
     }
 
-    @Test
-    void common_infrastructure_should_not_depend_on_other_modules() {
-        noClasses()
-                .that()
-                .resideInAPackage(COMMON_PKG)
-                .should()
-                .dependOnClassesThat()
-                .resideInAnyPackage(EDITOR_PKG, TM_PKG, DESKTOP_PKG)
-                .because("common-infrastructure is the base module")
-                .check(importedClasses);
-    }
+    importedClasses =
+        new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importUrls(urls);
+  }
 
-    @Test
-    void editor_service_should_not_depend_on_tm_service() {
-        noClasses()
-                .that()
-                .resideInAPackage(EDITOR_PKG)
-                .should()
-                .dependOnClassesThat()
-                .resideInAPackage(TM_PKG)
-                .because("editor-service should use contracts module, not tm-service directly")
-                .check(importedClasses);
-    }
+  @Test
+  void common_infrastructure_should_not_depend_on_other_modules() {
+    noClasses()
+        .that()
+        .resideInAPackage(COMMON_PKG)
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(EDITOR_PKG, TM_PKG, DESKTOP_PKG)
+        .because("common-infrastructure is the base module")
+        .check(importedClasses);
+  }
 
-    @Test
-    void tm_service_should_not_depend_on_editor_service() {
-        noClasses()
-                .that()
-                .resideInAPackage(TM_PKG)
-                .should()
-                .dependOnClassesThat()
-                .resideInAPackage(EDITOR_PKG)
-                .because("tm-service should not depend on editor-service")
-                .check(importedClasses);
-    }
+  @Test
+  void editor_service_should_not_depend_on_tm_service() {
+    noClasses()
+        .that()
+        .resideInAPackage(EDITOR_PKG)
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage(TM_PKG)
+        .because("editor-service should use contracts module, not tm-service directly")
+        .check(importedClasses);
+  }
 
-    @Test
-    void only_desktop_bundle_can_import_desktop_package() {
-        noClasses()
-                .that()
-                .resideInAnyPackage(COMMON_PKG, EDITOR_PKG, TM_PKG)
-                .should()
-                .dependOnClassesThat()
-                .resideInAPackage(DESKTOP_PKG)
-                .because("only desktop-bundle module should import desktop classes")
-                .check(importedClasses);
-    }
+  @Test
+  void tm_service_should_not_depend_on_editor_service() {
+    noClasses()
+        .that()
+        .resideInAPackage(TM_PKG)
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage(EDITOR_PKG)
+        .because("tm-service should not depend on editor-service")
+        .check(importedClasses);
+  }
+
+  @Test
+  void only_desktop_bundle_can_import_desktop_package() {
+    noClasses()
+        .that()
+        .resideInAnyPackage(COMMON_PKG, EDITOR_PKG, TM_PKG)
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage(DESKTOP_PKG)
+        .because("only desktop-bundle module should import desktop classes")
+        .check(importedClasses);
+  }
 }

@@ -12,8 +12,8 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
  */
 public class DesktopCondition implements Condition {
 
-    @Override
-    public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
-        return context.getEnvironment().matchesProfiles(ProfileNames.DESKTOP);
-    }
+  @Override
+  public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+    return context.getEnvironment().matchesProfiles(ProfileNames.DESKTOP);
+  }
 }

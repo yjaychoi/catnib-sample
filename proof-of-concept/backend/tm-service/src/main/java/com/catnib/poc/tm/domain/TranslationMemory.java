@@ -13,53 +13,53 @@ import org.jspecify.annotations.Nullable;
 @Table(name = "translation_memories")
 public class TranslationMemory {
 
-    @Id private UUID id = UUID.randomUUID();
+  @Id private UUID id = UUID.randomUUID();
 
-    @Column(nullable = false)
-    private String name;
+  @Column(nullable = false)
+  private String name;
 
-    @Column(name = "source_lang", nullable = false)
-    private String sourceLang;
+  @Column(name = "source_lang", nullable = false)
+  private String sourceLang;
 
-    @Column(name = "target_lang", nullable = false)
-    private String targetLang;
+  @Column(name = "target_lang", nullable = false)
+  private String targetLang;
 
-    @Column(name = "created_at")
-    private @Nullable Instant createdAt;
+  @Column(name = "created_at")
+  private @Nullable Instant createdAt;
 
-    @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
-    protected TranslationMemory() {}
+  @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
+  protected TranslationMemory() {}
 
-    public TranslationMemory(String name, String sourceLang, String targetLang) {
-        this.name = name;
-        this.sourceLang = sourceLang;
-        this.targetLang = targetLang;
+  public TranslationMemory(String name, String sourceLang, String targetLang) {
+    this.name = name;
+    this.sourceLang = sourceLang;
+    this.targetLang = targetLang;
+  }
+
+  public UUID getId() {
+    return id;
+  }
+
+  public String getName() {
+    return name;
+  }
+
+  public String getSourceLang() {
+    return sourceLang;
+  }
+
+  public String getTargetLang() {
+    return targetLang;
+  }
+
+  public @Nullable Instant getCreatedAt() {
+    return createdAt;
+  }
+
+  @PrePersist
+  void onCreate() {
+    if (createdAt == null) {
+      createdAt = Instant.now();
     }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public String getSourceLang() {
-        return sourceLang;
-    }
-
-    public String getTargetLang() {
-        return targetLang;
-    }
-
-    public @Nullable Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    @PrePersist
-    void onCreate() {
-        if (createdAt == null) {
-            createdAt = Instant.now();
-        }
-    }
+  }
 }

@@ -8,10 +8,10 @@ package com.catnib.poc.common.grpc;
  */
 public final class GrpcServerNames {
 
-    private GrpcServerNames() {
-        // Utility class
-    }
+  private GrpcServerNames() {
+    // Utility class
+  }
 
-    /** The in-process server name for the TM service. */
-    public static final String TM_SERVICE = "tm-service";
+  /** The in-process server name for the TM service. */
+  public static final String TM_SERVICE = "tm-service";
 }

@@ -29,79 +29,79 @@ import org.springframework.util.StringUtils;
  * <p>Desktop-bundle specific: This class is only used in the desktop-bundle module.
  */
 public class DesktopFlywayInitializer
-        implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+    implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
-    @Override
-    public void initialize(ConfigurableApplicationContext applicationContext) {
-        ConfigurableEnvironment env = applicationContext.getEnvironment();
+  @Override
+  public void initialize(ConfigurableApplicationContext applicationContext) {
+    ConfigurableEnvironment env = applicationContext.getEnvironment();
 
-        Binder binder = Binder.get(env);
+    Binder binder = Binder.get(env);
 
-        Map<String, FlywayProperties> flywayContexts =
-                binder.bind(
-                                "catnib.flyway.contexts",
-                                Bindable.mapOf(String.class, FlywayProperties.class))
-                        .orElseGet(HashMap::new);
-        Map<String, DataSourceProperties> datasourceContexts =
-                binder.bind(
-                                "catnib.datasource.contexts",
-                                Bindable.mapOf(String.class, DataSourceProperties.class))
-                        .orElseGet(HashMap::new);
+    Map<String, FlywayProperties> flywayContexts =
+        binder
+            .bind("catnib.flyway.contexts", Bindable.mapOf(String.class, FlywayProperties.class))
+            .orElseGet(HashMap::new);
+    Map<String, DataSourceProperties> datasourceContexts =
+        binder
+            .bind(
+                "catnib.datasource.contexts",
+                Bindable.mapOf(String.class, DataSourceProperties.class))
+            .orElseGet(HashMap::new);
 
-        if (flywayContexts.isEmpty() || datasourceContexts.isEmpty()) {
-            return;
-        }
-
-        flywayContexts.forEach(
-                (name, flywayProps) -> {
-                    DataSourceProperties dsProps = datasourceContexts.get(name);
-                    if (dsProps != null) {
-                        runFlywayForContext(flywayProps, dsProps);
-                    }
-                });
+    if (flywayContexts.isEmpty() || datasourceContexts.isEmpty()) {
+      return;
     }
 
-    private void runFlywayForContext(FlywayProperties flywayProps, DataSourceProperties dsProps) {
-        ensureSqliteDirectoryExists(dsProps.getUrl());
+    flywayContexts.forEach(
+        (name, flywayProps) -> {
+          DataSourceProperties dsProps = datasourceContexts.get(name);
+          if (dsProps != null) {
+            runFlywayForContext(flywayProps, dsProps);
+          }
+        });
+  }
 
-        DataSource dataSource = dsProps.initializeDataSourceBuilder().build();
+  private void runFlywayForContext(FlywayProperties flywayProps, DataSourceProperties dsProps) {
+    ensureSqliteDirectoryExists(dsProps.getUrl());
 
-        var flywayConfig =
-                Flyway.configure()
-                        .dataSource(dataSource)
-                        .locations(toLocations(flywayProps.getLocations()))
-                        .baselineOnMigrate(flywayProps.isBaselineOnMigrate());
+    DataSource dataSource = dsProps.initializeDataSourceBuilder().build();
 
-        if (!CollectionUtils.isEmpty(flywayProps.getSchemas())) {
-            flywayConfig.schemas(flywayProps.getSchemas().toArray(String[]::new));
-        }
-        if (StringUtils.hasText(flywayProps.getTable())) {
-            flywayConfig.table(flywayProps.getTable());
-        }
-        if (!CollectionUtils.isEmpty(flywayProps.getIgnoreMigrationPatterns())) {
-            flywayConfig.ignoreMigrationPatterns(
-                    flywayProps.getIgnoreMigrationPatterns().toArray(String[]::new));
-        }
+    var flywayConfig =
+        Flyway.configure()
+            .dataSource(dataSource)
+            .locations(toLocations(flywayProps.getLocations()))
+            .baselineOnMigrate(flywayProps.isBaselineOnMigrate());
 
-        flywayConfig.load().migrate();
+    if (!CollectionUtils.isEmpty(flywayProps.getSchemas())) {
+      flywayConfig.schemas(flywayProps.getSchemas().toArray(String[]::new));
+    }
+    if (StringUtils.hasText(flywayProps.getTable())) {
+      flywayConfig.table(flywayProps.getTable());
+    }
+    if (!CollectionUtils.isEmpty(flywayProps.getIgnoreMigrationPatterns())) {
+      flywayConfig.ignoreMigrationPatterns(
+          flywayProps.getIgnoreMigrationPatterns().toArray(String[]::new));
     }
 
-    private void ensureSqliteDirectoryExists(@Nullable String url) {
-        if (!StringUtils.hasText(url) || !url.startsWith("jdbc:sqlite:")) {
-            return;
-        }
-        Path dbPath = Path.of(url.substring("jdbc:sqlite:".length()));
-        try {
-            Files.createDirectories(dbPath.getParent());
-        } catch (Exception ignored) {
-            // best-effort; will fail later if not writable
-        }
-    }
+    flywayConfig.load().migrate();
+  }
 
-    private String[] toLocations(List<String> locations) {
-        List<String> effective = CollectionUtils.isEmpty(locations) ? List.of() : locations;
-        List<String> chosen =
-                effective.isEmpty() ? List.of("classpath:/db/migration/sqlite") : effective;
-        return chosen.toArray(String[]::new);
+  private void ensureSqliteDirectoryExists(@Nullable String url) {
+    if (!StringUtils.hasText(url) || !url.startsWith("jdbc:sqlite:")) {
+      return;
     }
+    Path dbPath = Path.of(url.substring("jdbc:sqlite:".length()));
+    try {
+      Files.createDirectories(dbPath.getParent());
+    } catch (Exception ignored) {
+      // best-effort; will fail later if not writable
+    }
+  }
+
+  private String[] toLocations(List<String> locations) {
+    List<String> effective = CollectionUtils.isEmpty(locations) ? List.of() : locations;
+    List<String> chosen =
+        effective.isEmpty() ? List.of("classpath:/db/migration/sqlite") : effective;
+    return chosen.toArray(String[]::new);
+  }
 }

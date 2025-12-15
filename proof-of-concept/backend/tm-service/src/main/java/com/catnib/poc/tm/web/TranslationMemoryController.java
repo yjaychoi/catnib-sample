@@ -25,29 +25,28 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/translation-memories")
 public class TranslationMemoryController {
 
-    private final TranslationMemoryRepository repository;
+  private final TranslationMemoryRepository repository;
 
-    TranslationMemoryController(TranslationMemoryRepository repository) {
-        this.repository = repository;
-    }
+  TranslationMemoryController(TranslationMemoryRepository repository) {
+    this.repository = repository;
+  }
 
-    @Operation(operationId = "getApiV1TranslationMemories")
-    @GetMapping
-    List<TranslationMemoryResponse> list(
-            @RequestParam(name = "name", required = false) String name) {
-        Specification<TranslationMemory> spec = null;
-        if (name != null && !name.isBlank()) {
-            spec = Specification.where(TranslationMemorySpecifications.nameEquals(name));
-        }
-        List<TranslationMemory> entities =
-                spec == null ? repository.findAll() : repository.findAll(spec);
-        return entities.stream().map(TranslationMemoryResponse::fromEntity).toList();
+  @Operation(operationId = "getApiV1TranslationMemories")
+  @GetMapping
+  List<TranslationMemoryResponse> list(@RequestParam(name = "name", required = false) String name) {
+    Specification<TranslationMemory> spec = null;
+    if (name != null && !name.isBlank()) {
+      spec = Specification.where(TranslationMemorySpecifications.nameEquals(name));
     }
+    List<TranslationMemory> entities =
+        spec == null ? repository.findAll() : repository.findAll(spec);
+    return entities.stream().map(TranslationMemoryResponse::fromEntity).toList();
+  }
 
-    @Operation(operationId = "createApiV1TranslationMemory")
-    @PostMapping
-    TranslationMemoryResponse create(@RequestBody @Valid TranslationMemoryRequest request) {
-        TranslationMemory entity = repository.save(request.toEntity());
-        return TranslationMemoryResponse.fromEntity(entity);
-    }
+  @Operation(operationId = "createApiV1TranslationMemory")
+  @PostMapping
+  TranslationMemoryResponse create(@RequestBody @Valid TranslationMemoryRequest request) {
+    TranslationMemory entity = repository.save(request.toEntity());
+    return TranslationMemoryResponse.fromEntity(entity);
+  }
 }

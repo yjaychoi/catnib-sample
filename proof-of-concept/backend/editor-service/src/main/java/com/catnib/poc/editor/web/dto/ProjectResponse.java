@@ -7,8 +7,8 @@ import org.jspecify.annotations.Nullable;
 
 /** Response DTO for project data. */
 public record ProjectResponse(UUID id, String name, @Nullable Instant createdAt) {
-    /** Creates a response from a domain entity. */
-    public static ProjectResponse fromEntity(Project entity) {
-        return new ProjectResponse(entity.getId(), entity.getName(), entity.getCreatedAt());
-    }
+  /** Creates a response from a domain entity. */
+  public static ProjectResponse fromEntity(Project entity) {
+    return new ProjectResponse(entity.getId(), entity.getName(), entity.getCreatedAt());
+  }
 }

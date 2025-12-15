@@ -25,31 +25,31 @@ import org.springframework.stereotype.Component;
 @Conditional(DesktopCondition.class)
 public class InProcessGrpcServerRunner implements ApplicationRunner {
 
-    private static final Logger log = LoggerFactory.getLogger(InProcessGrpcServerRunner.class);
+  private static final Logger log = LoggerFactory.getLogger(InProcessGrpcServerRunner.class);
 
-    private final TmHelloServiceImpl helloService;
-    private @Nullable Server server;
+  private final TmHelloServiceImpl helloService;
+  private @Nullable Server server;
 
-    public InProcessGrpcServerRunner(TmHelloServiceImpl helloService) {
-        this.helloService = helloService;
+  public InProcessGrpcServerRunner(TmHelloServiceImpl helloService) {
+    this.helloService = helloService;
+  }
+
+  @Override
+  public void run(ApplicationArguments args) throws Exception {
+    server =
+        InProcessServerBuilder.forName(GrpcServerNames.TM_SERVICE)
+            .directExecutor()
+            .addService(helloService)
+            .build()
+            .start();
+    log.info("In-process gRPC server started with name: {}", GrpcServerNames.TM_SERVICE);
+  }
+
+  @PreDestroy
+  public void shutdown() {
+    if (server != null) {
+      log.info("Shutting down in-process gRPC server: {}", GrpcServerNames.TM_SERVICE);
+      server.shutdown();
     }
-
-    @Override
-    public void run(ApplicationArguments args) throws Exception {
-        server =
-                InProcessServerBuilder.forName(GrpcServerNames.TM_SERVICE)
-                        .directExecutor()
-                        .addService(helloService)
-                        .build()
-                        .start();
-        log.info("In-process gRPC server started with name: {}", GrpcServerNames.TM_SERVICE);
-    }
-
-    @PreDestroy
-    public void shutdown() {
-        if (server != null) {
-            log.info("Shutting down in-process gRPC server: {}", GrpcServerNames.TM_SERVICE);
-            server.shutdown();
-        }
-    }
+  }
 }

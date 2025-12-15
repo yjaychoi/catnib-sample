@@ -10,21 +10,21 @@ import org.springframework.context.annotation.FilterType;
 
 @SpringBootApplication
 @ComponentScan(
-        basePackages = {
-            "com.catnib.poc.desktop",
-            "com.catnib.poc.common",
-            "com.catnib.poc.editor",
-            "com.catnib.poc.tm"
-        },
-        excludeFilters =
-                @ComponentScan.Filter(
-                        type = FilterType.ASSIGNABLE_TYPE,
-                        classes = {EditorServiceApplication.class, TmServiceApplication.class}))
+    basePackages = {
+      "com.catnib.poc.desktop",
+      "com.catnib.poc.common",
+      "com.catnib.poc.editor",
+      "com.catnib.poc.tm"
+    },
+    excludeFilters =
+        @ComponentScan.Filter(
+            type = FilterType.ASSIGNABLE_TYPE,
+            classes = {EditorServiceApplication.class, TmServiceApplication.class}))
 public class DesktopBundleApplication {
 
-    public static void main(String[] args) {
-        SpringApplication app = new SpringApplication(DesktopBundleApplication.class);
-        app.addInitializers(new DesktopFlywayInitializer());
-        app.run(args);
-    }
+  public static void main(String[] args) {
+    SpringApplication app = new SpringApplication(DesktopBundleApplication.class);
+    app.addInitializers(new DesktopFlywayInitializer());
+    app.run(args);
+  }
 }

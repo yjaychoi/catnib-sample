@@ -15,58 +15,58 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 
 class GlobalExceptionHandlerTest {
 
-    private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
+  private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
 
-    @Test
-    void handleValidationErrors_shouldReturnBadRequestWithFieldErrors() {
-        // Arrange
-        MethodArgumentNotValidException ex = mock(MethodArgumentNotValidException.class);
-        BindingResult bindingResult = mock(BindingResult.class);
-        when(ex.getBindingResult()).thenReturn(bindingResult);
+  @Test
+  void handleValidationErrors_shouldReturnBadRequestWithFieldErrors() {
+    // Arrange
+    MethodArgumentNotValidException ex = mock(MethodArgumentNotValidException.class);
+    BindingResult bindingResult = mock(BindingResult.class);
+    when(ex.getBindingResult()).thenReturn(bindingResult);
 
-        FieldError fieldError = new FieldError("object", "fieldName", "error message");
-        when(bindingResult.getFieldErrors()).thenReturn(List.of(fieldError));
+    FieldError fieldError = new FieldError("object", "fieldName", "error message");
+    when(bindingResult.getFieldErrors()).thenReturn(List.of(fieldError));
 
-        // Act
-        ResponseEntity<ErrorResponse> response = handler.handleValidationErrors(ex);
+    // Act
+    ResponseEntity<ErrorResponse> response = handler.handleValidationErrors(ex);
 
-        // Assert
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody()).isNotNull();
-        var body = Objects.requireNonNull(response.getBody());
-        assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
-        assertThat(body.fieldErrors()).containsEntry("fieldName", "error message");
-    }
+    // Assert
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(response.getBody()).isNotNull();
+    var body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.fieldErrors()).containsEntry("fieldName", "error message");
+  }
 
-    @Test
-    void handleRuntimeException_shouldReturnInternalServerError() {
-        // Arrange
-        RuntimeException ex = new RuntimeException("Something went wrong");
+  @Test
+  void handleRuntimeException_shouldReturnInternalServerError() {
+    // Arrange
+    RuntimeException ex = new RuntimeException("Something went wrong");
 
-        // Act
-        ResponseEntity<ErrorResponse> response = handler.handleRuntimeException(ex);
+    // Act
+    ResponseEntity<ErrorResponse> response = handler.handleRuntimeException(ex);
 
-        // Assert
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-        assertThat(response.getBody()).isNotNull();
-        var body = Objects.requireNonNull(response.getBody());
-        assertThat(body.code()).isEqualTo("INTERNAL_ERROR");
-        assertThat(body.message()).isEqualTo("Something went wrong");
-    }
+    // Assert
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+    assertThat(response.getBody()).isNotNull();
+    var body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("INTERNAL_ERROR");
+    assertThat(body.message()).isEqualTo("Something went wrong");
+  }
 
-    @Test
-    void handleIllegalArgument_shouldReturnBadRequest() {
-        // Arrange
-        IllegalArgumentException ex = new IllegalArgumentException("Invalid argument");
+  @Test
+  void handleIllegalArgument_shouldReturnBadRequest() {
+    // Arrange
+    IllegalArgumentException ex = new IllegalArgumentException("Invalid argument");
 
-        // Act
-        ResponseEntity<ErrorResponse> response = handler.handleIllegalArgument(ex);
+    // Act
+    ResponseEntity<ErrorResponse> response = handler.handleIllegalArgument(ex);
 
-        // Assert
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody()).isNotNull();
-        var body = Objects.requireNonNull(response.getBody());
-        assertThat(body.code()).isEqualTo("BAD_REQUEST");
-        assertThat(body.message()).isEqualTo("Invalid argument");
-    }
+    // Assert
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(response.getBody()).isNotNull();
+    var body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("BAD_REQUEST");
+    assertThat(body.message()).isEqualTo("Invalid argument");
+  }
 }

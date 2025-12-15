@@ -19,15 +19,15 @@ import org.springframework.stereotype.Service;
 @Conditional(DesktopCondition.class)
 public class InMemoryEventBus implements EventBus {
 
-    private final Map<String, List<Consumer<DomainEvent>>> subscribers = new ConcurrentHashMap<>();
+  private final Map<String, List<Consumer<DomainEvent>>> subscribers = new ConcurrentHashMap<>();
 
-    @Override
-    public void publish(String topic, DomainEvent event) {
-        subscribers.getOrDefault(topic, List.of()).forEach(handler -> handler.accept(event));
-    }
+  @Override
+  public void publish(String topic, DomainEvent event) {
+    subscribers.getOrDefault(topic, List.of()).forEach(handler -> handler.accept(event));
+  }
 
-    @Override
-    public void subscribe(String topic, Consumer<DomainEvent> handler) {
-        subscribers.computeIfAbsent(topic, key -> new CopyOnWriteArrayList<>()).add(handler);
-    }
+  @Override
+  public void subscribe(String topic, Consumer<DomainEvent> handler) {
+    subscribers.computeIfAbsent(topic, key -> new CopyOnWriteArrayList<>()).add(handler);
+  }
 }

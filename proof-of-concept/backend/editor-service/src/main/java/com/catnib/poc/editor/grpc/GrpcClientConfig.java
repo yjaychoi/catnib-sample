@@ -25,24 +25,22 @@ import org.springframework.core.env.Environment;
 @Configuration
 public class GrpcClientConfig {
 
-    /**
-     * Creates the appropriate gRPC channel based on the active profile. For desktop mode, uses
-     * in-process transport; for SaaS mode, uses network transport.
-     */
-    @Bean("tmChannel")
-    ManagedChannel tmChannel(
-            Environment environment,
-            @Value("${tm.grpc.host:localhost}") String host,
-            @Value("${tm.grpc.port:9091}") int port) {
+  /**
+   * Creates the appropriate gRPC channel based on the active profile. For desktop mode, uses
+   * in-process transport; for SaaS mode, uses network transport.
+   */
+  @Bean("tmChannel")
+  ManagedChannel tmChannel(
+      Environment environment,
+      @Value("${tm.grpc.host:localhost}") String host,
+      @Value("${tm.grpc.port:9091}") int port) {
 
-        boolean isDesktop = environment.matchesProfiles(ProfileNames.DESKTOP);
+    boolean isDesktop = environment.matchesProfiles(ProfileNames.DESKTOP);
 
-        if (isDesktop) {
-            return InProcessChannelBuilder.forName(GrpcServerNames.TM_SERVICE)
-                    .directExecutor()
-                    .build();
-        } else {
-            return ManagedChannelBuilder.forAddress(host, port).usePlaintext().build();
-        }
+    if (isDesktop) {
+      return InProcessChannelBuilder.forName(GrpcServerNames.TM_SERVICE).directExecutor().build();
+    } else {
+      return ManagedChannelBuilder.forAddress(host, port).usePlaintext().build();
     }
+  }
 }

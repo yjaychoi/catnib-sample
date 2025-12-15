@@ -7,14 +7,14 @@ import org.jspecify.annotations.Nullable;
 
 /** Response DTO for translation memory data. */
 public record TranslationMemoryResponse(
-        UUID id, String name, String sourceLang, String targetLang, @Nullable Instant createdAt) {
-    /** Creates a response from a domain entity. */
-    public static TranslationMemoryResponse fromEntity(TranslationMemory entity) {
-        return new TranslationMemoryResponse(
-                entity.getId(),
-                entity.getName(),
-                entity.getSourceLang(),
-                entity.getTargetLang(),
-                entity.getCreatedAt());
-    }
+    UUID id, String name, String sourceLang, String targetLang, @Nullable Instant createdAt) {
+  /** Creates a response from a domain entity. */
+  public static TranslationMemoryResponse fromEntity(TranslationMemory entity) {
+    return new TranslationMemoryResponse(
+        entity.getId(),
+        entity.getName(),
+        entity.getSourceLang(),
+        entity.getTargetLang(),
+        entity.getCreatedAt());
+  }
 }

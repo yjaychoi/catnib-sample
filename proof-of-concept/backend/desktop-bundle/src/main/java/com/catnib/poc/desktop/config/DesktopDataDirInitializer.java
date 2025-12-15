@@ -15,15 +15,15 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class DesktopDataDirInitializer {
 
-    @Bean
-    public static BeanFactoryPostProcessor ensureDataDir() {
-        return beanFactory -> {
-            Path base = Path.of(System.getProperty("user.home"), ".catnib-poc");
-            try {
-                Files.createDirectories(base);
-            } catch (IOException e) {
-                throw new IllegalStateException("Failed to create data directory: " + base, e);
-            }
-        };
-    }
+  @Bean
+  public static BeanFactoryPostProcessor ensureDataDir() {
+    return beanFactory -> {
+      Path base = Path.of(System.getProperty("user.home"), ".catnib-poc");
+      try {
+        Files.createDirectories(base);
+      } catch (IOException e) {
+        throw new IllegalStateException("Failed to create data directory: " + base, e);
+      }
+    };
+  }
 }
