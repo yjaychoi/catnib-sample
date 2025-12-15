@@ -3,6 +3,12 @@ package com.catnib.poc.tm;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
+/**
+ * Main application for the Translation Memory (TM) service.
+ *
+ * <p>TM service manages translation memories and provides fuzzy matching capabilities via REST and
+ * gRPC APIs. Runs as a separate process in SaaS mode, or in-process within the desktop bundle.
+ */
 @SpringBootApplication
 public class TmServiceApplication {
 

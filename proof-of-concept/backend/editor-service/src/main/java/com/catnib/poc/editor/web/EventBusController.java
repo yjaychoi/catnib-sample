@@ -22,12 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * REST controller for event bus operations.
- *
- * <p>Provides endpoints for publishing events and retrieving the last received event. Used to
- * demonstrate and test event bus functionality (InMemory for desktop, Kafka for SaaS).
- */
 @RestController
 @RequestMapping("/api/v1/events")
 @Tag(name = "Events", description = "Event bus operations for testing and monitoring")

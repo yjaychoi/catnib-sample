@@ -6,13 +6,6 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Response DTO for project data.
- *
- * @param id the unique project identifier
- * @param name the project name
- * @param createdAt when the project was created
- */
 @Schema(description = "Project data returned from the API")
 public record ProjectResponse(
     @Schema(

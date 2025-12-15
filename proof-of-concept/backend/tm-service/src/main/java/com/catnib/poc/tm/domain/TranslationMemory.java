@@ -9,6 +9,36 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A translation memory database that stores previously translated segments for reuse.
+ *
+ * <p>Translation Memory (TM) is a core concept in Computer-Assisted Translation. It stores
+ * source-target segment pairs from completed translations, enabling translators to leverage past
+ * work. When a new segment matches (exactly or partially) an existing TM entry, the translator can
+ * reuse or adapt the previous translation.
+ *
+ * <h2>Domain Model Role</h2>
+ *
+ * <p>TranslationMemory defines the container for translation pairs. Key concepts:
+ *
+ * <ul>
+ *   <li>Language Pair - Each TM has a fixed source and target language (e.g., en→es)
+ *   <li>Segments - Future phases will add TM entries containing source/target text pairs
+ *   <li>Fuzzy Matching - TMs support approximate matching (e.g., 85% match) for similar segments
+ * </ul>
+ *
+ * <h2>Storage Strategy</h2>
+ *
+ * <p>TMs use profile-specific storage:
+ *
+ * <ul>
+ *   <li>Desktop: SQLite with MapDB for n-gram indexing
+ *   <li>SaaS: PostgreSQL with pg_trgm for fuzzy search
+ * </ul>
+ *
+ * @see TranslationMemoryRepository
+ * @see TranslationMemorySpecifications
+ */
 @Entity
 @Table(name = "translation_memories")
 public class TranslationMemory {

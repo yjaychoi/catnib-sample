@@ -8,6 +8,17 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 
+/**
+ * Combined application for desktop deployment.
+ *
+ * <p>Bundles Editor and TM services into a single JVM for desktop/Electron distribution. Uses
+ * SQLite databases, in-memory event bus, and in-process gRPC to avoid external dependencies.
+ *
+ * <p>Component scanning includes all service packages but excludes standalone application classes
+ * to prevent duplicate bean definitions.
+ *
+ * @see DesktopFlywayInitializer for multi-database Flyway setup
+ */
 @SpringBootApplication
 @ComponentScan(
     basePackages = {

@@ -9,6 +9,32 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A translation project that organizes translation work for a set of documents.
+ *
+ * <p>In the CAT (Computer-Assisted Translation) domain, a Project is the top-level container that
+ * groups related translation tasks. Translators work within a project context, which typically
+ * represents a client engagement or a logical grouping of documents to be translated.
+ *
+ * <h2>Domain Model Role</h2>
+ *
+ * <p>Project is the aggregate root for translation work. Future phases will add relationships to:
+ *
+ * <ul>
+ *   <li>Documents - source files imported for translation
+ *   <li>Segments - individual translation units extracted from documents
+ *   <li>Translation Memories - TMs assigned to provide leverage for this project
+ *   <li>Termbases - glossaries for consistent terminology
+ * </ul>
+ *
+ * <h2>Lifecycle</h2>
+ *
+ * <p>Projects are created when a user starts new translation work and persist until explicitly
+ * deleted. The {@code createdAt} timestamp is set automatically on first persist.
+ *
+ * @see ProjectRepository
+ * @see ProjectSpecifications
+ */
 @Entity
 @Table(name = "projects")
 public class Project {

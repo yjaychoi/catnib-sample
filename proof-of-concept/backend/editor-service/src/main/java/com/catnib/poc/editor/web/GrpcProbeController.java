@@ -15,12 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * REST controller for probing gRPC connectivity.
- *
- * <p>Provides an endpoint to verify gRPC communication with the TM service. In desktop mode, uses
- * in-process gRPC. In SaaS mode, connects to the TM service over the network.
- */
 @RestController
 @RequestMapping("/api/v1/grpc")
 @Tag(name = "gRPC Probe", description = "Endpoints for testing gRPC connectivity to TM service")

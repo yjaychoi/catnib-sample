@@ -5,11 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/**
- * Request DTO for creating a project.
- *
- * @param name the project name
- */
 @Schema(description = "Request payload for creating a new project")
 public record ProjectRequest(
     @Schema(description = "Name of the project", example = "My Translation Project")

@@ -5,13 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/**
- * Request DTO for creating a translation memory.
- *
- * @param name the TM name
- * @param sourceLang the source language code (BCP 47)
- * @param targetLang the target language code (BCP 47)
- */
 @Schema(description = "Request payload for creating a new translation memory")
 public record TranslationMemoryRequest(
     @Schema(description = "Name of the translation memory", example = "Product Manual TM")

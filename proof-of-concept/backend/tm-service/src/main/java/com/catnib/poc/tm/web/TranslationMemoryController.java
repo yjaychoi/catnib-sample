@@ -27,11 +27,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * REST controller for managing {@link TranslationMemory} entities.
- *
- * <p>Provides endpoints for creating and listing translation memories with optional filtering.
- */
 @RestController
 @RequestMapping("/api/v1/translation-memories")
 @Tag(name = "Translation Memories", description = "Translation memory management operations")

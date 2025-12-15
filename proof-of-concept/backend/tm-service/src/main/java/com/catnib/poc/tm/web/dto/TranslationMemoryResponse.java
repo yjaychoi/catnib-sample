@@ -6,15 +6,6 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Response DTO for translation memory data.
- *
- * @param id the unique TM identifier
- * @param name the TM name
- * @param sourceLang the source language code
- * @param targetLang the target language code
- * @param createdAt when the TM was created
- */
 @Schema(description = "Translation memory data returned from the API")
 public record TranslationMemoryResponse(
     @Schema(

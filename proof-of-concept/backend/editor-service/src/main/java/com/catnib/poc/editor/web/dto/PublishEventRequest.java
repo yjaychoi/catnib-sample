@@ -2,11 +2,6 @@ package com.catnib.poc.editor.web.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * Request DTO for publishing an event.
- *
- * @param message the event message payload
- */
 @Schema(description = "Request payload for publishing an event to the event bus")
 public record PublishEventRequest(
     @Schema(

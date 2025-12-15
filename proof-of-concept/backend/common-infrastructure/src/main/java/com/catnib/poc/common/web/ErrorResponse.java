@@ -5,16 +5,6 @@ import java.time.Instant;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Standard error response format for API error handling.
- *
- * <p>This record provides examples as static constants for documentation and testing purposes.
- *
- * @param code error code (e.g., "VALIDATION_ERROR", "NOT_FOUND")
- * @param message human-readable error message
- * @param fieldErrors map of field names to validation error messages (null if not applicable)
- * @param timestamp when the error occurred
- */
 @Schema(description = "Standard error response format for API errors")
 public record ErrorResponse(
     @Schema(description = "Error code indicating the type of error", example = "VALIDATION_ERROR")

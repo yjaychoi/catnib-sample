@@ -18,6 +18,21 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.util.StringUtils;
 
+/**
+ * Dual persistence configuration for desktop bundle.
+ *
+ * <p>Creates separate {@link javax.sql.DataSource}, {@link
+ * org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean}, and {@link
+ * org.springframework.transaction.PlatformTransactionManager} for each service:
+ *
+ * <ul>
+ *   <li>Editor service → {@code ~/.catnib-poc/editor.db}
+ *   <li>TM service → {@code ~/.catnib-poc/tm.db}
+ * </ul>
+ *
+ * <p>This enables running both services in one JVM while maintaining database isolation, matching
+ * the SaaS schema-per-service approach.
+ */
 @Configuration
 class DesktopPersistenceConfig {
 

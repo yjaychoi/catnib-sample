@@ -6,6 +6,12 @@ import com.catnib.poc.contracts.TmHelloServiceGrpc;
 import io.grpc.stub.StreamObserver;
 import org.springframework.stereotype.Component;
 
+/**
+ * gRPC service implementation for the {@code TmHelloService} proto.
+ *
+ * <p>This is a proof-of-concept endpoint demonstrating gRPC communication between the Editor
+ * service and TM service. It validates both in-process (desktop) and network (SaaS) transports.
+ */
 @Component
 public class TmHelloServiceImpl extends TmHelloServiceGrpc.TmHelloServiceImplBase {
 

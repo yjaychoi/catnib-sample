@@ -267,6 +267,108 @@ If this test fails, NullAway/JSpecify configuration is broken.
 
 ---
 
+## Javadoc Standards
+
+This codebase follows **targeted Javadoc documentation**—comprehensive for domain classes, minimal for self-explanatory code. **Read existing Javadocs before modifying code.**
+
+### What to Document
+
+| Class Type | Documentation Level | Source of Truth |
+|------------|---------------------|-----------------|
+| Domain entities | **Comprehensive Javadoc** | Business meaning, domain role, relationships, lifecycle |
+| Repositories | Brief Javadoc | One-liner referencing entity + Specifications |
+| Specifications | Brief Javadoc | Pattern explanation + method docs |
+| Controllers | **No Javadoc** | `@Tag`, `@Operation`, `@ApiResponse` annotations |
+| DTOs (API) | **No Javadoc** | `@Schema` annotations on record + fields |
+| Internal records | Javadoc | Non-API records like `DomainEvent` use Javadocs |
+| Application classes | Brief Javadoc | Service purpose, deployment context |
+| Config classes | Brief Javadoc | What it configures and why |
+| Utility classes | Brief Javadoc | Purpose + usage example if non-obvious |
+| Test classes | None | Test method names should be self-documenting |
+
+### Why No Javadocs on Controllers/DTOs?
+
+OpenAPI annotations (`@Tag`, `@Operation`, `@Schema`) are the **single source of truth** for API documentation:
+- Javadocs on controllers/DTOs duplicate annotation content
+- springdoc-openapi only reads annotations, not Javadocs
+- Keeping both creates maintenance burden and risk of divergence
+
+**Rule:** If a class has `@Tag` or `@Schema`, do NOT add Javadocs.
+
+### Domain Entity Template
+
+Domain entities are the **most important** to document. Use this structure:
+
+```java
+/**
+ * [One-line summary of what this entity represents].
+ *
+ * <p>[2-3 sentences explaining the business/domain concept. What is this in the
+ * real world? Why does the user care about it?]
+ *
+ * <h2>Domain Model Role</h2>
+ *
+ * <p>[How this entity fits into the larger domain model]:
+ *
+ * <ul>
+ *   <li>[Relationship 1] - brief explanation
+ *   <li>[Relationship 2] - brief explanation
+ * </ul>
+ *
+ * <h2>Lifecycle</h2>
+ *
+ * <p>[When/how instances are created, modified, deleted]
+ *
+ * @see [RelatedRepository]
+ * @see [RelatedSpecifications]
+ */
+```
+
+**Example**: See `Project.java` and `TranslationMemory.java` for reference implementations.
+
+### Repository/Specifications Template
+
+```java
+/**
+ * Repository for {@link EntityName} persistence operations.
+ *
+ * <p>Extends {@link JpaSpecificationExecutor} to support dynamic queries via {@link
+ * EntityNameSpecifications}.
+ */
+```
+
+```java
+/**
+ * Reusable query specifications for {@link EntityName} entities.
+ *
+ * <p>Uses Spring Data's {@link Specification} pattern to build type-safe, composable
+ * queries that work across both SQLite (desktop) and PostgreSQL (SaaS) databases.
+ */
+public final class EntityNameSpecifications {
+  /** Returns entities where [field] exactly matches the given value. */
+  public static Specification<EntityName> fieldEquals(String value) { ... }
+}
+```
+
+### How to Use Existing Javadocs
+
+When working on this codebase:
+
+1. **Read entity Javadocs first** - They explain the domain model and relationships
+2. **Check `@see` references** - They point to related classes you may need
+3. **Domain entities explain "why"** - Infrastructure classes explain "how"
+4. **Leverage lifecycle docs** - Understand when fields are set/modified
+
+### What NOT to Document
+
+- Obvious getter/setter methods
+- Private methods with clear names
+- Test classes (use descriptive test method names instead)
+- Auto-generated code
+- Simple delegating methods
+
+---
+
 ## Spring Boot 4.0 migration gotchas (field notes)
 - Modularization fallout: many annotations/classes moved to smaller modules; when you see "cannot find symbol", check the 4.0 Javadoc for the new package, find the providing module (e.g., `spring-boot-webtestclient`, `spring-boot-autoconfigure-classic-modules`), and add it explicitly if the starter didn't.
 - Auto-configs are internal: public members on auto-config classes were removed; don't extend/call them—only use them in `exclude`/`excludeName` and rely on documented extension points and properties.

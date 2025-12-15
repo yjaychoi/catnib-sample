@@ -5,14 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Response DTO for the last received event.
- *
- * @param eventType the type of event
- * @param aggregateId the aggregate that produced the event
- * @param timestamp when the event occurred
- * @param payload additional event data
- */
 @Schema(description = "The last event received from the event bus")
 public record LastEventResponse(
     @Schema(description = "Type of the event", example = "EchoEvent") @Nullable String eventType,

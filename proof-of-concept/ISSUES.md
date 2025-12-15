@@ -162,22 +162,6 @@ public void shutdown() {
 
 ## 🔧 Minor Issues (Nitpicks)
 
-### 21. **Inconsistent Javadoc Coverage**
-
-**Issue:** Some classes have detailed Javadoc (`EventBus.java`), others have none (`Project.java`).
-
-**Fix:** Establish Javadoc standards. At minimum, public classes and methods should have Javadoc.
-
----
-
-### 25. **Gradle Wrapper Version Mismatch Documentation**
-
-**Issue:** [BUILD_STEPS.md](./BUILD_STEPS.md) says Gradle 9.2.1, but no explicit verification this is what's in `gradle-wrapper.properties`.
-
-**Fix:** Document how to verify Gradle version and update wrapper.
-
----
-
 ### 27a. **Electron main.cjs Uses waitForBackend with Fixed Timeout**
 
 **Location:** `desktop/electron/main.cjs`
@@ -223,10 +207,10 @@ backendProcess = spawn("java", [...]);
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 4 | 🟠 Medium-High |
-| Medium Priority | 10 | 🟡 Medium |
-| Minor (Nitpicks) | 7 | 🟢 Low |
-| **Total** | **23** | — |
+| High Priority | 1 | 🟠 Medium-High |
+| Medium Priority | 9 | 🟡 Medium |
+| Minor (Nitpicks) | 3 | 🟢 Low |
+| **Total** | **13** | — |
 
 ---
 
@@ -238,13 +222,6 @@ backendProcess = spawn("java", [...]);
 
 ### Short-term (First Week of Phase 1)
 
-2. Create DTO layer for controllers
-3. Add `package-info.java` with null-safety
-4. Add logging configuration
-
-### Ongoing
-
-5. Add Git hooks for code quality
-6. Add OpenAPI annotations as controllers are created
+2. Add logging configuration
 
 This detailed analysis should help establish solid conventions before the codebase grows significantly in Phase 1.
