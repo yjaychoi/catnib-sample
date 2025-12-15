@@ -42,9 +42,7 @@ export class ErrorBoundary extends Component<Props, State> {
           }}
         >
           <h1 style={{ color: "#dc2626" }}>Something went wrong</h1>
-          <p style={{ color: "#666" }}>
-            The application encountered an unexpected error.
-          </p>
+          <p style={{ color: "#666" }}>The application encountered an unexpected error.</p>
           <button
             onClick={() => window.location.reload()}
             style={{
@@ -61,9 +59,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </button>
           {this.state.error && (
             <details style={{ marginTop: "1rem", textAlign: "left" }}>
-              <summary style={{ cursor: "pointer", color: "#666" }}>
-                Error Details
-              </summary>
+              <summary style={{ cursor: "pointer", color: "#666" }}>Error Details</summary>
               <pre
                 style={{
                   padding: "1rem",

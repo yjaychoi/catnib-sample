@@ -9,13 +9,16 @@
     "backend": "cd ../../backend && ./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop'",
     "renderer": "cd ../web-client && npm run dev",
     "electron": "wait-on http://localhost:8085 && cross-env NODE_ENV=development electron ./electron/main.cjs",
-    "electron:build": "electron-builder"
+    "electron:build": "electron-builder",
+    "format": "prettier --config ../../../.prettierrc --ignore-path ../../../.prettierignore --write \"electron/**/*.{js,cjs,json}\"",
+    "format:check": "prettier --config ../../../.prettierrc --ignore-path ../../../.prettierignore --check \"electron/**/*.{js,cjs,json}\""
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3",
     "electron": "^31.7.6",
     "electron-builder": "^25.1.8",
+    "prettier": "^3.5.0",
     "wait-on": "^8.0.2"
   }
 }

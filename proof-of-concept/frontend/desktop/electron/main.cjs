@@ -48,13 +48,9 @@ async function startBackend() {
   const jarPath = path.join(__dirname, "..", "resources", "desktop-bundle.jar");
   console.log("Starting backend from:", jarPath);
 
-  backendProcess = spawn(
-    "java",
-    ["-jar", jarPath, "--spring.profiles.active=desktop"],
-    {
-      stdio: ["ignore", "pipe", "pipe"],
-    }
-  );
+  backendProcess = spawn("java", ["-jar", jarPath, "--spring.profiles.active=desktop"], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
 
   backendProcess.stdout.on("data", (data) => {
     console.log(`[backend] ${data}`);

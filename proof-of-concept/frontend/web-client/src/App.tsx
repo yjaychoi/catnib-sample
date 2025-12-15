@@ -75,9 +75,7 @@ function App() {
       <section>
         <h2>Projects (Editor Service)</h2>
         {loadingProjects && <p>Loading projects...</p>}
-        {projectsError && (
-          <p className="error">Error: {projectsError.message}</p>
-        )}
+        {projectsError && <p className="error">Error: {projectsError.message}</p>}
         {projects.length > 0 ? (
           <ul>
             {projects.map((project) => (
@@ -119,9 +117,7 @@ function App() {
         <h2>Event Bus (Last Event)</h2>
         {publishEvent.isPending && <p>📤 Publishing startup event...</p>}
         {publishEvent.isError && (
-          <p className="error">
-            Failed to publish event: {publishEvent.error.message}
-          </p>
+          <p className="error">Failed to publish event: {publishEvent.error.message}</p>
         )}
         {loadingEvent && <p>Loading...</p>}
         {eventError && <p className="error">Error: {eventError.message}</p>}
@@ -129,9 +125,7 @@ function App() {
           <pre>{JSON.stringify(lastEvent, null, 2)}</pre>
         ) : (
           !loadingEvent &&
-          !publishEvent.isPending && (
-            <p>Waiting for startup event... (auto-publishes after 2s)</p>
-          )
+          !publishEvent.isPending && <p>Waiting for startup event... (auto-publishes after 2s)</p>
         )}
       </section>
     </div>

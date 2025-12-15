@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "format": "prettier --config ../../../.prettierrc --ignore-path ../../../.prettierignore --write \"src/**/*.{ts,tsx,css,html,json}\" \"*.{json,ts}\"",
+    "format:check": "prettier --config ../../../.prettierrc --ignore-path ../../../.prettierignore --check \"src/**/*.{ts,tsx,css,html,json}\" \"*.{json,ts}\"",
     "preview": "vite preview",
     "generate:api": "orval --config orval.config.ts",
     "test:e2e-orval": "./e2e-test-orval.sh"
@@ -28,6 +30,7 @@
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
     "orval": "^6.31.0",
+    "prettier": "^3.5.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
     "vite": "^7.2.4"

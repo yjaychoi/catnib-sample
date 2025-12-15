@@ -170,14 +170,6 @@ public void shutdown() {
 
 ---
 
-### 24. **No .editorconfig File**
-
-**Issue:** No `.editorconfig` for consistent formatting across IDEs.
-
-**Fix:** Add `.editorconfig` with project standards.
-
----
-
 ### 25. **Gradle Wrapper Version Mismatch Documentation**
 
 **Issue:** [BUILD_STEPS.md](./BUILD_STEPS.md) says Gradle 9.2.1, but no explicit verification this is what's in `gradle-wrapper.properties`.
@@ -214,17 +206,6 @@ backendProcess = spawn("java", [...]);
 ```
 
 **Fix:** Add `backendProcess.on('exit', ...)` handler to show error dialog or attempt restart.
-
----
-
-### 28. **No Git Hooks or Pre-commit Checks**
-
-**Issue:** No Husky, lint-staged, or Spotless configuration for automated code quality.
-
-**Fix:** Add pre-commit hooks for:
-- Java formatting (Spotless/Google Java Format)
-- TypeScript linting (ESLint)
-- Commit message conventions
 
 ---
 

@@ -1,0 +1,16 @@
+# Dependencies
+**/node_modules/
+
+# Build output
+**/dist/
+**/build/
+
+# Generated API clients (Orval output)
+**/src/api/generated/
+
+# Backend (handled by Spotless)
+**/backend/
+
+# Lock files (formatted by npm)
+**/package-lock.json
+
