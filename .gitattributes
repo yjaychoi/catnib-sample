@@ -1,0 +1,26 @@
+# Normalize all text files to LF in repository
+* text=auto eol=lf
+
+# Shell scripts: must be LF (even on Windows)
+*.sh text eol=lf
+.githooks/* text eol=lf
+
+# Windows batch files: must be CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# CAT/Localization text formats (explicitly LF)
+*.xlf text eol=lf
+*.xliff text eol=lf
+*.mqxliff text eol=lf
+*.sdlxliff text eol=lf
+*.txlf text eol=lf
+*.txml text eol=lf
+*.po text eol=lf
+*.pot text eol=lf
+*.resx text eol=lf
+*.rc text eol=lf
+*.properties text eol=lf
+*.srt text eol=lf
+*.dita text eol=lf
+*.ditamap text eol=lf
