@@ -24,68 +24,128 @@ import type {
   AxiosResponse
 } from 'axios'
 export type GetApiV1GrpcHelloParams = {
+/**
+ * Name to include in the greeting
+ */
 name?: string;
 };
 
 export type GetApiV1ProjectsParams = {
+/**
+ * Filter projects by exact name match
+ */
 name?: string;
 };
 
 export type GetApiV1TranslationMemoriesParams = {
+/**
+ * Filter translation memories by exact name match
+ */
 name?: string;
 };
 
+/**
+ * Additional event data as key-value pairs
+ */
 export type LastEventResponsePayload = {[key: string]: unknown};
 
+/**
+ * The last event received from the event bus
+ */
 export interface LastEventResponse {
+  /** ID of the aggregate that produced the event */
   aggregateId?: string;
+  /** Type of the event */
   eventType?: string;
+  /** Additional event data as key-value pairs */
   payload?: LastEventResponsePayload;
+  /** When the event occurred (ISO-8601) */
   timestamp?: string;
 }
 
+/**
+ * Response from the gRPC hello probe endpoint
+ */
 export interface GrpcHelloResponse {
+  /** Greeting message from the TM service via gRPC */
   message?: string;
 }
 
+/**
+ * Request payload for publishing an event to the event bus
+ */
 export interface PublishEventRequest {
+  /** Message content to include in the event payload */
   message?: string;
 }
 
+/**
+ * Project data returned from the API
+ */
 export interface ProjectResponse {
+  /** When the project was created */
   createdAt?: string;
+  /** Unique project identifier */
   id?: string;
+  /** Name of the project */
   name?: string;
 }
 
+/**
+ * Request payload for creating a new project
+ */
 export interface ProjectRequest {
   /**
+   * Name of the project
    * @minLength 0
    * @maxLength 255
    */
   name: string;
 }
 
+export type ErrorResponseFieldErrors = {[key: string]: string};
+
+export interface ErrorResponse {
+  code?: string;
+  fieldErrors?: ErrorResponseFieldErrors;
+  message?: string;
+  timestamp?: string;
+}
+
+/**
+ * Translation memory data returned from the API
+ */
 export interface TranslationMemoryResponse {
+  /** When the translation memory was created */
   createdAt?: string;
+  /** Unique translation memory identifier */
   id?: string;
+  /** Name of the translation memory */
   name?: string;
+  /** Source language code (BCP 47 format) */
   sourceLang?: string;
+  /** Target language code (BCP 47 format) */
   targetLang?: string;
 }
 
+/**
+ * Request payload for creating a new translation memory
+ */
 export interface TranslationMemoryRequest {
   /**
+   * Name of the translation memory
    * @minLength 0
    * @maxLength 255
    */
   name: string;
   /**
+   * Source language code (BCP 47 format)
    * @minLength 0
    * @maxLength 10
    */
   sourceLang: string;
   /**
+   * Target language code (BCP 47 format)
    * @minLength 0
    * @maxLength 10
    */
@@ -96,6 +156,10 @@ export interface TranslationMemoryRequest {
 
 
 
+/**
+ * Retrieves all translation memories. Optionally filter by exact name match using the 'name' query parameter.
+ * @summary List all translation memories
+ */
 export const getApiV1TranslationMemories = (
     params?: GetApiV1TranslationMemoriesParams, options?: AxiosRequestConfig
  ): Promise<AxiosResponse<TranslationMemoryResponse[]>> => {
@@ -134,6 +198,9 @@ const {query: queryOptions, axios: axiosOptions} = options ?? {};
 export type GetApiV1TranslationMemoriesQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1TranslationMemories>>>
 export type GetApiV1TranslationMemoriesQueryError = AxiosError<unknown>
 
+/**
+ * @summary List all translation memories
+ */
 export const useGetApiV1TranslationMemories = <TData = Awaited<ReturnType<typeof getApiV1TranslationMemories>>, TError = AxiosError<unknown>>(
  params?: GetApiV1TranslationMemoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationMemories>>, TError, TData>>, axios?: AxiosRequestConfig}
 
@@ -151,6 +218,10 @@ export const useGetApiV1TranslationMemories = <TData = Awaited<ReturnType<typeof
 
 
 
+/**
+ * Creates a new translation memory with the specified name and language pair.
+ * @summary Create a new translation memory
+ */
 export const createApiV1TranslationMemory = (
     translationMemoryRequest: TranslationMemoryRequest, options?: AxiosRequestConfig
  ): Promise<AxiosResponse<TranslationMemoryResponse>> => {
@@ -163,7 +234,7 @@ export const createApiV1TranslationMemory = (
 
 
 
-export const getCreateApiV1TranslationMemoryMutationOptions = <TError = AxiosError<unknown>,
+export const getCreateApiV1TranslationMemoryMutationOptions = <TError = AxiosError<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext> => {
 const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
@@ -184,9 +255,12 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
 
     export type CreateApiV1TranslationMemoryMutationResult = NonNullable<Awaited<ReturnType<typeof createApiV1TranslationMemory>>>
     export type CreateApiV1TranslationMemoryMutationBody = TranslationMemoryRequest
-    export type CreateApiV1TranslationMemoryMutationError = AxiosError<unknown>
+    export type CreateApiV1TranslationMemoryMutationError = AxiosError<ErrorResponse>
 
-    export const useCreateApiV1TranslationMemory = <TError = AxiosError<unknown>,
+    /**
+ * @summary Create a new translation memory
+ */
+export const useCreateApiV1TranslationMemory = <TError = AxiosError<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1TranslationMemory>>, TError,{data: TranslationMemoryRequest}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationResult<
         Awaited<ReturnType<typeof createApiV1TranslationMemory>>,
@@ -200,6 +274,10 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
       return useMutation(mutationOptions);
     }
     
+/**
+ * Retrieves all projects. Optionally filter by exact name match using the 'name' query parameter.
+ * @summary List all projects
+ */
 export const getApiV1Projects = (
     params?: GetApiV1ProjectsParams, options?: AxiosRequestConfig
  ): Promise<AxiosResponse<ProjectResponse[]>> => {
@@ -238,6 +316,9 @@ const {query: queryOptions, axios: axiosOptions} = options ?? {};
 export type GetApiV1ProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1Projects>>>
 export type GetApiV1ProjectsQueryError = AxiosError<unknown>
 
+/**
+ * @summary List all projects
+ */
 export const useGetApiV1Projects = <TData = Awaited<ReturnType<typeof getApiV1Projects>>, TError = AxiosError<unknown>>(
  params?: GetApiV1ProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Projects>>, TError, TData>>, axios?: AxiosRequestConfig}
 
@@ -255,6 +336,10 @@ export const useGetApiV1Projects = <TData = Awaited<ReturnType<typeof getApiV1Pr
 
 
 
+/**
+ * Creates a new project with the specified name.
+ * @summary Create a new project
+ */
 export const createApiV1Project = (
     projectRequest: ProjectRequest, options?: AxiosRequestConfig
  ): Promise<AxiosResponse<ProjectResponse>> => {
@@ -267,7 +352,7 @@ export const createApiV1Project = (
 
 
 
-export const getCreateApiV1ProjectMutationOptions = <TError = AxiosError<unknown>,
+export const getCreateApiV1ProjectMutationOptions = <TError = AxiosError<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: ProjectRequest}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: ProjectRequest}, TContext> => {
 const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
@@ -288,9 +373,12 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
 
     export type CreateApiV1ProjectMutationResult = NonNullable<Awaited<ReturnType<typeof createApiV1Project>>>
     export type CreateApiV1ProjectMutationBody = ProjectRequest
-    export type CreateApiV1ProjectMutationError = AxiosError<unknown>
+    export type CreateApiV1ProjectMutationError = AxiosError<ErrorResponse>
 
-    export const useCreateApiV1Project = <TError = AxiosError<unknown>,
+    /**
+ * @summary Create a new project
+ */
+export const useCreateApiV1Project = <TError = AxiosError<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createApiV1Project>>, TError,{data: ProjectRequest}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationResult<
         Awaited<ReturnType<typeof createApiV1Project>>,
@@ -304,6 +392,10 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
       return useMutation(mutationOptions);
     }
     
+/**
+ * Publishes an event to the event bus. In desktop mode, uses an in-memory event bus. In SaaS mode, publishes to Kafka. The event is echoed back and can be retrieved via the GET /last endpoint.
+ * @summary Publish an event
+ */
 export const publishApiV1Event = (
     publishEventRequest: PublishEventRequest, options?: AxiosRequestConfig
  ): Promise<AxiosResponse<void>> => {
@@ -339,7 +431,10 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
     export type PublishApiV1EventMutationBody = PublishEventRequest
     export type PublishApiV1EventMutationError = AxiosError<unknown>
 
-    export const usePublishApiV1Event = <TError = AxiosError<unknown>,
+    /**
+ * @summary Publish an event
+ */
+export const usePublishApiV1Event = <TError = AxiosError<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishApiV1Event>>, TError,{data: PublishEventRequest}, TContext>, axios?: AxiosRequestConfig}
 ): UseMutationResult<
         Awaited<ReturnType<typeof publishApiV1Event>>,
@@ -353,6 +448,10 @@ const {mutation: mutationOptions, axios: axiosOptions} = options ?? {};
       return useMutation(mutationOptions);
     }
     
+/**
+ * Sends a hello request to the TM service via gRPC and returns the greeting. This is useful for verifying that gRPC communication is working correctly between the Editor and TM services.
+ * @summary Test gRPC connectivity
+ */
 export const getApiV1GrpcHello = (
     params?: GetApiV1GrpcHelloParams, options?: AxiosRequestConfig
  ): Promise<AxiosResponse<GrpcHelloResponse>> => {
@@ -370,7 +469,7 @@ export const getGetApiV1GrpcHelloQueryKey = (params?: GetApiV1GrpcHelloParams,) 
     }
 
     
-export const getGetApiV1GrpcHelloQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1GrpcHello>>, TError = AxiosError<unknown>>(params?: GetApiV1GrpcHelloParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1GrpcHello>>, TError, TData>>, axios?: AxiosRequestConfig}
+export const getGetApiV1GrpcHelloQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1GrpcHello>>, TError = AxiosError<void>>(params?: GetApiV1GrpcHelloParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1GrpcHello>>, TError, TData>>, axios?: AxiosRequestConfig}
 ) => {
 
 const {query: queryOptions, axios: axiosOptions} = options ?? {};
@@ -389,9 +488,12 @@ const {query: queryOptions, axios: axiosOptions} = options ?? {};
 }
 
 export type GetApiV1GrpcHelloQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1GrpcHello>>>
-export type GetApiV1GrpcHelloQueryError = AxiosError<unknown>
+export type GetApiV1GrpcHelloQueryError = AxiosError<void>
 
-export const useGetApiV1GrpcHello = <TData = Awaited<ReturnType<typeof getApiV1GrpcHello>>, TError = AxiosError<unknown>>(
+/**
+ * @summary Test gRPC connectivity
+ */
+export const useGetApiV1GrpcHello = <TData = Awaited<ReturnType<typeof getApiV1GrpcHello>>, TError = AxiosError<void>>(
  params?: GetApiV1GrpcHelloParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1GrpcHello>>, TError, TData>>, axios?: AxiosRequestConfig}
 
   ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
@@ -408,6 +510,10 @@ export const useGetApiV1GrpcHello = <TData = Awaited<ReturnType<typeof getApiV1G
 
 
 
+/**
+ * Retrieves the last event received on the event bus. Returns null values if no event has been received yet. This is useful for verifying that the event bus is functioning correctly.
+ * @summary Get the last event
+ */
 export const getApiV1LastEvent = (
      options?: AxiosRequestConfig
  ): Promise<AxiosResponse<LastEventResponse>> => {
@@ -444,6 +550,9 @@ const {query: queryOptions, axios: axiosOptions} = options ?? {};
 export type GetApiV1LastEventQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1LastEvent>>>
 export type GetApiV1LastEventQueryError = AxiosError<unknown>
 
+/**
+ * @summary Get the last event
+ */
 export const useGetApiV1LastEvent = <TData = Awaited<ReturnType<typeof getApiV1LastEvent>>, TError = AxiosError<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1LastEvent>>, TError, TData>>, axios?: AxiosRequestConfig}
 

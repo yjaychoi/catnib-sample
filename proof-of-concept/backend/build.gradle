@@ -18,6 +18,8 @@ ext {
         protobuf: '4.26.0',
         // springdoc is not in Spring Boot BOM
         springdoc: '3.0.0',
+        // swagger-annotations version compatible with springdoc 3.0.0
+        swaggerAnnotations: '2.2.28',
         // Google Java Format for Spotless
         googleJavaFormat: '1.33.0',
         // Error Prone and NullAway - not in Spring Boot BOM
