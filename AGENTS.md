@@ -4,93 +4,216 @@ Purpose: Zero-context reference of Spring Boot 4.0 and Java 25 features. In this
 
 ---
 
-## Quick Targets
-- Spring Boot 4.0 (Spring Framework 7 baseline), released Nov 2025; supports Java 17–25; built for Gradle 8.14+/9, Maven 3.9+.
-- Java 25 (LTS, Sept 2025) from Java 21 LTS. Focus: language ergonomics, GC improvements, observability, security.
+## Javadoc Standards
+
+This codebase follows **targeted Javadoc documentation**—comprehensive for domain classes, minimal for self-explanatory code. **Read existing Javadocs before modifying code.**
+
+### What to Document
+
+| Class Type | Documentation Level | Source of Truth |
+|------------|---------------------|-----------------|
+| Domain entities | **Comprehensive Javadoc** | Business meaning, domain role, relationships, lifecycle |
+| Repositories | Brief Javadoc | One-liner referencing entity + Specifications |
+| Specifications | Brief Javadoc | Pattern explanation + method docs |
+| Controllers | **No Javadoc** | `@Tag`, `@Operation`, `@ApiResponse` annotations |
+| DTOs (API) | **No Javadoc** | `@Schema` annotations on record + fields |
+| Internal records | Javadoc | Non-API records like `DomainEvent` use Javadocs |
+| Application classes | Brief Javadoc | Service purpose, deployment context |
+| Config classes | Brief Javadoc | What it configures and why |
+| Utility classes | Brief Javadoc | Purpose + usage example if non-obvious |
+| Test classes | None | Test method names should be self-documenting |
+
+### Why No Javadocs on Controllers/DTOs?
+
+OpenAPI annotations (`@Tag`, `@Operation`, `@Schema`) are the **single source of truth** for API documentation:
+- Javadocs on controllers/DTOs duplicate annotation content
+- springdoc-openapi only reads annotations, not Javadocs
+- Keeping both creates maintenance burden and risk of divergence
+
+**Rule:** If a class has `@Tag` or `@Schema`, do NOT add Javadocs.
+
+### Domain Entity Template
+
+Domain entities are the **most important** to document. Use this structure:
+
+```java
+/**
+ * [One-line summary of what this entity represents].
+ *
+ * <p>[2-3 sentences explaining the business/domain concept. What is this in the
+ * real world? Why does the user care about it?]
+ *
+ * <h2>Domain Model Role</h2>
+ *
+ * <p>[How this entity fits into the larger domain model]:
+ *
+ * <ul>
+ *   <li>[Relationship 1] - brief explanation
+ *   <li>[Relationship 2] - brief explanation
+ * </ul>
+ *
+ * <h2>Lifecycle</h2>
+ *
+ * <p>[When/how instances are created, modified, deleted]
+ *
+ * @see [RelatedRepository]
+ * @see [RelatedSpecifications]
+ */
+```
+
+**Example**: See `Project.java` and `TranslationMemory.java` for reference implementations.
+
+### Repository/Specifications Template
+
+```java
+/**
+ * Repository for {@link EntityName} persistence operations.
+ *
+ * <p>Extends {@link JpaSpecificationExecutor} to support dynamic queries via {@link
+ * EntityNameSpecifications}.
+ */
+```
+
+```java
+/**
+ * Reusable query specifications for {@link EntityName} entities.
+ *
+ * <p>Uses Spring Data's {@link Specification} pattern to build type-safe, composable
+ * queries that work across both SQLite (desktop) and PostgreSQL (SaaS) databases.
+ */
+public final class EntityNameSpecifications {
+  /** Returns entities where [field] exactly matches the given value. */
+  public static Specification<EntityName> fieldEquals(String value) { ... }
+}
+```
+
+### How to Use Existing Javadocs
+
+When working on this codebase:
+
+1. **Read entity Javadocs first** - They explain the domain model and relationships
+2. **Check `@see` references** - They point to related classes you may need
+3. **Domain entities explain "why"** - Infrastructure classes explain "how"
+4. **Leverage lifecycle docs** - Understand when fields are set/modified
+
+### What NOT to Document
+
+- Obvious getter/setter methods
+- Private methods with clear names
+- Test classes (use descriptive test method names instead)
+- Auto-generated code
+- Simple delegating methods
 
 ---
 
-## Spring Boot 4.0 vs 3.x
+## DTO Naming Standard
 
-### Major Additions
-- **Modularized Boot core**: smaller, focused modules; lowers footprint and eases selective adoption.
-- **JSpecify null-safety annotations**: see dedicated section below.
-- **API versioning autoconfig**: first-class support in MVC & WebFlux for versioned REST endpoints.
-```java
-@Configuration
-class ApiVersioningConfig implements WebMvcConfigurer {
-  @Override public void configureApiVersioning(ApiVersionConfigurer c) {
-    c.useRequestHeader("X-API-Version").setDefaultVersion("1.0");
-  }
-}
+This codebase uses a consistent naming scheme for DTOs that distinguishes between **operation DTOs** (API inputs) and **resource view DTOs** (embeddable outputs).
 
-@RestController @RequestMapping("/api")
-class HelloController {
-  @GetMapping(path = "/hello", version = "1.0") String v1() { return "v1"; }
-  @GetMapping(path = "/hello", version = "2.0") String v2() { return "v2"; }
-}
-```
-- **HTTP Service Clients**: declarative HTTP clients via annotated interfaces (autoconfig + starters).
-```java
-@HttpExchange("/posts")
-interface PostClient { @GetExchange("/{id}") Post one(@PathVariable Integer id); }
+### Operation DTOs (API Inputs)
 
-@Bean PostClient postClient(RestClient.Builder builder) {
-  var rest = builder.baseUrl("https://api.example.com").build();
-  return HttpServiceProxyFactory.builder(RestClientAdapter.create(rest))
-      .build().createClient(PostClient.class);
-}
-```
-- **Observability**: Micrometer 2.0, OpenTelemetry-first with new `spring-boot-starter-opentelemetry`; OTLP by default; richer tracing/metrics.
-```properties
-dependency: io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter
-management.opentelemetry.tracing.export.otlp.endpoint=http://otel-collector:4318/v1/traces
-otel.resource.attributes=service.name=demo,deployment.environment=prod
-```
-- **Testing**: `RestTestClient` for HTTP-level tests (MockMvc or live server); improved `@SpringBootTest` slicing.
-```java
-@SpringBootTest(webEnvironment = RANDOM_PORT)
-@AutoConfigureRestTestClient
-class HealthIT {
-  @Autowired RestTestClient client;
-  @Test void health() {
-    client.get().uri("/actuator/health").exchange().expectStatus().is2xxSuccessful();
-  }
-}
-```
-- **Messaging**: auto-config for new `JmsClient` API.
-```java
-@Component
-class JmsSender {
-  private final JmsClient jms;
-  JmsSender(JmsClient jms) { this.jms = jms; }
-  public void send() { jms.destination("orders").send("hello"); }
-}
-```
-- **Task execution**: multiple ordered `TaskDecorator` beans supported.
-```java
-@Configuration
-class TaskDecorators {
-  @Bean @Order(1) TaskDecorator logging() {
-    return r -> () -> { System.out.println("before"); r.run(); System.out.println("after"); };
-  }
-  @Bean @Order(2) TaskDecorator timing() {
-    return r -> () -> { long t=System.nanoTime(); r.run(); System.out.println((System.nanoTime()-t)+"ns"); };
-  }
-}
-```
-- **Build tooling**: Gradle 9 support; updated plugin goals; native image support tracks recent GraalVM.
+| Protocol | Suffix | Use Case | Example |
+|----------|--------|----------|---------|
+| **REST** | `-Command` | Write operations (POST, PUT, DELETE) | `CreateProjectCommand` |
+| **REST** | `-Query` | Read operations with parameters | `SearchProjectsQuery` |
+| **gRPC** | `-Request` | All gRPC method inputs (proto-generated) | `HelloRequest` |
+| **gRPC** | `-Response` | All gRPC method outputs (proto-generated) | `HelloResponse` |
 
-### Behavioral/Config Changes
-- Baseline moves to Spring Framework 7; Jakarta EE remains (jakarta.*) with updates.
-- Default logging/metrics exporters favor OTLP; check Micrometer meter/observation names.
-- Some starters split by new modular structure; coordinates may differ (check release notes when resolving).
+**Why separate REST from gRPC?** Keeps CQRS semantics for REST while respecting gRPC's established `-Request`/`-Response` naming convention.
 
-### Removals/Deprecations
-- Deprecated 3.x autoconfigs/starters aligned to Spring Framework 6 APIs are removed; prefer new module layout.
-- Legacy Micrometer 1.x shims and older tracing bridges removed; migrate to Micrometer 2 + OTel.
-- Old single `TaskDecorator` assumption deprecated; order now matters if multiple.
-- Gradle older than 8.14 unsupported; Java 8/11 no longer build targets (minimum 17).
+### gRPC Handler DTO Mapping
+
+gRPC handlers must map proto types to service DTOs before calling use cases—just like REST controllers. This enables consistent validation and keeps use cases protocol-agnostic:
+
+```java
+// HelloGrpcHandler.java (tm-service)
+public void sayHello(HelloRequest request, StreamObserver<HelloResponse> responseObserver) {
+  // Map proto → DTO
+  HelloQuery query = new HelloQuery(request.getName());
+
+  // Delegate to use case (receives DTO, returns DTO)
+  HelloInfo result = respondToHello.execute(query);
+
+  // Map DTO → proto
+  responseObserver.onNext(HelloResponse.newBuilder().setMessage(result.message()).build());
+  responseObserver.onCompleted();
+}
+```
+
+**Rule:** Use cases should never import proto types. They only work with service DTOs.
+
+### Bounded Context Language in Infrastructure
+
+Infrastructure clients (e.g., gRPC clients) use the **external service's** terminology, not the consuming service's internal domain language:
+
+```java
+// TmGrpcClient.java (editor-service infrastructure)
+@Bean
+public Function<HelloRequest, HelloResponse> helloRelay() {  // Uses "hello" (TM's term)
+  return stub::sayHello;                                     // Not "greetingRelay"
+}
+```
+
+**Why?** Infrastructure is the anti-corruption layer where you speak in the external system's bounded context. Translation to internal terminology happens in use cases.
+
+### Resource View DTOs (API Outputs)
+
+| Suffix | Use Case | Typical Fields | Example |
+|--------|----------|----------------|---------|
+| `-Ref` | Minimal identity for embedding | `id`, `name` | `ProjectRef` |
+| `-Summary` | List/table view, search results | Key fields, no heavy relations | `ProjectSummary` |
+| `-Details` | Full single-resource view | All fields, nested entities | `ProjectDetails` |
+| `-Info` | Read-only metadata not tied to an entity | Status, version, health | `HealthInfo`, `LastEventInfo` |
+
+**Why three levels?**
+- `Ref` → "I need to link to this entity from another response"
+- `Summary` → "I need to show this in a list"
+- `Details` → "I need the full entity on its own page"
+
+### When to Return Views Directly vs Use Wrappers
+
+| Scenario | Return Type |
+|----------|-------------|
+| Single resource (GET /projects/{id}) | `ProjectDetails` directly |
+| Create resource (POST /projects) | `ProjectSummary` or `ProjectDetails` directly |
+| List/search with pagination | Use Spring's `Page<ProjectSummary>` or custom wrapper |
+| Response with multiple concerns (data + warnings) | Custom wrapper like `BatchImportResult` |
+
+### Embedding Multiple Entities
+
+When a response includes multiple entity types, use `-Ref` or `-Summary` for embedded entities:
+
+```java
+public record SegmentDetails(
+    UUID id,
+    String source,
+    String target,
+    ProjectRef project,           // Lightweight embedding
+    TranslationMemoryRef tm       // Lightweight embedding
+) {}
+```
+
+### What NOT to Use
+
+| Avoid | Reason |
+|-------|--------|
+| `-Data` | Semantically empty; use `-Info` for metadata or `-Summary`/`-Details` for entities |
+| `-Response` (REST) | Reserved for gRPC; REST returns domain-named views directly |
+| `-Request` (REST) | Reserved for gRPC; use `-Command`/`-Query` for REST |
+
+### Package Organization
+
+DTOs live in `dto/{feature}/` packages alongside their use cases:
+
+```
+dto/project/
+├── ProjectRef.java              # Minimal identity
+├── ProjectSummary.java          # List view
+├── ProjectDetails.java          # Full view
+├── CreateProjectCommand.java    # Write operation input
+├── UpdateProjectCommand.java    # Write operation input
+└── SearchProjectsQuery.java     # Read operation input
+```
 
 ---
 
@@ -267,105 +390,93 @@ If this test fails, NullAway/JSpecify configuration is broken.
 
 ---
 
-## Javadoc Standards
+## Quick Targets
+- Spring Boot 4.0 (Spring Framework 7 baseline), released Nov 2025; supports Java 17–25; built for Gradle 8.14+/9, Maven 3.9+.
+- Java 25 (LTS, Sept 2025) from Java 21 LTS. Focus: language ergonomics, GC improvements, observability, security.
 
-This codebase follows **targeted Javadoc documentation**—comprehensive for domain classes, minimal for self-explanatory code. **Read existing Javadocs before modifying code.**
+---
 
-### What to Document
+## Spring Boot 4.0 vs 3.x
 
-| Class Type | Documentation Level | Source of Truth |
-|------------|---------------------|-----------------|
-| Domain entities | **Comprehensive Javadoc** | Business meaning, domain role, relationships, lifecycle |
-| Repositories | Brief Javadoc | One-liner referencing entity + Specifications |
-| Specifications | Brief Javadoc | Pattern explanation + method docs |
-| Controllers | **No Javadoc** | `@Tag`, `@Operation`, `@ApiResponse` annotations |
-| DTOs (API) | **No Javadoc** | `@Schema` annotations on record + fields |
-| Internal records | Javadoc | Non-API records like `DomainEvent` use Javadocs |
-| Application classes | Brief Javadoc | Service purpose, deployment context |
-| Config classes | Brief Javadoc | What it configures and why |
-| Utility classes | Brief Javadoc | Purpose + usage example if non-obvious |
-| Test classes | None | Test method names should be self-documenting |
-
-### Why No Javadocs on Controllers/DTOs?
-
-OpenAPI annotations (`@Tag`, `@Operation`, `@Schema`) are the **single source of truth** for API documentation:
-- Javadocs on controllers/DTOs duplicate annotation content
-- springdoc-openapi only reads annotations, not Javadocs
-- Keeping both creates maintenance burden and risk of divergence
-
-**Rule:** If a class has `@Tag` or `@Schema`, do NOT add Javadocs.
-
-### Domain Entity Template
-
-Domain entities are the **most important** to document. Use this structure:
-
+### Major Additions
+- **Modularized Boot core**: smaller, focused modules; lowers footprint and eases selective adoption.
+- **JSpecify null-safety annotations**: see dedicated section below.
+- **API versioning autoconfig**: first-class support in MVC & WebFlux for versioned REST endpoints.
 ```java
-/**
- * [One-line summary of what this entity represents].
- *
- * <p>[2-3 sentences explaining the business/domain concept. What is this in the
- * real world? Why does the user care about it?]
- *
- * <h2>Domain Model Role</h2>
- *
- * <p>[How this entity fits into the larger domain model]:
- *
- * <ul>
- *   <li>[Relationship 1] - brief explanation
- *   <li>[Relationship 2] - brief explanation
- * </ul>
- *
- * <h2>Lifecycle</h2>
- *
- * <p>[When/how instances are created, modified, deleted]
- *
- * @see [RelatedRepository]
- * @see [RelatedSpecifications]
- */
-```
+@Configuration
+class ApiVersioningConfig implements WebMvcConfigurer {
+  @Override public void configureApiVersioning(ApiVersionConfigurer c) {
+    c.useRequestHeader("X-API-Version").setDefaultVersion("1.0");
+  }
+}
 
-**Example**: See `Project.java` and `TranslationMemory.java` for reference implementations.
-
-### Repository/Specifications Template
-
-```java
-/**
- * Repository for {@link EntityName} persistence operations.
- *
- * <p>Extends {@link JpaSpecificationExecutor} to support dynamic queries via {@link
- * EntityNameSpecifications}.
- */
-```
-
-```java
-/**
- * Reusable query specifications for {@link EntityName} entities.
- *
- * <p>Uses Spring Data's {@link Specification} pattern to build type-safe, composable
- * queries that work across both SQLite (desktop) and PostgreSQL (SaaS) databases.
- */
-public final class EntityNameSpecifications {
-  /** Returns entities where [field] exactly matches the given value. */
-  public static Specification<EntityName> fieldEquals(String value) { ... }
+@RestController @RequestMapping("/api")
+class HelloController {
+  @GetMapping(path = "/hello", version = "1.0") String v1() { return "v1"; }
+  @GetMapping(path = "/hello", version = "2.0") String v2() { return "v2"; }
 }
 ```
+- **HTTP Service Clients**: declarative HTTP clients via annotated interfaces (autoconfig + starters).
+```java
+@HttpExchange("/posts")
+interface PostClient { @GetExchange("/{id}") Post one(@PathVariable Integer id); }
 
-### How to Use Existing Javadocs
+@Bean PostClient postClient(RestClient.Builder builder) {
+  var rest = builder.baseUrl("https://api.example.com").build();
+  return HttpServiceProxyFactory.builder(RestClientAdapter.create(rest))
+      .build().createClient(PostClient.class);
+}
+```
+- **Observability**: Micrometer 2.0, OpenTelemetry-first with new `spring-boot-starter-opentelemetry`; OTLP by default; richer tracing/metrics.
+```properties
+dependency: io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter
+management.opentelemetry.tracing.export.otlp.endpoint=http://otel-collector:4318/v1/traces
+otel.resource.attributes=service.name=demo,deployment.environment=prod
+```
+- **Testing**: `RestTestClient` for HTTP-level tests (MockMvc or live server); improved `@SpringBootTest` slicing.
+```java
+@SpringBootTest(webEnvironment = RANDOM_PORT)
+@AutoConfigureRestTestClient
+class HealthIT {
+  @Autowired RestTestClient client;
+  @Test void health() {
+    client.get().uri("/actuator/health").exchange().expectStatus().is2xxSuccessful();
+  }
+}
+```
+- **Messaging**: auto-config for new `JmsClient` API.
+```java
+@Component
+class JmsSender {
+  private final JmsClient jms;
+  JmsSender(JmsClient jms) { this.jms = jms; }
+  public void send() { jms.destination("orders").send("hello"); }
+}
+```
+- **Task execution**: multiple ordered `TaskDecorator` beans supported.
+```java
+@Configuration
+class TaskDecorators {
+  @Bean @Order(1) TaskDecorator logging() {
+    return r -> () -> { System.out.println("before"); r.run(); System.out.println("after"); };
+  }
+  @Bean @Order(2) TaskDecorator timing() {
+    return r -> () -> { long t=System.nanoTime(); r.run(); System.out.println((System.nanoTime()-t)+"ns"); };
+  }
+}
+```
+- **Build tooling**: Gradle 9 support; updated plugin goals; native image support tracks recent GraalVM.
 
-When working on this codebase:
+### Behavioral/Config Changes
+- Baseline moves to Spring Framework 7; Jakarta EE remains (jakarta.*) with updates.
+- Default logging/metrics exporters favor OTLP; check Micrometer meter/observation names.
+- Some starters split by new modular structure; coordinates may differ (check release notes when resolving).
 
-1. **Read entity Javadocs first** - They explain the domain model and relationships
-2. **Check `@see` references** - They point to related classes you may need
-3. **Domain entities explain "why"** - Infrastructure classes explain "how"
-4. **Leverage lifecycle docs** - Understand when fields are set/modified
-
-### What NOT to Document
-
-- Obvious getter/setter methods
-- Private methods with clear names
-- Test classes (use descriptive test method names instead)
-- Auto-generated code
-- Simple delegating methods
+### Removals/Deprecations
+- Deprecated 3.x autoconfigs/starters aligned to Spring Framework 6 APIs are removed; prefer new module layout.
+- Legacy Micrometer 1.x shims and older tracing bridges removed; migrate to Micrometer 2 + OTel.
+- Old single `TaskDecorator` assumption deprecated; order now matters if multiple.
+- Gradle older than 8.14 unsupported; Java 8/11 no longer build targets (minimum 17).
 
 ---
 

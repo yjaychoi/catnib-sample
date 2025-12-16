@@ -1,9 +1,9 @@
-package com.catnib.poc.editor.api.rest.hello;
+package com.catnib.poc.editor.api.rest.relaygreeting;
 
 import com.catnib.poc.contracts.HelloRequest;
 import com.catnib.poc.contracts.HelloResponse;
-import com.catnib.poc.editor.dto.hello.HelloData;
-import com.catnib.poc.editor.usecase.hello.RelayHello;
+import com.catnib.poc.editor.dto.relaygreeting.GreetingInfo;
+import com.catnib.poc.editor.usecase.relaygreeting.RelayGreeting;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -14,13 +14,14 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-@HelloRestController
-public class RelayHelloController {
+/** Controller that relays greeting requests to the TM service via gRPC. */
+@RelayGreetingRestController
+public class RelayGreetingController {
 
-  private final RelayHello relayHello;
+  private final RelayGreeting relayGreeting;
 
-  RelayHelloController(RelayHello relayHello) {
-    this.relayHello = relayHello;
+  RelayGreetingController(RelayGreeting relayGreeting) {
+    this.relayGreeting = relayGreeting;
   }
 
   @Operation(
@@ -37,19 +38,19 @@ public class RelayHelloController {
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = HelloData.class))),
+                schema = @Schema(implementation = GreetingInfo.class))),
     @ApiResponse(
         responseCode = "503",
         description = "TM service unavailable via gRPC",
         content = @Content)
   })
   @GetMapping("/hello")
-  HelloData hello(
+  GreetingInfo hello(
       @Parameter(description = "Name to include in the greeting", example = "world")
           @RequestParam(defaultValue = "world")
           String name) {
     HelloRequest request = HelloRequest.newBuilder().setName(name).build();
-    HelloResponse response = relayHello.execute(request);
-    return new HelloData(response.getMessage());
+    HelloResponse response = relayGreeting.execute(request);
+    return new GreetingInfo(response.getMessage());
   }
 }

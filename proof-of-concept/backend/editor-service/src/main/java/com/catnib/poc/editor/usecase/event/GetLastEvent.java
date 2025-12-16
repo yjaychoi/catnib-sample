@@ -2,7 +2,7 @@ package com.catnib.poc.editor.usecase.event;
 
 import com.catnib.poc.common.event.DomainEvent;
 import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.editor.dto.event.LastEventData;
+import com.catnib.poc.editor.dto.event.LastEventInfo;
 import jakarta.annotation.PostConstruct;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -30,11 +30,11 @@ public class GetLastEvent {
     }
   }
 
-  public LastEventData execute() {
+  public LastEventInfo execute() {
     DomainEvent event = lastEvent.get();
     if (event == null) {
-      return LastEventData.empty();
+      return LastEventInfo.empty();
     }
-    return LastEventData.from(event);
+    return LastEventInfo.from(event);
   }
 }

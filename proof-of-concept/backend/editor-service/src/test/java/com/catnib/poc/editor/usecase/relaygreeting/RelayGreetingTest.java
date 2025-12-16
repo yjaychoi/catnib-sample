@@ -1,4 +1,4 @@
-package com.catnib.poc.editor.usecase.hello;
+package com.catnib.poc.editor.usecase.relaygreeting;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,18 +13,18 @@ import com.catnib.poc.contracts.HelloResponse;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
-class RelayHelloTest {
+class RelayGreetingTest {
 
   @SuppressWarnings("unchecked")
   private final Function<HelloRequest, HelloResponse> tmClient = mock(Function.class);
 
-  private final RelayHello relayHello = new RelayHello(tmClient);
+  private final RelayGreeting relayGreeting = new RelayGreeting(tmClient);
 
   @Test
   void execute_returnsLocalGreeting_whenNameIsLocal() {
     HelloRequest request = HelloRequest.newBuilder().setName("local").build();
 
-    HelloResponse response = relayHello.execute(request);
+    HelloResponse response = relayGreeting.execute(request);
 
     assertThat(response.getMessage()).isEqualTo("Hello from Editor (Local)");
     verify(tmClient, never()).apply(any());
@@ -34,7 +34,7 @@ class RelayHelloTest {
   void execute_throwsException_whenNameIsError() {
     HelloRequest request = HelloRequest.newBuilder().setName("error").build();
 
-    assertThatThrownBy(() -> relayHello.execute(request))
+    assertThatThrownBy(() -> relayGreeting.execute(request))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("Simulated error");
 
@@ -49,7 +49,7 @@ class RelayHelloTest {
 
     when(tmClient.apply(request)).thenReturn(tmResponse);
 
-    HelloResponse response = relayHello.execute(request);
+    HelloResponse response = relayGreeting.execute(request);
 
     assertThat(response.getMessage()).isEqualTo("Hello from TM: world [Relayed via Editor]");
     verify(tmClient).apply(request);

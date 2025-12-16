@@ -45,29 +45,29 @@ name?: string;
 };
 
 /**
- * Additional event data as key-value pairs
+ * Event-specific data
  */
-export type LastEventDataPayload = {[key: string]: unknown};
+export type LastEventInfoPayload = {[key: string]: unknown};
 
 /**
  * The last event received from the event bus
  */
-export interface LastEventData {
+export interface LastEventInfo {
   /** ID of the aggregate that produced the event */
   aggregateId?: string;
   /** Type of the event */
   eventType?: string;
-  /** Additional event data as key-value pairs */
-  payload?: LastEventDataPayload;
-  /** When the event occurred (ISO-8601) */
+  /** Event-specific data */
+  payload?: LastEventInfoPayload;
+  /** When the event occurred */
   timestamp?: string;
 }
 
 /**
- * Response from the TM service hello probe
+ * Response from the relay greeting feature
  */
-export interface HelloData {
-  /** Greeting message from the TM service via gRPC */
+export interface GreetingInfo {
+  /** Greeting message relayed from the TM service via gRPC */
   message?: string;
 }
 
@@ -428,7 +428,7 @@ export const useSearchApiV1Projects = <TData = Awaited<ReturnType<typeof searchA
  */
 export const getApiV1GrpcHello = (
     params?: GetApiV1GrpcHelloParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<HelloData>> => {
+ ): Promise<AxiosResponse<GreetingInfo>> => {
     
     return axios.default.get(
       `/api/v1/grpc/hello`,{
@@ -490,7 +490,7 @@ export const useGetApiV1GrpcHello = <TData = Awaited<ReturnType<typeof getApiV1G
  */
 export const getApiV1LastEvent = (
      options?: AxiosRequestConfig
- ): Promise<AxiosResponse<LastEventData>> => {
+ ): Promise<AxiosResponse<LastEventInfo>> => {
     
     return axios.default.get(
       `/api/v1/events/last`,options

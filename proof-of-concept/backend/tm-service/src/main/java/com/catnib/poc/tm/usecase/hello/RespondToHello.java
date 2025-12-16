@@ -1,5 +1,7 @@
 package com.catnib.poc.tm.usecase.hello;
 
+import com.catnib.poc.tm.dto.hello.HelloInfo;
+import com.catnib.poc.tm.dto.hello.HelloQuery;
 import org.springframework.stereotype.Service;
 
 /**
@@ -12,12 +14,12 @@ import org.springframework.stereotype.Service;
 public class RespondToHello {
 
   /**
-   * Generates a hello response for the given name.
+   * Generates a hello response for the given command.
    *
-   * @param name the name from the hello request
-   * @return the greeting message
+   * @param query the hello query containing the name
+   * @return the greeting info with the message
    */
-  public String execute(String name) {
-    return "Hello from TM: " + name;
+  public HelloInfo execute(HelloQuery query) {
+    return new HelloInfo("Hello from TM: " + query.name());
   }
 }

@@ -1,23 +1,28 @@
-package com.catnib.poc.editor.usecase.hello;
+package com.catnib.poc.editor.usecase.relaygreeting;
 
 import com.catnib.poc.contracts.HelloRequest;
 import com.catnib.poc.contracts.HelloResponse;
 import java.util.function.Function;
 import org.springframework.stereotype.Service;
 
-/** Use case for testing connectivity to the TM service. */
+/**
+ * Use case for relaying greetings to the TM service.
+ *
+ * <p>This use case demonstrates the "relay pattern" where one service receives a request, performs
+ * some pre/post-processing, and delegates to another service via gRPC.
+ */
 @Service
-public class RelayHello {
+public class RelayGreeting {
 
   private final Function<HelloRequest, HelloResponse> tmClient;
 
-  public RelayHello(Function<HelloRequest, HelloResponse> tmClient) {
+  public RelayGreeting(Function<HelloRequest, HelloResponse> tmClient) {
     this.tmClient = tmClient;
   }
 
   public HelloResponse execute(HelloRequest request) {
     if ("error".equalsIgnoreCase(request.getName())) {
-      throw new IllegalArgumentException("Simulated error in RelayHello");
+      throw new IllegalArgumentException("Simulated error in RelayGreeting");
     }
 
     if ("local".equalsIgnoreCase(request.getName())) {

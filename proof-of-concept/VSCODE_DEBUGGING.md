@@ -127,11 +127,11 @@ The simplest setup for local development with a single JVM.
 
 **Debugging the in-process gRPC flow:**
 ```
-Browser → /api/v1/grpc/hello → RelayHelloController → TmGrpcClient → [in-process] → HelloGrpcHandler
+Browser → /api/v1/grpc/hello → RelayGreetingController → TmGrpcClient → [in-process] → HelloGrpcHandler
 ```
 
 Set breakpoints at:
-1. `RelayHelloController.hello()` - HTTP entry point
+1. `RelayGreetingController.hello()` - HTTP entry point
 2. `TmGrpcClient.helloRelay()` - gRPC client call
 3. `HelloGrpcHandler.sayHello()` - gRPC server implementation
 
@@ -176,7 +176,7 @@ For testing the distributed microservices architecture.
 
 **Debugging network gRPC:**
 ```
-Browser → Editor:8080/api/v1/grpc/hello → RelayHelloController → TmGrpcClient → [network:9091] → HelloGrpcHandler
+Browser → Editor:8080/api/v1/grpc/hello → RelayGreetingController → TmGrpcClient → [network:9091] → HelloGrpcHandler
 ```
 
 #### Or Use Compound Configuration
@@ -491,7 +491,7 @@ docker compose -f proof-of-concept/docker-compose.yml logs
 3. Observe async delivery via Kafka
 
 **gRPC Flow (Desktop):**
-1. Set breakpoints in `RelayHelloController`, `TmGrpcClient`, `HelloGrpcHandler`
+1. Set breakpoints in `RelayGreetingController`, `TmGrpcClient`, `HelloGrpcHandler`
 2. GET http://localhost:8085/api/v1/grpc/hello?name=debug
 3. Step through in-process call chain
 

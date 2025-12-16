@@ -1,6 +1,6 @@
 package com.catnib.poc.editor.api.rest.event;
 
-import com.catnib.poc.editor.dto.event.LastEventData;
+import com.catnib.poc.editor.dto.event.LastEventInfo;
 import com.catnib.poc.editor.usecase.event.GetLastEvent;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -33,10 +33,10 @@ public class GetLastEventController {
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = LastEventData.class)))
+                schema = @Schema(implementation = LastEventInfo.class)))
   })
   @GetMapping("/last")
-  LastEventData last() {
+  LastEventInfo last() {
     return getLastEvent.execute();
   }
 }

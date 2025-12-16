@@ -189,14 +189,14 @@ proof-of-concept/
 │   │   │   │       └── ProjectSpecifications.java       # Query logic
 │   │   │   ├── dto/
 │   │   │   │   ├── event/
-│   │   │   │   │   ├── LastEventData.java
+│   │   │   │   │   ├── LastEventInfo.java
 │   │   │   │   │   └── PublishEventCommand.java
-│   │   │   │   ├── hello/
-│   │   │   │   │   └── HelloData.java
+│   │   │   │   ├── relaygreeting/
+│   │   │   │   │   └── GreetingInfo.java
 │   │   │   │   └── project/
 │   │   │   │       ├── CreateProjectCommand.java
 │   │   │   │       ├── ProjectSummary.java
-│   │   │   │       └── SearchProjectsCommand.java
+│   │   │   │       └── SearchProjectsQuery.java
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── grpc/
 │   │   │   │   │   ├── GrpcClientConfig.java            # Profile-aware channel
@@ -212,8 +212,8 @@ proof-of-concept/
 │   │   │       ├── event/
 │   │   │       │   ├── GetLastEvent.java
 │   │   │       │   └── PublishEvent.java
-│   │   │       ├── hello/
-│   │   │       │   └── RelayHello.java
+│   │   │       ├── relaygreeting/
+│   │   │       │   └── RelayGreeting.java
 │   │   │       └── project/
 │   │   │           ├── CreateProject.java
 │   │   │           ├── GetProject.java
@@ -246,9 +246,12 @@ proof-of-concept/
 │   │   │   │       ├── TranslationMemoryRepository.java
 │   │   │   │       └── TranslationMemorySpecifications.java
 │   │   │   ├── dto/
+│   │   │   │   ├── hello/
+│   │   │   │   │   ├── HelloQuery.java
+│   │   │   │   │   └── HelloInfo.java
 │   │   │   │   └── tm/
 │   │   │   │       ├── CreateTranslationMemoryCommand.java
-│   │   │   │       ├── SearchTranslationMemoriesCommand.java
+│   │   │   │       ├── SearchTranslationMemoriesQuery.java
 │   │   │   │       └── TranslationMemorySummary.java
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── grpc/
