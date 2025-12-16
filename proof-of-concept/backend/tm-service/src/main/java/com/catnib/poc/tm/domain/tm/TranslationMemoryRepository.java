@@ -1,6 +1,5 @@
 package com.catnib.poc.tm.domain.tm;
 
-import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -10,30 +9,13 @@ import org.springframework.data.repository.NoRepositoryBean;
  * Repository for {@link TranslationMemory} persistence operations.
  *
  * <p>Extends {@link JpaSpecificationExecutor} to support dynamic queries via {@link
- * TranslationMemorySpecifications}.
- *
- * <p>The {@link #searchByNameFuzzy(String)} method has database-specific implementations:
- *
- * <ul>
- *   <li>PostgreSQL: Uses pg_trgm for trigram-based fuzzy matching
- *   <li>SQLite: Falls back to LIKE-based search
- * </ul>
+ * TranslationMemorySpecifications} and keyset pagination using Spring Data's Scroll API.
  *
  * <p>This interface is not directly instantiated by Spring Data. Concrete implementations are
- * provided by database-specific interfaces in {@code infrastructure/persistence/}.
+ * provided by database-specific classes in {@code infrastructure/persistence/}.
+ *
+ * @see TranslationMemory
  */
 @NoRepositoryBean
 public interface TranslationMemoryRepository
-    extends JpaRepository<TranslationMemory, UUID>, JpaSpecificationExecutor<TranslationMemory> {
-
-  /**
-   * Searches for translation memories by name using fuzzy matching.
-   *
-   * <p>Implementation is database-specific and provided by classes in {@code
-   * infrastructure/persistence/}.
-   *
-   * @param query the search query
-   * @return list of matching translation memories, ordered by relevance
-   */
-  List<TranslationMemory> searchByNameFuzzy(String query);
-}
+    extends JpaRepository<TranslationMemory, UUID>, JpaSpecificationExecutor<TranslationMemory> {}

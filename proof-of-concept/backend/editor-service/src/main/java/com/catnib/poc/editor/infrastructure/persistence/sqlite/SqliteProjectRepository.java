@@ -3,32 +3,25 @@ package com.catnib.poc.editor.infrastructure.persistence.sqlite;
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
-import java.util.List;
+import jakarta.persistence.EntityManager;
+import java.util.UUID;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.stereotype.Repository;
 
 /**
- * SQLite-specific implementation of {@link JpaProjectRepository}.
+ * SQLite-specific implementation of {@link ProjectRepository}.
  *
- * <p>Uses LIKE-based search as SQLite's trigram support is limited. For production, consider using
- * SQLite FTS5 for full-text search capabilities.
+ * <p>Extends {@link SimpleJpaRepository} to inherit all standard JPA operations. Currently does not
+ * add custom optimized methods, but provides the extension point for future SQLite-specific queries
+ * using JdbcTemplate.
  */
 @Repository
 @Conditional(DesktopCondition.class)
-public interface SqliteProjectRepository extends ProjectRepository {
+public class SqliteProjectRepository extends SimpleJpaRepository<Project, UUID>
+    implements ProjectRepository {
 
-  /**
-   * Search using SQLite LIKE with wildcards.
-   *
-   * <p>Falls back to case-insensitive LIKE matching since SQLite doesn't have pg_trgm. Results are
-   * ordered alphabetically.
-   *
-   * @param query the search query
-   * @return list of matching projects
-   */
-  @Override
-  @Query("SELECT p FROM Project p WHERE LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%'))")
-  List<Project> searchByNameFuzzy(@Param("query") String query);
+  public SqliteProjectRepository(EntityManager em) {
+    super(Project.class, em);
+  }
 }

@@ -2,6 +2,7 @@ package com.catnib.poc.tm;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.ComponentScan;
 
 /**
  * Main application for the Translation Memory (TM) service.
@@ -10,6 +11,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * gRPC APIs. Runs as a separate process in SaaS mode, or in-process within the desktop bundle.
  */
 @SpringBootApplication
+@ComponentScan(basePackages = {"com.catnib.poc.tm", "com.catnib.poc.common"})
 public class TmServiceApplication {
 
   public static void main(String[] args) {

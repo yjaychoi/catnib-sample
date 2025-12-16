@@ -1,0 +1,103 @@
+package com.catnib.poc.tm.domain.tu;
+
+import com.catnib.poc.tm.domain.tm.TranslationMemory;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A translation unit within a translation memory.
+ *
+ * <p>Translation units are the fundamental building blocks of a translation memory. Each unit
+ * contains a source language segment and one or more target language variants (translations).
+ *
+ * <h2>Data Model Note</h2>
+ *
+ * <p><strong>NOTE:</strong> This data model uses a traditional TM structure (source segment +
+ * target variants) which is incompatible with the project's eventual multi-language pivot workflow.
+ * This model is intended for the proof-of-concept stage only. A pivot-based model would treat all
+ * language segments as equivalent rather than having a designated "source".
+ *
+ * @see TranslationMemory
+ * @see TranslationUnitVariant
+ */
+@Entity
+@Table(name = "translation_units")
+public class TranslationUnit {
+
+  @Id private UUID id = UUID.randomUUID();
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "tm_id", nullable = false)
+  private TranslationMemory translationMemory;
+
+  @Column(name = "source_lang", nullable = false)
+  private String sourceLang;
+
+  @Column(name = "source_seg", nullable = false, columnDefinition = "TEXT")
+  private String sourceSeg;
+
+  @ElementCollection(fetch = FetchType.EAGER)
+  @CollectionTable(name = "translation_unit_variants", joinColumns = @JoinColumn(name = "tu_id"))
+  private Set<TranslationUnitVariant> variants = new HashSet<>();
+
+  @Column(name = "created_at")
+  private @Nullable Instant createdAt;
+
+  @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
+  protected TranslationUnit() {}
+
+  public TranslationUnit(
+      TranslationMemory translationMemory,
+      String sourceLang,
+      String sourceSeg,
+      Set<TranslationUnitVariant> variants) {
+    this.translationMemory = translationMemory;
+    this.sourceLang = sourceLang;
+    this.sourceSeg = sourceSeg;
+    this.variants = new HashSet<>(variants);
+  }
+
+  public UUID getId() {
+    return id;
+  }
+
+  public TranslationMemory getTranslationMemory() {
+    return translationMemory;
+  }
+
+  public String getSourceLang() {
+    return sourceLang;
+  }
+
+  public String getSourceSeg() {
+    return sourceSeg;
+  }
+
+  public Set<TranslationUnitVariant> getVariants() {
+    return Set.copyOf(variants);
+  }
+
+  public @Nullable Instant getCreatedAt() {
+    return createdAt;
+  }
+
+  @PrePersist
+  void onCreate() {
+    if (createdAt == null) {
+      createdAt = Instant.now();
+    }
+  }
+}

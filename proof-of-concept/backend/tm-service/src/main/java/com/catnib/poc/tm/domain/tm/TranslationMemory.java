@@ -1,11 +1,16 @@
 package com.catnib.poc.tm.domain.tm;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -22,8 +27,8 @@ import org.jspecify.annotations.Nullable;
  * <p>TranslationMemory defines the container for translation pairs. Key concepts:
  *
  * <ul>
- *   <li>Language Pair - Each TM has a fixed source and target language (e.g., en→es)
- *   <li>Segments - Future phases will add TM entries containing source/target text pairs
+ *   <li>Language Configuration - Each TM has a source language and one or more target languages
+ *   <li>Translation Units - TM entries containing source/target segment pairs
  *   <li>Fuzzy Matching - TMs support approximate matching (e.g., 85% match) for similar segments
  * </ul>
  *
@@ -51,8 +56,12 @@ public class TranslationMemory {
   @Column(name = "source_lang", nullable = false)
   private String sourceLang;
 
-  @Column(name = "target_lang", nullable = false)
-  private String targetLang;
+  @ElementCollection
+  @CollectionTable(
+      name = "translation_memory_target_langs",
+      joinColumns = @JoinColumn(name = "tm_id"))
+  @Column(name = "target_lang")
+  private Set<String> targetLangs = new HashSet<>();
 
   @Column(name = "created_at")
   private @Nullable Instant createdAt;
@@ -60,10 +69,10 @@ public class TranslationMemory {
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected TranslationMemory() {}
 
-  public TranslationMemory(String name, String sourceLang, String targetLang) {
+  public TranslationMemory(String name, String sourceLang, Set<String> targetLangs) {
     this.name = name;
     this.sourceLang = sourceLang;
-    this.targetLang = targetLang;
+    this.targetLangs = new HashSet<>(targetLangs);
   }
 
   public UUID getId() {
@@ -78,8 +87,8 @@ public class TranslationMemory {
     return sourceLang;
   }
 
-  public String getTargetLang() {
-    return targetLang;
+  public Set<String> getTargetLangs() {
+    return Set.copyOf(targetLangs);
   }
 
   public @Nullable Instant getCreatedAt() {

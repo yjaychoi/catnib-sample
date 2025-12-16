@@ -2,6 +2,7 @@ package com.catnib.poc.editor;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.ComponentScan;
 
 /**
  * Main application for the Editor service.
@@ -10,6 +11,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * handling, and coordinates with other services (TM, document conversion) via gRPC.
  */
 @SpringBootApplication
+@ComponentScan(basePackages = {"com.catnib.poc.editor", "com.catnib.poc.common"})
 public class EditorServiceApplication {
 
   public static void main(String[] args) {

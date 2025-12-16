@@ -106,6 +106,77 @@ When working on this codebase:
 
 ---
 
+## Database-Agnostic Repository Pattern
+
+This codebase supports both **PostgreSQL** (SaaS) and **SQLite** (desktop) deployments. All repositories follow a consistent pattern that enables database-specific implementations without changing domain code.
+
+### Pattern Structure
+
+```
+EntityRepository (interface, @NoRepositoryBean)
+     ↓ extends
+JpaRepository + JpaSpecificationExecutor
+     ↓ declares custom methods (if needed)
+listByXxx(), locateByXxx(), etc.
+     ↓ implemented by
+PostgresEntityRepository / SqliteEntityRepository
+     ↓ extends
+SimpleJpaRepository<Entity, UUID>
+```
+
+### Why Empty DB-Specific Repositories?
+
+Even when an entity doesn't need custom optimized methods yet, we **still create** empty `PostgresXxxRepository` and `SqliteXxxRepository` classes:
+
+1. **Consistent activation**: Spring Data won't instantiate `@NoRepositoryBean` interfaces, so concrete implementations are always required
+2. **Extension point**: Adding optimized `JdbcTemplate` methods later requires no refactoring
+3. **Predictable structure**: Every entity follows the same pattern—no special cases
+
+### Domain Interface Template
+
+```java
+@NoRepositoryBean
+public interface EntityRepository 
+    extends JpaRepository<Entity, UUID>, 
+            JpaSpecificationExecutor<Entity> {
+  // Custom methods declared here (optional)
+}
+```
+
+### Database Implementation Template
+
+```java
+@Repository
+@Conditional(SaasCondition.class)  // or DesktopCondition.class
+public class PostgresEntityRepository 
+    extends SimpleJpaRepository<Entity, UUID>
+    implements EntityRepository {
+
+  public PostgresEntityRepository(EntityManager em) {
+    super(Entity.class, em);
+  }
+
+  // Custom JdbcTemplate methods go here
+}
+```
+
+### File Locations
+
+| Layer | Path |
+|-------|------|
+| Domain interface | `domain/{entity}/EntityRepository.java` |
+| PostgreSQL impl | `infrastructure/persistence/postgresql/PostgresEntityRepository.java` |
+| SQLite impl | `infrastructure/persistence/sqlite/SqliteEntityRepository.java` |
+
+### Conditional Activation
+
+- `@Conditional(SaasCondition.class)` → Activates when profile is NOT `desktop`
+- `@Conditional(DesktopCondition.class)` → Activates when profile IS `desktop`
+
+Only one implementation is active at runtime based on the Spring profile.
+
+---
+
 ## DTO Naming Standard
 
 This codebase uses a consistent naming scheme for DTOs that distinguishes between **operation DTOs** (API inputs) and **resource view DTOs** (embeddable outputs).

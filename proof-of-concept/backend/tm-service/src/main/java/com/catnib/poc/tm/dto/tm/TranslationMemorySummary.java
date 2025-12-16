@@ -3,6 +3,7 @@ package com.catnib.poc.tm.dto.tm;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -21,8 +22,10 @@ public record TranslationMemorySummary(
         String name,
     @Schema(description = "Source language code (BCP 47 format)", example = "en-US")
         String sourceLang,
-    @Schema(description = "Target language code (BCP 47 format)", example = "ko-KR")
-        String targetLang,
+    @Schema(
+            description = "Target language codes (BCP 47 format)",
+            example = "[\"ko-KR\", \"ja-JP\"]")
+        Set<String> targetLangs,
     @Schema(
             description = "When the translation memory was created",
             example = "2024-01-15T10:30:00Z")
@@ -34,7 +37,7 @@ public record TranslationMemorySummary(
         entity.getId(),
         entity.getName(),
         entity.getSourceLang(),
-        entity.getTargetLang(),
+        entity.getTargetLangs(),
         entity.getCreatedAt());
   }
 }
