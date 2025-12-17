@@ -30,6 +30,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **gRPC inter-service communication works** — In-process transport for desktop, network transport for SaaS
 - ✅ **Dual-frontend deployment works** — React app runs in both browser and Electron
 - ✅ **Orval code generation works** — Type-safe React Query clients generated from OpenAPI specs
+- ✅ **Keyset pagination works** — Cursor-based pagination with HMAC-signed cursors across both databases
 
 ### Technology Stack
 
@@ -117,21 +118,23 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 
 ### Key Design Patterns
 
-1. **Specifications Pattern** — Query logic is database-agnostic via Spring Data `JpaSpecificationExecutor`
-2. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants
-3. **Event Bus Abstraction** — `EventBus` interface with `InMemoryEventBus` and `KafkaEventBus`
-4. **Structured Events** — `DomainEvent` record with `eventType`, `aggregateId`, `timestamp`, `payload`
-5. **Desktop Flyway Initialization** — `DesktopFlywayInitializer` runs multi-context SQLite migrations before JPA
-6. **Proto-First Contracts** — gRPC services defined in `.proto` files, Java stubs generated in `com.catnib.poc.contracts`
-7. **In-Process gRPC** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` for same-JVM calls
-8. **Global Exception Handling** — `GlobalExceptionHandler` provides consistent `ErrorResponse` format
-9. **Type-Safe API Clients** — Orval generates React Query hooks from OpenAPI specifications
-10. **Use Case First Architecture** — "Screaming Architecture" where use cases are top-level citizens (one class per use case), keeping controllers thin and domain logic isolated
-11. **Composed Annotations** — Reduce boilerplate with purpose-specific annotations like `@ProjectRestController` (combines `@RestController`, `@RequestMapping`, `@Tag`)
-12. **Generic Exception Handling** — `GlobalExceptionHandler` maps shared `ResourceNotFoundException` to 404s, avoiding entity-specific exception classes
-13. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
-14. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations` (see `AGENTS.md`)
-15. **Keyset Pagination** — `SeekPage` and `CursorCodec` provide cursor-based pagination with HMAC-signed cursors for secure, efficient scrolling
+1. **Use Case First Architecture** — "Screaming Architecture" where use cases are top-level citizens (one class per use case), keeping controllers thin and domain logic isolated
+2. **Relay Pattern** — Infrastructure adapters (like `TmGrpcClient`) expose functional interfaces (`Function<Request, Response>`) that use cases depend on, enabling testability 
+3. **Specifications Pattern** — Query logic is database-agnostic via Spring Data `JpaSpecificationExecutor`
+4. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants
+5. **Event Bus Abstraction** — `EventBus` interface with `InMemoryEventBus` and `KafkaEventBus`
+6. **Structured Events** — `DomainEvent` record with `eventType`, `aggregateId`, `timestamp`, `payload`
+7. **Desktop Flyway Initialization** — `DesktopFlywayInitializer` runs multi-context SQLite migrations before JPA
+8. **Proto-First Contracts** — gRPC services defined in `.proto` files, Java stubs generated in `com.catnib.poc.contracts`
+9. **In-Process gRPC** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` for same-JVM calls
+10. **Global Exception Handling** — `GlobalExceptionHandler` provides consistent `ErrorResponse` format
+11. **Type-Safe API Clients** — Orval generates React Query hooks from OpenAPI specifications
+12. **Composed Annotations** — Reduce boilerplate with purpose-specific annotations like `@ProjectRestController` (combines `@RestController`, `@RequestMapping`, `@Tag`)
+13. **Generic Exception Handling** — `GlobalExceptionHandler` maps shared `ResourceNotFoundException` to 404s, avoiding entity-specific exception classes
+14. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
+15. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations` (see `AGENTS.md`)
+16. **Keyset Pagination** — `SeekPage` and `CursorCodec` provide cursor-based pagination with HMAC-signed cursors for secure, efficient scrolling
+17. **Explicit Transaction Managers** — `@Transactional("editorTransactionManager")` and `@Transactional("tmTransactionManager")` for desktop bundle's dual persistence context
 
 ---
 
@@ -174,25 +177,27 @@ proof-of-concept/
 │   │   ├── src/main/proto/
 │   │   │   └── tm_hello.proto        # TmHelloService definition
 │   │   └── build.gradle              # Protobuf plugin config
-│   │   ├── editor-service/               # Editor service
+│   │
+│   ├── editor-service/               # Editor service
 │   │   ├── src/main/java/com/catnib/poc/editor/
 │   │   │   ├── EditorServiceApplication.java
-│   │   │   ├── api/
-│   │   │   │   ├── rest/
-│   │   │   │   │   ├── event/
-│   │   │   │   │   │   ├── GetLastEventController.java
-│   │   │   │   │   │   └── PublishEventController.java
-│   │   │   │   │   └── relaygreeting/
-│   │   │   │   │       └── RelayGreetingController.java # /api/v1/grpc/hello
-│   │   │   │   │   └── project/
-│   │   │   │   │       ├── CreateProjectController.java # /api/v1/projects
-│   │   │   │   │       ├── GetProjectController.java
-│   │   │   │   │       └── ListProjectsController.java
-│   │   │   ├── domain/
+│   │   │   ├── api/rest/
+│   │   │   │   ├── event/
+│   │   │   │   │   ├── EventRestController.java         # Composed annotation
+│   │   │   │   │   ├── GetLastEventController.java
+│   │   │   │   │   └── PublishEventController.java
+│   │   │   │   ├── relaygreeting/
+│   │   │   │   │   ├── RelayGreetingRestController.java # Composed annotation
+│   │   │   │   │   └── RelayGreetingController.java     # /api/v1/grpc/hello
 │   │   │   │   └── project/
-│   │   │   │       ├── Project.java                     # JPA entity
-│   │   │   │       ├── ProjectRepository.java           # JPA + Specifications
-│   │   │   │       └── ProjectSpecifications.java       # Query logic
+│   │   │   │       ├── ProjectRestController.java       # Composed annotation
+│   │   │   │       ├── CreateProjectController.java
+│   │   │   │       ├── GetProjectController.java
+│   │   │   │       └── ListProjectsController.java
+│   │   │   ├── domain/project/
+│   │   │   │   ├── Project.java                         # JPA entity
+│   │   │   │   ├── ProjectRepository.java               # @NoRepositoryBean
+│   │   │   │   └── ProjectSpecifications.java           # Query logic
 │   │   │   ├── dto/
 │   │   │   │   ├── event/
 │   │   │   │   │   ├── LastEventInfo.java
@@ -206,7 +211,7 @@ proof-of-concept/
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── grpc/
 │   │   │   │   │   ├── GrpcClientConfig.java            # Profile-aware channel
-│   │   │   │   │   └── TmGrpcClient.java                # Functional bean @Configuration
+│   │   │   │   │   └── TmGrpcClient.java                # Function<HelloRequest, HelloResponse> bean
 │   │   │   │   ├── persistence/
 │   │   │   │   │   ├── postgresql/
 │   │   │   │   │   │   └── PostgresProjectRepository.java
@@ -219,13 +224,13 @@ proof-of-concept/
 │   │   │       │   ├── GetLastEvent.java
 │   │   │       │   └── PublishEvent.java
 │   │   │       ├── relaygreeting/
-│   │   │       │   └── RelayGreeting.java
+│   │   │       │   └── RelayGreeting.java               # Uses Function<HelloRequest, HelloResponse>
 │   │   │       └── project/
-│   │   │           ├── CreateProject.java
+│   │   │           ├── CreateProject.java               # @Transactional("editorTransactionManager")
 │   │   │           ├── GetProject.java
-│   │   │           └── ListProjects.java
+│   │   │           └── ListProjects.java                # Uses CursorCodec for pagination
 │   │   └── src/main/resources/
-│   │       ├── application.yml                      # SaaS config (default)
+│   │       ├── application.yml                          # SaaS config (default)
 │   │       └── db/migration/
 │   │           ├── postgresql/editor/
 │   │           │   ├── V1__create_projects.sql
@@ -236,26 +241,27 @@ proof-of-concept/
 │   │   ├── src/main/java/com/catnib/poc/tm/
 │   │   │   ├── TmServiceApplication.java
 │   │   │   ├── api/
-│   │   │   │   ├── grpc/
-│   │   │   │   │   └── hello/
-│   │   │   │   │       └── HelloGrpcHandler.java    # gRPC handler
+│   │   │   │   ├── grpc/hello/
+│   │   │   │   │   └── HelloGrpcHandler.java            # gRPC handler
 │   │   │   │   └── rest/
 │   │   │   │       ├── tm/
+│   │   │   │       │   ├── TranslationMemoryRestController.java  # Composed annotation
 │   │   │   │       │   ├── CreateTranslationMemoryController.java
 │   │   │   │       │   ├── GetTranslationMemoryController.java
 │   │   │   │       │   └── ListTranslationMemoriesController.java
 │   │   │   │       └── tu/
+│   │   │   │           ├── TranslationUnitRestController.java    # Composed annotation
 │   │   │   │           ├── ListTranslationUnitsController.java
 │   │   │   │           └── LocateTranslationUnitController.java
 │   │   │   ├── domain/
 │   │   │   │   ├── tm/
-│   │   │   │   │   ├── TranslationMemory.java               # Supports multiple target languages
+│   │   │   │   │   ├── TranslationMemory.java           # @ElementCollection for targetLangs
 │   │   │   │   │   ├── TranslationMemoryRepository.java
 │   │   │   │   │   └── TranslationMemorySpecifications.java
 │   │   │   │   └── tu/
 │   │   │   │       ├── TranslationUnit.java
-│   │   │   │       ├── TranslationUnitRepository.java
-│   │   │   │       └── TranslationUnitVariant.java
+│   │   │   │       ├── TranslationUnitRepository.java   # Has listByTm/locateByTm methods
+│   │   │   │       └── TranslationUnitVariant.java      # @Embeddable
 │   │   │   ├── dto/
 │   │   │   │   ├── hello/
 │   │   │   │   │   ├── HelloQuery.java
@@ -270,21 +276,23 @@ proof-of-concept/
 │   │   │   │       └── TranslationUnitVariantSummary.java
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── grpc/
-│   │   │   │   │   ├── GrpcServerRunner.java            # @Profile("saas") - network
-│   │   │   │   │   └── InProcessGrpcServerRunner.java   # @Profile("desktop")
+│   │   │   │   │   ├── GrpcServerRunner.java            # @Conditional(SaasCondition.class)
+│   │   │   │   │   └── InProcessGrpcServerRunner.java   # @Conditional(DesktopCondition.class)
 │   │   │   │   ├── persistence/
 │   │   │   │   │   ├── postgresql/
-│   │   │   │   │   │   └── PostgresTranslationMemoryRepository.java
+│   │   │   │   │   │   ├── PostgresTranslationMemoryRepository.java
+│   │   │   │   │   │   └── PostgresTranslationUnitRepository.java  # JdbcTemplate for pagination
 │   │   │   │   │   └── sqlite/
-│   │   │   │   │       └── SqliteTranslationMemoryRepository.java
+│   │   │   │   │       ├── SqliteTranslationMemoryRepository.java
+│   │   │   │   │       └── SqliteTranslationUnitRepository.java    # JdbcTemplate for pagination
 │   │   │   │   └── seed/
-│   │   │   │       ├── TranslationMemoryDataInitializer.java # Seeds sample TMs
-│   │   │   │       └── TranslationUnitDataInitializer.java   # Seeds sample TUs
+│   │   │   │       ├── TranslationMemoryDataInitializer.java
+│   │   │   │       └── TranslationUnitDataInitializer.java
 │   │   │   └── usecase/
 │   │   │       ├── hello/
 │   │   │       │   └── RespondToHello.java
 │   │   │       ├── tm/
-│   │   │       │   ├── CreateTranslationMemory.java
+│   │   │       │   ├── CreateTranslationMemory.java     # @Transactional("tmTransactionManager")
 │   │   │       │   ├── GetTranslationMemory.java
 │   │   │       │   └── ListTranslationMemories.java
 │   │   │       └── tu/
@@ -295,8 +303,11 @@ proof-of-concept/
 │   │       └── db/migration/
 │   │           ├── postgresql/tm/
 │   │           │   ├── V1__create_translation_memories.sql
-│   │           │   └── V2__enable_pg_trgm.sql
-│   │           └── sqlite/tm/V1__create_translation_memories.sql
+│   │           │   ├── V2__create_translation_units.sql
+│   │           │   └── V3__enable_pg_trgm.sql
+│   │           └── sqlite/tm/
+│   │               ├── V1__create_translation_memories.sql
+│   │               └── V2__create_translation_units.sql
 │   │
 │   └── desktop-bundle/               # Combined desktop build
 │       ├── src/main/java/com/catnib/poc/desktop/
@@ -314,18 +325,21 @@ proof-of-concept/
 ├── frontend/
 │   ├── web-client/                   # React SPA
 │   │   ├── src/
-│   │   │   ├── api/
-│   │   │   │   └── generated/        # Orval-generated clients (gitignored)
-│   │   │   │       ├── editor-service.ts
-│   │   │   │       └── tm-service.ts
+│   │   │   ├── api/generated/        # Orval-generated clients
+│   │   │   │   ├── desktop-bundle.ts # Generated for desktop mode
+│   │   │   │   ├── editor-service.ts # Generated for SaaS mode
+│   │   │   │   ├── tm-service.ts     # Generated for SaaS mode
+│   │   │   │   ├── index.ts          # Default export (SaaS)
+│   │   │   │   ├── index-saas.ts     # SaaS exports
+│   │   │   │   └── index-desktop.ts  # Desktop exports
 │   │   │   ├── components/
-│   │   │   │   └── ErrorBoundary.tsx
+│   │   │   │   └── ErrorBoundary.tsx # React error boundary
 │   │   │   ├── App.tsx               # Main component using Orval hooks
 │   │   │   ├── App.css
 │   │   │   ├── main.tsx              # Entry with QueryClientProvider
 │   │   │   └── index.css
 │   │   ├── orval.config.ts           # OpenAPI → TypeScript codegen
-│   │   ├── vite.config.ts            # Vite + profile-aware API proxy
+│   │   ├── vite.config.ts            # Vite + profile-aware API proxy + alias
 │   │   ├── package.json
 │   │   └── tsconfig.json
 │   │
@@ -369,6 +383,7 @@ cd proof-of-concept/backend
 # 3. In another terminal, run the frontend
 cd ../frontend/web-client
 npm install
+VITE_API_URL=http://localhost:8085 npm run generate:api
 VITE_API_URL=http://localhost:8085 npm run dev
 
 # 4. Open http://localhost:5173 in your browser
@@ -459,18 +474,34 @@ public record DomainEvent(
 }
 ```
 
-#### Desktop Flyway Initialization
+#### Keyset Pagination
 
-`DesktopFlywayInitializer` (in `desktop-bundle`) runs Flyway migrations **before** Spring's ApplicationContext refresh, ensuring tables exist before Hibernate validation:
+The `SeekPage` and `CursorCodec` classes provide cursor-based pagination:
 
 ```java
-// In DesktopBundleApplication main method:
-SpringApplication app = new SpringApplication(DesktopBundleApplication.class);
-app.addInitializers(new DesktopFlywayInitializer());
-app.run(args);
-```
+// Response structure
+public record SeekPage<T>(
+    List<T> items,
+    PageInfo page
+) {
+    public record PageInfo(
+        int limit,
+        @Nullable Long total,
+        @Nullable String next,    // HMAC-signed cursor for next page
+        @Nullable String prev     // HMAC-signed cursor for previous page
+    ) {}
+}
 
-This handles multi-context SQLite migrations for desktop mode. SaaS services use standard Spring Boot Flyway auto-configuration.
+// Two patterns for creating cursors:
+
+// Pattern 1: Spring Data Scroll API (simple queries)
+Window<Entity> window = repository.findBy(spec, q -> q.sortBy(sort).limit(limit).scroll(position));
+String cursor = cursorCodec.encode(window.positionAt(lastIdx));
+
+// Pattern 2: Manual encoding (complex JdbcTemplate queries)
+String cursor = cursorCodec.encodeManual(sortField, sortValue, id, direction);
+CursorCodec.ManualCursorValues values = cursorCodec.decodeManual(cursorString);
+```
 
 #### Global Exception Handler
 
@@ -517,75 +548,51 @@ public class Project {
 }
 ```
 
-#### Specifications Pattern
+#### Use Case Architecture
 
-Query logic is encapsulated in `Specification` objects that work with both SQLite and PostgreSQL:
-
-```java
-// Find projects by name
-Specification<Project> spec = ProjectSpecifications.nameEquals("My Project");
-List<Project> projects = repository.findAll(spec);
-```
-
-#### Keyset Pagination Patterns
-
-This codebase uses keyset (cursor) pagination exclusively with two implementation patterns:
-
-| Pattern | When to Use | Example Use Cases |
-|---------|-------------|-------------------|
-| **Spring Data Scroll API** | Simple filtering, single-table queries | Projects, Translation Memories |
-| **Native SQL + CursorCodec** | Complex JOINs, DB-specific optimizations | Translation Units |
-
-**Pattern 1: Spring Data Scroll API** (preferred for simple cases)
-```java
-Window<Entity> window = repository.findBy(
-    spec, q -> q.sortBy(sort).limit(limit).scroll(position));
-String cursor = cursorCodec.encode(window.positionAt(lastIdx));
-```
-
-**Pattern 2: Native SQL with CursorCodec** (for optimized queries)
-```java
-String cursor = cursorCodec.encodeManual(sortField, sortValue, id, direction);
-CursorCodec.ManualCursorValues values = cursorCodec.decodeManual(cursorString);
-```
-
-> All cursors **must** use `CursorCodec` for HMAC signing. See `AGENTS.md` for detailed guidelines.
-
-#### gRPC Client
-
-`TmGrpcClient` calls the TM service's gRPC endpoint. The underlying channel is profile-aware:
+Use cases are thin service classes with a single `execute()` method:
 
 ```java
-@Configuration
-public class GrpcClientConfig {
-    @Bean("tmChannel")
-    ManagedChannel tmChannel(Environment environment, 
-            @Value("${tm.grpc.host:localhost}") String host,
-            @Value("${tm.grpc.port:9091}") int port) {
-        
-        if (environment.matchesProfiles("desktop")) {
-            // In-process: same JVM, no network
-            return InProcessChannelBuilder.forName(GrpcServerNames.TM_SERVICE)
-                    .directExecutor()
-                    .build();
-        } else {
-            // Network: separate JVM
-            return ManagedChannelBuilder.forAddress(host, port)
-                    .usePlaintext()
-                    .build();
-        }
+@Service
+@Transactional("editorTransactionManager")  // Explicit for desktop bundle
+public class CreateProject {
+    private final ProjectRepository repository;
+    
+    public ProjectSummary execute(CreateProjectCommand command) {
+        Project project = repository.save(command.toEntity());
+        return ProjectSummary.from(project);
     }
 }
+```
 
-// Infrastructure adapter configuration
+#### Relay Pattern (gRPC Client)
+
+The `RelayGreeting` use case depends on a functional interface, decoupling from gRPC:
+
+```java
+@Service
+public class RelayGreeting {
+    private final Function<HelloRequest, HelloResponse> helloRelay;
+    
+    public RelayGreeting(Function<HelloRequest, HelloResponse> helloRelay) {
+        this.helloRelay = helloRelay;
+    }
+    
+    public GreetingInfo execute(String name) {
+        HelloRequest request = HelloRequest.newBuilder().setName(name).build();
+        HelloResponse response = helloRelay.apply(request);
+        return new GreetingInfo(response.getMessage());
+    }
+}
+```
+
+The `TmGrpcClient` provides the implementation:
+
+```java
 @Configuration
 public class TmGrpcClient {
     private final ManagedChannel channel;
-
-    public TmGrpcClient(@Qualifier("tmChannel") ManagedChannel channel) {
-        this.channel = channel;
-    }
-
+    
     @Bean
     public Function<HelloRequest, HelloResponse> helloRelay() {
         var stub = TmHelloServiceGrpc.newBlockingStub(channel);
@@ -608,8 +615,6 @@ Translation memory service with gRPC server.
 #### Domain Model
 
 ```java
-import org.jspecify.annotations.Nullable;
-
 @Entity
 @Table(name = "translation_memories")
 public class TranslationMemory {
@@ -627,42 +632,74 @@ public class TranslationMemory {
         joinColumns = @JoinColumn(name = "tm_id"))
     @Column(name = "target_lang")
     private Set<String> targetLangs = new HashSet<>();  // e.g., {"ko-KR", "ja-JP"}
+}
+
+@Entity
+@Table(name = "translation_units")
+public class TranslationUnit {
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "tm_id", nullable = false)
+    private TranslationMemory translationMemory;
     
-    @Column(name = "created_at")
-    private @Nullable Instant createdAt;
+    @Column(name = "source_seg", nullable = false, columnDefinition = "TEXT")
+    private String sourceSeg;
+    
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "translation_unit_variants", 
+        joinColumns = @JoinColumn(name = "tu_id"))
+    private Set<TranslationUnitVariant> variants = new HashSet<>();
 }
 ```
 
-#### gRPC Server
-
-Two gRPC server implementations, activated by profile:
-
-| Profile | Implementation | Transport |
-|---------|----------------|----------|
-| `saas` | `GrpcServerRunner` | Network (port 9091) |
-| `desktop` | `InProcessGrpcServerRunner` | In-process (named `"tm-service"`) |
+#### gRPC Handler
 
 ```java
-// Desktop mode - in-process server
 @Component
-@Profile("desktop")
-public class InProcessGrpcServerRunner implements ApplicationRunner {
-    private final List<BindableService> grpcServices; // Auto-discovery
-
-    public InProcessGrpcServerRunner(List<BindableService> grpcServices) {
-        this.grpcServices = grpcServices;
-    }
-
+public class HelloGrpcHandler extends TmHelloServiceGrpc.TmHelloServiceImplBase {
+    private final RespondToHello respondToHello;
+    
     @Override
-    public void run(ApplicationArguments args) throws Exception {
-        var builder = InProcessServerBuilder.forName(GrpcServerNames.TM_SERVICE)
-                .directExecutor();
+    public void sayHello(HelloRequest request, StreamObserver<HelloResponse> responseObserver) {
+        // Map proto → DTO
+        HelloQuery query = new HelloQuery(request.getName());
         
-        // Register all discoverable gRPC services
-        grpcServices.forEach(builder::addService);
+        // Delegate to use case
+        HelloInfo result = respondToHello.execute(query);
         
-        server = builder.build().start();
-        log.info("In-process gRPC server started with name: {}", GrpcServerNames.TM_SERVICE);
+        // Map DTO → proto
+        responseObserver.onNext(HelloResponse.newBuilder()
+            .setMessage(result.message())
+            .build());
+        responseObserver.onCompleted();
+    }
+}
+```
+
+#### Optimized Pagination with JdbcTemplate
+
+For high-volume translation units, repositories use native SQL:
+
+```java
+@Repository
+@Conditional(SaasCondition.class)
+public class PostgresTranslationUnitRepository 
+    extends SimpleJpaRepository<TranslationUnit, UUID>
+    implements TranslationUnitRepository {
+    
+    private final JdbcTemplate jdbc;
+    private final CursorCodec cursorCodec;
+    
+    @Override
+    public SeekPage<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query) {
+        // Native SQL with keyset pagination for optimal performance
+        String sql = """
+            SELECT tu.id, tu.tm_id, tu.source_lang, tu.source_seg, tu.created_at
+            FROM translation_units tu
+            WHERE tu.tm_id = ? AND (tu.created_at, tu.id) < (?, ?)
+            ORDER BY tu.created_at DESC, tu.id DESC
+            LIMIT ?
+            """;
+        // ...
     }
 }
 ```
@@ -689,32 +726,20 @@ public class DesktopBundleApplication { ... }
 
 #### Dual Persistence Configuration
 
-`DesktopPersistenceConfig` creates two separate persistence units, each with its own `DataSource`, `EntityManagerFactory`, and `TransactionManager`:
+`DesktopPersistenceConfig` creates two separate persistence units:
 
 ```java
 @Configuration
 class DesktopPersistenceConfig {
-    // Separate DataSource beans for each service database
-    @Bean
-    @ConfigurationProperties("catnib.datasource.contexts.editor-service")
-    DataSourceProperties editorDataSourceProperties() { ... }
-    
-    @Bean
-    DataSource editorDataSource(@Qualifier("editorDataSourceProperties") ...) { ... }
-    
-    // Nested config wires JPA repositories to the correct persistence unit
+    // Editor: ~/.catnib-poc/editor.db
     @Configuration
     @EnableJpaRepositories(
         basePackages = "com.catnib.poc.editor",
         entityManagerFactoryRef = "editorEntityManagerFactory",
         transactionManagerRef = "editorTransactionManager")
-    static class EditorJpaConfig {
-        @Bean LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(...) { ... }
-        @Bean EntityManager editorEntityManager(...) { ... }
-        @Bean JpaTransactionManager editorTransactionManager(...) { ... }
-    }
+    static class EditorJpaConfig { ... }
     
-    // TM service follows same pattern → ~/.catnib-poc/tm.db
+    // TM: ~/.catnib-poc/tm.db
     @Configuration
     @EnableJpaRepositories(
         basePackages = "com.catnib.poc.tm",
@@ -728,37 +753,6 @@ class DesktopPersistenceConfig {
 > With two transaction managers, `@Transactional` must specify which one to use:
 > - `@Transactional("editorTransactionManager")` for editor use cases
 > - `@Transactional("tmTransactionManager")` for TM use cases
-
-#### Configuration (application.yml)
-
-```yaml
-server:
-  port: 8085
-
-spring:
-  profiles:
-    active: desktop
-  jpa:
-    database-platform: org.hibernate.community.dialect.SQLiteDialect
-    hibernate:
-      ddl-auto: validate
-
-catnib:
-  datasource:
-    contexts:
-      editor-service:
-        url: jdbc:sqlite:${user.home}/.catnib-poc/editor.db
-      tm-service:
-        url: jdbc:sqlite:${user.home}/.catnib-poc/tm.db
-  flyway:
-    contexts:
-      editor-service:
-        locations: classpath:db/migration/sqlite/editor
-        table: flyway_schema_history_editor
-      tm-service:
-        locations: classpath:db/migration/sqlite/tm
-        table: flyway_schema_history_tm
-```
 
 ---
 
@@ -779,15 +773,26 @@ React 19 + TypeScript SPA built with Vite 7.
 | React Query | 5.x | Data fetching & caching |
 | Axios | 1.x | HTTP client for Orval |
 
-#### Running Development Server
+#### Vite Alias for Mode Switching
 
-```bash
-cd proof-of-concept/frontend/web-client
-npm install
-npm run dev
+Vite swaps the generated API module based on `VITE_API_URL`:
+
+```typescript
+// vite.config.ts
+resolve: {
+  alias: [
+    {
+      find: /.*\/api\/generated(\/index)?$/,
+      replacement: resolve(
+        __dirname,
+        isDesktopMode
+          ? "./src/api/generated/index-desktop.ts"  // exports desktop-bundle.ts
+          : "./src/api/generated/index-saas.ts"     // exports editor-service.ts + tm-service.ts
+      ),
+    },
+  ],
+}
 ```
-
-The Vite dev server runs on `http://localhost:5173` and proxies `/api/*` requests to the backend.
 
 #### Available Scripts
 
@@ -799,99 +804,28 @@ The Vite dev server runs on `http://localhost:5173` and proxies `/api/*` request
 | `npm run lint` | Run ESLint |
 | `npm run generate:api` | Generate TypeScript clients from OpenAPI |
 
-#### API Proxy Configuration
-
-```typescript
-// vite.config.ts - Profile-aware proxy routing
-export default defineConfig(() => {
-  const apiUrl = process.env.VITE_API_URL;
-  
-  if (apiUrl) {
-    // Desktop mode: all /api goes to desktop bundle
-    proxyConfig["/api"] = { target: apiUrl, changeOrigin: true };
-  } else {
-    // SaaS mode: route by path
-    proxyConfig["/api/v1/translation-memories"] = { 
-      target: "http://localhost:8081", changeOrigin: true 
-    };
-    proxyConfig["/api"] = { 
-      target: "http://localhost:8080", changeOrigin: true 
-    };
-  }
-});
-```
-
-| Environment | Backend URL |
-|-------------|-------------|
-| Desktop mode | `VITE_API_URL=http://localhost:8085` |
-| SaaS mode | Default (routes to Editor:8080 and TM:8081) |
-
-#### OpenAPI Client Generation (Orval)
-
-```bash
-# Ensure backend services are running, then:
-npm run generate:api
-```
-
-Generated clients are placed in `src/api/generated/`:
-- `editor-service.ts` — Projects, gRPC probe, Event Bus hooks
-- `tm-service.ts` — Translation Memories hooks
-
-**Orval Configuration:**
-
-```typescript
-// orval.config.ts
-const apiUrl = process.env.VITE_API_URL;
-
-export default defineConfig(
-  apiUrl
-    ? {
-        // Desktop mode: single backend serves all APIs
-        desktopBundle: {
-          input: `${apiUrl}/v3/api-docs`,
-          output: {
-            target: "./src/api/generated/editor-service.ts",
-            client: "react-query",
-          },
-        },
-      }
-    : {
-        // SaaS mode: separate services
-        editorService: {
-          input: "http://localhost:8080/v3/api-docs",
-          output: {
-            target: "./src/api/generated/editor-service.ts",
-            client: "react-query",
-          },
-        },
-        tmService: {
-          input: "http://localhost:8081/v3/api-docs",
-          output: {
-            target: "./src/api/generated/tm-service.ts",
-            client: "react-query",
-          },
-        },
-      }
-);
-```
-
-**Usage in Components:**
+#### Usage in Components
 
 ```tsx
-import { useGetApiV1Projects, useGetApiV1GrpcHello } from './api/generated/editor-service';
-import { useGetApiV1TranslationMemories } from './api/generated/tm-service';
+import {
+  useGetApiV1Projects,
+  useGetApiV1GrpcHello,
+  useGetApiV1TranslationMemories,
+  usePublishApiV1Event,
+} from './api/generated';
 
 function App() {
   const { data: projects, isLoading } = useGetApiV1Projects();
   const { data: tms } = useGetApiV1TranslationMemories();
   const { data: grpc } = useGetApiV1GrpcHello({ name: "Vite" });
+  const publishEvent = usePublishApiV1Event();
   // ...
 }
 ```
 
 #### Error Handling
 
-The `ErrorBoundary` component catches React errors and displays a fallback UI:
+The `ErrorBoundary` component catches React errors:
 
 ```tsx
 // main.tsx
@@ -922,33 +856,6 @@ This runs three processes concurrently:
 1. Backend (`desktop-bundle:bootRun`)
 2. Vite dev server (loads from web-client)
 3. Electron (connects to Vite at localhost:5173)
-
-#### Production Mode
-
-In production, Electron spawns the backend JAR before loading the UI:
-
-```javascript
-// electron/main.cjs
-async function startBackend() {
-  if (isDev) return; // Skip in dev mode
-  
-  const jarPath = path.join(__dirname, "..", "resources", "desktop-bundle.jar");
-  backendProcess = spawn("java", [
-    "-jar", jarPath,
-    "--spring.profiles.active=desktop"
-  ]);
-  
-  // Wait for health check
-  await waitForBackend("http://localhost:8085/actuator/health");
-}
-
-// Graceful shutdown
-app.on("before-quit", () => {
-  if (backendProcess) {
-    backendProcess.kill("SIGTERM");
-  }
-});
-```
 
 ---
 
@@ -994,8 +901,8 @@ Each service uses a separate schema:
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/projects` | List all projects |
-| `GET` | `/api/v1/projects?name=X` | Filter projects by name |
+| `GET` | `/api/v1/projects` | List all projects (keyset pagination) |
+| `GET` | `/api/v1/projects/{id}` | Get project by ID |
 | `POST` | `/api/v1/projects` | Create a project |
 | `GET` | `/api/v1/grpc/hello?name=X` | Call TM service via gRPC |
 | `POST` | `/api/v1/events/publish` | Publish event to event bus |
@@ -1010,6 +917,19 @@ Each service uses a separate schema:
 | `POST` | `/api/v1/translation-memories` | Create a TM |
 | `GET` | `/api/v1/translation-memories/{tmId}/translation-units` | List TUs in a TM (keyset pagination) |
 | `GET` | `/api/v1/translation-memories/{tmId}/translation-units/locate?id=X` | Locate a TU and return window around it |
+
+### Pagination Query Parameters
+
+All list endpoints support these parameters:
+
+| Parameter | Description |
+|-----------|-------------|
+| `sort` | Field to sort by (endpoint-specific) |
+| `dir` | Sort direction: `ASC` or `DESC` |
+| `limit` | Maximum items per page (1-200, default 50) |
+| `cursor` | Opaque cursor from previous response |
+| `search` | Search filter (endpoint-specific) |
+| `includeTotal` | Include total count in response |
 
 ### gRPC Services
 
@@ -1057,83 +977,55 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:test
 ```
 
-### Adding a New Entity
+### Adding a New Use Case
 
-1. **Create JPA entity** in `domain/` package:
+Follow the Use Case First Architecture pattern:
+
+1. **Create DTO** in `dto/<feature>/` package:
    ```java
-   @Entity
-   @Table(name = "my_entities")
-   public class MyEntity {
-       @Id
-       private UUID id;
-       
-       @NotBlank(message = "Name is required")
-       private String name;
-       
-       @PrePersist
-       void onCreate() {
-           if (id == null) id = UUID.randomUUID();
-       }
-   }
-   ```
-
-2. **Create repository** with Specifications support:
-   ```java
-   public interface MyEntityRepository 
-       extends JpaRepository<MyEntity, UUID>, 
-               JpaSpecificationExecutor<MyEntity> {}
-   ```
-
-3. **Create Specifications** class:
-   ```java
-   public class MyEntitySpecifications {
-       public static Specification<MyEntity> byName(String name) {
-           return (root, query, cb) -> cb.equal(root.get("name"), name);
-       }
-   }
-   ```
-
-4. **Add Flyway migrations** for both databases:
-   - `db/migration/postgresql/<service>/V2__create_my_entities.sql`
-   - `db/migration/sqlite/<service>/V2__create_my_entities.sql`
-
-5. **Create DTOs** in `web/dto/` package:
-   ```java
-   public record MyEntityRequest(
-       @NotBlank(message = "Name is required") String name
+   public record CreateThingCommand(
+       @NotBlank String name
    ) {
-       public MyEntity toEntity() { return new MyEntity(name); }
+       public Thing toEntity() { return new Thing(name); }
    }
-
-   public record MyEntityResponse(UUID id, String name, Instant createdAt) {
-       public static MyEntityResponse fromEntity(MyEntity e) {
-           return new MyEntityResponse(e.getId(), e.getName(), e.getCreatedAt());
+   
+   public record ThingSummary(UUID id, String name) {
+       public static ThingSummary from(Thing e) {
+           return new ThingSummary(e.getId(), e.getName());
        }
    }
    ```
 
-6. **Create REST controller**:
+2. **Create Use Case** in `usecase/<feature>/` package:
    ```java
-   @RestController
-   @RequestMapping("/api/v1/my-entities")
-   public class MyEntityController {
-       @Operation(operationId = "getApiV1MyEntities")
-       @GetMapping
-       List<MyEntityResponse> list() { 
-           return repository.findAll().stream()
-               .map(MyEntityResponse::fromEntity)
-               .toList();
-       }
+   @Service
+   @Transactional("editorTransactionManager")  // or tmTransactionManager
+   public class CreateThing {
+       private final ThingRepository repository;
        
-       @PostMapping
-       MyEntityResponse create(@RequestBody @Valid MyEntityRequest request) {
-           MyEntity entity = repository.save(request.toEntity());
-           return MyEntityResponse.fromEntity(entity);
+       public ThingSummary execute(CreateThingCommand command) {
+           Thing thing = repository.save(command.toEntity());
+           return ThingSummary.from(thing);
        }
    }
    ```
 
-7. **Regenerate Orval clients** after backend restart:
+3. **Create Controller** in `api/rest/<feature>/` package:
+   ```java
+   @ThingRestController  // Composed annotation
+   public class CreateThingController {
+       private final CreateThing createThing;
+       
+       @Operation(operationId = "createApiV1Thing")
+       @PostMapping
+       @ResponseStatus(HttpStatus.CREATED)
+       ThingSummary create(@RequestBody @Valid CreateThingCommand command) {
+           return createThing.execute(command);
+       }
+   }
+   ```
+
+4. **Regenerate Orval clients** after backend restart:
    ```bash
    npm run generate:api
    ```
@@ -1151,7 +1043,7 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 ```bash
 ./gradlew :common-infrastructure:test  # EventBus, GlobalExceptionHandler
 ./gradlew :editor-service:test          # gRPC client, in-memory event bus
-./gradlew :tm-service:test              # gRPC service
+./gradlew :tm-service:test              # gRPC service, repositories
 ```
 
 ### Integration Tests
@@ -1177,7 +1069,11 @@ curl http://localhost:8085/actuator/health
 
 # Projects list
 curl http://localhost:8085/api/v1/projects
-# → [{"id":"...","name":"Sample Project A",...},...]
+# → {"items":[{"id":"...","name":"Website Redesign",...}],"page":{...}}
+
+# Translation memories
+curl http://localhost:8085/api/v1/translation-memories
+# → {"items":[{"id":"...","name":"English -> Spanish/French","sourceLang":"en","targetLangs":["es","fr"],...}],"page":{...}}
 
 # gRPC via REST bridge
 curl "http://localhost:8085/api/v1/grpc/hello?name=test"
@@ -1239,11 +1135,16 @@ Set `VITE_API_URL` environment variable if needed:
 VITE_API_URL=http://localhost:8085 npm run dev
 ```
 
-#### "API client generation fails" (Orval)
+#### "API client types not matching"
 
-1. Ensure backend is running and accessible
-2. Check OpenAPI endpoint: http://localhost:8085/v3/api-docs
-3. Verify orval.config.ts has correct URL
+Ensure you regenerated Orval clients with the correct mode:
+```bash
+# Desktop mode
+VITE_API_URL=http://localhost:8085 npm run generate:api
+
+# SaaS mode
+npm run generate:api
+```
 
 ---
 

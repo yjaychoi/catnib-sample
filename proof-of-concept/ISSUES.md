@@ -4,9 +4,10 @@ The Phase 0 proof-of-concept **successfully validates the core architectural ass
 - ✅ Dual-database (SQLite/PostgreSQL) with shared Specifications
 - ✅ Per-service storage with separate Flyway migration streams
 - ✅ Profile-based EventBus abstraction (InMemory/Kafka)
-- ✅ gRPC inter-service communication
+- ✅ gRPC inter-service communication (In-Process & Network)
 - ✅ Dual frontend deployment (Vite/Electron)
 - ✅ Comprehensive VS Code tooling
+- ✅ Keyset pagination with HMAC-signed cursors
 
 However, as this is the foundation for a significant codebase, I've identified **numerous issues that should be addressed early** to establish good patterns.
 
@@ -44,7 +45,7 @@ However, as this is the foundation for a significant codebase, I've identified *
 
 **Location:** `common-infrastructure/KafkaEventBus.java`
 
-**Issue:** Containers are stored but never cleaned up if topics are unsubscribed:
+**Issue:** Containers are stored but never cleaned up if topics are unsubscribed.
 
 ```java
 private final Map<String, KafkaMessageListenerContainer<...>> containers = new ConcurrentHashMap<>();
@@ -91,26 +92,19 @@ void subscribe() {
 
 ### 17. **Hard-coded Credentials**
 
-**Location:** [application.yml](./backend/tm-service/src/main/resources/application.yml), [docker-compose.yml](./docker-compose.yml)
+**Location:** `tm-service/.../application.yml`, `docker-compose.yml`
 
-**Issue:** Database credentials are hard-coded:
-
-```yaml
-datasource:
-  username: catnib
-  password: secret
-```
+**Issue:** Database credentials are hard-coded (`catnib`/`secret`).
 
 **Fix:** While acceptable for PoC, document that these must be externalized for Phase 1+.
 
 ---
 
-
 ### 20. **No CORS Configuration**
 
 **Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production will need it.
 
-**Fix:** Add CORS configuration with profile-based settings (more permissive for desktop, restrictive for SaaS).
+**Fix:** Add CORS configuration with profile-based settings.
 
 ---
 
@@ -118,14 +112,7 @@ datasource:
 
 **Location:** `common-infrastructure/KafkaEventBus.java`
 
-**Issue:** No `@PreDestroy` method to stop Kafka listener containers on shutdown:
-
-```java
-private final Map<String, KafkaMessageListenerContainer<...>> containers = new ConcurrentHashMap<>();
-// No @PreDestroy to call container.stop() on each
-```
-
-**Problem:** Listener containers may not be properly stopped during application shutdown, leading to orphaned threads or connection leaks.
+**Issue:** No `@PreDestroy` method to stop Kafka listener containers on shutdown.
 
 **Fix:** Add `@PreDestroy` method that iterates `containers.values()` and calls `stop()` on each.
 
@@ -133,16 +120,9 @@ private final Map<String, KafkaMessageListenerContainer<...>> containers = new C
 
 ### 20b. **gRPC Channel Not Properly Shutdown on Error**
 
-**Issue:** The `@PreDestroy` method in `editor-service/TmGrpcClient calls `channel.shutdown()` but doesn't wait for termination:
+**Location:** `editor-service` / `TmGrpcClient`
 
-```java
-@PreDestroy
-public void shutdown() {
-    channel.shutdown();  // ← Doesn't wait for pending RPCs
-}
-```
-
-**Problem:** In-flight gRPC calls may be abruptly terminated. The `shutdown()` method returns immediately; `awaitTermination()` should be called for graceful shutdown.
+**Issue:** The `@PreDestroy` calls `channel.shutdown()` but doesn't wait (no `awaitTermination`).
 
 **Fix:** Use `channel.shutdown().awaitTermination(5, TimeUnit.SECONDS)` and handle `InterruptedException`.
 
@@ -152,9 +132,9 @@ public void shutdown() {
 
 **Location:** `editor-service`
 
-**Issue:** No Spring Boot Actuator health indicator for gRPC connectivity to TM service. If TM service is down, the only way to discover this is via failed `/api/v1/grpc/hello` calls.
+**Issue:** No Spring Boot Actuator health indicator for gRPC connectivity to TM service. If TM service is down, `readiness` probe might still pass, but app is non-functional.
 
-**Fix:** Create a custom `HealthIndicator` that performs a lightweight gRPC health check.
+**Fix:** Create a custom `HealthIndicator` that performs a lightweight gRPC health check (e.g. `Hello` call).
 
 ---
 
@@ -164,39 +144,23 @@ public void shutdown() {
 
 **Location:** `desktop/electron/main.cjs`
 
-**Issue:** The `waitForBackend()` function has a fixed retry count and interval:
+**Issue:** Fixed 30s timeout might be insufficient for cold starts on slow machines.
 
-```javascript
-async function waitForBackend(url, retries = 30, interval = 1000) {
-```
-
-**Problem:** 30 seconds may not be enough on slower machines, especially cold starts. No configuration option exists.
-
-**Fix:** Make timeout configurable via environment variable or increase default.
-
----
+**Fix:** Make timeout configurable via environment variable.
 
 ### 27b. **No Electron Crash Recovery**
 
 **Location:** `desktop/electron/main.cjs`
 
-**Issue:** If the backend JAR crashes during runtime, Electron doesn't detect or recover:
+**Issue:** If backend JAR crashes, Electron doesn't notice.
 
-```javascript
-backendProcess = spawn("java", [...]);
-// No 'exit' or 'error' event handlers
-```
-
-**Fix:** Add `backendProcess.on('exit', ...)` handler to show error dialog or attempt restart.
-
----
-
+**Fix:** Add `backendProcess.on('exit', ...)` handler.
 
 ### 30. **No Application Name in Log Output**
 
 **Issue:** When running multiple services, log output doesn't clearly identify which service is logging.
 
-**Fix:** Configure logging pattern to include application name.
+**Fix:** Configure `spring.application.name` in log pattern.
 
 ---
 
@@ -217,8 +181,10 @@ backendProcess = spawn("java", [...]);
 
 1. Document API versioning strategy (High #6)
 
-### Short-term (First Week of Phase 1)
+### Key Tech Refinements (Phase 1 Start)
 
-2. Add logging configuration
+2. Fix `KafkaEventBus` resource management (#14, #20a)
+3. Implement correct gRPC shutdown (#20b)
+4. Add gRPC Health Indicator (#20d)
 
 This detailed analysis should help establish solid conventions before the codebase grows significantly in Phase 1.

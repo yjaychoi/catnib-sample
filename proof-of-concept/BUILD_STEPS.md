@@ -198,24 +198,32 @@ proof-of-concept/frontend/
 
 ### Step 1: Generate API Clients (Orval)
 
-Before running the frontend, generate TypeScript API clients from backend OpenAPI specs:
+Before running the frontend, generate TypeScript API clients from backend OpenAPI specs. The generation command depends on which backend mode you are targeting.
 
+**For SaaS Mode:**
 ```bash
-# Ensure backend services are running:
-# - SaaS mode: Editor (8080) + TM (8081)
-# - Desktop mode: Desktop Bundle (8085)
-
+# Ensure backend services are running: Editor (8080) + TM (8081)
 cd proof-of-concept/frontend/web-client
 npm install
 npm run generate:api
 ```
 
+**For Desktop Mode:**
+```bash
+# Ensure Desktop Bundle is running (8085)
+cd proof-of-concept/frontend/web-client
+npm install
+VITE_API_URL=http://localhost:8085 npm run generate:api
+```
+
 This generates React Query hooks in `src/api/generated/`:
-- `editor-service.ts` — Projects, gRPC probe, Event Bus endpoints
-- `tm-service.ts` — Translation Memories endpoints
+- `desktop-bundle.ts` (if running in desktop mode)
+- `editor-service.ts` + `tm-service.ts` (if running in SaaS mode)
+- `index.ts` (main entry point)
 
 **Orval Configuration (`orval.config.ts`):**
-```typesc// orval.config.ts
+```typescript
+// orval.config.ts
 const apiUrl = process.env.VITE_API_URL;
 
 export default defineConfig(
@@ -225,7 +233,7 @@ export default defineConfig(
         desktopBundle: {
           input: `${apiUrl}/v3/api-docs`,
           output: {
-            target: "./src/api/generated/editor-service.ts",
+            target: "./src/api/generated/desktop-bundle.ts",
             client: "react-query",
           },
         },
@@ -260,19 +268,9 @@ npm run dev
 - **Dev Server:** http://localhost:5173
 - **Uses:** Orval-generated React Query hooks like `useGetApiV1Projects()`
 
-### API Proxy Configuration
+### API Proxy and Alias Configuration
 
-The Vite dev server proxies `/api` requests to simulate an API gateway:
-
-| Mode | Environment Variable | Routing |
-|------|---------------------|---------|
-| SaaS (default) | — | `/api/v1/translation-memories` → TM:8081, `/api/*` → Editor:8080 |
-| Desktop | `VITE_API_URL=http://localhost:8085` | All `/api/*` → Desktop Bundle |
-
-**Desktop mode example:**
-```bash
-VITE_API_URL=http://localhost:8085 npm run dev
-```
+Vite is configured to handle the differences between SaaS and Desktop modes seamlessly via proxies and aliases.
 
 **Vite Proxy Logic (`vite.config.ts`):**
 ```typescript
@@ -283,6 +281,24 @@ if (apiUrl) {
   // SaaS mode: simulate API gateway routing
   proxyConfig["/api/v1/translation-memories"] = { target: tmUrl, changeOrigin: true };
   proxyConfig["/api"] = { target: editorUrl, changeOrigin: true };
+}
+```
+
+**Vite Alias Logic:**
+Vite automatically swaps the `api/generated` import to point to the correct file:
+```typescript
+resolve: {
+  alias: [
+    {
+      find: /.*\/api\/generated(\/index)?$/,
+      replacement: resolve(
+        __dirname,
+        isDesktopMode
+          ? "./src/api/generated/index-desktop.ts"  // Re-exports desktop-bundle.ts
+          : "./src/api/generated/index-saas.ts"     // Re-exports services
+      ),
+    },
+  ],
 }
 ```
 
@@ -323,7 +339,10 @@ After changing API contracts:
 
 ```bash
 cd proof-of-concept/frontend/web-client
+# For SaaS
 npm run generate:api
+# OR For Desktop
+VITE_API_URL=http://localhost:8085 npm run generate:api
 ```
 
 > **Note:** Vite's HMR will hot-reload regenerated Orval clients automatically.
@@ -339,27 +358,19 @@ After starting the backend, verify everything works:
 curl http://localhost:8085/actuator/health
 # → {"status":"UP","groups":["liveness","readiness"]}
 
-# Projects list (desktop bundle on 8085)
+# Projects list (keyset pagination)
 curl http://localhost:8085/api/v1/projects
-# → [{"id":"...","name":"Sample Project A","createdAt":"..."},...]
+# → {"items":[{"id":"...","name":"Sample Project A","createdAt":"..."},...],"page":{...}}
 
-# Projects list (SaaS editor on 8080)
-curl http://localhost:8080/api/v1/projects
-# → [{"id":"...","name":"Sample Project A","createdAt":"..."},...]
-
-# Translation memories (desktop bundle on 8085)
+# Translation memories
 curl http://localhost:8085/api/v1/translation-memories
-# → {"items":[{"id":"...","name":"English -> Spanish/French","sourceLang":"en","targetLangs":["es","fr"],...}],"page":{"limit":50,...}}
-
-# Translation memories (SaaS TM on 8081)
-curl http://localhost:8081/api/v1/translation-memories
-# → {"items":[{"id":"...","name":"English -> Spanish/French","sourceLang":"en","targetLangs":["es","fr"],...}],"page":{"limit":50,...}}
+# → {"items":[{"id":"...","name":"En->Es","sourceLang":"en","targetLangs":["es"],...}],"page":{...}}
 
 # gRPC probe (editor → TM via gRPC)
 curl "http://localhost:8085/api/v1/grpc/hello?name=test"
 # → {"message":"Hello from TM: test"}
 
-# Event bus publish/consume (desktop mode)
+# Event bus publish/consume
 curl -X POST http://localhost:8085/api/v1/events/publish \
   -H 'Content-Type: application/json' \
   -d '{"message":"hello"}'
@@ -369,10 +380,6 @@ curl http://localhost:8085/api/v1/events/last
 # OpenAPI spec
 curl http://localhost:8085/v3/api-docs
 # → {"openapi":"3.0.1",...}
-
-# Swagger UI (redirects)
-curl -I http://localhost:8085/swagger-ui.html
-# → HTTP/1.1 302
 ```
 
 ---
@@ -487,11 +494,7 @@ rm -rf ~/.catnib-poc/*.db
 
 ### "Flyway baseline" errors
 
-The desktop bundle uses `DesktopFlywayInitializer` to run migrations before JPA validation. If you see baseline errors, delete the database files and restart:
-```bash
-rm -rf ~/.catnib-poc/*.db
-./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop'
-```
+The desktop bundle uses `DesktopFlywayInitializer` to run migrations before JPA validation. If you see baseline errors, delete the database files and restart.
 
 ### "Kafka connection failed"
 
@@ -503,23 +506,15 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 ### "gRPC unavailable"
 
-**In SaaS mode**, ensure TM service is running first (gRPC server on port 9091):
-```bash
-./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
-# Then start editor service
-./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
-```
+**In SaaS mode**, ensure TM service is running first (gRPC server on port 9091).
 
-**In Desktop mode**, gRPC uses in-process transport (no network ports). If gRPC calls fail:
-1. Check logs for `In-process gRPC server started with name: tm-service`
-2. Ensure `@Profile("desktop")` is active
-3. Verify TM service components are included via `@ComponentScan` in `DesktopBundleApplication`
+**In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for `In-process gRPC server started with name: tm-service`.
 
 ### "Orval generation failed"
 
 1. Ensure backend services are running and accessible
 2. Check OpenAPI endpoint: http://localhost:8085/v3/api-docs (desktop) or http://localhost:8080/v3/api-docs (SaaS)
-3. Verify `orval.config.ts` has correct URLs
+3. Verify `orval.config.ts` has correct logic for `VITE_API_URL`
 4. Check that `springdoc-openapi-starter-webmvc-ui` dependency is present
 
 ### "Failed to fetch" or CORS errors (Frontend)
@@ -527,4 +522,3 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 1. Ensure backend is running on expected port
 2. Check `VITE_API_URL` matches backend port
 3. Verify proxy config in `vite.config.ts`
-4. In production, CORS must be configured on the backend

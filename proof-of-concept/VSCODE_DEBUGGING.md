@@ -185,6 +185,28 @@ Browser → Editor:8080/api/v1/grpc/hello → RelayGreetingController → TmGrpc
 2. This launches TM Service + Editor Service + Web Client together
 3. All three are debuggable simultaneously
 
+### Debugging Specific Scenarios
+
+**Event Bus (Desktop):**
+1. Set breakpoint in `InMemoryEventBus.publish()` (uses `@Conditional(DesktopCondition.class)`)
+2. POST to http://localhost:8085/api/v1/events/publish
+3. Step through synchronous delivery to `GetLastEvent.subscribe()` callback
+
+**Event Bus (SaaS):**
+1. Set breakpoint in `KafkaEventBus.publish()` and `handleRecord()`
+2. POST to http://localhost:8080/api/v1/events/publish
+3. Observe async delivery via Kafka (check `PoC: Docker Logs (Kafka)` task)
+
+**gRPC Flow (Desktop):**
+1. Set breakpoints in `RelayGreetingController`, `TmGrpcClient`, `HelloGrpcHandler`
+2. GET http://localhost:8085/api/v1/grpc/hello?name=debug
+3. Step through in-process call chain
+
+**gRPC Flow (SaaS):**
+1. Set breakpoints in Editor's `TmGrpcClient` and TM's `HelloGrpcHandler`
+2. GET http://localhost:8080/api/v1/grpc/hello?name=debug
+3. Observe network boundary between services
+
 ---
 
 ## Orval Client Generation
@@ -200,52 +222,18 @@ The `PoC: Vite (web-client)` and `PoC: Vite (desktop-renderer)` tasks automatica
 
 When you modify API contracts and want to regenerate clients:
 
-1. Run task: `PoC: Generate Orval Clients`
+1. Run task: `PoC: Generate Orval Clients` (This task automatically sets VITE_API_URL if needed based on the default task profile, but manual is safer)
+
 2. Or manually:
    ```bash
    cd proof-of-concept/frontend/web-client
+   
+   # For Desktop
+   VITE_API_URL=http://localhost:8085 npm run generate:api
+   
+   # For SaaS
    npm run generate:api
    ```
-
-### Orval Configuration
-
-```typescript
-// orval.config.ts
-const apiUrl = process.env.VITE_API_URL;
-
-export default defineConfig(
-  apiUrl
-    ? {
-        // Desktop mode: single backend serves all APIs
-        desktopBundle: {
-          input: `${apiUrl}/v3/api-docs`,
-          output: {
-            target: "./src/api/generated/editor-service.ts",
-            client: "react-query",
-          },
-        },
-      }
-    : {
-        // SaaS mode: separate services
-        editorService: {
-          input: "http://localhost:8080/v3/api-docs",
-          output: {
-            target: "./src/api/generated/editor-service.ts",
-            client: "react-query",
-          },
-        },
-        tmService: {
-          input: "http://localhost:8081/v3/api-docs",
-          output: {
-            target: "./src/api/generated/tm-service.ts",
-            client: "react-query",
-          },
-        },
-      }
-);
-```
-
-**Note:** For desktop mode, Orval queries the desktop bundle on port 8085 which exposes both services' OpenAPI specs merged.
 
 ---
 
@@ -335,12 +323,13 @@ Vite provides Hot Module Replacement:
 1. Save `.tsx`/`.css` file
 2. Browser updates instantly (<100ms)
 3. React state is preserved
-
-**Orval clients:** After regenerating with `npm run generate:api`, Vite HMR hot-reloads the generated files without full page refresh.
+4. **Orval clients:** After regenerating with `npm run generate:api`, Vite HMR hot-reloads the generated files without full page refresh.
 
 ---
 
 ## Debugging Tests
+
+You can run and debug specific tests directly from VS Code.
 
 ### Running Tests with Debugger
 
@@ -351,16 +340,23 @@ Vite provides Hot Module Replacement:
 
 ### Key Test Classes
 
-| Test | Module | What It Tests |
-|------|--------|---------------|
-| `ProfileConditionsTest` | common-infrastructure | EventBus profile selection |
-| `KafkaEventBusIntegrationTest` | common-infrastructure | Kafka with Testcontainers |
-| `GlobalExceptionHandlerTest` | common-infrastructure | Exception handling |
-| `TmGrpcClientTest` | editor-service | gRPC client with mock server |
-| `SaasGrpcIntegrationTest` | editor-service | Network gRPC with mock server |
-| `OpenApiIntegrationTest` | editor-service | OpenAPI spec accessibility |
-| `HelloGrpcHandlerTest` | tm-service | gRPC service implementation |
-| `DesktopGrpcIntegrationTest` | desktop-bundle | In-process gRPC integration |
+| Module | Test Class | Type | Description |
+|--------|------------|------|-------------|
+| **Common** | `InMemoryEventBusTest` | Unit | Verifies synchronous event delivery for desktop |
+| **Common** | `KafkaEventBusIntegrationTest` | Integration | Tests Kafka pub/sub using Testcontainers |
+| **Common** | `GlobalExceptionHandlerTest` | WebMvc | Tests error response structure (validation, 404s) |
+| **Common** | `ProfileConditionsTest` | Unit | Verifies `@Conditional` logic for profile selection |
+| **Editor** | `SaasGrpcIntegrationTest` | Integration | Tests network gRPC using in-memory H2 + mock gRPC server |
+| **Editor** | `TmGrpcClientTest` | Unit | Mock test for the gRPC client adapter |
+| **Editor** | `RelayGreetingTest` | Unit | Tests the Relay Pattern logic |
+| **Editor** | `OpenApiIntegrationTest` | Integration | Verifies OpenAPI spec generation |
+| **Editor** | `PostgresFlywayIntegrationTest` | Integration | Verifies strict separation of Flyway and JPA |
+| **TM** | `HelloGrpcHandlerTest` | Unit | Verifies gRPC server implementation |
+| **TM** | `TranslationUnitRepositoryIntegrationTest` | Integration | Tests repository logic with DB |
+| **TM** | `SqliteTranslationUnitRepositoryTest` | Unit | Tests SQLite-specific repository logic |
+| **Desktop** | `DesktopGrpcIntegrationTest` | Integration | **Critical:** Verifies in-process gRPC + dual SQLite DBs |
+| **Desktop** | `ModuleDependencyRulesTest` | ArchUnit | Enforces strict module boundaries |
+| **Desktop** | `NullSafetyConfigurationTest` | ArchUnit | Verifies null-safety annotation usage |
 
 ### Running All Tests
 
@@ -369,9 +365,10 @@ cd proof-of-concept/backend
 ./gradlew test
 ```
 
-### Running Specific Test
+### Running Specific Test via CLI
 
 ```bash
+# Example: Run only the Desktop integration test
 ./gradlew :desktop-bundle:test --tests "DesktopGrpcIntegrationTest"
 ```
 
@@ -477,25 +474,3 @@ docker compose -f proof-of-concept/docker-compose.yml logs
 3. F5 → PoC: Editor Service (SaaS) # Start second (gRPC client)
 4. Task → PoC: Vite (web-client)   # Generates clients, starts Vite
 ```
-
-### Debugging Specific Scenarios
-
-**Event Bus (Desktop):**
-1. Set breakpoint in `InMemoryEventBus.publish()` (uses `@Conditional(DesktopCondition.class)`)
-2. POST to http://localhost:8085/api/v1/events/publish
-3. Step through synchronous delivery
-
-**Event Bus (SaaS):**
-1. Set breakpoint in `KafkaEventBus.publish()` and `handleRecord()` (uses `@Conditional(SaasCondition.class)`)
-2. POST to http://localhost:8080/api/v1/events/publish
-3. Observe async delivery via Kafka
-
-**gRPC Flow (Desktop):**
-1. Set breakpoints in `RelayGreetingController`, `TmGrpcClient`, `HelloGrpcHandler`
-2. GET http://localhost:8085/api/v1/grpc/hello?name=debug
-3. Step through in-process call chain
-
-**gRPC Flow (SaaS):**
-1. Set breakpoints in Editor's `TmGrpcClient` and TM's `HelloGrpcHandler`
-2. GET http://localhost:8080/api/v1/grpc/hello?name=debug
-3. Observe network boundary between services
