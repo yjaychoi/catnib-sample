@@ -15,6 +15,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.util.StringUtils;
 
@@ -75,7 +76,8 @@ class DesktopPersistenceConfig {
     @Bean
     EntityManager editorEntityManager(
         @Qualifier("editorEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
-      return Objects.requireNonNull(emf.getObject()).createEntityManager();
+      return SharedEntityManagerCreator.createSharedEntityManager(
+          Objects.requireNonNull(emf.getObject()));
     }
 
     @Bean
@@ -101,7 +103,8 @@ class DesktopPersistenceConfig {
     @Bean
     EntityManager tmEntityManager(
         @Qualifier("tmEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
-      return Objects.requireNonNull(emf.getObject()).createEntityManager();
+      return SharedEntityManagerCreator.createSharedEntityManager(
+          Objects.requireNonNull(emf.getObject()));
     }
 
     @Bean

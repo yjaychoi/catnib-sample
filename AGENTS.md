@@ -388,11 +388,22 @@ public class CreateProject {
 ```
 
 > [!CAUTION]
-> In the **desktop bundle** with multiple persistence units, you MUST specify the transaction manager name:
-> - Editor service use cases: `@Transactional("editorTransactionManager")`
-> - TM service use cases: `@Transactional("tmTransactionManager")`
->
-> Without the qualifier, Spring cannot determine which transaction manager to use and the application will fail to start.
+> In the **desktop bundle** with multiple persistence units, you **MUST** specify the transaction manager name. Without the qualifier, Spring allows ambiguity (`NoUniqueBeanDefinitionException`).
+
+### SQLite Repositories
+
+The desktop bundle uses a custom `TransactionAttributeSource` that inspects **class-level** annotations to determine the correct transaction manager for inherited methods (like `SimpleJpaRepository.save()`).
+
+Since SQLite repositories (e.g., `SqliteProjectRepository`) are used exclusively in the desktop bundle (where multiple transaction managers exist), they require explicit configuration.
+
+**Rules:**
+1.  **Class-Level Annotation**: **ONLY** SQLite repository implementations MUST have a class-level `@Transactional("qualifier")` annotation. This is because they are the only repositories active in the multi-transaction-manager desktop environment.
+    ```java
+    @Repository
+    @Transactional("tmTransactionManager") // Attributes inherited by SimpleJpaRepository methods
+    public class SqliteTranslationUnitRepository extends SimpleJpaRepository<...> ...
+    ```
+2.  **SharedEntityManagerCreator**: When creating `EntityManager` beans manually (e.g., in `DesktopPersistenceConfig`), you **MUST** use `SharedEntityManagerCreator` to create a transactional proxy. Raw `EntityManager` instances will not participate in transactions, leading to `TransactionRequiredException`.
 
 ### When @Transactional is NOT needed
 

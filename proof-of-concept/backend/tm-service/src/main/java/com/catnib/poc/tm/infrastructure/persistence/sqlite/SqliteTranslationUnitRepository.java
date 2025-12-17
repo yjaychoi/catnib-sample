@@ -29,15 +29,20 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * SQLite-specific implementation of {@link TranslationUnitRepository}.
  *
  * <p>Extends {@link SimpleJpaRepository} to inherit all standard JPA operations. Implements custom
  * optimized methods using JdbcTemplate for keyset pagination with SQLite-compatible queries.
+ *
+ * <p>Annotated with {@code @Transactional("tmTransactionManager")} to ensure all inherited {@link
+ * SimpleJpaRepository} methods use the correct transaction manager.
  */
 @Repository
 @Conditional(DesktopCondition.class)
+@Transactional("tmTransactionManager")
 public class SqliteTranslationUnitRepository extends SimpleJpaRepository<TranslationUnit, UUID>
     implements TranslationUnitRepository {
 

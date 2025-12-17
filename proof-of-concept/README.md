@@ -749,10 +749,12 @@ class DesktopPersistenceConfig {
 }
 ```
 
-> [!CAUTION]
-> With two transaction managers, `@Transactional` must specify which one to use:
-> - `@Transactional("editorTransactionManager")` for editor use cases
-> - `@Transactional("tmTransactionManager")` for TM use cases
+> [!IMPORTANT]
+> Because `SimpleJpaRepository` methods are annotated with `@Transactional` (without qualifiers), we use a custom `TransactionAttributeSource` (`DesktopTransactionAttributeSourceConfig`) that inspects the target class's annotations.
+>
+> **ONLY** SQLite repository implementations (e.g., `SqliteProjectRepository`) **must** be annotated with `@Transactional("someTransactionManager")` at the class level. This is required **only** because they run in the desktop bundle, where multiple transaction managers coexist. PostgreSQL repositories used in the SaaS profile do not need this.
+>
+> Additionally, `EntityManager` beans are created using `SharedEntityManagerCreator` to ensure they participate in these managed transactions.
 
 ---
 

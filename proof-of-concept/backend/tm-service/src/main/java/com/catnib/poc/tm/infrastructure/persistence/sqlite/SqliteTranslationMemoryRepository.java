@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * SQLite-specific implementation of {@link TranslationMemoryRepository}.
@@ -21,9 +22,13 @@ import org.springframework.stereotype.Repository;
  *
  * <p>Uses {@code @Qualifier("tmEntityManager")} and {@code @Qualifier("tmDataSource")} in desktop
  * bundle context to inject the TM-specific EntityManager and DataSource.
+ *
+ * <p>Annotated with {@code @Transactional("tmTransactionManager")} to ensure all inherited {@link
+ * SimpleJpaRepository} methods use the correct transaction manager.
  */
 @Repository
 @Conditional(DesktopCondition.class)
+@Transactional("tmTransactionManager")
 public class SqliteTranslationMemoryRepository extends SimpleJpaRepository<TranslationMemory, UUID>
     implements TranslationMemoryRepository {
 
