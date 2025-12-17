@@ -5,9 +5,11 @@ import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tm.CreateTranslationMemoryCommand;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Use case for creating a new translation memory. */
 @Service
+@Transactional("tmTransactionManager")
 public class CreateTranslationMemory {
 
   private final TranslationMemoryRepository repository;

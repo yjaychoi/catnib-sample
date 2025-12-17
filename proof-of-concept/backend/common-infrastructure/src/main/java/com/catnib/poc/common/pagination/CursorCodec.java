@@ -117,6 +117,112 @@ public class CursorCodec {
     }
   }
 
+  // --- Manual Cursor API for Native SQL Repositories ---
+
+  /**
+   * Decoded cursor values for manual keyset pagination.
+   *
+   * <p>Used by native SQL repositories that don't use Spring Data's Scroll API.
+   *
+   * @param sortField the name of the sort field
+   * @param sortValue the value at the cursor position (nullable)
+   * @param id the entity ID as tiebreaker
+   * @param direction the sort direction
+   */
+  public record ManualCursorValues(
+      String sortField, @Nullable Object sortValue, java.util.UUID id, SortDirection direction) {}
+
+  /**
+   * Encodes arbitrary sort values into an HMAC-signed cursor.
+   *
+   * <p>Use this method when building cursors in native SQL implementations where you don't have a
+   * Spring Data KeysetScrollPosition.
+   *
+   * @param sortField the name of the sort field (e.g., "CREATED_AT")
+   * @param sortValue the value of the sort field (must be serializable)
+   * @param id the entity ID as tiebreaker
+   * @param direction the sort direction
+   * @return HMAC-signed cursor string
+   */
+  public String encodeManual(
+      String sortField, @Nullable Object sortValue, java.util.UUID id, SortDirection direction) {
+    String payload =
+        direction.name()
+            + SEPARATOR
+            + sortField
+            + "="
+            + serializeValue(sortValue)
+            + ",id="
+            + id.toString();
+    String signature = sign(payload);
+    return base64Encode(payload + SEPARATOR + signature);
+  }
+
+  /**
+   * Encodes a manual cursor for backward navigation.
+   *
+   * @param sortField the name of the sort field
+   * @param sortValue the value of the sort field
+   * @param id the entity ID as tiebreaker
+   * @param direction the current sort direction (will be reversed)
+   * @return cursor for previous page navigation
+   */
+  public String encodeManualReverse(
+      String sortField, @Nullable Object sortValue, java.util.UUID id, SortDirection direction) {
+    SortDirection reversed =
+        direction == SortDirection.ASC ? SortDirection.DESC : SortDirection.ASC;
+    return encodeManual(sortField, sortValue, id, reversed);
+  }
+
+  /**
+   * Decodes an HMAC-signed cursor into its component values.
+   *
+   * @param cursor the cursor string
+   * @return decoded cursor values, or null if invalid/tampered
+   */
+  public @Nullable ManualCursorValues decodeManual(String cursor) {
+    try {
+      String decoded = base64Decode(cursor);
+      String[] parts = decoded.split("\\" + SEPARATOR);
+      if (parts.length != 3) return null;
+
+      String directionStr = parts[0];
+      String keysStr = parts[1];
+      String signature = parts[2];
+
+      // Verify signature
+      String payload = directionStr + SEPARATOR + keysStr;
+      if (!verify(payload, signature)) {
+        return null;
+      }
+
+      // Parse direction
+      SortDirection direction = SortDirection.valueOf(directionStr);
+
+      // Parse keys: expect exactly sortField and id
+      String sortField = null;
+      Object sortValue = null;
+      java.util.UUID id = null;
+
+      for (String pair : keysStr.split(",")) {
+        String[] kv = pair.split("=", 2);
+        if (kv.length == 2) {
+          if ("id".equals(kv[0])) {
+            id = java.util.UUID.fromString(kv[1]);
+          } else {
+            sortField = kv[0];
+            sortValue = deserializeValue(kv[1]);
+          }
+        }
+      }
+
+      if (sortField == null || id == null) return null;
+      return new ManualCursorValues(sortField, sortValue, id, direction);
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
   private String serializeValue(@Nullable Object value) {
     if (value == null) return "null";
     return value.toString();

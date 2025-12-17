@@ -527,6 +527,30 @@ Specification<Project> spec = ProjectSpecifications.nameEquals("My Project");
 List<Project> projects = repository.findAll(spec);
 ```
 
+#### Keyset Pagination Patterns
+
+This codebase uses keyset (cursor) pagination exclusively with two implementation patterns:
+
+| Pattern | When to Use | Example Use Cases |
+|---------|-------------|-------------------|
+| **Spring Data Scroll API** | Simple filtering, single-table queries | Projects, Translation Memories |
+| **Native SQL + CursorCodec** | Complex JOINs, DB-specific optimizations | Translation Units |
+
+**Pattern 1: Spring Data Scroll API** (preferred for simple cases)
+```java
+Window<Entity> window = repository.findBy(
+    spec, q -> q.sortBy(sort).limit(limit).scroll(position));
+String cursor = cursorCodec.encode(window.positionAt(lastIdx));
+```
+
+**Pattern 2: Native SQL with CursorCodec** (for optimized queries)
+```java
+String cursor = cursorCodec.encodeManual(sortField, sortValue, id, direction);
+CursorCodec.ManualCursorValues values = cursorCodec.decodeManual(cursorString);
+```
+
+> All cursors **must** use `CursorCodec` for HMAC signing. See `AGENTS.md` for detailed guidelines.
+
 #### gRPC Client
 
 `TmGrpcClient` calls the TM service's gRPC endpoint. The underlying channel is profile-aware:
@@ -665,26 +689,45 @@ public class DesktopBundleApplication { ... }
 
 #### Dual Persistence Configuration
 
-`DesktopPersistenceConfig` creates two separate JPA `EntityManagerFactory` instances:
+`DesktopPersistenceConfig` creates two separate persistence units, each with its own `DataSource`, `EntityManagerFactory`, and `TransactionManager`:
 
 ```java
 @Configuration
 class DesktopPersistenceConfig {
-    // Editor: ~/.catnib-poc/editor.db
-    @Bean @Primary
-    LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(...) { ... }
-    
-    @Bean @Primary
-    JpaTransactionManager editorTransactionManager(...) { ... }
-    
-    // TM: ~/.catnib-poc/tm.db
+    // Separate DataSource beans for each service database
     @Bean
-    LocalContainerEntityManagerFactoryBean tmEntityManagerFactory(...) { ... }
+    @ConfigurationProperties("catnib.datasource.contexts.editor-service")
+    DataSourceProperties editorDataSourceProperties() { ... }
     
     @Bean
-    JpaTransactionManager tmTransactionManager(...) { ... }
+    DataSource editorDataSource(@Qualifier("editorDataSourceProperties") ...) { ... }
+    
+    // Nested config wires JPA repositories to the correct persistence unit
+    @Configuration
+    @EnableJpaRepositories(
+        basePackages = "com.catnib.poc.editor",
+        entityManagerFactoryRef = "editorEntityManagerFactory",
+        transactionManagerRef = "editorTransactionManager")
+    static class EditorJpaConfig {
+        @Bean LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(...) { ... }
+        @Bean EntityManager editorEntityManager(...) { ... }
+        @Bean JpaTransactionManager editorTransactionManager(...) { ... }
+    }
+    
+    // TM service follows same pattern → ~/.catnib-poc/tm.db
+    @Configuration
+    @EnableJpaRepositories(
+        basePackages = "com.catnib.poc.tm",
+        entityManagerFactoryRef = "tmEntityManagerFactory",
+        transactionManagerRef = "tmTransactionManager")
+    static class TmJpaConfig { ... }
 }
 ```
+
+> [!CAUTION]
+> With two transaction managers, `@Transactional` must specify which one to use:
+> - `@Transactional("editorTransactionManager")` for editor use cases
+> - `@Transactional("tmTransactionManager")` for TM use cases
 
 #### Configuration (application.yml)
 

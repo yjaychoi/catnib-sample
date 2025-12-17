@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.infrastructure.persistence.postgresql;
 
 import com.catnib.poc.common.SaasCondition;
+import com.catnib.poc.common.pagination.CursorCodec;
 import com.catnib.poc.common.pagination.SeekPage;
 import com.catnib.poc.common.pagination.SortDirection;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -10,11 +11,8 @@ import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortFie
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.dto.tu.TranslationUnitVariantSummary;
 import jakarta.persistence.EntityManager;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -41,10 +39,13 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     implements TranslationUnitRepository {
 
   private final JdbcTemplate jdbc;
+  private final CursorCodec cursorCodec;
 
-  public PostgresTranslationUnitRepository(EntityManager em, DataSource dataSource) {
+  public PostgresTranslationUnitRepository(
+      EntityManager em, DataSource dataSource, CursorCodec cursorCodec) {
     super(TranslationUnit.class, em);
     this.jdbc = new JdbcTemplate(dataSource);
+    this.cursorCodec = cursorCodec;
   }
 
   @Override
@@ -55,14 +56,15 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     String sortColumn = getSortColumn(sortField);
     SortDirection dir = query.effectiveDir();
     String sortDir = dir == SortDirection.ASC ? "ASC" : "DESC";
-    String searchWhere = buildSearchWhere(query);
+    SearchClause searchClause = buildSearchClause(query);
 
     // Decode cursor if present
-    CursorValues cursor = decodeCursor(query.cursor(), sortField);
+    CursorValues cursor = decodeCursor(query.cursor());
 
-    String whereClause = "WHERE tu.tm_id = ?" + searchWhere;
+    String whereClause = "WHERE tu.tm_id = ?" + searchClause.sql();
     List<Object> params = new ArrayList<>();
     params.add(tmId);
+    params.addAll(searchClause.params());
 
     // Add keyset condition if cursor present
     if (cursor != null) {
@@ -99,8 +101,11 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     Long total = null;
     if (query.effectiveIncludeTotal()) {
       String countSql =
-          "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ? " + searchWhere;
-      total = jdbc.queryForObject(countSql, Long.class, tmId);
+          "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ?" + searchClause.sql();
+      List<Object> countParams = new ArrayList<>();
+      countParams.add(tmId);
+      countParams.addAll(searchClause.params());
+      total = jdbc.queryForObject(countSql, Long.class, countParams.toArray());
     }
 
     // Build cursors from last/first items
@@ -172,49 +177,32 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     return SeekPage.of(items, limit, total, null, null);
   }
 
-  // --- Cursor encoding/decoding ---
+  // --- Cursor encoding/decoding using CursorCodec ---
 
   private record CursorValues(@Nullable Object sortValue, UUID id) {}
 
   @SuppressWarnings("NullAway") // Nullable sortValue is valid for cursor decoding
-  private @Nullable CursorValues decodeCursor(
-      @Nullable String cursor, TranslationUnitSortField sortField) {
+  private @Nullable CursorValues decodeCursor(@Nullable String cursor) {
     if (cursor == null || cursor.isBlank()) {
       return null;
     }
-    try {
-      String decoded = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
-      String[] parts = decoded.split("\\|", 3);
-      if (parts.length != 3) return null;
-
-      // parts[0] = direction (ignored during decode, used for validation)
-      String sortValueStr = parts[1];
-      UUID id = UUID.fromString(parts[2]);
-
-      Object sortValue = parseSortValue(sortValueStr, sortField);
-      return new CursorValues(sortValue, id);
-    } catch (Exception e) {
+    CursorCodec.ManualCursorValues decoded = cursorCodec.decodeManual(cursor);
+    if (decoded == null) {
       return null;
     }
+    return new CursorValues(decoded.sortValue(), decoded.id());
   }
 
   private String encodeCursor(
       TranslationUnitSummary item, TranslationUnitSortField sortField, SortDirection dir) {
     Object sortValue = getSortValue(item, sortField);
-    String payload = dir.name() + "|" + serializeSortValue(sortValue) + "|" + item.id();
-    return Base64.getUrlEncoder()
-        .withoutPadding()
-        .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+    return cursorCodec.encodeManual(sortField.name(), sortValue, item.id(), dir);
   }
 
   private String encodeCursorReverse(
       TranslationUnitSummary item, TranslationUnitSortField sortField, SortDirection dir) {
-    SortDirection reverse = dir == SortDirection.ASC ? SortDirection.DESC : SortDirection.ASC;
     Object sortValue = getSortValue(item, sortField);
-    String payload = reverse.name() + "|" + serializeSortValue(sortValue) + "|" + item.id();
-    return Base64.getUrlEncoder()
-        .withoutPadding()
-        .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+    return cursorCodec.encodeManualReverse(sortField.name(), sortValue, item.id(), dir);
   }
 
   private @Nullable Object getSortValue(
@@ -222,22 +210,6 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     return switch (sortField) {
       case SOURCE_SEG -> item.sourceSeg();
       case CREATED_AT -> item.createdAt();
-    };
-  }
-
-  private String serializeSortValue(@Nullable Object value) {
-    if (value == null) return "null";
-    if (value instanceof Instant instant) {
-      return instant.toString();
-    }
-    return value.toString();
-  }
-
-  private @Nullable Object parseSortValue(String value, TranslationUnitSortField sortField) {
-    if ("null".equals(value)) return null;
-    return switch (sortField) {
-      case SOURCE_SEG -> value;
-      case CREATED_AT -> Timestamp.from(Instant.parse(value));
     };
   }
 
@@ -250,33 +222,41 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     };
   }
 
-  private String buildSearchWhere(ListTranslationUnitsQuery query) {
+  /** Parameterized search clause to prevent SQL injection. */
+  private record SearchClause(String sql, List<Object> params) {
+    static SearchClause empty() {
+      return new SearchClause("", List.of());
+    }
+  }
+
+  private SearchClause buildSearchClause(ListTranslationUnitsQuery query) {
     if (query.search() == null || query.search().isEmpty()) {
-      return "";
+      return SearchClause.empty();
     }
 
     List<String> conditions = new ArrayList<>();
+    List<Object> params = new ArrayList<>();
     List<String> targets = query.effectiveSearchTargets();
 
     for (String term : query.search()) {
-      String pattern = "%" + term.toLowerCase(Locale.ROOT).replace("'", "''") + "%";
+      String pattern = "%" + term.toLowerCase(Locale.ROOT) + "%";
       for (String target : targets) {
         if (ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE.equals(target)) {
-          conditions.add("LOWER(tu.source_seg) LIKE '" + pattern + "'");
+          conditions.add("LOWER(tu.source_seg) LIKE ?");
+          params.add(pattern);
         } else {
           conditions.add(
               "EXISTS (SELECT 1 FROM translation_unit_variants v "
-                  + "WHERE v.tu_id = tu.id AND v.target_lang = '"
-                  + target
-                  + "' "
-                  + "AND LOWER(v.target_seg) LIKE '"
-                  + pattern
-                  + "')");
+                  + "WHERE v.tu_id = tu.id AND v.target_lang = ? "
+                  + "AND LOWER(v.target_seg) LIKE ?)");
+          params.add(target);
+          params.add(pattern);
         }
       }
     }
 
-    return conditions.isEmpty() ? "" : " AND (" + String.join(" OR ", conditions) + ")";
+    String sql = conditions.isEmpty() ? "" : " AND (" + String.join(" OR ", conditions) + ")";
+    return new SearchClause(sql, params);
   }
 
   @SuppressWarnings("NullAway") // SQL results are non-null due to query structure
@@ -287,21 +267,34 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
 
     List<UUID> tuIds = rows.stream().map(row -> UUID.fromString(row.get("id").toString())).toList();
 
-    // Fetch variants
+    // Fetch variants using IN clause for better compatibility
     Map<UUID, Set<TranslationUnitVariantSummary>> variantsByTu = new HashMap<>();
-    String variantSql =
-        "SELECT tu_id, target_lang, target_seg FROM translation_unit_variants WHERE tu_id = ANY(?)";
-    jdbc.query(
-        variantSql,
-        rs -> {
-          UUID tuId = UUID.fromString(rs.getString("tu_id"));
-          variantsByTu
-              .computeIfAbsent(tuId, k -> new HashSet<>())
-              .add(
-                  new TranslationUnitVariantSummary(
-                      rs.getString("target_lang"), rs.getString("target_seg")));
-        },
-        (Object) tuIds.toArray(new UUID[0]));
+    if (!tuIds.isEmpty()) {
+      StringBuilder placeholders = new StringBuilder();
+      for (int i = 0; i < tuIds.size(); i++) {
+        if (i > 0) placeholders.append(",");
+        placeholders.append("?");
+      }
+      String variantSql =
+          "SELECT tu_id, target_lang, target_seg FROM translation_unit_variants WHERE tu_id IN ("
+              + placeholders
+              + ")";
+      jdbc.query(
+          variantSql,
+          ps -> {
+            for (int i = 0; i < tuIds.size(); i++) {
+              ps.setObject(i + 1, tuIds.get(i));
+            }
+          },
+          rs -> {
+            UUID tuId = UUID.fromString(rs.getString("tu_id"));
+            variantsByTu
+                .computeIfAbsent(tuId, k -> new HashSet<>())
+                .add(
+                    new TranslationUnitVariantSummary(
+                        rs.getString("target_lang"), rs.getString("target_seg")));
+          });
+    }
 
     return rows.stream()
         .map(

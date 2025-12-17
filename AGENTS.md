@@ -218,6 +218,56 @@ The desktop bundle runs **both editor-service and tm-service in one JVM** with s
 > [!IMPORTANT]
 > SQLite repositories **must** use `@Qualifier` on both `EntityManager` and `DataSource` parameters. Without explicit qualification, Spring injects the wrong beans in the multi-persistence-unit desktop bundle.
 
+### Keyset Pagination Patterns
+
+This codebase uses keyset (cursor) pagination exclusively. There are two valid implementation patterns:
+
+#### Pattern 1: Spring Data Scroll API (Preferred)
+
+Use for entities with simple query requirements expressible via `JpaSpecificationExecutor`.
+
+**When to use:**
+- Standard CRUD operations
+- Simple filtering (single table, basic predicates)
+- No complex joins or subqueries required
+
+**Implementation:**
+```java
+Window<Entity> window = repository.findBy(
+    spec, 
+    q -> q.sortBy(sort).limit(limit).scroll(position)
+);
+String cursor = cursorCodec.encode(window.positionAt(lastIdx));
+```
+
+**Examples:** `ListProjects`, `ListTranslationMemories`
+
+#### Pattern 2: Native SQL with CursorCodec (Optimized)
+
+Use for entities requiring complex queries, joins, or database-specific optimizations.
+
+**When to use:**
+- Complex multi-table queries with JOINs
+- Database-specific optimizations (trigram indexes, window functions)
+- Aggregations or computed fields in results
+- Significant N+1 query risks with JPA
+
+**Implementation:**
+```java
+// Encode cursor using CursorCodec
+String cursor = cursorCodec.encodeManual(sortField, sortValue, id, direction);
+
+// Decode cursor
+CursorCodec.ManualCursorValues values = cursorCodec.decodeManual(cursorString);
+```
+
+**Examples:** `SqliteTranslationUnitRepository`, `PostgresTranslationUnitRepository`
+
+> [!CAUTION]
+> All cursor implementations **MUST** use `CursorCodec` for HMAC signing. Never use plain Base64 encoding—unsigned cursors allow pagination manipulation attacks.
+
+---
+
 ### PostgreSQL Extensions in SaaS Deployments
 
 > [!WARNING]
@@ -259,6 +309,99 @@ This applies to **all extension operators**, not just pg_trgm. Common examples:
 - `pg_trgm`: `%`, `<->` (similarity/distance)
 - `citext`: `=`, `<>` (case-insensitive comparison)
 - `ltree`: `@>`, `<@`, `~` (hierarchy operators)
+
+---
+
+## JDBC Security Guidelines
+
+> [!CAUTION]
+> **ALWAYS use parameterized queries** when executing JDBC queries with user-provided input. Never concatenate user input directly into SQL strings.
+
+### Correct Pattern
+
+```java
+// Use ? placeholders and pass params separately
+String sql = "SELECT * FROM users WHERE name LIKE ? AND status = ?";
+List<Object> params = List.of("%" + searchTerm + "%", status);
+jdbc.queryForList(sql, params.toArray());
+```
+
+### Incorrect Patterns (NEVER DO THIS)
+
+```java
+// ❌ String concatenation with escaping is fragile
+String pattern = "%" + term.replace("'", "''") + "%";
+String sql = "SELECT * FROM users WHERE name LIKE '" + pattern + "'";
+
+// ❌ Direct user input in SQL
+String sql = "SELECT * FROM users WHERE id = " + userId;
+```
+
+### SearchClause Pattern for Complex Queries
+
+When building dynamic WHERE clauses with user input, use the `SearchClause` pattern:
+
+```java
+private record SearchClause(String sql, List<Object> params) {
+  static SearchClause empty() {
+    return new SearchClause("", List.of());
+  }
+}
+
+private SearchClause buildSearchClause(Query query) {
+  List<String> conditions = new ArrayList<>();
+  List<Object> params = new ArrayList<>();
+  
+  if (query.search() != null) {
+    conditions.add("LOWER(name) LIKE ?");
+    params.add("%" + query.search().toLowerCase() + "%");
+  }
+  
+  String sql = conditions.isEmpty() ? "" 
+      : " AND (" + String.join(" OR ", conditions) + ")";
+  return new SearchClause(sql, params);
+}
+```
+
+This ensures SQL injection protection while maintaining flexible query building.
+
+---
+
+## Transaction Guidelines
+
+### Use Case Transactions
+
+> [!IMPORTANT]
+> **All write/command use cases MUST have `@Transactional`** at the class level, even if they currently make only one database call. This ensures atomicity when the use case is later extended with validation or additional operations.
+
+```java
+@Service
+@Transactional("editorTransactionManager")  // Required qualifier for desktop multi-PU
+public class CreateProject {
+  public ProjectSummary execute(CreateProjectCommand command) {
+    // Even with one call, @Transactional prevents issues when adding
+    // validation queries or related entity saves later
+    Project project = repository.save(command.toEntity());
+    return ProjectSummary.from(project);
+  }
+}
+```
+
+> [!CAUTION]
+> In the **desktop bundle** with multiple persistence units, you MUST specify the transaction manager name:
+> - Editor service use cases: `@Transactional("editorTransactionManager")`
+> - TM service use cases: `@Transactional("tmTransactionManager")`
+>
+> Without the qualifier, Spring cannot determine which transaction manager to use and the application will fail to start.
+
+### When @Transactional is NOT needed
+
+- **Read-only use cases** (queries, listings) - Spring Data handles transaction boundaries
+- **Use cases that only delegate** to a single repository method without additional logic
+
+### Transaction Propagation
+
+The default `REQUIRED` propagation is correct for most use cases. If a use case calls another use case, they will share the same transaction.
 
 ---
 
