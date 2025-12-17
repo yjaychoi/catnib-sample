@@ -3,11 +3,8 @@ package com.catnib.poc.editor.api.rest.event;
 import com.catnib.poc.editor.dto.event.LastEventInfo;
 import com.catnib.poc.editor.usecase.event.GetLastEvent;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 
 @EventRestController
@@ -29,11 +26,7 @@ public class GetLastEventController {
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
-        description = "Last event retrieved (may have null fields if no event received)",
-        content =
-            @Content(
-                mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = LastEventInfo.class)))
+        description = "Last event retrieved (may have null fields if no event received)")
   })
   @GetMapping("/last")
   LastEventInfo last() {

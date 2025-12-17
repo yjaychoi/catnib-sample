@@ -30,13 +30,7 @@ public class CreateTranslationMemoryController {
       summary = "Create a new translation memory",
       description = "Creates a new translation memory with the specified name and language pair.")
   @ApiResponses({
-    @ApiResponse(
-        responseCode = "201",
-        description = "Translation memory created successfully",
-        content =
-            @Content(
-                mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = TranslationMemorySummary.class))),
+    @ApiResponse(responseCode = "201", description = "Translation memory created successfully"),
     @ApiResponse(
         responseCode = "400",
         description = "Invalid request - validation failed",

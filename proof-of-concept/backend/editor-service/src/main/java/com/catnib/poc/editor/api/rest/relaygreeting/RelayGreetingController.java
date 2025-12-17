@@ -7,10 +7,8 @@ import com.catnib.poc.editor.usecase.relaygreeting.RelayGreeting;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -34,11 +32,7 @@ public class RelayGreetingController {
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
-        description = "Successfully received greeting from TM service",
-        content =
-            @Content(
-                mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = GreetingInfo.class))),
+        description = "Successfully received greeting from TM service"),
     @ApiResponse(
         responseCode = "503",
         description = "TM service unavailable via gRPC",

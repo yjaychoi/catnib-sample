@@ -116,8 +116,13 @@ export interface PageInfo {
   total?: number;
 }
 
-export interface ProjectSeekPage {
+/**
+ * Paginated response using keyset/cursor pagination
+ */
+export interface SeekPageProjectSummary {
+  /** Items in the current page */
   items?: ProjectSummary[];
+  /** Pagination metadata */
   page?: PageInfo;
 }
 
@@ -127,6 +132,18 @@ export interface ProjectSeekPage {
 export interface PublishEventCommand {
   /** Message content to include in the event payload */
   message?: string;
+}
+
+/**
+ * Project summary
+ */
+export interface ProjectSummary {
+  /** When the project was created */
+  createdAt?: string;
+  /** Unique project identifier */
+  id?: string;
+  /** Name of the project */
+  name?: string;
 }
 
 /**
@@ -146,18 +163,6 @@ export interface ErrorResponse {
   message?: string;
   /** When the error occurred (ISO-8601) */
   timestamp?: string;
-}
-
-/**
- * Project summary
- */
-export interface ProjectSummary {
-  /** When the project was created */
-  createdAt?: string;
-  /** Unique project identifier */
-  id?: string;
-  /** Name of the project */
-  name?: string;
 }
 
 /**
@@ -182,7 +187,7 @@ export interface CreateProjectCommand {
  */
 export const getApiV1Projects = (
     params?: GetApiV1ProjectsParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<ProjectSeekPage>> => {
+ ): Promise<AxiosResponse<SeekPageProjectSummary>> => {
     
     return axios.default.get(
       `/api/v1/projects`,{

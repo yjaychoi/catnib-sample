@@ -208,13 +208,39 @@ export interface PageInfo {
   total?: number;
 }
 
-export interface TranslationUnitSeekPage {
+/**
+ * Paginated response using keyset/cursor pagination
+ */
+export interface SeekPageTranslationUnitSummary {
+  /** Items in the current page */
   items?: TranslationUnitSummary[];
+  /** Pagination metadata */
   page?: PageInfo;
 }
 
-export interface TranslationMemorySeekPage {
+/**
+ * Translation memory summary
+ */
+export interface TranslationMemorySummary {
+  /** When the translation memory was created */
+  createdAt?: string;
+  /** Unique translation memory identifier */
+  id?: string;
+  /** Name of the translation memory */
+  name?: string;
+  /** Source language code (BCP 47 format) */
+  sourceLang?: string;
+  /** Target language codes (BCP 47 format) */
+  targetLangs?: string[];
+}
+
+/**
+ * Paginated response using keyset/cursor pagination
+ */
+export interface SeekPageTranslationMemorySummary {
+  /** Items in the current page */
   items?: TranslationMemorySummary[];
+  /** Pagination metadata */
   page?: PageInfo;
 }
 
@@ -235,22 +261,6 @@ export interface ErrorResponse {
   message?: string;
   /** When the error occurred (ISO-8601) */
   timestamp?: string;
-}
-
-/**
- * Translation memory summary
- */
-export interface TranslationMemorySummary {
-  /** When the translation memory was created */
-  createdAt?: string;
-  /** Unique translation memory identifier */
-  id?: string;
-  /** Name of the translation memory */
-  name?: string;
-  /** Source language code (BCP 47 format) */
-  sourceLang?: string;
-  /** Target language codes (BCP 47 format) */
-  targetLangs?: string[];
 }
 
 /**
@@ -286,7 +296,7 @@ export interface CreateTranslationMemoryCommand {
  */
 export const getApiV1TranslationMemories = (
     params?: GetApiV1TranslationMemoriesParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<TranslationMemorySeekPage>> => {
+ ): Promise<AxiosResponse<SeekPageTranslationMemorySummary>> => {
     
     return axios.default.get(
       `/api/v1/translation-memories`,{
@@ -405,7 +415,7 @@ export const useCreateApiV1TranslationMemory = <TError = AxiosError<ErrorRespons
 export const getApiV1TranslationUnits = (
     tmId: string,
     params?: GetApiV1TranslationUnitsParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<TranslationUnitSeekPage>> => {
+ ): Promise<AxiosResponse<SeekPageTranslationUnitSummary>> => {
     
     return axios.default.get(
       `/api/v1/translation-memories/${tmId}/translation-units`,{
@@ -471,7 +481,7 @@ export const useGetApiV1TranslationUnits = <TData = Awaited<ReturnType<typeof ge
 export const locateApiV1TranslationUnit = (
     tmId: string,
     params: LocateApiV1TranslationUnitParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<TranslationUnitSeekPage>> => {
+ ): Promise<AxiosResponse<SeekPageTranslationUnitSummary>> => {
     
     return axios.default.get(
       `/api/v1/translation-memories/${tmId}/translation-units/locate`,{

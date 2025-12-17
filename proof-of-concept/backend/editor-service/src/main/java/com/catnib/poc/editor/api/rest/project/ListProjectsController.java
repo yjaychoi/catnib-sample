@@ -8,12 +8,9 @@ import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.project.ListProjects;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -34,13 +31,7 @@ public class ListProjectsController {
           "Lists all projects with keyset pagination. Supports sorting, filtering by name,"
               + " and cursor-based navigation for efficient scrolling through large result sets.")
   @ApiResponses({
-    @ApiResponse(
-        responseCode = "200",
-        description = "Successfully retrieved projects",
-        content =
-            @Content(
-                mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ProjectSeekPage.class)))
+    @ApiResponse(responseCode = "200", description = "Successfully retrieved projects")
   })
   @GetMapping
   SeekPage<ProjectSummary> list(
@@ -63,7 +54,4 @@ public class ListProjectsController {
     ListProjectsQuery query = new ListProjectsQuery(sort, dir, limit, cursor, search, includeTotal);
     return listProjects.execute(query);
   }
-
-  /** Type alias for OpenAPI documentation. */
-  private record ProjectSeekPage(java.util.List<ProjectSummary> items, SeekPage.PageInfo page) {}
 }

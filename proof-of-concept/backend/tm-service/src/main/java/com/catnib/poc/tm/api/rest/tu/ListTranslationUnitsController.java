@@ -8,14 +8,11 @@ import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.usecase.tu.ListTranslationUnits;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,13 +32,7 @@ public class ListTranslationUnitsController {
       summary = "List translation units",
       description = "Lists all translation units in a translation memory with keyset pagination.")
   @ApiResponses({
-    @ApiResponse(
-        responseCode = "200",
-        description = "Successfully retrieved translation units",
-        content =
-            @Content(
-                mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = TranslationUnitSeekPage.class)))
+    @ApiResponse(responseCode = "200", description = "Successfully retrieved translation units")
   })
   @GetMapping
   SeekPage<TranslationUnitSummary> list(
@@ -67,8 +58,4 @@ public class ListTranslationUnitsController {
             sort, dir, limit, cursor, search, searchTargets, includeTotal);
     return listTranslationUnits.execute(tmId, query);
   }
-
-  /** Type alias for OpenAPI documentation. */
-  private record TranslationUnitSeekPage(
-      List<TranslationUnitSummary> items, SeekPage.PageInfo page) {}
 }

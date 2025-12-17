@@ -36,8 +36,7 @@ ext {
     versions = [
         grpc: '1.74.0',
         protobuf: '4.26.0',
-        flyway: '11.18.0',
-        springdoc: '2.2.0'
+        springdoc: '3.0.0'
     ]
 }
 ```

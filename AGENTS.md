@@ -34,6 +34,25 @@ OpenAPI annotations (`@Tag`, `@Operation`, `@Schema`) are the **single source of
 
 **Rule:** If a class has `@Tag` or `@Schema`, do NOT add Javadocs.
 
+### Minimal Controller Annotations
+
+For standard success responses (200 OK), rely on the return type reflection. **Do NOT** manually specify `@Content` or `@Schema` unless strictly necessary (e.g., for error responses or when the return type is generic/ambiguous).
+
+**Correct (Minimal):**
+```java
+@ApiResponse(responseCode = "200", description = "Successfully retrieved project")
+@GetMapping("/{id}")
+ProjectDetails get(@PathVariable UUID id) { ... }
+```
+
+**Incorrect (Redundant):**
+```java
+@ApiResponse(responseCode = "200", description = "...", 
+    content = @Content(schema = @Schema(implementation = ProjectDetails.class))) // ❌ Redundant
+@GetMapping("/{id}")
+ProjectDetails get(@PathVariable UUID id) { ... }
+```
+
 ### Domain Entity Template
 
 Domain entities are the **most important** to document. Use this structure:

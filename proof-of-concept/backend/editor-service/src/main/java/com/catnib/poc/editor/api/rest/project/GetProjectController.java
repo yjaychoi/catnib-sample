@@ -28,13 +28,7 @@ public class GetProjectController {
       summary = "Get a project by ID",
       description = "Retrieves a single project by its unique identifier.")
   @ApiResponses({
-    @ApiResponse(
-        responseCode = "200",
-        description = "Successfully retrieved project",
-        content =
-            @Content(
-                mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ProjectSummary.class))),
+    @ApiResponse(responseCode = "200", description = "Successfully retrieved project"),
     @ApiResponse(
         responseCode = "404",
         description = "Project not found",

@@ -30,13 +30,7 @@ public class CreateProjectController {
       summary = "Create a new project",
       description = "Creates a new project with the specified name.")
   @ApiResponses({
-    @ApiResponse(
-        responseCode = "201",
-        description = "Project created successfully",
-        content =
-            @Content(
-                mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ProjectSummary.class))),
+    @ApiResponse(responseCode = "201", description = "Project created successfully"),
     @ApiResponse(
         responseCode = "400",
         description = "Invalid request - validation failed",

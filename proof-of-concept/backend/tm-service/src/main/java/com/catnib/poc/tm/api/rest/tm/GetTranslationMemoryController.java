@@ -28,13 +28,7 @@ public class GetTranslationMemoryController {
       summary = "Get a translation memory by ID",
       description = "Retrieves a single translation memory by its unique identifier.")
   @ApiResponses({
-    @ApiResponse(
-        responseCode = "200",
-        description = "Successfully retrieved translation memory",
-        content =
-            @Content(
-                mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = TranslationMemorySummary.class))),
+    @ApiResponse(responseCode = "200", description = "Successfully retrieved translation memory"),
     @ApiResponse(
         responseCode = "404",
         description = "Translation memory not found",
