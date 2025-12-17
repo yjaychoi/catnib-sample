@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.infrastructure.persistence.sqlite;
 
 import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.jdbc.RowValueExtractor;
 import com.catnib.poc.common.pagination.CursorCodec;
 import com.catnib.poc.common.pagination.SeekPage;
 import com.catnib.poc.common.pagination.SortDirection;
@@ -11,7 +12,6 @@ import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortFie
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.dto.tu.TranslationUnitVariantSummary;
 import jakarta.persistence.EntityManager;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -19,6 +19,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -53,7 +54,6 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
   }
 
   @Override
-  @SuppressWarnings("NullAway") // JdbcTemplate returns nullable values which we handle
   public SeekPage<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query) {
     int limit = query.effectiveLimit();
     TranslationUnitSortField sortField = query.effectiveSort();
@@ -90,7 +90,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
         """
             .formatted(whereClause, sortColumn, sortDir, sortDir, limit + 1);
 
-    List<Map<String, Object>> rows = jdbc.queryForList(sql, params.toArray());
+    List<Map<String, @Nullable Object>> rows = jdbc.queryForList(sql, params.toArray());
 
     boolean hasMore = rows.size() > limit;
     if (hasMore) {
@@ -106,7 +106,10 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
               + tmIdHex
               + "'"
               + searchClause.sql();
-      total = jdbc.queryForObject(countSql, Long.class, searchClause.params().toArray());
+      total =
+          Objects.requireNonNull(
+              jdbc.queryForObject(countSql, Long.class, searchClause.params().toArray()),
+              "COUNT(*) must return a value");
     }
 
     // Build cursors from last/first items
@@ -130,7 +133,6 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
   }
 
   @Override
-  @SuppressWarnings("NullAway") // JdbcTemplate returns nullable values which we handle
   public SeekPage<TranslationUnitSummary> locateByTm(
       UUID tmId, UUID anchorId, ListTranslationUnitsQuery query) {
     int limit = query.effectiveLimit();
@@ -169,14 +171,16 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
         """
             .formatted(tmIdHex, sortColumn, sortDir, sortDir, limit, offset);
 
-    List<Map<String, Object>> rows = jdbc.queryForList(sql);
+    List<Map<String, @Nullable Object>> rows = jdbc.queryForList(sql);
     List<TranslationUnitSummary> items = buildSummaries(rows);
 
     Long total =
         query.effectiveIncludeTotal()
-            ? jdbc.queryForObject(
-                "SELECT COUNT(*) FROM translation_units WHERE tm_id = X'" + tmIdHex + "'",
-                Long.class)
+            ? Objects.requireNonNull(
+                jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM translation_units WHERE tm_id = X'" + tmIdHex + "'",
+                    Long.class),
+                "COUNT(*) must return a value")
             : null;
 
     return SeekPage.of(items, limit, total, null, null);
@@ -186,7 +190,6 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
 
   private record CursorValues(@Nullable Object sortValue, UUID id) {}
 
-  @SuppressWarnings("NullAway") // Nullable sortValue is valid for cursor decoding
   private @Nullable CursorValues decodeCursor(@Nullable String cursor) {
     if (cursor == null || cursor.isBlank()) {
       return null;
@@ -276,13 +279,17 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     return new SearchClause(sql, params);
   }
 
-  @SuppressWarnings("NullAway") // SQL results are non-null due to query structure
-  private List<TranslationUnitSummary> buildSummaries(List<Map<String, Object>> rows) {
+  private List<TranslationUnitSummary> buildSummaries(List<Map<String, @Nullable Object>> rows) {
     if (rows.isEmpty()) {
       return List.of();
     }
 
-    List<UUID> tuIds = rows.stream().map(row -> bytesToUuid((byte[]) row.get("id"))).toList();
+    List<UUID> tuIds =
+        rows.stream()
+            .map(
+                (Map<String, @Nullable Object> row) ->
+                    RowValueExtractor.requireUuidFromBytes(row, "id"))
+            .toList();
 
     // Fetch variants
     Map<UUID, Set<TranslationUnitVariantSummary>> variantsByTu = new HashMap<>();
@@ -304,50 +311,24 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
 
     return rows.stream()
         .map(
-            row -> {
-              UUID id = bytesToUuid((byte[]) row.get("id"));
-              UUID tmId = bytesToUuid((byte[]) row.get("tm_id"));
-              Object createdAt = row.get("created_at");
-              Instant instant = null;
-              if (createdAt != null) {
-                if (createdAt instanceof Timestamp ts) {
-                  instant = ts.toInstant();
-                } else if (createdAt instanceof Long epoch) {
-                  instant = Instant.ofEpochMilli(epoch);
-                } else if (createdAt instanceof String str) {
-                  instant = Instant.parse(str);
-                }
-              }
+            (Map<String, @Nullable Object> row) -> {
+              UUID id = RowValueExtractor.requireUuidFromBytes(row, "id");
+              UUID tmId = RowValueExtractor.requireUuidFromBytes(row, "tm_id");
+              String sourceLang = RowValueExtractor.requireString(row, "source_lang");
+              String sourceSeg = RowValueExtractor.requireString(row, "source_seg");
+              @Nullable Instant createdAt = RowValueExtractor.getInstant(row, "created_at");
               return new TranslationUnitSummary(
                   id,
                   tmId,
-                  (String) row.get("source_lang"),
-                  (String) row.get("source_seg"),
+                  sourceLang,
+                  sourceSeg,
                   variantsByTu.getOrDefault(id, Set.of()),
-                  instant);
+                  createdAt);
             })
         .toList();
   }
 
   private String uuidToHex(UUID uuid) {
     return uuid.toString().replace("-", "");
-  }
-
-  private UUID bytesToUuid(byte[] bytes) {
-    StringBuilder sb = new StringBuilder();
-    for (byte b : bytes) {
-      sb.append(String.format("%02x", b));
-    }
-    String hex = sb.toString();
-    return UUID.fromString(
-        hex.substring(0, 8)
-            + "-"
-            + hex.substring(8, 12)
-            + "-"
-            + hex.substring(12, 16)
-            + "-"
-            + hex.substring(16, 20)
-            + "-"
-            + hex.substring(20, 32));
   }
 }

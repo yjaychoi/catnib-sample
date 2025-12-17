@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.infrastructure.persistence.postgresql;
 
 import com.catnib.poc.common.SaasCondition;
+import com.catnib.poc.common.jdbc.RowValueExtractor;
 import com.catnib.poc.common.pagination.CursorCodec;
 import com.catnib.poc.common.pagination.SeekPage;
 import com.catnib.poc.common.pagination.SortDirection;
@@ -11,13 +12,14 @@ import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortFie
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.dto.tu.TranslationUnitVariantSummary;
 import jakarta.persistence.EntityManager;
-import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -49,7 +51,6 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
   }
 
   @Override
-  @SuppressWarnings("NullAway") // JdbcTemplate returns nullable values which we handle
   public SeekPage<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query) {
     int limit = query.effectiveLimit();
     TranslationUnitSortField sortField = query.effectiveSort();
@@ -89,7 +90,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
 
     params.add(limit + 1);
 
-    List<Map<String, Object>> rows = jdbc.queryForList(sql, params.toArray());
+    List<Map<String, @Nullable Object>> rows = jdbc.queryForList(sql, params.toArray());
 
     boolean hasMore = rows.size() > limit;
     if (hasMore) {
@@ -105,7 +106,10 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
       List<Object> countParams = new ArrayList<>();
       countParams.add(tmId);
       countParams.addAll(searchClause.params());
-      total = jdbc.queryForObject(countSql, Long.class, countParams.toArray());
+      total =
+          Objects.requireNonNull(
+              jdbc.queryForObject(countSql, Long.class, countParams.toArray()),
+              "COUNT(*) must return a value");
     }
 
     // Build cursors from last/first items
@@ -129,7 +133,6 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
   }
 
   @Override
-  @SuppressWarnings("NullAway") // JdbcTemplate returns nullable values which we handle
   public SeekPage<TranslationUnitSummary> locateByTm(
       UUID tmId, UUID anchorId, ListTranslationUnitsQuery query) {
     int limit = query.effectiveLimit();
@@ -165,13 +168,15 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
         """
             .formatted(sortColumn, sortDir, sortDir);
 
-    List<Map<String, Object>> rows = jdbc.queryForList(sql, tmId, limit, offset);
+    List<Map<String, @Nullable Object>> rows = jdbc.queryForList(sql, tmId, limit, offset);
     List<TranslationUnitSummary> items = buildSummaries(rows);
 
     Long total =
         query.effectiveIncludeTotal()
-            ? jdbc.queryForObject(
-                "SELECT COUNT(*) FROM translation_units WHERE tm_id = ?", Long.class, tmId)
+            ? Objects.requireNonNull(
+                jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM translation_units WHERE tm_id = ?", Long.class, tmId),
+                "COUNT(*) must return a value")
             : null;
 
     return SeekPage.of(items, limit, total, null, null);
@@ -181,7 +186,6 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
 
   private record CursorValues(@Nullable Object sortValue, UUID id) {}
 
-  @SuppressWarnings("NullAway") // Nullable sortValue is valid for cursor decoding
   private @Nullable CursorValues decodeCursor(@Nullable String cursor) {
     if (cursor == null || cursor.isBlank()) {
       return null;
@@ -259,13 +263,15 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     return new SearchClause(sql, params);
   }
 
-  @SuppressWarnings("NullAway") // SQL results are non-null due to query structure
-  private List<TranslationUnitSummary> buildSummaries(List<Map<String, Object>> rows) {
+  private List<TranslationUnitSummary> buildSummaries(List<Map<String, @Nullable Object>> rows) {
     if (rows.isEmpty()) {
       return List.of();
     }
 
-    List<UUID> tuIds = rows.stream().map(row -> UUID.fromString(row.get("id").toString())).toList();
+    List<UUID> tuIds =
+        rows.stream()
+            .map((Map<String, @Nullable Object> row) -> RowValueExtractor.requireUuid(row, "id"))
+            .toList();
 
     // Fetch variants using IN clause for better compatibility
     Map<UUID, Set<TranslationUnitVariantSummary>> variantsByTu = new HashMap<>();
@@ -298,16 +304,19 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
 
     return rows.stream()
         .map(
-            row -> {
-              UUID id = UUID.fromString(row.get("id").toString());
-              Timestamp ts = (Timestamp) row.get("created_at");
+            (Map<String, @Nullable Object> row) -> {
+              UUID id = RowValueExtractor.requireUuid(row, "id");
+              UUID tmId = RowValueExtractor.requireUuid(row, "tm_id");
+              String sourceLang = RowValueExtractor.requireString(row, "source_lang");
+              String sourceSeg = RowValueExtractor.requireString(row, "source_seg");
+              @Nullable Instant createdAt = RowValueExtractor.getInstant(row, "created_at");
               return new TranslationUnitSummary(
                   id,
-                  UUID.fromString(row.get("tm_id").toString()),
-                  (String) row.get("source_lang"),
-                  (String) row.get("source_seg"),
+                  tmId,
+                  sourceLang,
+                  sourceSeg,
                   variantsByTu.getOrDefault(id, Set.of()),
-                  ts != null ? ts.toInstant() : null);
+                  createdAt);
             })
         .toList();
   }
