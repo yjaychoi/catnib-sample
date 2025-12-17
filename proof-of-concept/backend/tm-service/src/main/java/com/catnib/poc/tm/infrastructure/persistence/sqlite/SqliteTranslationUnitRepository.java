@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -42,7 +43,9 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
 
   private final JdbcTemplate jdbc;
 
-  public SqliteTranslationUnitRepository(EntityManager em, DataSource dataSource) {
+  public SqliteTranslationUnitRepository(
+      @Qualifier("tmEntityManager") EntityManager em,
+      @Qualifier("tmDataSource") DataSource dataSource) {
     super(TranslationUnit.class, em);
     this.jdbc = new JdbcTemplate(dataSource);
   }

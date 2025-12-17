@@ -30,32 +30,192 @@ export type GetApiV1GrpcHelloParams = {
 name?: string;
 };
 
-export type SearchApiV1ProjectsParams = {
+export type LocateApiV1TranslationUnitDir = typeof LocateApiV1TranslationUnitDir[keyof typeof LocateApiV1TranslationUnitDir];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const LocateApiV1TranslationUnitDir = {
+  ASC: 'ASC',
+  DESC: 'DESC',
+} as const;
+
+export type LocateApiV1TranslationUnitSort = typeof LocateApiV1TranslationUnitSort[keyof typeof LocateApiV1TranslationUnitSort];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const LocateApiV1TranslationUnitSort = {
+  SOURCE_SEG: 'SOURCE_SEG',
+  CREATED_AT: 'CREATED_AT',
+} as const;
+
+export type LocateApiV1TranslationUnitParams = {
 /**
- * Search query for fuzzy name matching
+ * ID of the translation unit to locate
  */
-q: string;
+id: string;
+/**
+ * Field to sort by
+ */
+sort?: LocateApiV1TranslationUnitSort;
+/**
+ * Sort direction
+ */
+dir?: LocateApiV1TranslationUnitDir;
+/**
+ * Window size around the located item
+ */
+limit?: number;
+/**
+ * Search terms
+ */
+search?: string[];
+/**
+ * Fields to search
+ */
+searchTargets?: string[];
+/**
+ * Include total count in response
+ */
+includeTotal?: boolean;
 };
 
-export type SearchApiV1TranslationMemoriesParams = {
+export type GetApiV1TranslationUnitsDir = typeof GetApiV1TranslationUnitsDir[keyof typeof GetApiV1TranslationUnitsDir];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const GetApiV1TranslationUnitsDir = {
+  ASC: 'ASC',
+  DESC: 'DESC',
+} as const;
+
+export type GetApiV1TranslationUnitsSort = typeof GetApiV1TranslationUnitsSort[keyof typeof GetApiV1TranslationUnitsSort];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const GetApiV1TranslationUnitsSort = {
+  SOURCE_SEG: 'SOURCE_SEG',
+  CREATED_AT: 'CREATED_AT',
+} as const;
+
+export type GetApiV1TranslationUnitsParams = {
 /**
- * Search query for fuzzy name matching
+ * Field to sort by
  */
-q: string;
+sort?: GetApiV1TranslationUnitsSort;
+/**
+ * Sort direction
+ */
+dir?: GetApiV1TranslationUnitsDir;
+/**
+ * Maximum items per page (1-200)
+ */
+limit?: number;
+/**
+ * Cursor for pagination
+ */
+cursor?: string;
+/**
+ * Search terms
+ */
+search?: string[];
+/**
+ * Fields to search (SOURCE_SEG or target lang codes)
+ */
+searchTargets?: string[];
+/**
+ * Include total count in response
+ */
+includeTotal?: boolean;
 };
+
+export type GetApiV1ProjectsDir = typeof GetApiV1ProjectsDir[keyof typeof GetApiV1ProjectsDir];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const GetApiV1ProjectsDir = {
+  ASC: 'ASC',
+  DESC: 'DESC',
+} as const;
+
+export type GetApiV1ProjectsSort = typeof GetApiV1ProjectsSort[keyof typeof GetApiV1ProjectsSort];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const GetApiV1ProjectsSort = {
+  NAME: 'NAME',
+  CREATED_AT: 'CREATED_AT',
+} as const;
 
 export type GetApiV1ProjectsParams = {
 /**
- * Filter projects by exact name match
+ * Field to sort by
  */
-name?: string;
+sort?: GetApiV1ProjectsSort;
+/**
+ * Sort direction
+ */
+dir?: GetApiV1ProjectsDir;
+/**
+ * Maximum items per page (1-200)
+ */
+limit?: number;
+/**
+ * Cursor for pagination (from previous response)
+ */
+cursor?: string;
+/**
+ * Search by name substring
+ */
+search?: string;
+/**
+ * Include total count in response
+ */
+includeTotal?: boolean;
 };
+
+export type GetApiV1TranslationMemoriesDir = typeof GetApiV1TranslationMemoriesDir[keyof typeof GetApiV1TranslationMemoriesDir];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const GetApiV1TranslationMemoriesDir = {
+  ASC: 'ASC',
+  DESC: 'DESC',
+} as const;
+
+export type GetApiV1TranslationMemoriesSort = typeof GetApiV1TranslationMemoriesSort[keyof typeof GetApiV1TranslationMemoriesSort];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const GetApiV1TranslationMemoriesSort = {
+  NAME: 'NAME',
+  CREATED_AT: 'CREATED_AT',
+} as const;
 
 export type GetApiV1TranslationMemoriesParams = {
 /**
- * Filter translation memories by exact name match
+ * Field to sort by
  */
-name?: string;
+sort?: GetApiV1TranslationMemoriesSort;
+/**
+ * Sort direction
+ */
+dir?: GetApiV1TranslationMemoriesDir;
+/**
+ * Maximum items per page (1-200)
+ */
+limit?: number;
+/**
+ * Cursor for pagination (from previous response)
+ */
+cursor?: string;
+/**
+ * Search by name substring
+ */
+search?: string;
+/**
+ * Include total count in response
+ */
+includeTotal?: boolean;
 };
 
 /**
@@ -86,6 +246,58 @@ export interface GreetingInfo {
 }
 
 /**
+ * Translation unit variant (target language translation)
+ */
+export interface TranslationUnitVariantSummary {
+  /** Target language code (BCP 47 format) */
+  targetLang?: string;
+  /** Translated segment text */
+  targetSeg?: string;
+}
+
+/**
+ * Translation unit summary with all variants
+ */
+export interface TranslationUnitSummary {
+  /** When the translation unit was created */
+  createdAt?: string;
+  /** Unique translation unit identifier */
+  id?: string;
+  /** Source language code (BCP 47 format) */
+  sourceLang?: string;
+  /** Source segment text */
+  sourceSeg?: string;
+  /** ID of the parent translation memory */
+  tmId?: string;
+  /** Target language translations */
+  variants?: TranslationUnitVariantSummary[];
+}
+
+/**
+ * Pagination metadata
+ */
+export interface PageInfo {
+  /** Requested page size */
+  limit?: number;
+  /** Cursor for the next page (null if no more items) */
+  nextCursor?: string;
+  /** Cursor for the previous page (null if at start) */
+  prevCursor?: string;
+  /** Total count of items (null if not requested) */
+  total?: number;
+}
+
+export interface TranslationUnitSeekPage {
+  items?: TranslationUnitSummary[];
+  page?: PageInfo;
+}
+
+export interface TranslationMemorySeekPage {
+  items?: TranslationMemorySummary[];
+  page?: PageInfo;
+}
+
+/**
  * Command to publish an event to the event bus
  */
 export interface PublishEventCommand {
@@ -103,6 +315,11 @@ export interface ProjectSummary {
   id?: string;
   /** Name of the project */
   name?: string;
+}
+
+export interface ProjectSeekPage {
+  items?: ProjectSummary[];
+  page?: PageInfo;
 }
 
 /**
@@ -148,8 +365,8 @@ export interface TranslationMemorySummary {
   name?: string;
   /** Source language code (BCP 47 format) */
   sourceLang?: string;
-  /** Target language code (BCP 47 format) */
-  targetLang?: string;
+  /** Target language codes (BCP 47 format) */
+  targetLangs?: string[];
 }
 
 /**
@@ -169,11 +386,10 @@ export interface CreateTranslationMemoryCommand {
    */
   sourceLang: string;
   /**
-   * Target language code (BCP 47 format)
-   * @minLength 0
-   * @maxLength 10
+   * Target language codes (BCP 47 format)
+   * @minItems 1
    */
-  targetLang: string;
+  targetLangs: string[];
 }
 
 
@@ -181,12 +397,12 @@ export interface CreateTranslationMemoryCommand {
 
 
 /**
- * Retrieves all translation memories. Optionally filter by exact name match using the 'name' query parameter.
- * @summary List all translation memories
+ * Lists all translation memories with keyset pagination. Supports sorting, filtering by name, and cursor-based navigation for efficient scrolling.
+ * @summary List translation memories
  */
 export const getApiV1TranslationMemories = (
     params?: GetApiV1TranslationMemoriesParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<TranslationMemorySummary[]>> => {
+ ): Promise<AxiosResponse<TranslationMemorySeekPage>> => {
     
     return axios.default.get(
       `/api/v1/translation-memories`,{
@@ -223,7 +439,7 @@ export type GetApiV1TranslationMemoriesQueryResult = NonNullable<Awaited<ReturnT
 export type GetApiV1TranslationMemoriesQueryError = AxiosError<unknown>
 
 /**
- * @summary List all translation memories
+ * @summary List translation memories
  */
 export const useGetApiV1TranslationMemories = <TData = Awaited<ReturnType<typeof getApiV1TranslationMemories>>, TError = AxiosError<unknown>>(
  params?: GetApiV1TranslationMemoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationMemories>>, TError, TData>>, axios?: AxiosRequestConfig}
@@ -299,12 +515,12 @@ export const useCreateApiV1TranslationMemory = <TError = AxiosError<ErrorRespons
     }
     
 /**
- * Retrieves all projects. Optionally filter by exact name match using the 'name' query parameter.
- * @summary List all projects
+ * Lists all projects with keyset pagination. Supports sorting, filtering by name, and cursor-based navigation for efficient scrolling through large result sets.
+ * @summary List projects
  */
 export const getApiV1Projects = (
     params?: GetApiV1ProjectsParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<ProjectSummary[]>> => {
+ ): Promise<AxiosResponse<ProjectSeekPage>> => {
     
     return axios.default.get(
       `/api/v1/projects`,{
@@ -341,7 +557,7 @@ export type GetApiV1ProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof 
 export type GetApiV1ProjectsQueryError = AxiosError<unknown>
 
 /**
- * @summary List all projects
+ * @summary List projects
  */
 export const useGetApiV1Projects = <TData = Awaited<ReturnType<typeof getApiV1Projects>>, TError = AxiosError<unknown>>(
  params?: GetApiV1ProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Projects>>, TError, TData>>, axios?: AxiosRequestConfig}
@@ -473,6 +689,138 @@ export const usePublishApiV1Event = <TError = AxiosError<unknown>,
     }
     
 /**
+ * Lists all translation units in a translation memory with keyset pagination.
+ * @summary List translation units
+ */
+export const getApiV1TranslationUnits = (
+    tmId: string,
+    params?: GetApiV1TranslationUnitsParams, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<TranslationUnitSeekPage>> => {
+    
+    return axios.default.get(
+      `/api/v1/translation-memories/${tmId}/translation-units`,{
+    ...options,
+        params: {...params, ...options?.params},}
+    );
+  }
+
+
+export const getGetApiV1TranslationUnitsQueryKey = (tmId: string,
+    params?: GetApiV1TranslationUnitsParams,) => {
+    return [`/api/v1/translation-memories/${tmId}/translation-units`, ...(params ? [params]: [])] as const;
+    }
+
+    
+export const getGetApiV1TranslationUnitsQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1TranslationUnits>>, TError = AxiosError<unknown>>(tmId: string,
+    params?: GetApiV1TranslationUnitsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationUnits>>, TError, TData>>, axios?: AxiosRequestConfig}
+) => {
+
+const {query: queryOptions, axios: axiosOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1TranslationUnitsQueryKey(tmId,params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1TranslationUnits>>> = ({ signal }) => getApiV1TranslationUnits(tmId,params, { signal, ...axiosOptions });
+
+      
+
+      
+
+   return  { queryKey, queryFn, enabled: !!(tmId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationUnits>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetApiV1TranslationUnitsQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1TranslationUnits>>>
+export type GetApiV1TranslationUnitsQueryError = AxiosError<unknown>
+
+/**
+ * @summary List translation units
+ */
+export const useGetApiV1TranslationUnits = <TData = Awaited<ReturnType<typeof getApiV1TranslationUnits>>, TError = AxiosError<unknown>>(
+ tmId: string,
+    params?: GetApiV1TranslationUnitsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TranslationUnits>>, TError, TData>>, axios?: AxiosRequestConfig}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getGetApiV1TranslationUnitsQueryOptions(tmId,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
+/**
+ * Locates a translation unit by ID and returns a window of items around it. Use this after sort changes to maintain focus on the same item.
+ * @summary Locate translation unit
+ */
+export const locateApiV1TranslationUnit = (
+    tmId: string,
+    params: LocateApiV1TranslationUnitParams, options?: AxiosRequestConfig
+ ): Promise<AxiosResponse<TranslationUnitSeekPage>> => {
+    
+    return axios.default.get(
+      `/api/v1/translation-memories/${tmId}/translation-units/locate`,{
+    ...options,
+        params: {...params, ...options?.params},}
+    );
+  }
+
+
+export const getLocateApiV1TranslationUnitQueryKey = (tmId: string,
+    params: LocateApiV1TranslationUnitParams,) => {
+    return [`/api/v1/translation-memories/${tmId}/translation-units/locate`, ...(params ? [params]: [])] as const;
+    }
+
+    
+export const getLocateApiV1TranslationUnitQueryOptions = <TData = Awaited<ReturnType<typeof locateApiV1TranslationUnit>>, TError = AxiosError<unknown>>(tmId: string,
+    params: LocateApiV1TranslationUnitParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof locateApiV1TranslationUnit>>, TError, TData>>, axios?: AxiosRequestConfig}
+) => {
+
+const {query: queryOptions, axios: axiosOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getLocateApiV1TranslationUnitQueryKey(tmId,params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof locateApiV1TranslationUnit>>> = ({ signal }) => locateApiV1TranslationUnit(tmId,params, { signal, ...axiosOptions });
+
+      
+
+      
+
+   return  { queryKey, queryFn, enabled: !!(tmId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof locateApiV1TranslationUnit>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type LocateApiV1TranslationUnitQueryResult = NonNullable<Awaited<ReturnType<typeof locateApiV1TranslationUnit>>>
+export type LocateApiV1TranslationUnitQueryError = AxiosError<unknown>
+
+/**
+ * @summary Locate translation unit
+ */
+export const useLocateApiV1TranslationUnit = <TData = Awaited<ReturnType<typeof locateApiV1TranslationUnit>>, TError = AxiosError<unknown>>(
+ tmId: string,
+    params: LocateApiV1TranslationUnitParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof locateApiV1TranslationUnit>>, TError, TData>>, axios?: AxiosRequestConfig}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getLocateApiV1TranslationUnitQueryOptions(tmId,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
+/**
  * Retrieves a single translation memory by its unique identifier.
  * @summary Get a translation memory by ID
  */
@@ -533,68 +881,6 @@ export const useGetApiV1TranslationMemory = <TData = Awaited<ReturnType<typeof g
 
 
 /**
- * Searches for translation memories using fuzzy name matching. Uses pg_trgm in PostgreSQL (SaaS mode) or LIKE search in SQLite (Desktop mode).
- * @summary Search translation memories by name
- */
-export const searchApiV1TranslationMemories = (
-    params: SearchApiV1TranslationMemoriesParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<TranslationMemorySummary[]>> => {
-    
-    return axios.default.get(
-      `/api/v1/translation-memories/search`,{
-    ...options,
-        params: {...params, ...options?.params},}
-    );
-  }
-
-
-export const getSearchApiV1TranslationMemoriesQueryKey = (params: SearchApiV1TranslationMemoriesParams,) => {
-    return [`/api/v1/translation-memories/search`, ...(params ? [params]: [])] as const;
-    }
-
-    
-export const getSearchApiV1TranslationMemoriesQueryOptions = <TData = Awaited<ReturnType<typeof searchApiV1TranslationMemories>>, TError = AxiosError<unknown>>(params: SearchApiV1TranslationMemoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchApiV1TranslationMemories>>, TError, TData>>, axios?: AxiosRequestConfig}
-) => {
-
-const {query: queryOptions, axios: axiosOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getSearchApiV1TranslationMemoriesQueryKey(params);
-
-  
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchApiV1TranslationMemories>>> = ({ signal }) => searchApiV1TranslationMemories(params, { signal, ...axiosOptions });
-
-      
-
-      
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchApiV1TranslationMemories>>, TError, TData> & { queryKey: QueryKey }
-}
-
-export type SearchApiV1TranslationMemoriesQueryResult = NonNullable<Awaited<ReturnType<typeof searchApiV1TranslationMemories>>>
-export type SearchApiV1TranslationMemoriesQueryError = AxiosError<unknown>
-
-/**
- * @summary Search translation memories by name
- */
-export const useSearchApiV1TranslationMemories = <TData = Awaited<ReturnType<typeof searchApiV1TranslationMemories>>, TError = AxiosError<unknown>>(
- params: SearchApiV1TranslationMemoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchApiV1TranslationMemories>>, TError, TData>>, axios?: AxiosRequestConfig}
-
-  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
-
-  const queryOptions = getSearchApiV1TranslationMemoriesQueryOptions(params,options)
-
-  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
-
-  query.queryKey = queryOptions.queryKey ;
-
-  return query;
-}
-
-
-
-
-/**
  * Retrieves a single project by its unique identifier.
  * @summary Get a project by ID
  */
@@ -643,68 +929,6 @@ export const useGetApiV1Project = <TData = Awaited<ReturnType<typeof getApiV1Pro
   ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
 
   const queryOptions = getGetApiV1ProjectQueryOptions(id,options)
-
-  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
-
-  query.queryKey = queryOptions.queryKey ;
-
-  return query;
-}
-
-
-
-
-/**
- * Searches for projects using fuzzy name matching. Uses pg_trgm in PostgreSQL (SaaS mode) or LIKE search in SQLite (Desktop mode).
- * @summary Search projects by name
- */
-export const searchApiV1Projects = (
-    params: SearchApiV1ProjectsParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<ProjectSummary[]>> => {
-    
-    return axios.default.get(
-      `/api/v1/projects/search`,{
-    ...options,
-        params: {...params, ...options?.params},}
-    );
-  }
-
-
-export const getSearchApiV1ProjectsQueryKey = (params: SearchApiV1ProjectsParams,) => {
-    return [`/api/v1/projects/search`, ...(params ? [params]: [])] as const;
-    }
-
-    
-export const getSearchApiV1ProjectsQueryOptions = <TData = Awaited<ReturnType<typeof searchApiV1Projects>>, TError = AxiosError<unknown>>(params: SearchApiV1ProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchApiV1Projects>>, TError, TData>>, axios?: AxiosRequestConfig}
-) => {
-
-const {query: queryOptions, axios: axiosOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getSearchApiV1ProjectsQueryKey(params);
-
-  
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchApiV1Projects>>> = ({ signal }) => searchApiV1Projects(params, { signal, ...axiosOptions });
-
-      
-
-      
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchApiV1Projects>>, TError, TData> & { queryKey: QueryKey }
-}
-
-export type SearchApiV1ProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof searchApiV1Projects>>>
-export type SearchApiV1ProjectsQueryError = AxiosError<unknown>
-
-/**
- * @summary Search projects by name
- */
-export const useSearchApiV1Projects = <TData = Awaited<ReturnType<typeof searchApiV1Projects>>, TError = AxiosError<unknown>>(
- params: SearchApiV1ProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchApiV1Projects>>, TError, TData>>, axios?: AxiosRequestConfig}
-
-  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
-
-  const queryOptions = getSearchApiV1ProjectsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -5,8 +5,10 @@ import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -21,7 +23,11 @@ import org.springframework.stereotype.Repository;
 public class PostgresTranslationMemoryRepository
     extends SimpleJpaRepository<TranslationMemory, UUID> implements TranslationMemoryRepository {
 
-  public PostgresTranslationMemoryRepository(EntityManager em) {
+  @SuppressWarnings("unused") // Available for future JdbcTemplate queries
+  private final JdbcTemplate jdbc;
+
+  public PostgresTranslationMemoryRepository(EntityManager em, DataSource dataSource) {
     super(TranslationMemory.class, em);
+    this.jdbc = new JdbcTemplate(dataSource);
   }
 }

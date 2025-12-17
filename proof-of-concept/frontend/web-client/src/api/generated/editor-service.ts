@@ -30,18 +30,49 @@ export type GetApiV1GrpcHelloParams = {
 name?: string;
 };
 
-export type SearchApiV1ProjectsParams = {
-/**
- * Search query for fuzzy name matching
- */
-q: string;
-};
+export type GetApiV1ProjectsDir = typeof GetApiV1ProjectsDir[keyof typeof GetApiV1ProjectsDir];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const GetApiV1ProjectsDir = {
+  ASC: 'ASC',
+  DESC: 'DESC',
+} as const;
+
+export type GetApiV1ProjectsSort = typeof GetApiV1ProjectsSort[keyof typeof GetApiV1ProjectsSort];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const GetApiV1ProjectsSort = {
+  NAME: 'NAME',
+  CREATED_AT: 'CREATED_AT',
+} as const;
 
 export type GetApiV1ProjectsParams = {
 /**
- * Filter projects by exact name match
+ * Field to sort by
  */
-name?: string;
+sort?: GetApiV1ProjectsSort;
+/**
+ * Sort direction
+ */
+dir?: GetApiV1ProjectsDir;
+/**
+ * Maximum items per page (1-200)
+ */
+limit?: number;
+/**
+ * Cursor for pagination (from previous response)
+ */
+cursor?: string;
+/**
+ * Search by name substring
+ */
+search?: string;
+/**
+ * Include total count in response
+ */
+includeTotal?: boolean;
 };
 
 /**
@@ -69,6 +100,25 @@ export interface LastEventInfo {
 export interface GreetingInfo {
   /** Greeting message relayed from the TM service via gRPC */
   message?: string;
+}
+
+/**
+ * Pagination metadata
+ */
+export interface PageInfo {
+  /** Requested page size */
+  limit?: number;
+  /** Cursor for the next page (null if no more items) */
+  nextCursor?: string;
+  /** Cursor for the previous page (null if at start) */
+  prevCursor?: string;
+  /** Total count of items (null if not requested) */
+  total?: number;
+}
+
+export interface ProjectSeekPage {
+  items?: ProjectSummary[];
+  page?: PageInfo;
 }
 
 /**
@@ -127,12 +177,12 @@ export interface CreateProjectCommand {
 
 
 /**
- * Retrieves all projects. Optionally filter by exact name match using the 'name' query parameter.
- * @summary List all projects
+ * Lists all projects with keyset pagination. Supports sorting, filtering by name, and cursor-based navigation for efficient scrolling through large result sets.
+ * @summary List projects
  */
 export const getApiV1Projects = (
     params?: GetApiV1ProjectsParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<ProjectSummary[]>> => {
+ ): Promise<AxiosResponse<ProjectSeekPage>> => {
     
     return axios.default.get(
       `/api/v1/projects`,{
@@ -169,7 +219,7 @@ export type GetApiV1ProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof 
 export type GetApiV1ProjectsQueryError = AxiosError<unknown>
 
 /**
- * @summary List all projects
+ * @summary List projects
  */
 export const useGetApiV1Projects = <TData = Awaited<ReturnType<typeof getApiV1Projects>>, TError = AxiosError<unknown>>(
  params?: GetApiV1ProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Projects>>, TError, TData>>, axios?: AxiosRequestConfig}
@@ -349,68 +399,6 @@ export const useGetApiV1Project = <TData = Awaited<ReturnType<typeof getApiV1Pro
   ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
 
   const queryOptions = getGetApiV1ProjectQueryOptions(id,options)
-
-  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
-
-  query.queryKey = queryOptions.queryKey ;
-
-  return query;
-}
-
-
-
-
-/**
- * Searches for projects using fuzzy name matching. Uses pg_trgm in PostgreSQL (SaaS mode) or LIKE search in SQLite (Desktop mode).
- * @summary Search projects by name
- */
-export const searchApiV1Projects = (
-    params: SearchApiV1ProjectsParams, options?: AxiosRequestConfig
- ): Promise<AxiosResponse<ProjectSummary[]>> => {
-    
-    return axios.default.get(
-      `/api/v1/projects/search`,{
-    ...options,
-        params: {...params, ...options?.params},}
-    );
-  }
-
-
-export const getSearchApiV1ProjectsQueryKey = (params: SearchApiV1ProjectsParams,) => {
-    return [`/api/v1/projects/search`, ...(params ? [params]: [])] as const;
-    }
-
-    
-export const getSearchApiV1ProjectsQueryOptions = <TData = Awaited<ReturnType<typeof searchApiV1Projects>>, TError = AxiosError<unknown>>(params: SearchApiV1ProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchApiV1Projects>>, TError, TData>>, axios?: AxiosRequestConfig}
-) => {
-
-const {query: queryOptions, axios: axiosOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getSearchApiV1ProjectsQueryKey(params);
-
-  
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchApiV1Projects>>> = ({ signal }) => searchApiV1Projects(params, { signal, ...axiosOptions });
-
-      
-
-      
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchApiV1Projects>>, TError, TData> & { queryKey: QueryKey }
-}
-
-export type SearchApiV1ProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof searchApiV1Projects>>>
-export type SearchApiV1ProjectsQueryError = AxiosError<unknown>
-
-/**
- * @summary Search projects by name
- */
-export const useSearchApiV1Projects = <TData = Awaited<ReturnType<typeof searchApiV1Projects>>, TError = AxiosError<unknown>>(
- params: SearchApiV1ProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchApiV1Projects>>, TError, TData>>, axios?: AxiosRequestConfig}
-
-  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
-
-  const queryOptions = getSearchApiV1ProjectsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

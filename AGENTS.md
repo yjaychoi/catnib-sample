@@ -1,6 +1,8 @@
-# Cheat Sheet for Agents: Spring Boot 4 & Java 25
+# Agent Coding Standards & Reference Guide
 
-Purpose: Zero-context reference of Spring Boot 4.0 and Java 25 features. In this repo, legacy apps on Java 21/Spring Boot 3.x are reference only; a new app must target Java 25 + Spring Boot 4.
+Coding conventions, patterns, and reference documentation for AI agents working on this codebase.
+
+**Stack**: Java 25, Spring Boot 4, PostgreSQL (SaaS), SQLite (Desktop)
 
 ---
 
@@ -124,15 +126,9 @@ PostgresEntityRepository / SqliteEntityRepository
 SimpleJpaRepository<Entity, UUID>
 ```
 
-### Why Empty DB-Specific Repositories?
+### Adding a New Entity Repository
 
-Even when an entity doesn't need custom optimized methods yet, we **still create** empty `PostgresXxxRepository` and `SqliteXxxRepository` classes:
-
-1. **Consistent activation**: Spring Data won't instantiate `@NoRepositoryBean` interfaces, so concrete implementations are always required
-2. **Extension point**: Adding optimized `JdbcTemplate` methods later requires no refactoring
-3. **Predictable structure**: Every entity follows the same pattern—no special cases
-
-### Domain Interface Template
+1. **Create domain interface** with `@NoRepositoryBean`:
 
 ```java
 @NoRepositoryBean
@@ -143,20 +139,43 @@ public interface EntityRepository
 }
 ```
 
-### Database Implementation Template
+2. **Create PostgreSQL implementation**:
 
 ```java
 @Repository
-@Conditional(SaasCondition.class)  // or DesktopCondition.class
+@Conditional(SaasCondition.class)
 public class PostgresEntityRepository 
     extends SimpleJpaRepository<Entity, UUID>
     implements EntityRepository {
 
-  public PostgresEntityRepository(EntityManager em) {
-    super(Entity.class, em);
-  }
+  @SuppressWarnings("unused") // For future JdbcTemplate queries
+  private final JdbcTemplate jdbc;
 
-  // Custom JdbcTemplate methods go here
+  public PostgresEntityRepository(EntityManager em, DataSource dataSource) {
+    super(Entity.class, em);
+    this.jdbc = new JdbcTemplate(dataSource);
+  }
+}
+```
+
+3. **Create SQLite implementation** with explicit `@Qualifier` annotations:
+
+```java
+@Repository
+@Conditional(DesktopCondition.class)
+public class SqliteEntityRepository 
+    extends SimpleJpaRepository<Entity, UUID>
+    implements EntityRepository {
+
+  @SuppressWarnings("unused") // For future JdbcTemplate queries
+  private final JdbcTemplate jdbc;
+
+  public SqliteEntityRepository(
+      @Qualifier("editorEntityManager") EntityManager em,  // or "tmEntityManager"
+      @Qualifier("editorDataSource") DataSource dataSource) {  // or "tmDataSource"
+    super(Entity.class, em);
+    this.jdbc = new JdbcTemplate(dataSource);
+  }
 }
 ```
 
@@ -168,12 +187,78 @@ public class PostgresEntityRepository
 | PostgreSQL impl | `infrastructure/persistence/postgresql/PostgresEntityRepository.java` |
 | SQLite impl | `infrastructure/persistence/sqlite/SqliteEntityRepository.java` |
 
+### Why Empty DB-Specific Repositories?
+
+Even when an entity doesn't need custom optimized methods yet, we **still create** `PostgresXxxRepository` and `SqliteXxxRepository` classes:
+
+1. **Consistent activation**: Spring Data won't instantiate `@NoRepositoryBean` interfaces
+2. **Extension point**: Adding optimized `JdbcTemplate` methods later requires no refactoring
+3. **Predictable structure**: Every entity follows the same pattern—no special cases
+
 ### Conditional Activation
 
 - `@Conditional(SaasCondition.class)` → Activates when profile is NOT `desktop`
 - `@Conditional(DesktopCondition.class)` → Activates when profile IS `desktop`
 
 Only one implementation is active at runtime based on the Spring profile.
+
+### Desktop Bundle: Multi-Persistence-Unit Configuration
+
+The desktop bundle runs **both editor-service and tm-service in one JVM** with separate SQLite databases. This requires explicit qualification of `EntityManager` and `DataSource` beans.
+
+**Configuration**: [DesktopPersistenceConfig.java](file:///proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java)
+
+| Bean | Qualifier | Used By |
+|------|-----------|---------|
+| `editorEntityManager` | `@Qualifier("editorEntityManager")` | Editor repositories |
+| `editorDataSource` | `@Qualifier("editorDataSource")` | Editor repositories |
+| `tmEntityManager` | `@Qualifier("tmEntityManager")` | TM repositories |
+| `tmDataSource` | `@Qualifier("tmDataSource")` | TM repositories |
+
+> [!IMPORTANT]
+> SQLite repositories **must** use `@Qualifier` on both `EntityManager` and `DataSource` parameters. Without explicit qualification, Spring injects the wrong beans in the multi-persistence-unit desktop bundle.
+
+### PostgreSQL Extensions in SaaS Deployments
+
+> [!WARNING]
+> PostgreSQL extensions **must** be created in the `public` schema so all service schemas can access them.
+
+When creating extensions like `pg_trgm` in Flyway migrations:
+
+```sql
+-- CORRECT: Extension in public schema, accessible to all service schemas
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+CREATE INDEX idx_name_trgm ON table_name USING GIN (column public.gin_trgm_ops);
+```
+
+```sql
+-- WRONG: Extension created in service schema, other schemas can't use it
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX idx_name_trgm ON table_name USING GIN (column gin_trgm_ops);
+```
+
+Each service runs in its own schema but shares the same PostgreSQL database. Extensions are database-wide, so whichever service migrates first creates the extension. Use `IF NOT EXISTS` to handle race conditions.
+
+#### Using Extension Operators in Queries
+
+> [!CAUTION]
+> When writing SQL queries that use extension operators (like `%` from pg_trgm), you must **schema-qualify the operator** if your current `search_path` doesn't include `public`.
+
+```sql
+-- CORRECT: Schema-qualified operator works regardless of search_path
+SELECT * FROM users WHERE name OPERATOR(public.%) 'search_term';
+
+-- CORRECT: Using similarity function (functions don't need OPERATOR syntax)
+SELECT * FROM users WHERE public.similarity(name, 'search_term') > 0.3;
+
+-- WRONG: Unqualified operator fails if public not in search_path
+SELECT * FROM users WHERE name % 'search_term';
+```
+
+This applies to **all extension operators**, not just pg_trgm. Common examples:
+- `pg_trgm`: `%`, `<->` (similarity/distance)
+- `citext`: `=`, `<>` (case-insensitive comparison)
+- `ltree`: `@>`, `<@`, `~` (hierarchy operators)
 
 ---
 
@@ -764,6 +849,8 @@ java -XX:StartFlightRecording=duration=60s,filename=app.jfr -jar app.jar
 ---
 
 ## How to Use This File
-- Use bullets as a feature/map reference when coding or reviewing.
-- If a Java preview feature is used, enable with `--enable-preview` in compiler and runtime and pin to the JDK minor that supports it.
-- For unknown starter/module names, consult Spring Boot 4.0 release notes; module boundaries changed.
+
+1. **Before modifying code**: Read relevant sections (e.g., repository pattern for persistence, DTO standards for API changes)
+2. **Java preview features**: Enable with `--enable-preview` in compiler and runtime; pin to JDK minor that supports it
+3. **Spring Boot 4 modules**: Consult Spring Boot 4.0 release notes for starter/module names; boundaries changed from Boot 3.x
+4. **Database-specific code**: Follow the repository pattern—always create both PostgreSQL and SQLite implementations

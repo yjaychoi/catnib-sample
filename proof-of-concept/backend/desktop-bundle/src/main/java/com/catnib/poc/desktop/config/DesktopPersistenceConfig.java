@@ -1,5 +1,6 @@
 package com.catnib.poc.desktop.config;
 
+import jakarta.persistence.EntityManager;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,7 +11,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -43,7 +43,6 @@ class DesktopPersistenceConfig {
   }
 
   @Bean
-  @Primary
   DataSource editorDataSource(
       @Qualifier("editorDataSourceProperties") DataSourceProperties properties) {
     return properties.initializeDataSourceBuilder().build();
@@ -68,14 +67,18 @@ class DesktopPersistenceConfig {
   static class EditorJpaConfig {
 
     @Bean
-    @Primary
     LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(
         @Qualifier("editorDataSource") DataSource dataSource, Environment environment) {
       return buildEmf("editor", dataSource, environment, List.of("com.catnib.poc.editor"));
     }
 
     @Bean
-    @Primary
+    EntityManager editorEntityManager(
+        @Qualifier("editorEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
+      return Objects.requireNonNull(emf.getObject()).createEntityManager();
+    }
+
+    @Bean
     JpaTransactionManager editorTransactionManager(
         @Qualifier("editorEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
       return new JpaTransactionManager(Objects.requireNonNull(emf.getObject()));
@@ -93,6 +96,12 @@ class DesktopPersistenceConfig {
     LocalContainerEntityManagerFactoryBean tmEntityManagerFactory(
         @Qualifier("tmDataSource") DataSource dataSource, Environment environment) {
       return buildEmf("tm", dataSource, environment, List.of("com.catnib.poc.tm"));
+    }
+
+    @Bean
+    EntityManager tmEntityManager(
+        @Qualifier("tmEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
+      return Objects.requireNonNull(emf.getObject()).createEntityManager();
     }
 
     @Bean

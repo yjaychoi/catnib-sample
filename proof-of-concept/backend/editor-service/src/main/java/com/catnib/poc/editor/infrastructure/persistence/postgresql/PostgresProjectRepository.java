@@ -5,8 +5,10 @@ import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -21,7 +23,11 @@ import org.springframework.stereotype.Repository;
 public class PostgresProjectRepository extends SimpleJpaRepository<Project, UUID>
     implements ProjectRepository {
 
-  public PostgresProjectRepository(EntityManager em) {
+  @SuppressWarnings("unused") // Available for future JdbcTemplate queries
+  private final JdbcTemplate jdbc;
+
+  public PostgresProjectRepository(EntityManager em, DataSource dataSource) {
     super(Project.class, em);
+    this.jdbc = new JdbcTemplate(dataSource);
   }
 }
