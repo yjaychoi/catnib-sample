@@ -200,6 +200,89 @@ backendProcess = spawn("java", [...]);
 
 ---
 
+## 🆕 New Issues (Identified 2025-12-17)
+
+### 31. **SQL Injection in Translation Unit Repositories**
+
+**Location:** `tm-service/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`, `tm-service/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
+
+**Issue:** Search terms are directly concatenated into SQL without parameterization:
+
+```java
+private String buildSearchWhere(ListTranslationUnitsQuery query) {
+    // ...
+    String pattern = "%" + term.toLowerCase(Locale.ROOT).replace("'", "''") + "%";
+    conditions.add("LOWER(tu.source_seg) LIKE '" + pattern + "'");
+}
+```
+
+**Problem:** While single quotes are escaped, this is a fragile approach vulnerable to edge cases. The keyset cursor values are also not parameterized.
+
+**Fix:** Use parameterized queries for all user-provided input.
+
+---
+
+### 32. **Missing @Transactional on Repository-Saving Use Cases**
+
+**Location:** All use cases that save entities (e.g., `CreateProject`, `CreateTranslationMemory`)
+
+**Issue:** Use cases don't have explicit `@Transactional` annotations:
+
+```java
+@Service
+public class CreateProject {
+    public ProjectSummary execute(CreateProjectCommand command) {
+        Project project = repository.save(command.toEntity());
+        return ProjectSummary.from(project);
+    }
+}
+```
+
+**Problem:** While Spring Data handles transactions at the repository level, composite operations may not be atomic.
+
+**Fix:** Add `@Transactional` to use case methods that perform multiple repository operations or need explicit transaction boundaries.
+
+---
+
+### 33. **Projects List Endpoint Missing Keyset Pagination**
+
+**Location:** `editor-service/api/rest/project/ListProjectsController.java`
+
+**Issue:** Projects list uses keyset pagination with `SeekPage`, but the `ListProjects` use case relies on the standard Spring Data Scroll API while Translation Units have custom native SQL implementation.
+
+**Problem:** Inconsistent pagination implementation between different entities may lead to maintenance issues.
+
+**Fix:** Document the two approaches (Spring Data Scroll vs custom native SQL) and when to use each.
+
+---
+
+### 34. **Cursor Encoding Not Using CursorCodec Consistently**
+
+**Location:** Translation Unit repositories vs Translation Memory list
+
+**Issue:** `SqliteTranslationUnitRepository` and `PostgresTranslationUnitRepository` implement their own Base64 cursor encoding, while `ListTranslationMemories` uses the shared `CursorCodec` with HMAC signing.
+
+**Problem:** Translation Unit cursors are not HMAC-signed, potentially allowing cursor manipulation.
+
+**Fix:** Standardize on `CursorCodec` for all keyset pagination implementations.
+
+---
+
+### 35. **PostgresTranslationUnitRepository Passes UUID Array Incorrectly**
+
+**Location:** `tm-service/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
+
+**Issue:** UUID array is passed to JDBC in a way that may not work with all PostgreSQL JDBC drivers:
+
+```java
+(Object) tuIds.toArray(new UUID[0])
+```
+
+**Problem:** The `ANY(?)` syntax with a raw array may not work correctly. Should use `createArrayOf` for proper array binding.
+
+**Fix:** Use `connection.createArrayOf("uuid", uuids)` for proper PostgreSQL array type handling.
+
+---
 
 ## 📊 Summary Table
 
@@ -208,7 +291,8 @@ backendProcess = spawn("java", [...]);
 | High Priority | 1 | 🟠 Medium-High |
 | Medium Priority | 9 | 🟡 Medium |
 | Minor (Nitpicks) | 3 | 🟢 Low |
-| **Total** | **13** | — |
+| New Issues | 5 | 🟡 Medium |
+| **Total** | **18** | — |
 
 ---
 
@@ -217,9 +301,12 @@ backendProcess = spawn("java", [...]);
 ### Immediate (Before Any Phase 1 Work)
 
 1. Document API versioning strategy (High #6)
+2. Fix SQL injection vulnerabilities in TU repositories (New #31)
 
 ### Short-term (First Week of Phase 1)
 
-2. Add logging configuration
+3. Add logging configuration
+4. Standardize keyset pagination implementation
+5. Add @Transactional annotations to use cases
 
 This detailed analysis should help establish solid conventions before the codebase grows significantly in Phase 1.

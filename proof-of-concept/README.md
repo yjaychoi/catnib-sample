@@ -131,6 +131,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 12. **Generic Exception Handling** — `GlobalExceptionHandler` maps shared `ResourceNotFoundException` to 404s, avoiding entity-specific exception classes
 13. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
 14. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations` (see `AGENTS.md`)
+15. **Keyset Pagination** — `SeekPage` and `CursorCodec` provide cursor-based pagination with HMAC-signed cursors for secure, efficient scrolling
 
 ---
 
@@ -157,6 +158,12 @@ proof-of-concept/
 │   │   │   │   └── KafkaEventBus.java               # @Conditional(SaasCondition.class)
 │   │   │   ├── grpc/
 │   │   │   │   └── GrpcServerNames.java             # In-process server names
+│   │   │   ├── exception/
+│   │   │   │   └── ResourceNotFoundException.java   # Generic 404 exception
+│   │   │   ├── pagination/
+│   │   │   │   ├── SeekPage.java                    # Keyset pagination wrapper
+│   │   │   │   ├── CursorCodec.java                 # HMAC-signed cursor encoding
+│   │   │   │   └── SortDirection.java               # ASC/DESC enum
 │   │   │   └── web/
 │   │   │       ├── ErrorResponse.java               # Standard error format
 │   │   │       └── GlobalExceptionHandler.java      # Exception→HTTP mapping
@@ -175,13 +182,12 @@ proof-of-concept/
 │   │   │   │   │   ├── event/
 │   │   │   │   │   │   ├── GetLastEventController.java
 │   │   │   │   │   │   └── PublishEventController.java
-│   │   │   │   │   ├── hello/
-│   │   │   │   │   │   └── RelayHelloController.java    # /api/v1/grpc/hello
+│   │   │   │   │   └── relaygreeting/
+│   │   │   │   │       └── RelayGreetingController.java # /api/v1/grpc/hello
 │   │   │   │   │   └── project/
 │   │   │   │   │       ├── CreateProjectController.java # /api/v1/projects
 │   │   │   │   │       ├── GetProjectController.java
-│   │   │   │   │       ├── ListProjectsController.java
-│   │   │   │   │       └── SearchProjectsController.java
+│   │   │   │   │       └── ListProjectsController.java
 │   │   │   ├── domain/
 │   │   │   │   └── project/
 │   │   │   │       ├── Project.java                     # JPA entity
@@ -195,8 +201,8 @@ proof-of-concept/
 │   │   │   │   │   └── GreetingInfo.java
 │   │   │   │   └── project/
 │   │   │   │       ├── CreateProjectCommand.java
-│   │   │   │       ├── ProjectSummary.java
-│   │   │   │       └── SearchProjectsQuery.java
+│   │   │   │       ├── ListProjectsQuery.java
+│   │   │   │       └── ProjectSummary.java
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── grpc/
 │   │   │   │   │   ├── GrpcClientConfig.java            # Profile-aware channel
@@ -217,8 +223,7 @@ proof-of-concept/
 │   │   │       └── project/
 │   │   │           ├── CreateProject.java
 │   │   │           ├── GetProject.java
-│   │   │           ├── ListProjects.java
-│   │   │           └── SearchProjects.java
+│   │   │           └── ListProjects.java
 │   │   └── src/main/resources/
 │   │       ├── application.yml                      # SaaS config (default)
 │   │       └── db/migration/
@@ -235,24 +240,34 @@ proof-of-concept/
 │   │   │   │   │   └── hello/
 │   │   │   │   │       └── HelloGrpcHandler.java    # gRPC handler
 │   │   │   │   └── rest/
-│   │   │   │       └── tm/
-│   │   │   │           ├── CreateTranslationMemoryController.java
-│   │   │   │           ├── GetTranslationMemoryController.java
-│   │   │   │           ├── ListTranslationMemoriesController.java
-│   │   │   │           └── SearchTranslationMemoriesController.java
+│   │   │   │       ├── tm/
+│   │   │   │       │   ├── CreateTranslationMemoryController.java
+│   │   │   │       │   ├── GetTranslationMemoryController.java
+│   │   │   │       │   └── ListTranslationMemoriesController.java
+│   │   │   │       └── tu/
+│   │   │   │           ├── ListTranslationUnitsController.java
+│   │   │   │           └── LocateTranslationUnitController.java
 │   │   │   ├── domain/
-│   │   │   │   └── tm/
-│   │   │   │       ├── TranslationMemory.java
-│   │   │   │       ├── TranslationMemoryRepository.java
-│   │   │   │       └── TranslationMemorySpecifications.java
+│   │   │   │   ├── tm/
+│   │   │   │   │   ├── TranslationMemory.java               # Supports multiple target languages
+│   │   │   │   │   ├── TranslationMemoryRepository.java
+│   │   │   │   │   └── TranslationMemorySpecifications.java
+│   │   │   │   └── tu/
+│   │   │   │       ├── TranslationUnit.java
+│   │   │   │       ├── TranslationUnitRepository.java
+│   │   │   │       └── TranslationUnitVariant.java
 │   │   │   ├── dto/
 │   │   │   │   ├── hello/
 │   │   │   │   │   ├── HelloQuery.java
 │   │   │   │   │   └── HelloInfo.java
-│   │   │   │   └── tm/
-│   │   │   │       ├── CreateTranslationMemoryCommand.java
-│   │   │   │       ├── SearchTranslationMemoriesQuery.java
-│   │   │   │       └── TranslationMemorySummary.java
+│   │   │   │   ├── tm/
+│   │   │   │   │   ├── CreateTranslationMemoryCommand.java
+│   │   │   │   │   ├── ListTranslationMemoriesQuery.java
+│   │   │   │   │   └── TranslationMemorySummary.java
+│   │   │   │   └── tu/
+│   │   │   │       ├── ListTranslationUnitsQuery.java
+│   │   │   │       ├── TranslationUnitSummary.java
+│   │   │   │       └── TranslationUnitVariantSummary.java
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── grpc/
 │   │   │   │   │   ├── GrpcServerRunner.java            # @Profile("saas") - network
@@ -263,15 +278,18 @@ proof-of-concept/
 │   │   │   │   │   └── sqlite/
 │   │   │   │   │       └── SqliteTranslationMemoryRepository.java
 │   │   │   │   └── seed/
-│   │   │   │       └── TranslationMemoryDataInitializer.java # Seeds sample TMs
+│   │   │   │       ├── TranslationMemoryDataInitializer.java # Seeds sample TMs
+│   │   │   │       └── TranslationUnitDataInitializer.java   # Seeds sample TUs
 │   │   │   └── usecase/
 │   │   │       ├── hello/
 │   │   │       │   └── RespondToHello.java
-│   │   │       └── tm/
-│   │   │           ├── CreateTranslationMemory.java
-│   │   │           ├── GetTranslationMemory.java
-│   │   │           ├── ListTranslationMemories.java
-│   │   │           └── SearchTranslationMemories.java
+│   │   │       ├── tm/
+│   │   │       │   ├── CreateTranslationMemory.java
+│   │   │       │   ├── GetTranslationMemory.java
+│   │   │       │   └── ListTranslationMemories.java
+│   │   │       └── tu/
+│   │   │           ├── ListTranslationUnits.java
+│   │   │           └── LocateTranslationUnit.java
 │   │   └── src/main/resources/
 │   │       ├── application.yml
 │   │       └── db/migration/
@@ -580,8 +598,11 @@ public class TranslationMemory {
     @Column(name = "source_lang", nullable = false)
     private String sourceLang;  // e.g., "en-US"
     
-    @Column(name = "target_lang", nullable = false)
-    private String targetLang;  // e.g., "ko-KR"
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "translation_memory_target_langs", 
+        joinColumns = @JoinColumn(name = "tm_id"))
+    @Column(name = "target_lang")
+    private Set<String> targetLangs = new HashSet<>();  // e.g., {"ko-KR", "ja-JP"}
     
     @Column(name = "created_at")
     private @Nullable Instant createdAt;
@@ -941,9 +962,11 @@ Each service uses a separate schema:
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/translation-memories` | List all TMs |
-| `GET` | `/api/v1/translation-memories?name=X` | Filter TMs by name |
+| `GET` | `/api/v1/translation-memories` | List all TMs (keyset pagination) |
+| `GET` | `/api/v1/translation-memories/{id}` | Get TM by ID |
 | `POST` | `/api/v1/translation-memories` | Create a TM |
+| `GET` | `/api/v1/translation-memories/{tmId}/translation-units` | List TUs in a TM (keyset pagination) |
+| `GET` | `/api/v1/translation-memories/{tmId}/translation-units/locate?id=X` | Locate a TU and return window around it |
 
 ### gRPC Services
 

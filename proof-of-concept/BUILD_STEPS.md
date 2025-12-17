@@ -20,7 +20,7 @@ Step-by-step instructions for building and running the Phase 0 proof-of-concept.
 proof-of-concept/backend/
 ├── build.gradle              # Root config with centralized versions
 ├── settings.gradle           # Module declarations
-├── common-infrastructure/    # Shared library (EventBus, exceptions, Flyway)
+├── common-infrastructure/    # Shared library (EventBus, exceptions, pagination, Flyway)
 ├── contracts/                # gRPC proto definitions and generated stubs
 ├── editor-service/           # Editor service (projects, gRPC client, use cases)
 ├── tm-service/               # TM service (translation memories, gRPC server, use cases)
@@ -349,11 +349,11 @@ curl http://localhost:8080/api/v1/projects
 
 # Translation memories (desktop bundle on 8085)
 curl http://localhost:8085/api/v1/translation-memories
-# → [{"id":"...","name":"General TM","sourceLang":"en","targetLang":"es",...},...]
+# → {"items":[{"id":"...","name":"English -> Spanish/French","sourceLang":"en","targetLangs":["es","fr"],...}],"page":{"limit":50,...}}
 
 # Translation memories (SaaS TM on 8081)
 curl http://localhost:8081/api/v1/translation-memories
-# → [{"id":"...","name":"General TM","sourceLang":"en","targetLang":"es",...},...]
+# → {"items":[{"id":"...","name":"English -> Spanish/French","sourceLang":"en","targetLangs":["es","fr"],...}],"page":{"limit":50,...}}
 
 # gRPC probe (editor → TM via gRPC)
 curl "http://localhost:8085/api/v1/grpc/hello?name=test"
