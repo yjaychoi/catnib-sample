@@ -1,7 +1,5 @@
 package com.catnib.poc.editor.api.rest.relaygreeting;
 
-import com.catnib.poc.contracts.HelloRequest;
-import com.catnib.poc.contracts.HelloResponse;
 import com.catnib.poc.editor.dto.relaygreeting.GreetingInfo;
 import com.catnib.poc.editor.usecase.relaygreeting.RelayGreeting;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,8 +41,6 @@ public class RelayGreetingController {
       @Parameter(description = "Name to include in the greeting", example = "world")
           @RequestParam(defaultValue = "world")
           String name) {
-    HelloRequest request = HelloRequest.newBuilder().setName(name).build();
-    HelloResponse response = relayGreeting.execute(request);
-    return new GreetingInfo(response.getMessage());
+    return relayGreeting.execute(name);
   }
 }

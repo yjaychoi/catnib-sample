@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.catnib.poc.contracts.HelloRequest;
 import com.catnib.poc.contracts.HelloResponse;
+import com.catnib.poc.editor.dto.relaygreeting.GreetingInfo;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
@@ -22,19 +23,19 @@ class RelayGreetingTest {
 
   @Test
   void execute_returnsLocalGreeting_whenNameIsLocal() {
-    HelloRequest request = HelloRequest.newBuilder().setName("local").build();
+    String name = "local";
 
-    HelloResponse response = relayGreeting.execute(request);
+    GreetingInfo response = relayGreeting.execute(name);
 
-    assertThat(response.getMessage()).isEqualTo("Hello from Editor (Local)");
+    assertThat(response.message()).isEqualTo("Hello from Editor (Local)");
     verify(tmClient, never()).apply(any());
   }
 
   @Test
   void execute_throwsException_whenNameIsError() {
-    HelloRequest request = HelloRequest.newBuilder().setName("error").build();
+    String name = "error";
 
-    assertThatThrownBy(() -> relayGreeting.execute(request))
+    assertThatThrownBy(() -> relayGreeting.execute(name))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("Simulated error");
 
@@ -43,15 +44,16 @@ class RelayGreetingTest {
 
   @Test
   void execute_relaysAndEnhancesMessage_whenNormalName() {
-    HelloRequest request = HelloRequest.newBuilder().setName("world").build();
+    String name = "world";
+    HelloRequest request = HelloRequest.newBuilder().setName(name).build();
     HelloResponse tmResponse =
         HelloResponse.newBuilder().setMessage("Hello from TM: world").build();
 
     when(tmClient.apply(request)).thenReturn(tmResponse);
 
-    HelloResponse response = relayGreeting.execute(request);
+    GreetingInfo response = relayGreeting.execute(name);
 
-    assertThat(response.getMessage()).isEqualTo("Hello from TM: world [Relayed via Editor]");
+    assertThat(response.message()).isEqualTo("Hello from TM: world [Relayed via Editor]");
     verify(tmClient).apply(request);
   }
 }
