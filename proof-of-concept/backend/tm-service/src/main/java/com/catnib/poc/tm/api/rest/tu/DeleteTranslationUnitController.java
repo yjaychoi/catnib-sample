@@ -1,46 +1,63 @@
 package com.catnib.poc.tm.api.rest.tu;
 
+import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.dto.tu.DeleteTranslationUnitsCommand;
 import com.catnib.poc.tm.usecase.tu.DeleteTranslationUnits;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
 
 /**
  * REST controller for deleting a single translation unit.
  *
  * <p>Delegates to the bulk deletion use case internally.
  */
-@RestController
-@RequestMapping("/api/v1/translation-memories/{tmId}/translation-units")
-@Tag(name = "Translation Units")
+@TranslationUnitRestController
 public class DeleteTranslationUnitController {
 
   private final DeleteTranslationUnits deleteTranslationUnits;
 
-  public DeleteTranslationUnitController(DeleteTranslationUnits deleteTranslationUnits) {
+  DeleteTranslationUnitController(DeleteTranslationUnits deleteTranslationUnits) {
     this.deleteTranslationUnits = deleteTranslationUnits;
   }
 
-  @DeleteMapping("/{tuId}")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
   @Operation(
+      operationId = "deleteApiV1TranslationUnit",
       summary = "Delete a single translation unit",
       description = "Deletes one translation unit. Internally delegates to the bulk API.")
-  @ApiResponse(responseCode = "204", description = "Translation unit deleted successfully")
-  @ApiResponse(responseCode = "404", description = "Translation memory not found")
-  public void deleteTranslationUnit(
-      @Parameter(description = "Translation memory ID") @PathVariable UUID tmId,
-      @Parameter(description = "Translation unit ID") @PathVariable UUID tuId) {
+  @ApiResponses({
+    @ApiResponse(responseCode = "204", description = "Translation unit deleted successfully"),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Translation memory not found",
+        content =
+            @Content(
+                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class)))
+  })
+  @DeleteMapping("/{tuId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void delete(
+      @Parameter(
+              description = "Translation memory ID",
+              example = "660e8400-e29b-41d4-a716-446655440001")
+          @PathVariable
+          UUID tmId,
+      @Parameter(
+              description = "Translation unit ID",
+              example = "770e8400-e29b-41d4-a716-446655440002")
+          @PathVariable
+          UUID tuId) {
     DeleteTranslationUnitsCommand bulkCommand = new DeleteTranslationUnitsCommand(Set.of(tuId));
     deleteTranslationUnits.execute(tmId, bulkCommand);
   }

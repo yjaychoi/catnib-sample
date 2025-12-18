@@ -118,7 +118,7 @@ cd proof-of-concept/backend
 | Service | HTTP Port | gRPC Port | Database Schema |
 |---------|-----------|-----------|-----------------|
 | Editor Service | 8080 | — | `catnib_editor` |
-| TM Service | 8081 | 9091 | `catnib_tm` |
+| TM Service | 8081 | 50051 | `catnib_tm` |
 
 **SaaS mode configuration:**
 - PostgreSQL database: `catnib_poc` with per-service schemas
@@ -505,7 +505,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 ### "gRPC unavailable"
 
-**In SaaS mode**, ensure TM service is running first (gRPC server on port 9091).
+**In SaaS mode**, ensure TM service is running first (gRPC server on port 50051).
 
 **In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for `In-process gRPC server started with name: tm-service`.
 

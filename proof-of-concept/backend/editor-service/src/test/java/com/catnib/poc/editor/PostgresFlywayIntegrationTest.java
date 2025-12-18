@@ -49,10 +49,13 @@ class PostgresFlywayIntegrationTest {
     registry.add("spring.datasource.username", postgres::getUsername);
     registry.add("spring.datasource.password", postgres::getPassword);
     registry.add("spring.flyway.schemas", () -> "catnib_editor");
-    registry.add("spring.datasource.hikari.schema", () -> "catnib_editor");
+    registry.add("spring.flyway.create-schemas", () -> true);
+    registry.add(
+        "spring.datasource.hikari.connection-init-sql",
+        () -> "SET search_path TO catnib_editor, public");
     // Disable gRPC client (not needed for this test)
     registry.add("tm.grpc.host", () -> "localhost");
-    registry.add("tm.grpc.port", () -> 9999);
+    registry.add("tm.grpc.port", () -> 50051);
   }
 
   @LocalServerPort private int port;

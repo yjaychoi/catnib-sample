@@ -9,7 +9,7 @@ Implementation of in-process gRPC transport for the desktop bundle, enabling int
 
 ## Problem Statement
 
-The `desktop-bundle` integrates both `editor-service` and `tm-service` into a single JVM. However, the existing gRPC implementation used network transport (`localhost:9091`), which:
+The `desktop-bundle` integrates both `editor-service` and `tm-service` into a single JVM. However, the existing gRPC implementation used network transport (`localhost:50051`), which:
 
 1. **Failed in desktop mode** — No TM service process running to accept connections
 2. **Required port allocation** — Risk of conflicts with other applications
@@ -36,8 +36,8 @@ graph TB
     subgraph "SaaS Mode"
         direction LR
         EC2[Editor Components]
-        NC[Network Channel<br/>localhost:9091]
-        NS[Network Server<br/>port 9091]
+        NC[Network Channel<br/>localhost:50051]
+        NS[Network Server<br/>port 50051]
         TC2[TM Components]
         
         EC2 --> NC -.->|TCP| NS --> TC2
@@ -91,7 +91,7 @@ public class GrpcClientConfig {
     @Bean("tmChannel")
     ManagedChannel tmChannel(Environment environment, 
                              @Value("${tm.grpc.host:localhost}") String host,
-                             @Value("${tm.grpc.port:9091}") int port) {
+                             @Value("${tm.grpc.port:50051}") int port) {
         if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
             return InProcessChannelBuilder.forName(GrpcServerNames.TM_SERVICE)
                 .directExecutor()
@@ -124,7 +124,7 @@ Refactored to accept injected `ManagedChannel` instead of constructing its own.
 
 ```diff
 -@Value("${tm.grpc.host:localhost}") String host
--@Value("${tm.grpc.port:9091}") int port
+-@Value("${tm.grpc.port:50051}") int port
 +@Autowired
 +public TmGrpcClient(@Qualifier("tmChannel") ManagedChannel channel) {
 ```
@@ -235,7 +235,7 @@ InProcessGrpcServerRunner : Shutting down in-process gRPC server: tm-service
 ### SaaS Mode
 
 ```bash
-# Terminal 1 - TM Service (starts network gRPC server on 9091)
+# Terminal 1 - TM Service (starts network gRPC server on 50051)
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 
 # Terminal 2 - Editor Service (connects via network)
@@ -252,7 +252,7 @@ curl "http://localhost:8080/api/v1/grpc/hello?name=test"
 
 | Aspect | Desktop Mode | SaaS Mode |
 |--------|--------------|-----------|
-| Server | `InProcessServerBuilder.forName("tm-service")` | `ServerBuilder.forPort(9091)` |
+| Server | `InProcessServerBuilder.forName("tm-service")` | `ServerBuilder.forPort(50051)` |
 | Channel | `InProcessChannelBuilder.forName("tm-service")` | `ManagedChannelBuilder.forAddress(host, port)` |
 | Transport | In-memory (same JVM) | TCP (network) |
 | Profile | `@Profile("desktop")` | `@Profile("saas")` |

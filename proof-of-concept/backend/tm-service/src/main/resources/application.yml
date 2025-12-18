@@ -11,7 +11,7 @@ spring:
     username: catnib
     password: secret
     hikari:
-      schema: catnib_tm
+      connection-init-sql: SET search_path TO catnib_tm, public
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     hibernate:
@@ -33,4 +33,4 @@ server:
   port: 8081
 
 grpc:
-  port: 9091
+  port: 50051

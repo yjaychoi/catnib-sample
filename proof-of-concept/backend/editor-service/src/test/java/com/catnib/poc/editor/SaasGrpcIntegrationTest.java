@@ -28,7 +28,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @ActiveProfiles(ProfileNames.SAAS)
 class SaasGrpcIntegrationTest {
 
-  private static final int GRPC_TEST_PORT = 19091;
+  private static final int GRPC_TEST_PORT = 50051;
 
   private static Server grpcServer;
 

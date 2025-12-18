@@ -40,7 +40,7 @@ All launch configurations are in `.vscode/launch.json`.
 | Configuration | Type | Description |
 |---------------|------|-------------|
 | `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (port 8080) |
-| `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (port 8081, gRPC 9091) |
+| `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (port 8081, gRPC 50051) |
 | `PoC: Backend Desktop Bundle` | Java | Debug desktop-bundle with `desktop` profile (port 8085) |
 | `PoC: Web Client (Vite)` | Chrome | Debug React app via Chrome DevTools |
 | `PoC: Electron Main` | Node | Debug Electron main process |
@@ -155,12 +155,12 @@ For testing the distributed microservices architecture.
 2. **Start TM Service first (gRPC server):**
    - Press `F5` → Select **`PoC: TM Service (SaaS)`**
    - Wait for "Started TmServiceApplication"
-   - gRPC server starts on port 9091
+   - gRPC server starts on port 50051
 
 3. **Start Editor Service:**
    - Press `F5` → Select **`PoC: Editor Service (SaaS)`**
    - Wait for "Started EditorServiceApplication"
-   - Connects to TM Service gRPC on port 9091
+   - Connects to TM Service gRPC on port 50051
 
 4. **Start frontend:**
    - Run task: `PoC: Vite (web-client)`
@@ -176,7 +176,7 @@ For testing the distributed microservices architecture.
 
 **Debugging network gRPC:**
 ```
-Browser → Editor:8080/api/v1/grpc/hello → RelayGreetingController → TmGrpcClient → [network:9091] → HelloGrpcHandler
+Browser → Editor:8080/api/v1/grpc/hello → RelayGreetingController → TmGrpcClient → [network:50051] → HelloGrpcHandler
 ```
 
 #### Or Use Compound Configuration
@@ -408,8 +408,8 @@ kill -9 <PID>
 
 **In SaaS mode:**
 - TM service must be running before Editor service
-- Check TM service logs for "gRPC server started on port 9091"
-- Verify no port conflicts on 9091
+- Check TM service logs for "gRPC server started on port 50051"
+- Verify no port conflicts on 50051
 
 **In Desktop mode:**
 - gRPC uses in-process transport (no network ports)

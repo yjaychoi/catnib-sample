@@ -28,7 +28,7 @@ public class GrpcServerRunner implements ApplicationRunner {
   private @Nullable Server server;
 
   public GrpcServerRunner(
-      List<BindableService> grpcServices, @Value("${grpc.port:9091}") int port) {
+      List<BindableService> grpcServices, @Value("${grpc.port:50051}") int port) {
     this.grpcServices = grpcServices;
     this.port = port;
   }

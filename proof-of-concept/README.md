@@ -84,7 +84,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 │  ┌──────────────────┐    ┌──────────────────┐                   │
 │  │  Editor Service  │───▶│   TM Service     │                   │
 │  │  Port 8080       │gRPC│   Port 8081      │                   │
-│  │  REST API        │    │   gRPC :9091     │                   │
+│  │  REST API        │    │   gRPC :50051    │                   │
 │  └────────┬─────────┘    └────────┬─────────┘                   │
 │           │                       │                             │
 │           ├───────────────────────┤                             │
@@ -608,7 +608,7 @@ Translation memory service with gRPC server.
 
 | Profile | HTTP Port | gRPC Port | Database |
 |---------|-----------|-----------|----------|
-| `saas` | 8081 | 9091 | PostgreSQL (`catnib_tm` schema) |
+| `saas` | 8081 | 50051 | PostgreSQL (`catnib_tm` schema) |
 | `desktop` | — | — (in-process) | Via desktop-bundle |
 
 #### Domain Model
@@ -1116,7 +1116,7 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 
 #### "gRPC call failed"
 
-**SaaS mode:** TM service must be running first (port 9091):
+**SaaS mode:** TM service must be running first (port 50051):
 ```bash
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 ```

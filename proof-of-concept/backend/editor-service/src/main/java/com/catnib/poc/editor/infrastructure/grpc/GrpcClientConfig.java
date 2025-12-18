@@ -33,7 +33,7 @@ public class GrpcClientConfig {
   ManagedChannel tmChannel(
       Environment environment,
       @Value("${tm.grpc.host:localhost}") String host,
-      @Value("${tm.grpc.port:9091}") int port) {
+      @Value("${tm.grpc.port:50051}") int port) {
 
     boolean isDesktop = environment.matchesProfiles(ProfileNames.DESKTOP);
 
