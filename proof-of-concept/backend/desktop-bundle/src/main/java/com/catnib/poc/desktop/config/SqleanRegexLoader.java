@@ -1,4 +1,4 @@
-package com.catnib.poc.desktop.infrastructure.sqlite;
+package com.catnib.poc.desktop.config;
 
 import java.io.IOException;
 import java.io.InputStream;

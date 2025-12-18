@@ -58,7 +58,7 @@ class DesktopPersistenceConfig {
   @Bean
   DataSource tmDataSource(
       @Qualifier("tmDataSourceProperties") DataSourceProperties properties,
-      com.catnib.poc.desktop.infrastructure.sqlite.SqleanRegexLoader regexLoader) {
+      SqleanRegexLoader regexLoader) {
     com.zaxxer.hikari.HikariDataSource dataSource =
         properties
             .initializeDataSourceBuilder()
@@ -77,7 +77,7 @@ class DesktopPersistenceConfig {
           "SELECT load_extension('" + safePath + "', 'sqlite3_regexp_init')");
     }
 
-    return dataSource;
+    return FtsFilteringDataSource.wrap(dataSource);
   }
 
   @Configuration

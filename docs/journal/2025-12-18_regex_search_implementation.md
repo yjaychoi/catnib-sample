@@ -1,171 +1,185 @@
-# Implementation: Regex Search with Match Indices
+# Search Implementation for Translation Units
 
-**Date:** 2025-12-18  
-**Decision:** Implemented regex-based search with a clear **separation between search algorithm and index response**.
+**Last Updated:** 2025-12-19  
+**Status:** Implemented
 
-## Terminology Decisions
+## Overview
 
-In localization, "match" has specific meanings:
-- **TM Match** - Translation Memory match (fuzzy Levenshtein similarity %)
-- **TB Match** - Termbase match (term as substring in source)
+This document is the **definitive reference** for the advanced search capabilities implemented for Translation Units (TUs). It covers two APIs:
 
-To avoid conflating with these domain concepts:
+1. **ListTranslationUnits** - Paginated list with search filtering
+2. **SearchMatchingTranslationUnitIndices** - Returns row indices of matching TUs for "jump to match" functionality
 
-| Class | Purpose | Naming Rationale |
-|-------|---------|------------------|
-| `MatchedIndices` | Generic response with row indices | Algorithm-agnostic; can be used by any search |
-| `TranslationUnitRegexMatchesController` | Controller for TU regex search | Entity-specific + algorithm-specific |
-| `FindTranslationUnitRegexMatchIndices` | Use case | Entity-specific + algorithm-specific |
-| `regexMatchIndicesByTm()` | Repository method | Algorithm-specific |
+Both APIs support three search modes and work consistently across PostgreSQL and SQLite backends.
 
 ---
 
-## PostgreSQL Implementation
+## Search Modes
 
-Uses the `~*` operator for case-insensitive regex matching:
-
-```java
-// PostgresTranslationUnitRepository.java
-conditions.add("tu.source_seg ~* ?");  // Case-insensitive regex
-params.add(pattern);  // Raw regex pattern, e.g., "\\bhello\\b"
-```
-
-The existing **`pg_trgm` GIN index** supports regex queries, enabling index scans even on 100M+ rows.
+| Mode | Description | Example |
+|------|-------------|---------|
+| `SUBSTRING_IC` | Case-insensitive substring match (default) | `hello` matches "Hello World" |
+| `SUBSTRING` | Case-sensitive substring match | `Hello` matches "Hello World", `hello` does not |
+| `REGEX` | Regular expression (case-sensitive) | `^Hello.*world$` matches "Hello cruel world" |
 
 ---
 
-## SQLite Implementation
+## API Reference
 
-Uses the `REGEXP` operator with the **sqlean** `re` extension (bundled):
+### 1. List Translation Units
 
-```java
-// SqliteTranslationUnitRepository.java
-String pattern = "(?i)" + query.search();  // (?i) prefix for case-insensitive
-conditions.add("tu.source_seg REGEXP ?");
-params.add(pattern);
-```
+**Endpoint:** `GET /api/v1/translation-memories/{tmId}/translation-units`
 
-**Note:** Standard `sqlite-jdbc` does not include PCRE regex support. We bundle the [sqlean](https://github.com/nalgeon/sqlean) `re` extension for macOS (ARM64/Intel) and Windows (x64).
+| Parameter | Type | Description | Default |
+|-----------|------|-------------|---------|
+| `offset` | Integer | Starting index (0-based) | `0` |
+| `limit` | Integer | Max items per page (1-200) | `50` |
+| `sort` | Enum | `SOURCE_SEG` or `CREATED_AT` | `CREATED_AT` |
+| `dir` | Enum | `ASC` or `DESC` | `DESC` |
+| `search` | String | Search pattern | - |
+| `searchMode` | Enum | `SUBSTRING`, `SUBSTRING_IC`, `REGEX` | `SUBSTRING_IC` |
+| `searchTargets` | List | Fields to search (see below) | `["SOURCE_SEG"]` |
 
-**Limitation:** SQLite REGEXP never uses indexes (full table scan). Mitigated by:
-- Pre-filtering by `tm_id` (indexed)
-- Expected max ~100K rows per TM
-
----
-
-## API Endpoint
-
-`GET /api/v1/translation-memories/{tmId}/translation-units/regex-matches`
-
-| Parameter | Description |
-|-----------|-------------|
-| `search` | Regex pattern (required) |
-| `sort` | Field to sort by |
-| `dir` | `ASC` or `DESC` |
-| `searchTargets` | Fields to search |
-
-### Response: `MatchedIndices`
-
-```java
-public record MatchedIndices(
-    List<Long> indices,  // 0-based positions of all matches
-    long total           // Total count (unfiltered)
-) {}
-```
+**Search Targets:**
+- `SOURCE_SEG` - Search in source segment
+- Target language codes (e.g., `es`, `fr`) - Search in specific target variants
 
 ---
 
-## Validation Strategy
+### 2. Search Matching Translation Unit Indices
 
-To prevent database errors (e.g., `invalid regular expression`) and providing clear feedback, strict input validation is implemented:
+**Endpoint:** `GET /api/v1/translation-memories/{tmId}/translation-units/search-matches`
 
-### 1. `@ValidRegex` Annotation
-A custom Jakarta Validation annotation `@ValidRegex` validates that the provided string is a syntactically valid Java Regex (`Pattern.compile()`).
+Supports two-stage querying:
+1. **Filter** - Define the "Universe" of visible rows
+2. **Search** - Find matches within that Universe
 
-### 2. DTO-Based Validation
-Validation is strictly enforced at the DTO level using `@Valid`. Controllers do **not** perform manual validation or use method-level `@Validated` for this purpose.
+| Parameter | Type | Description | Default |
+|-----------|------|-------------|---------|
+| `search` | String | Search pattern **(REQUIRED)** | - |
+| `searchMode` | Enum | `SUBSTRING`, `SUBSTRING_IC`, `REGEX` | `SUBSTRING_IC` |
+| `searchTargets` | List | Fields to search | `["SOURCE_SEG"]` |
+| `filterSearch` | String | Optional filter pattern | - |
+| `filterSearchMode` | Enum | Filter mode | `SUBSTRING_IC` |
+| `filterSearchTargets` | List | Fields to filter | `["SOURCE_SEG"]` |
+| `sort` | Enum | `SOURCE_SEG` or `CREATED_AT` | `CREATED_AT` |
+| `dir` | Enum | `ASC` or `DESC` | `DESC` |
 
-```java
-// ListTranslationUnitsQuery.java
-public record ListTranslationUnitsQuery(
-    // ...
-    @Schema(description = "Search pattern") @ValidRegex @Nullable String search,
-    // ...
-) {}
+> [!IMPORTANT]
+> The `sort` and `dir` parameters **must match** the values used in `ListTranslationUnits` for the returned indices to be consistent with the displayed grid.
 
-// FindTranslationUnitRegexMatchIndicesController.java
-@GetMapping("/regex-matches")
-MatchedIndices regexMatches(
-    @PathVariable UUID tmId,
-    @ParameterObject @Valid ListTranslationUnitsQuery query) { // @Valid triggers DTO validation
-    return findRegexMatchIndices.execute(tmId, query);
+**Response:**
+```json
+{
+  "indices": [4, 12, 47],  // 0-based indices relative to filtered set
+  "total": 100            // Total size of filtered set
 }
 ```
 
-This pattern is applied to all search endpoints:
-- `ListTranslationUnitsController`
-- `FindTranslationUnitRegexMatchIndicesController`
-- `ListTranslationMemoriesController`
+---
+
+## Index Calculation Logic
+
+The match indices algorithm ensures consistency between the UI grid and search results:
+
+1. **Apply Filter** - Filter to the Universe (if `filterSearch` provided)
+2. **Calculate Row Numbers** - `ROW_NUMBER()` computed over the sorted, filtered set
+3. **Apply Search** - Find rows matching the search pattern
+4. **Return Indices** - Return the pre-computed row numbers of matching rows
+
+```sql
+-- PostgreSQL example
+SELECT sub.row_idx FROM (
+  SELECT row_number() OVER (ORDER BY tu.source_seg ASC, tu.id ASC) - 1 as row_idx, ...
+  FROM translation_units tu
+  WHERE tu.tm_id = ? AND [FILTER_CLAUSE]
+) sub
+WHERE [SEARCH_CLAUSE]
+```
 
 ---
 
-## Files Created/Modified
+## Database Implementation
 
-### common-infrastructure
+### PostgreSQL
 
-| File | Change |
-|------|--------|
-| `matchedIndices.java` | **[NEW]** Generic match indices response |
-| `ValidRegex.java` | **[NEW]** Validation annotation |
-| `ValidRegexValidator.java` | **[NEW]** Validation logic relying on `Pattern.compile` |
+| Feature | Implementation |
+|---------|----------------|
+| Regex | Native `~` operator (case-sensitive) |
+| Substring | `LIKE` / `ILIKE` with pattern escaping |
+| Indexing | `pg_trgm` GIN index for regex and LIKE acceleration |
 
-### tm-service/domain
+### SQLite
 
-| File | Change |
-|------|--------|
-| `TranslationUnitRepository.java` | Added `regexMatchIndicesByTm()` |
+| Feature | Implementation |
+|---------|----------------|
+| Regex | `sqlean` `re` extension bundled as native library |
+| FTS5 | Trigram tokenizer for `SUBSTRING_IC` searches ≥3 chars |
+| Fallback | `LIKE`/`instr()` for short strings or case-sensitive search |
 
-### tm-service/infrastructure
-
-| File | Change |
-|------|--------|
-| `PostgresTranslationUnitRepository.java` | Implemented regex with `~*`, standardized `listByTm` to use regex |
-| `SqliteTranslationUnitRepository.java` | Implemented regex with `REGEXP`, standardized `listByTm` to use regex |
-
-### tm-service/usecase
-
-| File | Change |
-|------|--------|
-| `FindTranslationUnitRegexMatchIndices.java` | **[NEW]** Use case |
-
-### tm-service/api
-
-| File | Change |
-|------|--------|
-| `FindTranslationUnitRegexMatchIndicesController.java` | **[NEW]** Endpoint `/regex-matches` (Renamed from `TranslationUnitRegexMatchesController`) |
-| `ListTranslationUnitsController.java` | Refactored to use DTO validation |
-| `ListTranslationMemoriesController.java` | Refactored to use DTO validation |
-
-### desktop-bundle
-
-| File | Purpose |
-|------|---------|
-| `SqleanRegexLoader.java` | **[NEW]** Extracts bundled `re.dylib`/`re.dll` to temp file |
-| `DesktopPersistenceConfig.java` | Configures `tmDataSource` to load extension via `connectionInitSql` with explicit `sqlite3_regexp_init` entry point |
-| `resources/native/sqlean/**` | Bundled native binaries for macOS and Windows |
+> [!NOTE]
+> SQLite FTS5 trigram tokenizer ignores tokens shorter than 3 characters. The repository automatically falls back to `LIKE` for short search terms.
 
 ---
 
-## Performance Considerations
+## Validation
 
-| Database | Index Support | Expected Performance |
-|----------|---------------|---------------------|
-| PostgreSQL | ✅ GIN via `pg_trgm` | Fast (index scan) |
-| SQLite | ❌ Full scan | ~1 sec per 100K rows (Mitigated by pagination & TM ID filtering) |
+### `@ValidSearchQuery` Annotation
+
+Applied to DTOs to validate regex patterns before they reach the database:
+
+```java
+@ValidSearchQuery
+public record ListTranslationUnitsQuery(
+    @Nullable String search,
+    @Nullable SearchMode searchMode,
+    // ...
+) {}
+```
+
+**Behavior:**
+- If `searchMode` is `REGEX`, validates that `search` is a valid Java regex
+- Also validates `filterSearch` when `filterSearchMode` is `REGEX`
+- Returns HTTP 400 with field-specific error on invalid pattern
 
 ---
 
-## Verification
+## Key Files
 
-✅ Build: `./gradlew :tm-service:classes`
-✅ Tests: Verified compilation and controller binding logic
+### DTOs
+- [`ListTranslationUnitsQuery.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java)
+- [`SearchMatchIndicesQuery.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java)
+- [`MatchedIndices.java`](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/pagination/MatchedIndices.java)
+
+### Controllers
+- [`ListTranslationUnitsController.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/ListTranslationUnitsController.java)
+- [`SearchMatchingTranslationUnitIndicesController.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/SearchMatchingTranslationUnitIndicesController.java)
+
+### Repository Implementations
+- [`PostgresTranslationUnitRepository.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java)
+- [`SqliteTranslationUnitRepository.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java)
+
+### Validation
+- [`ValidSearchQuery.java`](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/ValidSearchQuery.java)
+- [`SearchQueryValidator.java`](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/SearchQueryValidator.java)
+
+### SQLite Extensions
+- [`SqleanRegexLoader.java`](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java)
+- [`V4__add_fts5_virtual_table.sql`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V4__add_fts5_virtual_table.sql)
+
+### Tests
+- [`TranslationUnitRepositoryIntegrationTest.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java) (PostgreSQL)
+- [`SqliteTranslationUnitRepositoryTest.java`](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java) (SQLite)
+
+---
+
+## Notes
+
+### Not Applicable to ListTranslationMemories
+
+The `ListTranslationMemories` API uses simple substring search only (no search mode selection). This is intentional as TM names are short text fields where advanced search modes provide no benefit.
+
+### Performance Considerations
+
+- PostgreSQL: `pg_trgm` GIN indexes accelerate both regex and LIKE queries
+- SQLite: Regex queries are full-table scans per TM; FTS5 should be used for substring searches when possible

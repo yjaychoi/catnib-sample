@@ -73,16 +73,53 @@ public record PageOf<T>(
 
 ### Search Matches Endpoint (TranslationUnit only)
 
-`GET /api/v1/translation-memories/{tmId}/translation-units/matches?search=pattern&sort=FIELD&dir=ASC`
+`GET /api/v1/translation-memories/{tmId}/translation-units/search-matches?search=pattern&sort=FIELD&dir=ASC`
 
 Returns indices of all matching rows for "jump to next hit" functionality:
 
 ```java
-public record SearchMatches(
+public record MatchedIndices(
     List<Long> indices,  // 0-based positions of all matches
     long total           // Total count (unfiltered)
 ) {}
 ```
+
+---
+
+## Recent Updates (December 18, 2025)
+
+### Search Mode Implementation
+
+Added configurable search modes for Translation Unit searches:
+
+**SearchMode Enum:**
+- `SUBSTRING_IC` (default): Case-insensitive substring search
+- `SUBSTRING`: Case-sensitive substring search  
+- `REGEX`: Case-sensitive regular expression search
+
+**Implementation:**
+- **PostgreSQL**: Uses `ILIKE` for `SUBSTRING_IC`, `LIKE` for `SUBSTRING`, `~` for `REGEX`
+- **SQLite**: Uses FTS5 (trigram tokenizer) for `SUBSTRING_IC`, `instr()` for `SUBSTRING`, sqlean `REGEXP` for `REGEX`
+
+**Bug Fixes:**
+1. ✅ Fixed case-sensitive regex in PostgreSQL (was `~*`, now `~`)
+2. ✅ Added LIKE pattern escaping for `%` and `_` in PostgreSQL
+3. ✅ Removed FTS5 literal quotes for case-insensitive search in SQLite
+4. ✅ Changed SQLite SUBSTRING to use `instr()` for case-sensitivity
+5. ✅ Removed `(?i)` regex prefix - users control case-sensitivity directly
+
+**Test Coverage:**
+- Added 26 parameterized tests per database (52 total)
+- Covers all SearchMode × field combinations (source_seg + target variants)
+- Tests edge cases: special characters, regex wildcards, anchors
+
+**Files Modified:**
+- `SearchMode.java` - Enum definition
+- `ListTranslationUnitsQuery.java` - Added `mode` parameter
+- `PostgresTranslationUnitRepository.java` - Implemented search modes with escaping
+- `SqliteTranslationUnitRepository.java` - FTS5 + regex implementation
+- `TranslationUnitRepositoryIntegrationTest.java` - Comprehensive tests
+- `SqliteTranslationUnitRepositoryTest.java` - Comprehensive tests
 
 ---
 

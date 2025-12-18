@@ -1,0 +1,112 @@
+package com.catnib.poc.tm.dto.tu;
+
+import com.catnib.poc.common.pagination.SortDirection;
+import com.catnib.poc.common.search.SearchMode;
+import com.catnib.poc.common.validation.ValidSearchQuery;
+import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortField;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Query parameters for finding match indices within translation units.
+ *
+ * <p>Supports two-stage filtering: 1. Apply filter to get base dataset 2. Search within filtered
+ * dataset for matches
+ *
+ * @param search search pattern (REQUIRED)
+ * @param searchMode search matching mode (defaults to SUBSTRING_IC)
+ * @param searchTargets fields to search (defaults to SOURCE_SEG)
+ * @param filterSearch optional filter pattern to apply before searching
+ * @param filterSearchMode filter matching mode (defaults to SUBSTRING_IC)
+ * @param filterSearchTargets fields to filter (defaults to SOURCE_SEG)
+ * @param sort field to sort by (null defaults to CREATED_AT)
+ * @param dir sort direction (null defaults to DESC)
+ */
+@Schema(description = "Query parameters for finding translation unit match indices")
+@ValidSearchQuery
+public record SearchMatchIndicesQuery(
+    @Schema(
+            description = "Search pattern (regex checks applied if searchMode=REGEX)",
+            example = "Hello",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+        @NotBlank
+        String search,
+    @Schema(
+            description =
+                "Search matching mode: SUBSTRING (case-sensitive), SUBSTRING_IC (case-insensitive), or REGEX",
+            example = "SUBSTRING_IC")
+        @Nullable SearchMode searchMode,
+    @Schema(
+            description =
+                "Fields to search in. Use 'SOURCE_SEG' for source segment, or target language codes (e.g. 'es', 'fr')",
+            example = "[\"SOURCE_SEG\"]")
+        @Nullable List<String> searchTargets,
+    @Schema(
+            description =
+                "Optional filter pattern to narrow the dataset before searching (regex checks applied if filterSearchMode=REGEX)")
+        @Nullable String filterSearch,
+    @Schema(
+            description =
+                "Filter matching mode: SUBSTRING (case-sensitive), SUBSTRING_IC (case-insensitive), or REGEX",
+            example = "SUBSTRING_IC")
+        @Nullable SearchMode filterSearchMode,
+    @Schema(
+            description =
+                "Fields to filter on. Use 'SOURCE_SEG' for source segment, or target language codes (e.g. 'es', 'fr')",
+            example = "[\"SOURCE_SEG\"]")
+        @Nullable List<String> filterSearchTargets,
+    @Schema(
+            description =
+                "Field to sort by (must match ListTranslationUnits sort for consistent indices)",
+            example = "CREATED_AT")
+        @Nullable TranslationUnitSortField sort,
+    @Schema(
+            description =
+                "Sort direction (must match ListTranslationUnits dir for consistent indices)",
+            example = "DESC")
+        @Nullable SortDirection dir) {
+
+  /** Constant for SOURCE_SEG target. */
+  public static final String SEARCH_TARGET_SOURCE = "SOURCE_SEG";
+
+  /** Returns the effective search mode, defaulting to SUBSTRING_IC. */
+  public SearchMode effectiveSearchMode() {
+    return searchMode != null ? searchMode : SearchMode.SUBSTRING_IC;
+  }
+
+  /** Returns the effective filter mode, defaulting to SUBSTRING_IC. */
+  public SearchMode effectiveFilterSearchMode() {
+    return filterSearchMode != null ? filterSearchMode : SearchMode.SUBSTRING_IC;
+  }
+
+  /** Returns effective search targets, defaulting to SOURCE_SEG. */
+  public List<String> effectiveSearchTargets() {
+    return searchTargets != null && !searchTargets.isEmpty()
+        ? searchTargets
+        : List.of(SEARCH_TARGET_SOURCE);
+  }
+
+  /** Returns effective filter targets, defaulting to SOURCE_SEG. */
+  public List<String> effectiveFilterSearchTargets() {
+    return filterSearchTargets != null && !filterSearchTargets.isEmpty()
+        ? filterSearchTargets
+        : List.of(SEARCH_TARGET_SOURCE);
+  }
+
+  /** Returns true if filter is active. */
+  public boolean hasFilter() {
+    return filterSearch != null && !filterSearch.isBlank();
+  }
+
+  /** Returns the effective sort field, defaulting to CREATED_AT. */
+  public TranslationUnitSortField effectiveSort() {
+    return sort != null ? sort : TranslationUnitSortField.CREATED_AT;
+  }
+
+  /** Returns the effective direction, defaulting to DESC. */
+  public SortDirection effectiveDir() {
+    return dir != null ? dir : SortDirection.DESC;
+  }
+}

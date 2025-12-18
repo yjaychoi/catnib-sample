@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.pagination.PageOf;
+import com.catnib.poc.common.search.SearchMode;
 import com.catnib.poc.desktop.DesktopBundleApplication;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -11,16 +12,23 @@ import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
+import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.infrastructure.persistence.sqlite.SqliteTranslationUnitRepository;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +45,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Runs in the desktop-bundle context where {@link SqliteTranslationUnitRepository} is properly
  * configured with qualified beans from {@code DesktopPersistenceConfig}.
+ *
+ * <p>Tests all search modes comprehensively for both source and target fields.
  */
 @SpringBootTest(classes = DesktopBundleApplication.class)
 @ActiveProfiles(ProfileNames.DESKTOP)
@@ -48,6 +58,22 @@ class SqliteTranslationUnitRepositoryTest {
   @SuppressWarnings("NullAway.Init") // Initialized by JUnit before tests
   static Path tempDir;
 
+  @BeforeAll
+  static void initSchema() {
+    // Run Flyway manually to create schema including FTS tables
+    Flyway.configure()
+        .dataSource("jdbc:sqlite:" + tempDir.resolve("tm.db").toAbsolutePath(), "", "")
+        .locations("classpath:db/migration/sqlite/tm")
+        .load()
+        .migrate();
+
+    Flyway.configure()
+        .dataSource("jdbc:sqlite:" + tempDir.resolve("editor.db").toAbsolutePath(), "", "")
+        .locations("classpath:db/migration/sqlite/editor")
+        .load()
+        .migrate();
+  }
+
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
     registry.add(
@@ -56,8 +82,12 @@ class SqliteTranslationUnitRepositoryTest {
     registry.add(
         "catnib.datasource.contexts.tm-service.url",
         () -> "jdbc:sqlite:" + tempDir.resolve("tm.db"));
-    // Use create-drop instead of validate for tests to avoid Flyway dependency
-    registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
+    registry.add(
+        "catnib.datasource.contexts.tm-service.url",
+        () -> "jdbc:sqlite:" + tempDir.resolve("tm.db"));
+    // Disable automatic schema validation (fails because tables don't exist yet); we run Flyway
+    // manually in @BeforeAll
+    registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
   }
 
   @Autowired TranslationUnitRepository repository;
@@ -89,8 +119,9 @@ class SqliteTranslationUnitRepositoryTest {
           testTm = tmRepository.save(testTm);
           testTmId = testTm.getId();
 
-          // Create test TUs
-          repository.saveAll(
+          // Create test TUs with varied casing
+          // Save sequentially with delay to ensure distinct created_at for deterministic sorting
+          List<TranslationUnit> tus =
               List.of(
                   new TranslationUnit(
                       testTm,
@@ -103,8 +134,29 @@ class SqliteTranslationUnitRepositoryTest {
                       testTm,
                       "en",
                       "Thank you",
-                      Set.of(new TranslationUnitVariant("es", "Gracias")))));
-          repository.flush();
+                      Set.of(new TranslationUnitVariant("es", "Gracias"))),
+                  new TranslationUnit(
+                      testTm,
+                      "en",
+                      "test_value",
+                      Set.of(new TranslationUnitVariant("es", "prueba"))),
+                  new TranslationUnit(
+                      testTm,
+                      "en",
+                      "100% complete",
+                      Set.of(new TranslationUnitVariant("es", "100% completo"))));
+
+          for (TranslationUnit tu : tus) {
+            repository.save(tu);
+            repository.flush();
+            try {
+              // Ensure distinct timestamps for deterministic sorting (created_at DESC)
+              // SQLite timestamp precision compatibility
+              Thread.sleep(50);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
+          }
         });
   }
 
@@ -129,7 +181,7 @@ class SqliteTranslationUnitRepositoryTest {
 
           List<TranslationUnit> results = repository.findAll(spec);
 
-          assertThat(results).hasSize(3);
+          assertThat(results).hasSize(5);
           assertThat(results).allMatch(tu -> "en".equals(tu.getSourceLang()));
         });
   }
@@ -140,12 +192,12 @@ class SqliteTranslationUnitRepositoryTest {
     txTemplate.executeWithoutResult(
         status -> {
           ListTranslationUnitsQuery query =
-              new ListTranslationUnitsQuery(0, 2, null, null, null, null);
+              new ListTranslationUnitsQuery(0, 2, null, null, null, null, null);
 
           PageOf<TranslationUnitSummary> page = repository.listByTm(testTmId, query);
 
           assertThat(page.items()).hasSize(2);
-          assertThat(page.total()).isEqualTo(3L);
+          assertThat(page.total()).isEqualTo(5L);
         });
   }
 
@@ -156,10 +208,387 @@ class SqliteTranslationUnitRepositoryTest {
         status -> {
           // Verify various JpaRepository methods work
           long count = repository.count();
-          assertThat(count).isEqualTo(3);
+          assertThat(count).isEqualTo(5);
 
           List<TranslationUnit> all = repository.findAll();
-          assertThat(all).hasSize(3);
+          assertThat(all).hasSize(5);
+        });
+  }
+
+  @Test
+  @DisplayName("should search using FTS and Regex")
+  void shouldSearchWithFts() {
+    txTemplate.executeWithoutResult(
+        status -> {
+          // 1. Substring sensitive - "Hello" matches "Hello world"
+          ListTranslationUnitsQuery q1 =
+              new ListTranslationUnitsQuery(
+                  0,
+                  10,
+                  null,
+                  null,
+                  "Hello",
+                  SearchMode.SUBSTRING,
+                  List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
+          PageOf<TranslationUnitSummary> p1 = repository.listByTm(testTmId, q1);
+          assertThat(p1.items()).hasSize(1);
+          assertThat(p1.items().get(0).sourceSeg()).isEqualTo("Hello world");
+
+          // 2. Substring insensitive - "hello" matches "Hello world"
+          ListTranslationUnitsQuery q2 =
+              new ListTranslationUnitsQuery(
+                  0,
+                  10,
+                  null,
+                  null,
+                  "hello",
+                  SearchMode.SUBSTRING_IC,
+                  List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
+          PageOf<TranslationUnitSummary> p2 = repository.listByTm(testTmId, q2);
+          assertThat(p2.items()).hasSize(1);
+          assertThat(p2.items().get(0).sourceSeg()).isEqualTo("Hello world");
+
+          // 3. Regex - "H.ll" matches "Hello world"
+          ListTranslationUnitsQuery q3 =
+              new ListTranslationUnitsQuery(
+                  0,
+                  10,
+                  null,
+                  null,
+                  "H.ll",
+                  SearchMode.REGEX,
+                  List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
+          PageOf<TranslationUnitSummary> p3 = repository.listByTm(testTmId, q3);
+          assertThat(p3.items()).hasSize(1);
+        });
+  }
+
+  // --- Comprehensive Search Mode Tests ---
+
+  static Stream<Arguments> searchModeSourceSegTests() {
+    return Stream.of(
+        // SUBSTRING_IC - case-insensitive substring
+        Arguments.of(
+            SearchMode.SUBSTRING_IC,
+            "hello",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "Hello world"),
+        Arguments.of(
+            SearchMode.SUBSTRING_IC,
+            "HELLO",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "Hello world"),
+        Arguments.of(
+            SearchMode.SUBSTRING_IC,
+            "thank",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "Thank you"),
+
+        // SUBSTRING - case-sensitive substring
+        Arguments.of(
+            SearchMode.SUBSTRING,
+            "Hello",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "Hello world"),
+        Arguments.of(
+            SearchMode.SUBSTRING, "hello", ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE, 0, null),
+        Arguments.of(
+            SearchMode.SUBSTRING,
+            "Thank",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "Thank you"),
+        Arguments.of(
+            SearchMode.SUBSTRING, "thank", ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE, 0, null),
+
+        // SUBSTRING with special chars (% and _) - SQLite doesn't need escaping for instr()
+        Arguments.of(
+            SearchMode.SUBSTRING,
+            "test_value",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "test_value"),
+        Arguments.of(
+            SearchMode.SUBSTRING,
+            "100%",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "100% complete"),
+
+        // REGEX - case-sensitive with wildcards
+        Arguments.of(
+            SearchMode.REGEX,
+            "H.llo",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "Hello world"),
+        Arguments.of(
+            SearchMode.REGEX, "h.llo", ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE, 0, null),
+        Arguments.of(
+            SearchMode.REGEX,
+            "T.*k",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "Thank you"),
+        Arguments.of(
+            SearchMode.REGEX,
+            "^Hello",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "Hello world"),
+        Arguments.of(
+            SearchMode.REGEX,
+            "world$",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            1,
+            "Hello world"));
+  }
+
+  @ParameterizedTest(name = "{0} mode: ''{1}'' in {2} should find {3} result(s)")
+  @MethodSource("searchModeSourceSegTests")
+  @DisplayName("should correctly apply search modes to source_seg")
+  void shouldApplySearchModesToSourceSeg(
+      SearchMode searchMode,
+      String searchTerm,
+      String fieldName,
+      int expectedCount,
+      String expectedFirstResult) {
+    txTemplate.executeWithoutResult(
+        status -> {
+          ListTranslationUnitsQuery query =
+              new ListTranslationUnitsQuery(
+                  0, 10, null, null, searchTerm, searchMode, List.of(fieldName));
+
+          PageOf<TranslationUnitSummary> page = repository.listByTm(testTmId, query);
+
+          assertThat(page.items()).hasSize(expectedCount);
+          if (expectedCount > 0 && expectedFirstResult != null) {
+            assertThat(page.items().get(0).sourceSeg()).isEqualTo(expectedFirstResult);
+          }
+        });
+  }
+
+  static Stream<Arguments> searchModeTargetSegTests() {
+    return Stream.of(
+        // SUBSTRING_IC - case-insensitive substring in target
+        Arguments.of(SearchMode.SUBSTRING_IC, "hola", "es", 1, "Hello world"),
+        Arguments.of(SearchMode.SUBSTRING_IC, "HOLA", "es", 1, "Hello world"),
+        Arguments.of(SearchMode.SUBSTRING_IC, "gracias", "es", 1, "Thank you"),
+
+        // SUBSTRING - case-sensitive substring in target
+        Arguments.of(SearchMode.SUBSTRING, "Hola", "es", 1, "Hello world"),
+        Arguments.of(SearchMode.SUBSTRING, "hola", "es", 0, null),
+        Arguments.of(SearchMode.SUBSTRING, "Gracias", "es", 1, "Thank you"),
+
+        // REGEX - case-sensitive with wildcards in target
+        Arguments.of(SearchMode.REGEX, "H.la", "es", 1, "Hello world"),
+        Arguments.of(SearchMode.REGEX, "h.la", "es", 0, null),
+        Arguments.of(SearchMode.REGEX, "Gr.*s", "es", 1, "Thank you"));
+  }
+
+  @ParameterizedTest(name = "{0} mode: ''{1}'' in target {2} should find {3} result(s)")
+  @MethodSource("searchModeTargetSegTests")
+  @DisplayName("should correctly apply search modes to target variants")
+  void shouldApplySearchModesToTargetSeg(
+      SearchMode searchMode,
+      String searchTerm,
+      String targetLang,
+      int expectedCount,
+      String expectedSourceSeg) {
+    txTemplate.executeWithoutResult(
+        status -> {
+          ListTranslationUnitsQuery query =
+              new ListTranslationUnitsQuery(
+                  0, 10, null, null, searchTerm, searchMode, List.of(targetLang));
+
+          PageOf<TranslationUnitSummary> page = repository.listByTm(testTmId, query);
+
+          assertThat(page.items()).hasSize(expectedCount);
+          if (expectedCount > 0 && expectedSourceSeg != null) {
+            assertThat(page.items().get(0).sourceSeg()).isEqualTo(expectedSourceSeg);
+          }
+        });
+  }
+
+  // --- Match Indices Tests ---
+
+  static Stream<Arguments> matchIndicesSourceSegTests() {
+    // Same DESC sort order as Postgres
+    return Stream.of(
+        // SUBSTRING_IC - case-insensitive substring
+        Arguments.of(
+            SearchMode.SUBSTRING_IC,
+            "hello",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(4L)),
+        Arguments.of(
+            SearchMode.SUBSTRING_IC,
+            "GOODBYE",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(3L)),
+
+        // SUBSTRING - case-sensitive substring
+        Arguments.of(
+            SearchMode.SUBSTRING,
+            "Hello",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(4L)),
+        Arguments.of(
+            SearchMode.SUBSTRING,
+            "hello",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of()), // No match
+        Arguments.of(
+            SearchMode.SUBSTRING,
+            "100%",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(0L)),
+
+        // REGEX - case-sensitive with wildcards
+        Arguments.of(
+            SearchMode.REGEX, "H.llo", ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE, List.of(4L)),
+        Arguments.of(
+            SearchMode.REGEX,
+            "^Hello",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(4L)),
+        Arguments.of(
+            SearchMode.REGEX,
+            "world$",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(4L)));
+  }
+
+  @ParameterizedTest(name = "{0} mode: ''{1}'' in {2} should return indices {3}")
+  @MethodSource("matchIndicesSourceSegTests")
+  @DisplayName("should return correct match indices for source_seg")
+  void shouldReturnCorrectMatchIndicesForSourceSeg(
+      SearchMode searchMode, String searchTerm, String fieldName, List<Long> expectedIndices) {
+    txTemplate.executeWithoutResult(
+        status -> {
+          SearchMatchIndicesQuery query =
+              new SearchMatchIndicesQuery(
+                  searchTerm, searchMode, List.of(fieldName), null, null, null, null, null);
+
+          com.catnib.poc.common.pagination.MatchedIndices result =
+              repository.matchIndicesByTm(testTmId, query);
+
+          assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
+          assertThat(result.total()).isEqualTo(5L); // Total unfiltered count
+        });
+  }
+
+  static Stream<Arguments> matchIndicesTargetSegTests() {
+    return Stream.of(
+        // SUBSTRING_IC - case-insensitive in target
+        Arguments.of(SearchMode.SUBSTRING_IC, "hola", "es", List.of(4L)),
+        Arguments.of(SearchMode.SUBSTRING_IC, "GRACIAS", "es", List.of(2L)),
+
+        // SUBSTRING - case-sensitive in target
+        Arguments.of(SearchMode.SUBSTRING, "Hola", "es", List.of(4L)),
+        Arguments.of(SearchMode.SUBSTRING, "hola", "es", List.of()), // No match
+
+        // REGEX - case-sensitive with wildcards in target
+        Arguments.of(SearchMode.REGEX, "H.la", "es", List.of(4L)),
+        Arguments.of(SearchMode.REGEX, "Gr.*s", "es", List.of(2L)));
+  }
+
+  @ParameterizedTest(name = "{0} mode: ''{1}'' in target {2} should return indices {3}")
+  @MethodSource("matchIndicesTargetSegTests")
+  @DisplayName("should return correct match indices for target variants")
+  void shouldReturnCorrectMatchIndicesForTargetSeg(
+      SearchMode searchMode, String searchTerm, String targetLang, List<Long> expectedIndices) {
+    txTemplate.executeWithoutResult(
+        status -> {
+          SearchMatchIndicesQuery query =
+              new SearchMatchIndicesQuery(
+                  searchTerm, searchMode, List.of(targetLang), null, null, null, null, null);
+
+          com.catnib.poc.common.pagination.MatchedIndices result =
+              repository.matchIndicesByTm(testTmId, query);
+
+          assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
+          assertThat(result.total()).isEqualTo(5L);
+        });
+  }
+
+  static Stream<Arguments> matchIndicesFilterTests() {
+    return Stream.of(
+        // Filter "o" (Matches: "Hello world" #3, "Goodbye" #2, "Thank you" #1, "100% complete" #0)
+        // Universe Size: 4 (test_value excluded)
+        // Search "Goodbye" -> Index 2 (Rank 2 in filtered set)
+        Arguments.of(
+            "o",
+            SearchMode.SUBSTRING_IC,
+            "Goodbye",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(2L),
+            4L),
+        // Search "Hello" -> Index 3 (Rank 3 in filtered set)
+        Arguments.of(
+            "o",
+            SearchMode.SUBSTRING_IC,
+            "Hello",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(3L),
+            4L),
+        // Search "test_value" -> Not in filter -> Empty result
+        Arguments.of(
+            "o",
+            SearchMode.SUBSTRING_IC,
+            "test_value",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(),
+            4L),
+
+        // Filter "world" (Matches: "Hello world"). Universe Size: 1.
+        // Rank 0: "Hello world" (only item).
+        // Search "Hello" -> Match. Index 0.
+        Arguments.of(
+            "world",
+            SearchMode.SUBSTRING_IC,
+            "Hello",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(0L),
+            1L),
+
+        // Filter + Regex Search
+        // Filter "o". Search REGEX "^Hello"
+        // Matches "Hello world" (Rank 3).
+        Arguments.of(
+            "o",
+            SearchMode.REGEX,
+            "^Hello",
+            ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE,
+            List.of(3L),
+            4L));
+  }
+
+  @ParameterizedTest(name = "Filter ''{0}'', Search ''{2}'' ({1}) should return indices {4}")
+  @MethodSource("matchIndicesFilterTests")
+  @DisplayName("should return correct match indices with filter")
+  void shouldReturnCorrectMatchIndicesWithFilter(
+      String filter,
+      SearchMode searchMode,
+      String searchTerm,
+      String fieldName,
+      List<Long> expectedIndices,
+      Long expectedTotal) {
+    txTemplate.executeWithoutResult(
+        status -> {
+          SearchMatchIndicesQuery query =
+              new SearchMatchIndicesQuery(
+                  searchTerm, searchMode, List.of(fieldName), filter, null, null, null, null);
+
+          com.catnib.poc.common.pagination.MatchedIndices result =
+              repository.matchIndicesByTm(testTmId, query);
+
+          assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
+          assertThat(result.total()).isEqualTo(expectedTotal);
         });
   }
 }

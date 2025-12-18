@@ -916,7 +916,7 @@ Each service uses a separate schema:
 | `GET` | `/api/v1/translation-memories/{id}` | Get TM by ID |
 | `POST` | `/api/v1/translation-memories` | Create a TM |
 | `GET` | `/api/v1/translation-memories/{tmId}/translation-units` | List TUs in a TM (offset pagination) |
-| `GET` | `/api/v1/translation-memories/{tmId}/translation-units/matches` | Get search match indices |
+| `GET` | `/api/v1/translation-memories/{tmId}/translation-units/search-matches` | Get search match indices |
 
 ### Pagination Query Parameters
 

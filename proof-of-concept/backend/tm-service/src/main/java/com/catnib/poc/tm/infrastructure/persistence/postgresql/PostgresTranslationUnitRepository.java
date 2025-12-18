@@ -5,11 +5,13 @@ import com.catnib.poc.common.jdbc.RowValueExtractor;
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.pagination.SortDirection;
+import com.catnib.poc.common.search.SearchMode;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortField;
+import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -54,7 +56,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     String sortColumn = sortField.columnName();
     SortDirection dir = query.effectiveDir();
     String sortDir = dir == SortDirection.ASC ? "ASC" : "DESC";
-    SearchClause searchClause = buildSearchClause(query);
+    SearchClause searchClause = buildSearchClause(query, "tu");
 
     // Items query with OFFSET/LIMIT
     String itemsSql =
@@ -91,50 +93,72 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
   }
 
   @Override
-  public MatchedIndices regexMatchIndicesByTm(UUID tmId, ListTranslationUnitsQuery query) {
-    TranslationUnitSortField sortField = query.effectiveSort();
-    String sortColumn = sortField.columnName();
-    SortDirection dir = query.effectiveDir();
-    String sortDir = dir == SortDirection.ASC ? "ASC" : "DESC";
-    SearchClause searchClause = buildRegexClause(query);
-
-    if (query.search() == null || query.search().isBlank()) {
-      // No search term - return empty matches but with total count
-      String countSql = "SELECT COUNT(*) FROM translation_units WHERE tm_id = ?";
-      long total =
-          Objects.requireNonNull(
-              jdbc.queryForObject(countSql, Long.class, tmId), "COUNT(*) must return a value");
-      return MatchedIndices.from(List.of(), total);
+  public MatchedIndices matchIndicesByTm(UUID tmId, SearchMatchIndicesQuery query) {
+    // 1. Build filter clause (if provided)
+    SearchClause filterClause = SearchClause.empty();
+    if (query.hasFilter() && query.filterSearch() != null) {
+      filterClause =
+          buildSearchClauseFromParams(
+              query.filterSearch(),
+              query.effectiveFilterSearchMode(),
+              query.effectiveFilterSearchTargets(),
+              "tu");
     }
 
-    // Use ROW_NUMBER to get indices of matching rows
-    String sql =
-        """
-        WITH ranked AS (
-            SELECT ROW_NUMBER() OVER (ORDER BY tu.%s %s, tu.id %s) - 1 as rn
-            FROM translation_units tu
-            WHERE tu.tm_id = ?%s
-        )
-        SELECT rn FROM ranked
-        """
-            .formatted(sortColumn, sortDir, sortDir, searchClause.sql());
+    // 2. Calculate filtered total
+    String countSql =
+        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ?" + filterClause.sql();
+    List<Object> countParams = new ArrayList<>();
+    countParams.add(tmId);
+    countParams.addAll(filterClause.params());
 
-    List<Object> params = new ArrayList<>();
-    params.add(tmId);
-    params.addAll(searchClause.params());
+    Long total = jdbc.queryForObject(countSql, Long.class, countParams.toArray());
+    if (total == null || total == 0) {
+      return new MatchedIndices(List.of(), 0);
+    }
+
+    // 3. Build search clause (required) - use "sub" alias since it operates on subquery
+    if (query.search() == null) {
+      throw new IllegalArgumentException("search parameter is required");
+    }
+    SearchClause searchClause =
+        buildSearchClauseFromParams(
+            query.search(), query.effectiveSearchMode(), query.effectiveSearchTargets(), "sub");
+
+    // 4. Determine sort order (must match ListTranslationUnits for consistent indices)
+    String sortColumn = query.effectiveSort().columnName();
+    String sortDir = query.effectiveDir() == SortDirection.ASC ? "ASC" : "DESC";
+
+    // 5. Find indices of matches within filtered set
+    // CRITICAL: ROW_NUMBER must be calculated over ALL rows (filtered or not)
+    // Then we filter to find matches, returning their original row numbers
+    String matchSql =
+        "SELECT sub.row_idx FROM ("
+            + "  SELECT row_number() OVER (ORDER BY tu."
+            + sortColumn
+            + " "
+            + sortDir
+            + ", tu.id "
+            + sortDir
+            + ") - 1 as row_idx, "
+            + "  tu.id, tu.source_seg, tu.created_at "
+            + "  FROM translation_units tu "
+            + "  WHERE tu.tm_id = ?"
+            + filterClause.sql()
+            + ") sub WHERE 1=1 "
+            + searchClause.sql();
+
+    List<Object> matchParams = new ArrayList<>();
+    matchParams.add(tmId);
+    matchParams.addAll(filterClause.params());
+    matchParams.addAll(searchClause.params());
 
     List<Long> indices =
-        jdbc.queryForList(sql, Long.class, params.toArray()).stream()
+        jdbc.queryForList(matchSql, Long.class, matchParams.toArray()).stream()
             .filter(Objects::nonNull)
             .toList();
 
-    // Get total count for the unfiltered result set
-    String countSql = "SELECT COUNT(*) FROM translation_units WHERE tm_id = ?";
-    long total =
-        Objects.requireNonNull(
-            jdbc.queryForObject(countSql, Long.class, tmId), "COUNT(*) must return a value");
-
-    return MatchedIndices.from(indices, total);
+    return new MatchedIndices(indices != null ? indices : List.of(), total);
   }
 
   // --- Helper methods ---
@@ -145,64 +169,83 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     }
   }
 
-  /** Builds regex-based search clause using PostgreSQL ~* operator. */
-  private SearchClause buildRegexClause(ListTranslationUnitsQuery query) {
-    if (query.search() == null || query.search().isBlank()) {
+  /**
+   * Builds search clause supporting regex, substring, case-insensitive substring.
+   *
+   * @param query the query containing search term and mode
+   * @param alias the table alias to prefix columns with (e.g. "tu" or "sub")
+   */
+  private SearchClause buildSearchClause(ListTranslationUnitsQuery query, String alias) {
+    if (query.search() == null) {
       return SearchClause.empty();
     }
-
-    List<String> conditions = new ArrayList<>();
-    List<Object> params = new ArrayList<>();
-    List<String> targets = query.effectiveSearchTargets();
-    String pattern = query.search(); // Raw regex pattern
-
-    for (String target : targets) {
-      if (ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE.equals(target)) {
-        conditions.add("tu.source_seg ~* ?"); // Case-insensitive regex
-        params.add(pattern);
-      } else {
-        // Target language search
-        conditions.add(
-            "EXISTS (SELECT 1 FROM translation_unit_variants v "
-                + "WHERE v.tu_id = tu.id AND v.target_lang = ? "
-                + "AND v.target_seg ~* ?)"); // Case-insensitive regex
-        params.add(target);
-        params.add(pattern);
-      }
-    }
-
-    String sql = conditions.isEmpty() ? "" : " AND (" + String.join(" OR ", conditions) + ")";
-    return new SearchClause(sql, params);
+    return buildSearchClauseFromParams(
+        query.search(), query.effectiveMode(), query.effectiveSearchTargets(), alias);
   }
 
-  /** Builds LIKE-based search clause for listByTm (substring search). */
-  private SearchClause buildSearchClause(ListTranslationUnitsQuery query) {
-    if (query.search() == null || query.search().isBlank()) {
+  private SearchClause buildSearchClauseFromParams(
+      String search, SearchMode mode, List<String> targets, String alias) {
+    if (search == null || search.isBlank()) {
       return SearchClause.empty();
     }
 
     List<String> conditions = new ArrayList<>();
     List<Object> params = new ArrayList<>();
-    List<String> targets = query.effectiveSearchTargets();
-    String pattern = query.search(); // Raw regex pattern
+
+    String pattern = search;
+    String operator;
+
+    switch (mode) {
+      case SUBSTRING -> {
+        operator = "LIKE";
+        pattern = "%" + escapeLikePattern(search) + "%";
+      }
+      case SUBSTRING_IC -> {
+        operator = "ILIKE";
+        pattern = "%" + escapeLikePattern(search) + "%";
+      }
+      case REGEX -> {
+        operator = "~"; // Case-sensitive regex
+      }
+      default -> {
+        operator = "ILIKE";
+        pattern = "%" + escapeLikePattern(search) + "%";
+      }
+    }
 
     for (String target : targets) {
       if (ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE.equals(target)) {
-        conditions.add("tu.source_seg ~* ?"); // Case-insensitive regex
+        conditions.add(alias + ".source_seg " + operator + " ?");
         params.add(pattern);
       } else {
-        // Target language search
+        // Target language search logic - EXISTS clause works for both "tu" and subqueries
         conditions.add(
             "EXISTS (SELECT 1 FROM translation_unit_variants v "
-                + "WHERE v.tu_id = tu.id AND v.target_lang = ? "
-                + "AND v.target_seg ~* ?)"); // Case-insensitive regex
+                + "WHERE v.tu_id = "
+                + alias
+                + ".id AND v.target_lang = ? "
+                + "AND v.target_seg "
+                + operator
+                + " ?)");
         params.add(target);
         params.add(pattern);
       }
     }
 
-    String sql = conditions.isEmpty() ? "" : " AND (" + String.join(" OR ", conditions) + ")";
-    return new SearchClause(sql, params);
+    if (conditions.isEmpty()) {
+      return SearchClause.empty();
+    }
+
+    String whereSql = " AND (" + String.join(" OR ", conditions) + ")";
+    return new SearchClause(whereSql, params);
+  }
+
+  /**
+   * Escapes special characters in LIKE patterns to prevent them from being interpreted as
+   * wildcards. Escapes: % and _
+   */
+  private String escapeLikePattern(String pattern) {
+    return pattern.replace("%", "\\%").replace("_", "\\_");
   }
 
   private List<TranslationUnitSummary> buildSummaries(List<Map<String, @Nullable Object>> rows) {

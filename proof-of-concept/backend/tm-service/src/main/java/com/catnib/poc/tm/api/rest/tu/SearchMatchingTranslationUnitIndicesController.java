@@ -1,0 +1,42 @@
+package com.catnib.poc.tm.api.rest.tu;
+
+import com.catnib.poc.common.pagination.MatchedIndices;
+import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
+import com.catnib.poc.tm.usecase.tu.SearchMatchingTranslationUnitIndices;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.util.UUID;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+
+/**
+ * Controller for finding matching indices in translation units.
+ *
+ * <p>Returns row indices where the search pattern matches, used for "jump to next match"
+ * functionality in virtualized tables.
+ */
+@TranslationUnitRestController
+public class SearchMatchingTranslationUnitIndicesController {
+
+  private final SearchMatchingTranslationUnitIndices searchIndices;
+
+  SearchMatchingTranslationUnitIndicesController(
+      SearchMatchingTranslationUnitIndices searchIndices) {
+    this.searchIndices = searchIndices;
+  }
+
+  @Operation(
+      operationId = "getApiV1TranslationUnitMatches",
+      summary = "Get matching indices",
+      description =
+          "Returns indices of all translation units matching the search criteria. "
+              + "Used for 'jump to next match' functionality in the client.")
+  @ApiResponse(responseCode = "200", description = "Successfully retrieved match indices")
+  @GetMapping("/search-matches")
+  MatchedIndices matches(
+      @PathVariable UUID tmId,
+      @org.springdoc.core.annotations.ParameterObject @jakarta.validation.Valid
+          SearchMatchIndicesQuery query) {
+    return searchIndices.execute(tmId, query);
+  }
+}

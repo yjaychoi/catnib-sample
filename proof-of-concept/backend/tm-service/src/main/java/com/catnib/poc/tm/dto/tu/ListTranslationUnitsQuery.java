@@ -1,7 +1,8 @@
 package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.common.pagination.SortDirection;
-import com.catnib.poc.common.validation.ValidRegex;
+import com.catnib.poc.common.search.SearchMode;
+import com.catnib.poc.common.validation.ValidSearchQuery;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @param searchTargets which fields to search (SOURCE_SEG, target language codes)
  */
 @Schema(description = "Query parameters for listing translation units")
+@ValidSearchQuery
 public record ListTranslationUnitsQuery(
     @Schema(description = "Starting index (0-based)", example = "0") @Nullable Integer offset,
     @Schema(description = "Maximum items to return (1-200)", example = "50")
@@ -24,7 +26,10 @@ public record ListTranslationUnitsQuery(
     @Schema(description = "Field to sort by", example = "SOURCE_SEG")
         @Nullable TranslationUnitSortField sort,
     @Schema(description = "Sort direction", example = "ASC") @Nullable SortDirection dir,
-    @Schema(description = "Search pattern (regex supported)") @ValidRegex @Nullable String search,
+    @Schema(description = "Search pattern (regex checks applied if mode=REGEX)")
+        @Nullable String search,
+    @Schema(description = "Search matching mode", example = "SUBSTRING_IC")
+        @Nullable SearchMode searchMode,
     @Schema(description = "Fields to search in (e.g. SOURCE_SEG, target lang codes)")
         @Nullable List<String> searchTargets) {
 
@@ -82,5 +87,10 @@ public record ListTranslationUnitsQuery(
       return List.of(SEARCH_TARGET_SOURCE);
     }
     return List.of();
+  }
+
+  /** Returns effective search mode, defaulting to SUBSTRING_IC. */
+  public SearchMode effectiveMode() {
+    return searchMode != null ? searchMode : SearchMode.SUBSTRING_IC;
   }
 }

@@ -3,6 +3,7 @@ package com.catnib.poc.tm.domain.tu;
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
+import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -35,13 +36,14 @@ public interface TranslationUnitRepository
   PageOf<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query);
 
   /**
-   * Returns indices of all rows matching the regex pattern.
+   * Finds indices of all translation units matching the search criteria within an optional filtered
+   * view.
    *
-   * <p>Used for "jump to next match" functionality in the client.
+   * <p>Supports two-stage querying: filter the dataset, then find matches within filtered results.
    *
-   * @param tmId the translation memory ID
-   * @param query search and sort parameters (search is interpreted as regex)
-   * @return indices of matching rows and total count
+   * @param tmId translation memory ID
+   * @param query search and filter parameters
+   * @return match indices and filtered total count
    */
-  MatchedIndices regexMatchIndicesByTm(UUID tmId, ListTranslationUnitsQuery query);
+  MatchedIndices matchIndicesByTm(UUID tmId, SearchMatchIndicesQuery query);
 }
