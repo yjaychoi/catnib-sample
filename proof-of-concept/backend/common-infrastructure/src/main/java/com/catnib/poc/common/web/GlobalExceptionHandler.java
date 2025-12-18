@@ -63,4 +63,15 @@ public class GlobalExceptionHandler {
             "NOT_FOUND", ex.getMessage() != null ? ex.getMessage() : "Resource not found");
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
   }
+
+  /** Handles InvalidLanguageCodeException as 400. */
+  @ExceptionHandler(com.catnib.poc.common.exception.InvalidLanguageCodeException.class)
+  public ResponseEntity<ErrorResponse> handleInvalidLanguageCode(
+      com.catnib.poc.common.exception.InvalidLanguageCodeException ex) {
+    ErrorResponse response =
+        ErrorResponse.of(
+            "INVALID_LANGUAGE_CODE",
+            ex.getMessage() != null ? ex.getMessage() : "Invalid language code");
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+  }
 }

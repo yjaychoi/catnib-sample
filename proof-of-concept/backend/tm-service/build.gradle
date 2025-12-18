@@ -27,6 +27,7 @@ dependencies {
     implementation "io.grpc:grpc-inprocess"
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-resttestclient'
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.springframework.kafka:spring-kafka-test'
     testImplementation "io.grpc:grpc-testing"

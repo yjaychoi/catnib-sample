@@ -86,8 +86,16 @@ public class TranslationUnit {
     return sourceSeg;
   }
 
+  public void setSourceSeg(String sourceSeg) {
+    this.sourceSeg = sourceSeg;
+  }
+
   public Set<TranslationUnitVariant> getVariants() {
     return Set.copyOf(variants);
+  }
+
+  public void setVariants(Set<TranslationUnitVariant> variants) {
+    this.variants = new HashSet<>(variants);
   }
 
   public @Nullable Instant getCreatedAt() {

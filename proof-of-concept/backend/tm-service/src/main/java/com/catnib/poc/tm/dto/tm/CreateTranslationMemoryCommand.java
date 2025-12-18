@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.dto.tm;
 
+import com.catnib.poc.common.validation.Bcp47LanguageCode;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -21,13 +22,14 @@ public record CreateTranslationMemoryCommand(
         String name,
     @Schema(description = "Source language code (BCP 47 format)", example = "en-US")
         @NotBlank(message = "Source language is required")
-        @Size(max = 10, message = "Language code must not exceed 10 characters")
+        @Size(max = 12, message = "Language code must not exceed 12 characters")
+        @Bcp47LanguageCode
         String sourceLang,
     @Schema(
             description = "Target language codes (BCP 47 format)",
             example = "[\"ko-KR\", \"ja-JP\"]")
         @NotEmpty(message = "At least one target language is required")
-        Set<@NotBlank @Size(max = 10) String> targetLangs) {
+        Set<@NotBlank @Size(max = 12) @Bcp47LanguageCode String> targetLangs) {
 
   /** Converts this command to a domain entity. */
   public TranslationMemory toEntity() {

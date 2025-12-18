@@ -32,6 +32,16 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **Orval code generation works** — Type-safe React Query clients generated from OpenAPI specs
 - ✅ **Offset-based pagination works** — Position-aware pagination with total count for virtualized table frameworks
 
+### Production Roadmap
+
+> [!IMPORTANT]
+> The following features are validated in this PoC but require enhanced implementation for production:
+
+| Feature | PoC Implementation | Production Implementation |
+|---------|-------------------|--------------------------|
+| **Language Codes** | Regex + `Locale.forLanguageTag()` validation | `language_codes` lookup table for controlled vocabulary and display names |
+| **TranslationUnit CRUD** | Basic list/search | Bulk operations with transactional batch processing |
+
 ### Technology Stack
 
 | Layer | Technology | Version |
