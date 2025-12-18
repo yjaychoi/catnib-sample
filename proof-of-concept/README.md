@@ -30,7 +30,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **gRPC inter-service communication works** — In-process transport for desktop, network transport for SaaS
 - ✅ **Dual-frontend deployment works** — React app runs in both browser and Electron
 - ✅ **Orval code generation works** — Type-safe React Query clients generated from OpenAPI specs
-- ✅ **Keyset pagination works** — Cursor-based pagination with HMAC-signed cursors across both databases
+- ✅ **Offset-based pagination works** — Position-aware pagination with total count for virtualized table frameworks
 
 ### Technology Stack
 
@@ -133,8 +133,8 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 13. **Generic Exception Handling** — `GlobalExceptionHandler` maps shared `ResourceNotFoundException` to 404s, avoiding entity-specific exception classes
 14. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
 15. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations` (see `AGENTS.md`)
-16. **Keyset Pagination** — `SeekPage` and `CursorCodec` provide cursor-based pagination with HMAC-signed cursors for secure, efficient scrolling
-17. **Explicit Transaction Managers** — `@Transactional("editorTransactionManager")` and `@Transactional("tmTransactionManager")` for desktop bundle's dual persistence context
+16. **Offset-Based Pagination** — `PageOf` record provides position-aware pagination with total count, compatible with virtualized table frameworks (TanStack, AG Grid, MUI X)
+17. **SQLite Repository Transaction Managers** — SQLite repositories use `@Transactional("qualifier")` at class level; use cases use plain `@Transactional` (desktop bundle auto-inherits qualifier)
 
 ---
 
@@ -164,8 +164,8 @@ proof-of-concept/
 │   │   │   ├── exception/
 │   │   │   │   └── ResourceNotFoundException.java   # Generic 404 exception
 │   │   │   ├── pagination/
-│   │   │   │   ├── SeekPage.java                    # Keyset pagination wrapper
-│   │   │   │   ├── CursorCodec.java                 # HMAC-signed cursor encoding
+│   │   │   │   ├── PageOf.java                      # Offset pagination wrapper
+│   │   │   │   ├── SearchMatches.java               # Search hit indices
 │   │   │   │   └── SortDirection.java               # ASC/DESC enum
 │   │   │   └── web/
 │   │   │       ├── ErrorResponse.java               # Standard error format
@@ -226,9 +226,9 @@ proof-of-concept/
 │   │   │       ├── relaygreeting/
 │   │   │       │   └── RelayGreeting.java               # Uses Function<HelloRequest, HelloResponse>
 │   │   │       └── project/
-│   │   │           ├── CreateProject.java               # @Transactional("editorTransactionManager")
+│   │   │           ├── CreateProject.java               # @Transactional use case
 │   │   │           ├── GetProject.java
-│   │   │           └── ListProjects.java                # Uses CursorCodec for pagination
+│   │   │           └── ListProjects.java                # Uses PageOf for pagination
 │   │   └── src/main/resources/
 │   │       ├── application.yml                          # SaaS config (default)
 │   │       └── db/migration/
@@ -474,33 +474,22 @@ public record DomainEvent(
 }
 ```
 
-#### Keyset Pagination
+#### Offset-Based Pagination
 
-The `SeekPage` and `CursorCodec` classes provide cursor-based pagination:
+The `PageOf` record provides position-aware pagination for virtualized tables:
 
 ```java
-// Response structure
-public record SeekPage<T>(
-    List<T> items,
-    PageInfo page
-) {
-    public record PageInfo(
-        int limit,
-        @Nullable Long total,
-        @Nullable String next,    // HMAC-signed cursor for next page
-        @Nullable String prev     // HMAC-signed cursor for previous page
-    ) {}
-}
+// Response structure (pagination metadata first)
+public record PageOf<T>(
+    int offset,     // Starting index (0-based)
+    int limit,      // Page size
+    long total,     // Total count of items
+    List<T> items   // Items in this page
+) {}
 
-// Two patterns for creating cursors:
-
-// Pattern 1: Spring Data Scroll API (simple queries)
-Window<Entity> window = repository.findBy(spec, q -> q.sortBy(sort).limit(limit).scroll(position));
-String cursor = cursorCodec.encode(window.positionAt(lastIdx));
-
-// Pattern 2: Manual encoding (complex JdbcTemplate queries)
-String cursor = cursorCodec.encodeManual(sortField, sortValue, id, direction);
-CursorCodec.ManualCursorValues values = cursorCodec.decodeManual(cursorString);
+// Usage in use cases
+Page<Entity> page = repository.findAll(spec, pageable);
+return PageOf.from(offset, limit, page.getTotalElements(), summaries);
 ```
 
 #### Global Exception Handler
@@ -554,7 +543,7 @@ Use cases are thin service classes with a single `execute()` method:
 
 ```java
 @Service
-@Transactional("editorTransactionManager")  // Explicit for desktop bundle
+@Transactional  // No qualifier needed; desktop bundle auto-inherits from repository
 public class CreateProject {
     private final ProjectRepository repository;
     
@@ -677,7 +666,7 @@ public class HelloGrpcHandler extends TmHelloServiceGrpc.TmHelloServiceImplBase 
 
 #### Optimized Pagination with JdbcTemplate
 
-For high-volume translation units, repositories use native SQL:
+For high-volume translation units, repositories use native SQL with offset pagination:
 
 ```java
 @Repository
@@ -687,17 +676,16 @@ public class PostgresTranslationUnitRepository
     implements TranslationUnitRepository {
     
     private final JdbcTemplate jdbc;
-    private final CursorCodec cursorCodec;
     
     @Override
-    public SeekPage<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query) {
-        // Native SQL with keyset pagination for optimal performance
+    public PageOf<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query) {
+        // Native SQL with OFFSET/LIMIT for efficient pagination
         String sql = """
             SELECT tu.id, tu.tm_id, tu.source_lang, tu.source_seg, tu.created_at
             FROM translation_units tu
-            WHERE tu.tm_id = ? AND (tu.created_at, tu.id) < (?, ?)
+            WHERE tu.tm_id = ?
             ORDER BY tu.created_at DESC, tu.id DESC
-            LIMIT ?
+            LIMIT ? OFFSET ?
             """;
         // ...
     }
@@ -903,7 +891,7 @@ Each service uses a separate schema:
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/projects` | List all projects (keyset pagination) |
+| `GET` | `/api/v1/projects` | List all projects (offset pagination) |
 | `GET` | `/api/v1/projects/{id}` | Get project by ID |
 | `POST` | `/api/v1/projects` | Create a project |
 | `GET` | `/api/v1/grpc/hello?name=X` | Call TM service via gRPC |
@@ -914,11 +902,11 @@ Each service uses a separate schema:
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/translation-memories` | List all TMs (keyset pagination) |
+| `GET` | `/api/v1/translation-memories` | List all TMs (offset pagination) |
 | `GET` | `/api/v1/translation-memories/{id}` | Get TM by ID |
 | `POST` | `/api/v1/translation-memories` | Create a TM |
-| `GET` | `/api/v1/translation-memories/{tmId}/translation-units` | List TUs in a TM (keyset pagination) |
-| `GET` | `/api/v1/translation-memories/{tmId}/translation-units/locate?id=X` | Locate a TU and return window around it |
+| `GET` | `/api/v1/translation-memories/{tmId}/translation-units` | List TUs in a TM (offset pagination) |
+| `GET` | `/api/v1/translation-memories/{tmId}/translation-units/matches` | Get search match indices |
 
 ### Pagination Query Parameters
 
@@ -926,12 +914,11 @@ All list endpoints support these parameters:
 
 | Parameter | Description |
 |-----------|-------------|
+| `offset` | Starting index (0-based, default 0) |
+| `limit` | Maximum items per page (1-200, default 50) |
 | `sort` | Field to sort by (endpoint-specific) |
 | `dir` | Sort direction: `ASC` or `DESC` |
-| `limit` | Maximum items per page (1-200, default 50) |
-| `cursor` | Opaque cursor from previous response |
 | `search` | Search filter (endpoint-specific) |
-| `includeTotal` | Include total count in response |
 
 ### gRPC Services
 
@@ -1001,7 +988,7 @@ Follow the Use Case First Architecture pattern:
 2. **Create Use Case** in `usecase/<feature>/` package:
    ```java
    @Service
-   @Transactional("editorTransactionManager")  // or tmTransactionManager
+   @Transactional  // No qualifier needed
    public class CreateThing {
        private final ThingRepository repository;
        

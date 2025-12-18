@@ -7,6 +7,7 @@ import io.grpc.Server;
 import io.grpc.inprocess.InProcessServerBuilder;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,6 +54,18 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
     if (server != null) {
       log.info("Shutting down in-process gRPC server: {}", GrpcServerNames.TM_SERVICE);
       server.shutdown();
+      try {
+        // Wait for graceful shutdown, then force if necessary
+        if (!server.awaitTermination(5, TimeUnit.SECONDS)) {
+          log.warn("gRPC server did not terminate gracefully, forcing shutdown");
+          server.shutdownNow();
+          server.awaitTermination(5, TimeUnit.SECONDS);
+        }
+      } catch (InterruptedException e) {
+        log.warn("Interrupted while waiting for gRPC server shutdown", e);
+        server.shutdownNow();
+        Thread.currentThread().interrupt();
+      }
     }
   }
 }

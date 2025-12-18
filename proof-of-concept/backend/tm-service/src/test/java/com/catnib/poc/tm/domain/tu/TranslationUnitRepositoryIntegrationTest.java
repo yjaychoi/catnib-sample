@@ -2,7 +2,7 @@ package com.catnib.poc.tm.domain.tu;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.pagination.SeekPage;
+import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
@@ -107,23 +107,21 @@ class TranslationUnitRepositoryIntegrationTest {
     @Test
     @DisplayName("should paginate with listByTm")
     void shouldPaginateWithListByTm() {
-      ListTranslationUnitsQuery query =
-          new ListTranslationUnitsQuery(null, null, 2, null, null, null, true);
+      ListTranslationUnitsQuery query = new ListTranslationUnitsQuery(0, 2, null, null, null, null);
 
-      SeekPage<TranslationUnitSummary> page = repository.listByTm(testTm.getId(), query);
+      PageOf<TranslationUnitSummary> page = repository.listByTm(testTm.getId(), query);
 
       assertThat(page.items()).hasSize(2);
-      assertThat(page.page().total()).isEqualTo(3L);
-      assertThat(page.page().nextCursor()).isNotNull();
+      assertThat(page.total()).isEqualTo(3L);
     }
 
     @Test
     @DisplayName("should search in listByTm")
     void shouldSearchInListByTm() {
       ListTranslationUnitsQuery query =
-          new ListTranslationUnitsQuery(null, null, 10, null, List.of("hello"), null, false);
+          new ListTranslationUnitsQuery(0, 10, null, null, "hello", null);
 
-      SeekPage<TranslationUnitSummary> page = repository.listByTm(testTm.getId(), query);
+      PageOf<TranslationUnitSummary> page = repository.listByTm(testTm.getId(), query);
 
       assertThat(page.items()).hasSize(1);
       assertThat(page.items().get(0).sourceSeg()).isEqualTo("Hello world");

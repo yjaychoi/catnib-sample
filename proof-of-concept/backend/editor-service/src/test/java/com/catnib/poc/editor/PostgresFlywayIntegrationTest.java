@@ -88,17 +88,18 @@ class PostgresFlywayIntegrationTest {
     assertThat(createdBody.name()).isEqualTo(projectName);
     assertThat(createdBody.createdAt()).isNotNull();
 
-    // Retrieve the project by listing all
+    // Retrieve the project by listing with search filter
+    // Response is now PageOf<ProjectSummary> with items array
     webTestClient
         .get()
-        .uri("/api/v1/projects?name=" + projectName)
+        .uri("/api/v1/projects?search=" + projectName)
         .exchange()
         .expectStatus()
         .isOk()
         .expectBody()
-        .jsonPath("$[0].id")
+        .jsonPath("$.items[0].id")
         .isEqualTo(createdBody.id().toString())
-        .jsonPath("$[0].name")
+        .jsonPath("$.items[0].name")
         .isEqualTo(projectName);
   }
 
@@ -116,17 +117,22 @@ class PostgresFlywayIntegrationTest {
   }
 
   @Test
-  void listProjectsReturnsEmptyWhenNoMatch() {
+  void listProjectsReturnsPageOfResponse() {
+    // List endpoint now returns PageOf with items array
     webTestClient
         .get()
-        .uri("/api/v1/projects?name=NonExistent_" + UUID.randomUUID())
+        .uri("/api/v1/projects")
         .exchange()
         .expectStatus()
         .isOk()
         .expectBody()
-        .jsonPath("$")
-        .isArray()
-        .jsonPath("$.length()")
-        .isEqualTo(0);
+        .jsonPath("$.offset")
+        .isEqualTo(0)
+        .jsonPath("$.limit")
+        .isEqualTo(50)
+        .jsonPath("$.total")
+        .isNumber()
+        .jsonPath("$.items")
+        .isArray();
   }
 }

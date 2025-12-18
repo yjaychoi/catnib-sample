@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.api.rest.tu;
 
-import com.catnib.poc.common.pagination.SeekPage;
+import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.pagination.SortDirection;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortField;
@@ -9,7 +9,6 @@ import com.catnib.poc.tm.usecase.tu.ListTranslationUnits;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -17,7 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
-/** Controller for listing translation units with keyset pagination. */
+/** Controller for listing translation units with offset pagination. */
 @TranslationUnitRestController
 public class ListTranslationUnitsController {
 
@@ -30,32 +29,31 @@ public class ListTranslationUnitsController {
   @Operation(
       operationId = "getApiV1TranslationUnits",
       summary = "List translation units",
-      description = "Lists all translation units in a translation memory with keyset pagination.")
-  @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Successfully retrieved translation units")
-  })
+      description =
+          "Lists translation units in a translation memory with offset pagination. "
+              + "Supports sorting and search.")
+  @ApiResponse(responseCode = "200", description = "Successfully retrieved translation units")
   @GetMapping
-  SeekPage<TranslationUnitSummary> list(
+  PageOf<TranslationUnitSummary> list(
       @PathVariable UUID tmId,
+      @Parameter(description = "Starting index (0-based)", example = "0")
+          @RequestParam(defaultValue = "0")
+          int offset,
+      @Parameter(description = "Maximum items per page (1-200)", example = "50")
+          @RequestParam(defaultValue = "50")
+          int limit,
       @Parameter(description = "Field to sort by") @RequestParam(required = false)
           @Nullable TranslationUnitSortField sort,
       @Parameter(description = "Sort direction") @RequestParam(required = false)
           @Nullable SortDirection dir,
-      @Parameter(description = "Maximum items per page (1-200)") @RequestParam(required = false)
-          @Nullable Integer limit,
-      @Parameter(description = "Cursor for pagination") @RequestParam(required = false)
-          @Nullable String cursor,
-      @Parameter(description = "Search terms") @RequestParam(required = false)
-          @Nullable List<String> search,
+      @Parameter(description = "Search pattern") @RequestParam(required = false)
+          @Nullable String search,
       @Parameter(description = "Fields to search (SOURCE_SEG or target lang codes)")
           @RequestParam(required = false)
-          @Nullable List<String> searchTargets,
-      @Parameter(description = "Include total count in response") @RequestParam(required = false)
-          @Nullable Boolean includeTotal) {
+          @Nullable List<String> searchTargets) {
 
     ListTranslationUnitsQuery query =
-        new ListTranslationUnitsQuery(
-            sort, dir, limit, cursor, search, searchTargets, includeTotal);
+        new ListTranslationUnitsQuery(offset, limit, sort, dir, search, searchTargets);
     return listTranslationUnits.execute(tmId, query);
   }
 }

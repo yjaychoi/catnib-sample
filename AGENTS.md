@@ -237,55 +237,49 @@ The desktop bundle runs **both editor-service and tm-service in one JVM** with s
 > [!IMPORTANT]
 > SQLite repositories **must** use `@Qualifier` on both `EntityManager` and `DataSource` parameters. Without explicit qualification, Spring injects the wrong beans in the multi-persistence-unit desktop bundle.
 
-### Keyset Pagination Patterns
+### Offset-Based Pagination
 
-This codebase uses keyset (cursor) pagination exclusively. There are two valid implementation patterns:
+This codebase uses offset-based pagination with `PageOf<T>` response type for position-aware scrolling in virtualized tables.
 
-#### Pattern 1: Spring Data Scroll API (Preferred)
+#### Response Structure
 
-Use for entities with simple query requirements expressible via `JpaSpecificationExecutor`.
+All paginated endpoints return:
 
-**When to use:**
-- Standard CRUD operations
-- Simple filtering (single table, basic predicates)
-- No complex joins or subqueries required
-
-**Implementation:**
 ```java
-Window<Entity> window = repository.findBy(
-    spec, 
-    q -> q.sortBy(sort).limit(limit).scroll(position)
-);
-String cursor = cursorCodec.encode(window.positionAt(lastIdx));
+public record PageOf<T>(
+    int offset,     // Starting index (0-based)
+    int limit,      // Page size
+    long total,     // Total count of items
+    List<T> items   // Items in this page
+) {}
 ```
 
-**Examples:** `ListProjects`, `ListTranslationMemories`
+#### Implementation Pattern
 
-#### Pattern 2: Native SQL with CursorCodec (Optimized)
-
-Use for entities requiring complex queries, joins, or database-specific optimizations.
-
-**When to use:**
-- Complex multi-table queries with JOINs
-- Database-specific optimizations (trigram indexes, window functions)
-- Aggregations or computed fields in results
-- Significant N+1 query risks with JPA
-
-**Implementation:**
 ```java
-// Encode cursor using CursorCodec
-String cursor = cursorCodec.encodeManual(sortField, sortValue, id, direction);
-
-// Decode cursor
-CursorCodec.ManualCursorValues values = cursorCodec.decodeManual(cursorString);
+@Service
+public class ListEntities {
+  public PageOf<EntitySummary> execute(ListQuery query) {
+    Specification<Entity> spec = EntitySpecifications.search(query.search());
+    Pageable pageable = PageRequest.of(
+        query.offset() / query.limit(),
+        query.limit(),
+        Sort.by(query.dir().toSpring(), query.sort().fieldName(), "id"));
+    
+    Page<Entity> page = repository.findAll(spec, pageable);
+    return PageOf.from(
+        query.offset(),
+        query.limit(),
+        page.getTotalElements(),
+        page.map(EntitySummary::from).toList());
+  }
+}
 ```
 
-**Examples:** `SqliteTranslationUnitRepository`, `PostgresTranslationUnitRepository`
-
-> [!CAUTION]
-> All cursor implementations **MUST** use `CursorCodec` for HMAC signing. Never use plain Base64 encoding—unsigned cursors allow pagination manipulation attacks.
+**Examples:** `ListProjects`, `ListTranslationMemories`, `ListTranslationUnits`
 
 ---
+
 
 ### PostgreSQL Extensions in SaaS Deployments
 
@@ -395,7 +389,7 @@ This ensures SQL injection protection while maintaining flexible query building.
 
 ```java
 @Service
-@Transactional("editorTransactionManager")  // Required qualifier for desktop multi-PU
+@Transactional
 public class CreateProject {
   public ProjectSummary execute(CreateProjectCommand command) {
     // Even with one call, @Transactional prevents issues when adding
@@ -406,8 +400,8 @@ public class CreateProject {
 }
 ```
 
-> [!CAUTION]
-> In the **desktop bundle** with multiple persistence units, you **MUST** specify the transaction manager name. Without the qualifier, Spring allows ambiguity (`NoUniqueBeanDefinitionException`).
+> [!NOTE]
+> Use cases do NOT need explicit transaction manager qualifiers. The desktop bundle's `DesktopTransactionAttributeSourceConfig` automatically inherits the qualifier from SQLite repository class-level annotations.
 
 ### SQLite Repositories
 
@@ -423,6 +417,7 @@ Since SQLite repositories (e.g., `SqliteProjectRepository`) are used exclusively
     public class SqliteTranslationUnitRepository extends SimpleJpaRepository<...> ...
     ```
 2.  **SharedEntityManagerCreator**: When creating `EntityManager` beans manually (e.g., in `DesktopPersistenceConfig`), you **MUST** use `SharedEntityManagerCreator` to create a transactional proxy. Raw `EntityManager` instances will not participate in transactions, leading to `TransactionRequiredException`.
+
 
 ### When @Transactional is NOT needed
 

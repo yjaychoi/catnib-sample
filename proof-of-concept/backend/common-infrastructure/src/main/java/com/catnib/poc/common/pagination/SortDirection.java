@@ -1,18 +1,14 @@
 package com.catnib.poc.common.pagination;
 
-/**
- * Common pagination direction for sort ordering.
- *
- * <p>Used by entity-specific query records across all services.
- */
+import org.springframework.data.domain.Sort;
+
+/** Sort direction for pagination queries. */
 public enum SortDirection {
   ASC,
   DESC;
 
-  /** Converts to Spring Data Sort.Direction. */
-  public org.springframework.data.domain.Sort.Direction toSpringDirection() {
-    return this == ASC
-        ? org.springframework.data.domain.Sort.Direction.ASC
-        : org.springframework.data.domain.Sort.Direction.DESC;
+  /** Converts to Spring Data's Sort.Direction. */
+  public Sort.Direction toSpring() {
+    return this == ASC ? Sort.Direction.ASC : Sort.Direction.DESC;
   }
 }

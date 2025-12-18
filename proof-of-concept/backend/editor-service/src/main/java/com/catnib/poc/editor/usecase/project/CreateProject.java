@@ -9,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Use case for creating a new project. */
 @Service
-@Transactional("editorTransactionManager")
+@Transactional
 public class CreateProject {
 
   private final ProjectRepository repository;

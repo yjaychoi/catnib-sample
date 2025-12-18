@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.domain.tu;
 
-import com.catnib.poc.common.pagination.SeekPage;
+import com.catnib.poc.common.pagination.PageOf;
+import com.catnib.poc.common.pagination.SearchMatches;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import java.util.UUID;
@@ -11,13 +12,7 @@ import org.springframework.data.repository.NoRepositoryBean;
 /**
  * Repository for {@link TranslationUnit} persistence operations.
  *
- * <p>Extends {@link JpaSpecificationExecutor} to support dynamic queries. The optimized pagination
- * methods have database-specific implementations using JdbcTemplate:
- *
- * <ul>
- *   <li>PostgreSQL: Uses ILIKE for search, keyset pagination with cursor encoding
- *   <li>SQLite: Uses LIKE for search, keyset pagination with cursor encoding
- * </ul>
+ * <p>Extends {@link JpaSpecificationExecutor} to support dynamic queries via Specifications.
  *
  * <p>This interface is not directly instantiated by Spring Data. Concrete implementations are
  * provided by database-specific classes in {@code infrastructure/persistence/}.
@@ -29,27 +24,24 @@ public interface TranslationUnitRepository
     extends JpaRepository<TranslationUnit, UUID>, JpaSpecificationExecutor<TranslationUnit> {
 
   /**
-   * Lists translation units for a translation memory with keyset pagination.
+   * Lists translation units for a translation memory with offset-based pagination.
    *
-   * <p>Implementation uses native SQL with JdbcTemplate for optimized cursor-based pagination.
+   * <p>Uses native SQL with JdbcTemplate for optimized pagination on large datasets.
    *
    * @param tmId the translation memory ID
    * @param query pagination and filter parameters
-   * @return paginated translation units with cursors
+   * @return paginated translation units with total count
    */
-  SeekPage<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query);
+  PageOf<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query);
 
   /**
-   * Locates a translation unit and returns a window around it.
+   * Returns indices of all rows matching the search pattern.
    *
-   * <p>Used for "jump to" functionality after sort changes or find-next operations. Uses
-   * row_number() window function to compute the anchor position.
+   * <p>Used for "jump to next match" functionality in the client.
    *
    * @param tmId the translation memory ID
-   * @param anchorId the ID of the translation unit to locate
-   * @param query pagination and filter parameters
-   * @return paginated window centered on the anchor
+   * @param query search and sort parameters
+   * @return indices of matching rows and total count
    */
-  SeekPage<TranslationUnitSummary> locateByTm(
-      UUID tmId, UUID anchorId, ListTranslationUnitsQuery query);
+  SearchMatches matchesByTm(UUID tmId, ListTranslationUnitsQuery query);
 }

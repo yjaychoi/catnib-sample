@@ -3,7 +3,7 @@ package com.catnib.poc.desktop.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.common.pagination.SeekPage;
+import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.desktop.DesktopBundleApplication;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -40,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest(classes = DesktopBundleApplication.class)
 @ActiveProfiles(ProfileNames.DESKTOP)
 @DisplayName("SQLite TranslationUnitRepository (Desktop profile)")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class SqliteTranslationUnitRepositoryTest {
 
   @TempDir
@@ -138,13 +140,12 @@ class SqliteTranslationUnitRepositoryTest {
     txTemplate.executeWithoutResult(
         status -> {
           ListTranslationUnitsQuery query =
-              new ListTranslationUnitsQuery(null, null, 2, null, null, null, true);
+              new ListTranslationUnitsQuery(0, 2, null, null, null, null);
 
-          SeekPage<TranslationUnitSummary> page = repository.listByTm(testTmId, query);
+          PageOf<TranslationUnitSummary> page = repository.listByTm(testTmId, query);
 
           assertThat(page.items()).hasSize(2);
-          assertThat(page.page().total()).isEqualTo(3L);
-          assertThat(page.page().nextCursor()).isNotNull();
+          assertThat(page.total()).isEqualTo(3L);
         });
   }
 

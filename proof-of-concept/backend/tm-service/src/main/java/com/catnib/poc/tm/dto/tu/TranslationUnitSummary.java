@@ -1,17 +1,18 @@
 package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
+import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Summary view of a translation unit for API responses.
  *
- * <p>Includes all variants embedded in the response.
+ * <p>Includes all variants embedded in the response. Uses the domain value object {@link
+ * TranslationUnitVariant} directly since it is an embeddable value object (not an entity).
  */
 @Schema(description = "Translation unit summary with all variants")
 public record TranslationUnitSummary(
@@ -23,24 +24,18 @@ public record TranslationUnitSummary(
     @Schema(description = "Source language code (BCP 47 format)", example = "en-US")
         String sourceLang,
     @Schema(description = "Source segment text", example = "Hello, world!") String sourceSeg,
-    @Schema(description = "Target language translations")
-        Set<TranslationUnitVariantSummary> variants,
+    @Schema(description = "Target language translations") Set<TranslationUnitVariant> variants,
     @Schema(description = "When the translation unit was created", example = "2024-01-15T10:30:00Z")
         @Nullable Instant createdAt) {
 
   /** Creates a summary from a domain entity. */
   public static TranslationUnitSummary from(TranslationUnit entity) {
-    Set<TranslationUnitVariantSummary> variantSummaries =
-        entity.getVariants().stream()
-            .map(v -> new TranslationUnitVariantSummary(v.getTargetLang(), v.getTargetSeg()))
-            .collect(Collectors.toSet());
-
     return new TranslationUnitSummary(
         entity.getId(),
         entity.getTranslationMemory().getId(),
         entity.getSourceLang(),
         entity.getSourceSeg(),
-        variantSummaries,
+        entity.getVariants(),
         entity.getCreatedAt());
   }
 }
