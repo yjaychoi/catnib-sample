@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.common.pagination.SortDirection;
+import com.catnib.poc.common.validation.ValidRegex;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -23,8 +24,8 @@ public record ListTranslationUnitsQuery(
     @Schema(description = "Field to sort by", example = "SOURCE_SEG")
         @Nullable TranslationUnitSortField sort,
     @Schema(description = "Sort direction", example = "ASC") @Nullable SortDirection dir,
-    @Schema(description = "Search pattern") @Nullable String search,
-    @Schema(description = "Fields to search (SOURCE_SEG or target lang codes like 'ko', 'ja')")
+    @Schema(description = "Search pattern (regex supported)") @ValidRegex @Nullable String search,
+    @Schema(description = "Fields to search in (e.g. SOURCE_SEG, target lang codes)")
         @Nullable List<String> searchTargets) {
 
   /** Fields available for sorting. */

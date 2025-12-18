@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.dto.tm;
 
 import com.catnib.poc.common.pagination.SortDirection;
+import com.catnib.poc.common.validation.ValidRegex;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
@@ -21,7 +22,7 @@ public record ListTranslationMemoriesQuery(
     @Schema(description = "Field to sort by", example = "NAME")
         @Nullable TranslationMemorySortField sort,
     @Schema(description = "Sort direction", example = "ASC") @Nullable SortDirection dir,
-    @Schema(description = "Search by name pattern") @Nullable String search) {
+    @Schema(description = "Search by name pattern") @ValidRegex @Nullable String search) {
 
   /** Fields available for sorting. */
   public enum TranslationMemorySortField {

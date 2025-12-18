@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.domain.tu;
 
+import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
-import com.catnib.poc.common.pagination.SearchMatches;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import java.util.UUID;
@@ -35,13 +35,13 @@ public interface TranslationUnitRepository
   PageOf<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query);
 
   /**
-   * Returns indices of all rows matching the search pattern.
+   * Returns indices of all rows matching the regex pattern.
    *
    * <p>Used for "jump to next match" functionality in the client.
    *
    * @param tmId the translation memory ID
-   * @param query search and sort parameters
+   * @param query search and sort parameters (search is interpreted as regex)
    * @return indices of matching rows and total count
    */
-  SearchMatches matchesByTm(UUID tmId, ListTranslationUnitsQuery query);
+  MatchedIndices regexMatchIndicesByTm(UUID tmId, ListTranslationUnitsQuery query);
 }

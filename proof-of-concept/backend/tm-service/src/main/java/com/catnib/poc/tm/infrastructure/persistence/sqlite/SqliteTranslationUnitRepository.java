@@ -2,8 +2,8 @@ package com.catnib.poc.tm.infrastructure.persistence.sqlite;
 
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.jdbc.RowValueExtractor;
+import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
-import com.catnib.poc.common.pagination.SearchMatches;
 import com.catnib.poc.common.pagination.SortDirection;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -96,12 +95,12 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
   }
 
   @Override
-  public SearchMatches matchesByTm(UUID tmId, ListTranslationUnitsQuery query) {
+  public MatchedIndices regexMatchIndicesByTm(UUID tmId, ListTranslationUnitsQuery query) {
     TranslationUnitSortField sortField = query.effectiveSort();
     String sortColumn = sortField.columnName();
     SortDirection dir = query.effectiveDir();
     String sortDir = dir == SortDirection.ASC ? "ASC" : "DESC";
-    SearchClause searchClause = buildSearchClause(query);
+    SearchClause searchClause = buildRegexClause(query);
     String tmIdHex = uuidToHex(tmId);
 
     if (query.search() == null || query.search().isBlank()) {
@@ -110,7 +109,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
       long total =
           Objects.requireNonNull(
               jdbc.queryForObject(countSql, Long.class), "COUNT(*) must return a value");
-      return SearchMatches.from(List.of(), total);
+      return MatchedIndices.from(List.of(), total);
     }
 
     // Use ROW_NUMBER to get indices of matching rows
@@ -136,7 +135,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
         Objects.requireNonNull(
             jdbc.queryForObject(countSql, Long.class), "COUNT(*) must return a value");
 
-    return SearchMatches.from(indices, total);
+    return MatchedIndices.from(indices, total);
   }
 
   // --- Helper methods ---
@@ -147,6 +146,37 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     }
   }
 
+  /** Builds regex-based search clause using SQLite REGEXP operator (PCRE). */
+  private SearchClause buildRegexClause(ListTranslationUnitsQuery query) {
+    if (query.search() == null || query.search().isBlank()) {
+      return SearchClause.empty();
+    }
+
+    List<String> conditions = new ArrayList<>();
+    List<Object> params = new ArrayList<>();
+    List<String> targets = query.effectiveSearchTargets();
+    // SQLite REGEXP is case-sensitive, use (?i) prefix for case-insensitive
+    String pattern = "(?i)" + query.search();
+
+    for (String target : targets) {
+      if (ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE.equals(target)) {
+        conditions.add("tu.source_seg REGEXP ?");
+        params.add(pattern);
+      } else {
+        // Target language search
+        conditions.add(
+            "EXISTS (SELECT 1 FROM translation_unit_variants v "
+                + "WHERE v.tu_id = tu.id AND v.target_lang = ? "
+                + "AND v.target_seg REGEXP ?)");
+        params.add(target);
+        params.add(pattern);
+      }
+    }
+
+    String sql = conditions.isEmpty() ? "" : " AND (" + String.join(" OR ", conditions) + ")";
+    return new SearchClause(sql, params);
+  }
+
   private SearchClause buildSearchClause(ListTranslationUnitsQuery query) {
     if (query.search() == null || query.search().isBlank()) {
       return SearchClause.empty();
@@ -155,18 +185,19 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     List<String> conditions = new ArrayList<>();
     List<Object> params = new ArrayList<>();
     List<String> targets = query.effectiveSearchTargets();
-    String pattern = "%" + query.search().toLowerCase(Locale.ROOT) + "%";
+    // Use regex for all search, case-insensitive by default
+    String pattern = "(?i)" + query.search();
 
     for (String target : targets) {
       if (ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE.equals(target)) {
-        conditions.add("LOWER(tu.source_seg) LIKE ?");
+        conditions.add("tu.source_seg REGEXP ?");
         params.add(pattern);
       } else {
         // Target language search
         conditions.add(
             "EXISTS (SELECT 1 FROM translation_unit_variants v "
                 + "WHERE v.tu_id = tu.id AND v.target_lang = ? "
-                + "AND LOWER(v.target_seg) LIKE ?)");
+                + "AND v.target_seg REGEXP ?)");
         params.add(target);
         params.add(pattern);
       }

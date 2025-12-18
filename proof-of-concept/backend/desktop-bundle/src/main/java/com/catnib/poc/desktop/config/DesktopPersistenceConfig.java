@@ -56,8 +56,28 @@ class DesktopPersistenceConfig {
   }
 
   @Bean
-  DataSource tmDataSource(@Qualifier("tmDataSourceProperties") DataSourceProperties properties) {
-    return properties.initializeDataSourceBuilder().build();
+  DataSource tmDataSource(
+      @Qualifier("tmDataSourceProperties") DataSourceProperties properties,
+      com.catnib.poc.desktop.infrastructure.sqlite.SqleanRegexLoader regexLoader) {
+    com.zaxxer.hikari.HikariDataSource dataSource =
+        properties
+            .initializeDataSourceBuilder()
+            .type(com.zaxxer.hikari.HikariDataSource.class)
+            .build();
+
+    // Enable extensions in SQLite driver
+    dataSource.addDataSourceProperty("enable_load_extension", "true");
+
+    // Load regex extension on connection init
+    String path = regexLoader.getExtensionPath();
+    if (path != null) {
+      // Ensure path uses forward slashes to avoid escaping issues in SQL string
+      String safePath = path.replace('\\', '/');
+      dataSource.setConnectionInitSql(
+          "SELECT load_extension('" + safePath + "', 'sqlite3_regexp_init')");
+    }
+
+    return dataSource;
   }
 
   @Configuration
