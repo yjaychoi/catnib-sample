@@ -401,27 +401,22 @@ public class CreateProject {
 ```
 
 > [!NOTE]
-> Use cases do NOT need explicit transaction manager qualifiers. The desktop bundle's `DesktopTransactionAttributeSourceConfig` automatically inherits the qualifier from SQLite repository class-level annotations.
+> Use cases do NOT need explicit transaction manager qualifiers. The desktop bundle's `DesktopTransactionAttributeSourceConfig` automatically infers the qualifier from the **package name**:
+> - `com.catnib.poc.editor.*` → `editorTransactionManager`
+> - `com.catnib.poc.tm.*` → `tmTransactionManager`
 
-### SQLite Repositories
+### Desktop Bundle Transaction Resolution
 
-The desktop bundle uses a custom `TransactionAttributeSource` that inspects **class-level** annotations to determine the correct transaction manager for inherited methods (like `SimpleJpaRepository.save()`).
+The desktop bundle uses a custom `TransactionAttributeSource` that determines the transaction manager in this order:
 
-Since SQLite repositories (e.g., `SqliteProjectRepository`) are used exclusively in the desktop bundle (where multiple transaction managers exist), they require explicit configuration.
+1. **Explicit qualifier** in `@Transactional("qualifier")`
+2. **Class-level annotation** for repositories extending `SimpleJpaRepository`
+3. **Package-based inference** for use cases and other services
 
-**Rules:**
-1.  **Class-Level Annotation**: **ONLY** SQLite repository implementations MUST have a class-level `@Transactional("qualifier")` annotation. This is because they are the only repositories active in the multi-transaction-manager desktop environment.
-    ```java
-    @Repository
-    @Transactional("tmTransactionManager") // Attributes inherited by SimpleJpaRepository methods
-    public class SqliteTranslationUnitRepository extends SimpleJpaRepository<...> ...
-    ```
-2.  **SharedEntityManagerCreator**: When creating `EntityManager` beans manually (e.g., in `DesktopPersistenceConfig`), you **MUST** use `SharedEntityManagerCreator` to create a transactional proxy. Raw `EntityManager` instances will not participate in transactions, leading to `TransactionRequiredException`.
-
+This means SQLite repositories should still have explicit class-level annotations (for clarity and inheritance), but use cases can use plain `@Transactional`.
 
 ### When @Transactional is NOT needed
 
-- **Read-only use cases** (queries, listings) - Spring Data handles transaction boundaries
 - **Use cases that only delegate** to a single repository method without additional logic
 
 ### Transaction Propagation

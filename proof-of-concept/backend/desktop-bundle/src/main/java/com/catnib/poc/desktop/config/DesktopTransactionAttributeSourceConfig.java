@@ -15,24 +15,35 @@ import org.springframework.transaction.interceptor.TransactionAttributeSource;
 /**
  * Customizes transaction handling for desktop bundle with multiple transaction managers.
  *
- * <p>Provides a custom {@link TransactionAttributeSource} that inherits the transaction manager
- * qualifier from class-level {@code @Transactional} annotations when method-level annotations lack
- * a qualifier.
+ * <p>Provides a custom {@link TransactionAttributeSource} that determines the transaction manager:
+ *
+ * <ol>
+ *   <li>From explicit qualifier in {@code @Transactional("qualifier")}
+ *   <li>From class-level {@code @Transactional} annotation (for repositories)
+ *   <li>From package name (for use cases and other services)
+ * </ol>
  *
  * <p>This solves the issue where {@link SimpleJpaRepository}'s internal {@code @Transactional}
  * annotations lack a qualifier, causing {@code NoUniqueBeanDefinitionException} when multiple
- * transaction managers exist. SQLite repositories should be annotated with class-level:
+ * transaction managers exist.
+ *
+ * <p>Package-based rules:
  *
  * <ul>
- *   <li>{@code @Transactional("editorTransactionManager")} for editor repos
- *   <li>{@code @Transactional("tmTransactionManager")} for TM repos
+ *   <li>{@code com.catnib.poc.editor.*} → {@code editorTransactionManager}
+ *   <li>{@code com.catnib.poc.tm.*} → {@code tmTransactionManager}
  * </ul>
  */
 @Configuration
 class DesktopTransactionAttributeSourceConfig {
 
+  private static final String EDITOR_PACKAGE_PREFIX = "com.catnib.poc.editor";
+  private static final String TM_PACKAGE_PREFIX = "com.catnib.poc.tm";
+  private static final String EDITOR_TX_MANAGER = "editorTransactionManager";
+  private static final String TM_TX_MANAGER = "tmTransactionManager";
+
   /**
-   * Custom transaction attribute source that inherits qualifiers from class-level annotations.
+   * Custom transaction attribute source that determines qualifiers from annotations or packages.
    *
    * <p>Named differently from Spring's default to avoid bean definition conflicts. Marked
    * {@code @Primary} so it wins when Spring injects by type.
@@ -40,14 +51,19 @@ class DesktopTransactionAttributeSourceConfig {
   @Bean("desktopTransactionAttributeSource")
   @Primary
   TransactionAttributeSource desktopTransactionAttributeSource() {
-    return new ClassLevelQualifierInheritingTransactionAttributeSource();
+    return new PackageAwareTransactionAttributeSource();
   }
 
   /**
-   * Transaction attribute source that inherits the transaction manager qualifier from class-level
-   * {@code @Transactional} when method-level annotations don't specify one.
+   * Transaction attribute source that determines the transaction manager qualifier from:
+   *
+   * <ol>
+   *   <li>Explicit qualifier in annotation
+   *   <li>Class-level @Transactional annotation
+   *   <li>Package name inference
+   * </ol>
    */
-  private static class ClassLevelQualifierInheritingTransactionAttributeSource
+  private static class PackageAwareTransactionAttributeSource
       implements TransactionAttributeSource {
 
     private final org.springframework.transaction.annotation.AnnotationTransactionAttributeSource
@@ -74,13 +90,19 @@ class DesktopTransactionAttributeSourceConfig {
         return attr;
       }
 
-      // Look for class-level @Transactional with a qualifier
-      String classQualifier = findClassLevelQualifier(targetClass);
-      if (classQualifier == null || classQualifier.isEmpty()) {
-        return attr; // No class-level qualifier, use default behavior
+      // Try to find qualifier from class-level annotation
+      String qualifier = findClassLevelQualifier(targetClass);
+
+      // Fall back to package-based inference
+      if (qualifier == null || qualifier.isEmpty()) {
+        qualifier = inferQualifierFromPackage(targetClass);
       }
 
-      return new QualifiedTransactionAttribute(attr, classQualifier);
+      if (qualifier == null || qualifier.isEmpty()) {
+        return attr; // No qualifier found, use default behavior
+      }
+
+      return new QualifiedTransactionAttribute(attr, qualifier);
     }
 
     private static @Nullable String findClassLevelQualifier(Class<?> targetClass) {
@@ -93,7 +115,20 @@ class DesktopTransactionAttributeSourceConfig {
           return value;
         }
         // Fall back to 'transactionManager' attribute
-        return txAnnotation.transactionManager();
+        String txManager = txAnnotation.transactionManager();
+        if (txManager != null && !txManager.isEmpty()) {
+          return txManager;
+        }
+      }
+      return null;
+    }
+
+    private static @Nullable String inferQualifierFromPackage(Class<?> targetClass) {
+      String packageName = targetClass.getPackageName();
+      if (packageName.startsWith(EDITOR_PACKAGE_PREFIX)) {
+        return EDITOR_TX_MANAGER;
+      } else if (packageName.startsWith(TM_PACKAGE_PREFIX)) {
+        return TM_TX_MANAGER;
       }
       return null;
     }
