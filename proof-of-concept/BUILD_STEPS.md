@@ -216,6 +216,9 @@ proof-of-concept/frontend/
 
 Before running the frontend, generate TypeScript API clients from backend OpenAPI specs. The generation command depends on which backend mode you are targeting.
 
+> [!IMPORTANT]
+> **Orval-generated files are gitignored.** After cloning the repository, you must generate clients before running the frontend. The VS Code Full Stack debug configurations handle this automatically.
+
 **For SaaS Mode:**
 ```bash
 # Ensure backend services are running: Editor (8080) + TM (8081)

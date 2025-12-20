@@ -227,12 +227,17 @@ Browser → Editor:8080/api/v1/grpc/hello → RelayGreetingController → TmGrpc
 
 ## Orval Client Generation
 
+> [!IMPORTANT]
+> **Orval-generated files are gitignored.** After cloning the repository, you must generate API clients before running the frontend.
+
 ### Automatic Generation (During Launch)
 
 The `PoC: Vite (web-client)` and `PoC: Vite (desktop-renderer)` tasks automatically:
 1. Wait for backend health check
 2. Run `npm run generate:api` to regenerate Orval clients
 3. Start the Vite dev server
+
+**Full Stack launches (`PoC: Full Stack (Desktop)`, `PoC: Full Stack (SaaS)`) handle generation automatically.**
 
 ### Manual Regeneration
 

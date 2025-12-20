@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Orval generated files (regenerate with: npm run generate:api)
+src/api/generated/*
+!src/api/generated/index.ts
+!src/api/generated/index-desktop.ts
+!src/api/generated/index-saas.ts
