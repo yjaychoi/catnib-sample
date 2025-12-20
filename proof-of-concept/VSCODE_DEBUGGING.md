@@ -120,7 +120,8 @@ The simplest setup for local development with a single JVM.
 3. **Open browser:** http://localhost:5173
 
 4. **Set breakpoints in:**
-   - Java controllers (e.g., `CreateProjectController.java`)
+   - Java controllers (e.g., `CreateProjectController.java`, `CreateTranslationUnitsController.java`)
+   - Java use cases (e.g., `CreateTranslationUnits.java`, `ListTranslationUnits.java`)
    - Java gRPC client (e.g., `TmGrpcClient.java`)
    - Java gRPC server (e.g., `HelloGrpcHandler.java`)
    - React components (e.g., `App.tsx` via Chrome DevTools)
@@ -207,6 +208,21 @@ Browser → Editor:8080/api/v1/grpc/hello → RelayGreetingController → TmGrpc
 2. GET http://localhost:8080/api/v1/grpc/hello?name=debug
 3. Observe network boundary between services
 
+**TranslationUnit CRUD:**
+1. Set breakpoints in `CreateTranslationUnitsController`, `CreateTranslationUnits` use case
+2. POST to http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units
+3. Step through BCP 47 language validation, entity creation, and batch insert
+
+**Search Modes (SUBSTRING_IC, SUBSTRING, REGEX):**
+1. Set breakpoints in `PostgresTranslationUnitRepository.listByTm()` or `SqliteTranslationUnitRepository.listByTm()`
+2. GET http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units?search=pattern&searchMode=REGEX
+3. Step through search clause building and SQL execution
+
+**Search Match Indices:**
+1. Set breakpoints in `SearchMatchingTranslationUnitIndices` use case
+2. GET http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units/search-matches?search=test
+3. Observe `ROW_NUMBER()` index calculation
+
 ---
 
 ## Orval Client Generation
@@ -222,7 +238,7 @@ The `PoC: Vite (web-client)` and `PoC: Vite (desktop-renderer)` tasks automatica
 
 When you modify API contracts and want to regenerate clients:
 
-1. Run task: `PoC: Generate Orval Clients` (This task automatically sets VITE_API_URL if needed based on the default task profile, but manual is safer)
+1. Run task: `PoC: Generate Orval Clients`
 
 2. Or manually:
    ```bash
@@ -346,17 +362,20 @@ You can run and debug specific tests directly from VS Code.
 | **Common** | `KafkaEventBusIntegrationTest` | Integration | Tests Kafka pub/sub using Testcontainers |
 | **Common** | `GlobalExceptionHandlerTest` | WebMvc | Tests error response structure (validation, 404s) |
 | **Common** | `ProfileConditionsTest` | Unit | Verifies `@Conditional` logic for profile selection |
+| **Common** | `Bcp47LanguageCodeValidatorTest` | Unit | BCP 47 language code validation |
+| **Common** | `SearchQueryValidatorTest` | Unit | Regex pattern validation |
 | **Editor** | `SaasGrpcIntegrationTest` | Integration | Tests network gRPC using in-memory H2 + mock gRPC server |
 | **Editor** | `TmGrpcClientTest` | Unit | Mock test for the gRPC client adapter |
 | **Editor** | `RelayGreetingTest` | Unit | Tests the Relay Pattern logic |
 | **Editor** | `OpenApiIntegrationTest` | Integration | Verifies OpenAPI spec generation |
 | **Editor** | `PostgresFlywayIntegrationTest` | Integration | Verifies strict separation of Flyway and JPA |
 | **TM** | `HelloGrpcHandlerTest` | Unit | Verifies gRPC server implementation |
-| **TM** | `TranslationUnitRepositoryIntegrationTest` | Integration | Tests repository logic with DB |
-| **TM** | `SqliteTranslationUnitRepositoryTest` | Unit | Tests SQLite-specific repository logic |
+| **TM** | `TranslationUnitRepositoryIntegrationTest` | Integration | PostgreSQL repository with search modes (Testcontainers) |
+| **TM** | `TranslationUnitControllerIntegrationTest` | Integration | Full CRUD HTTP tests |
 | **Desktop** | `DesktopGrpcIntegrationTest` | Integration | **Critical:** Verifies in-process gRPC + dual SQLite DBs |
+| **Desktop** | `SqliteTranslationUnitRepositoryTest` | Integration | SQLite repository with FTS5 and regex |
 | **Desktop** | `ModuleDependencyRulesTest` | ArchUnit | Enforces strict module boundaries |
-| **Desktop** | `NullSafetyConfigurationTest` | ArchUnit | Verifies null-safety annotation usage |
+| **Desktop** | `NullSafetyConfigurationTest` | ArchUnit | Verifies JSpecify null-safety annotation usage |
 
 ### Running All Tests
 
@@ -370,6 +389,15 @@ cd proof-of-concept/backend
 ```bash
 # Example: Run only the Desktop integration test
 ./gradlew :desktop-bundle:test --tests "DesktopGrpcIntegrationTest"
+
+# Example: Run TranslationUnit repository tests (PostgreSQL)
+./gradlew :tm-service:test --tests "TranslationUnitRepositoryIntegrationTest"
+
+# Example: Run SQLite repository tests
+./gradlew :desktop-bundle:test --tests "SqliteTranslationUnitRepositoryTest"
+
+# Example: Run controller integration tests
+./gradlew :tm-service:test --tests "TranslationUnitControllerIntegrationTest"
 ```
 
 ---
@@ -441,6 +469,18 @@ docker compose -f proof-of-concept/docker-compose.yml logs
 3. Check browser DevTools → Network tab for failed requests
 4. Desktop mode: port 8085
 5. SaaS mode: ports 8080 (Editor) and 8081 (TM)
+
+### "Invalid regex pattern" error (HTTP 400)
+
+The `@ValidSearchQuery` annotation validates regex patterns before database execution. If using `searchMode=REGEX`, ensure the pattern is valid Java regex:
+- Escape special characters: `\.`, `\*`, `\?`
+- Use `SUBSTRING_IC` for literal text search
+
+### "Transaction required" or "No unique bean" errors (Desktop)
+
+The desktop bundle uses a custom `DesktopTransactionAttributeSourceConfig` to resolve multiple `PlatformTransactionManager` beans. Ensure:
+- SQLite repositories have `@Transactional("tmTransactionManager")` at class level
+- Use cases use plain `@Transactional` (qualifier inferred from package)
 
 ---
 

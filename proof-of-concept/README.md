@@ -145,6 +145,10 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 15. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations` (see `AGENTS.md`)
 16. **Offset-Based Pagination** — `PageOf` record provides position-aware pagination with total count, compatible with virtualized table frameworks (TanStack, AG Grid, MUI X)
 17. **SQLite Repository Transaction Managers** — SQLite repositories use `@Transactional("qualifier")` at class level; use cases use plain `@Transactional` (desktop bundle auto-inherits qualifier)
+18. **BCP 47 Language Validation** — `@Bcp47LanguageCode` constraint validates `language` or `language-region` format using regex + `Locale.forLanguageTag()`
+19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities; single-entity endpoints delegate internally
+20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations (PostgreSQL `~`/`pg_trgm`, SQLite FTS5/`sqlean`)
+21. **Search Query Validation** — `@ValidSearchQuery` validates regex patterns at the controller layer before database execution
 
 ---
 
@@ -172,11 +176,17 @@ proof-of-concept/
 │   │   │   ├── grpc/
 │   │   │   │   └── GrpcServerNames.java             # In-process server names
 │   │   │   ├── exception/
-│   │   │   │   └── ResourceNotFoundException.java   # Generic 404 exception
+│   │   │   │   ├── ResourceNotFoundException.java   # Generic 404 exception
+│   │   │   │   └── InvalidLanguageCodeException.java # BCP 47 validation error
 │   │   │   ├── pagination/
 │   │   │   │   ├── PageOf.java                      # Offset pagination wrapper
-│   │   │   │   ├── SearchMatches.java               # Search hit indices
+│   │   │   │   ├── MatchedIndices.java              # Search hit indices
 │   │   │   │   └── SortDirection.java               # ASC/DESC enum
+│   │   │   ├── validation/
+│   │   │   │   ├── Bcp47LanguageCode.java           # BCP 47 constraint annotation
+│   │   │   │   ├── Bcp47LanguageCodeValidator.java  # Regex + Locale validation
+│   │   │   │   ├── ValidSearchQuery.java            # Regex pattern validation
+│   │   │   │   └── SearchQueryValidator.java        # Validates regex before DB
 │   │   │   └── web/
 │   │   │       ├── ErrorResponse.java               # Standard error format
 │   │   │       └── GlobalExceptionHandler.java      # Exception→HTTP mapping
@@ -262,7 +272,13 @@ proof-of-concept/
 │   │   │   │       └── tu/
 │   │   │   │           ├── TranslationUnitRestController.java    # Composed annotation
 │   │   │   │           ├── ListTranslationUnitsController.java
-│   │   │   │           └── LocateTranslationUnitController.java
+│   │   │   │           ├── SearchMatchingTranslationUnitIndicesController.java
+│   │   │   │           ├── CreateTranslationUnitsController.java # Bulk create
+│   │   │   │           ├── UpdateTranslationUnitsController.java # Bulk update
+│   │   │   │           ├── DeleteTranslationUnitsController.java # Bulk delete
+│   │   │   │           ├── CreateTranslationUnitController.java  # Single create
+│   │   │   │           ├── UpdateTranslationUnitController.java  # Single update
+│   │   │   │           └── DeleteTranslationUnitController.java  # Single delete
 │   │   │   ├── domain/
 │   │   │   │   ├── tm/
 │   │   │   │   │   ├── TranslationMemory.java           # @ElementCollection for targetLangs
@@ -270,8 +286,9 @@ proof-of-concept/
 │   │   │   │   │   └── TranslationMemorySpecifications.java
 │   │   │   │   └── tu/
 │   │   │   │       ├── TranslationUnit.java
-│   │   │   │       ├── TranslationUnitRepository.java   # Has listByTm/locateByTm methods
-│   │   │   │       └── TranslationUnitVariant.java      # @Embeddable
+│   │   │   │       ├── TranslationUnitRepository.java   # Has listByTm/matchesByTm methods
+│   │   │   │       ├── TranslationUnitVariant.java      # @Embeddable
+│   │   │   │       └── SearchMode.java                  # SUBSTRING_IC, SUBSTRING, REGEX
 │   │   │   ├── dto/
 │   │   │   │   ├── hello/
 │   │   │   │   │   ├── HelloQuery.java
@@ -281,7 +298,11 @@ proof-of-concept/
 │   │   │   │   │   ├── ListTranslationMemoriesQuery.java
 │   │   │   │   │   └── TranslationMemorySummary.java
 │   │   │   │   └── tu/
-│   │   │   │       ├── ListTranslationUnitsQuery.java
+│   │   │   │       ├── ListTranslationUnitsQuery.java   # @ValidSearchQuery for regex validation
+│   │   │   │       ├── SearchMatchIndicesQuery.java     # Two-stage filter+search
+│   │   │   │       ├── CreateTranslationUnitsCommand.java
+│   │   │   │       ├── UpdateTranslationUnitsCommand.java
+│   │   │   │       ├── DeleteTranslationUnitsCommand.java
 │   │   │   │       ├── TranslationUnitSummary.java
 │   │   │   │       └── TranslationUnitVariantSummary.java
 │   │   │   ├── infrastructure/
@@ -291,10 +312,10 @@ proof-of-concept/
 │   │   │   │   ├── persistence/
 │   │   │   │   │   ├── postgresql/
 │   │   │   │   │   │   ├── PostgresTranslationMemoryRepository.java
-│   │   │   │   │   │   └── PostgresTranslationUnitRepository.java  # JdbcTemplate for pagination
+│   │   │   │   │   │   └── PostgresTranslationUnitRepository.java  # JdbcTemplate + pg_trgm
 │   │   │   │   │   └── sqlite/
 │   │   │   │   │       ├── SqliteTranslationMemoryRepository.java
-│   │   │   │   │       └── SqliteTranslationUnitRepository.java    # JdbcTemplate for pagination
+│   │   │   │   │       └── SqliteTranslationUnitRepository.java    # JdbcTemplate + FTS5
 │   │   │   │   └── seed/
 │   │   │   │       ├── TranslationMemoryDataInitializer.java
 │   │   │   │       └── TranslationUnitDataInitializer.java
@@ -302,22 +323,28 @@ proof-of-concept/
 │   │   │       ├── hello/
 │   │   │       │   └── RespondToHello.java
 │   │   │       ├── tm/
-│   │   │       │   ├── CreateTranslationMemory.java     # @Transactional("tmTransactionManager")
+│   │   │       │   ├── CreateTranslationMemory.java
 │   │   │       │   ├── GetTranslationMemory.java
 │   │   │       │   └── ListTranslationMemories.java
 │   │   │       └── tu/
 │   │   │           ├── ListTranslationUnits.java
-│   │   │           └── LocateTranslationUnit.java
+│   │   │           ├── SearchMatchingTranslationUnitIndices.java
+│   │   │           ├── CreateTranslationUnits.java      # Bulk with language validation
+│   │   │           ├── UpdateTranslationUnits.java      # Bulk update
+│   │   │           └── DeleteTranslationUnits.java      # Bulk delete
 │   │   └── src/main/resources/
 │   │       ├── application.yml
 │   │       └── db/migration/
 │   │           ├── postgresql/tm/
 │   │           │   ├── V1__create_translation_memories.sql
 │   │           │   ├── V2__create_translation_units.sql
-│   │           │   └── V3__enable_pg_trgm.sql
+│   │           │   ├── V3__enable_pg_trgm.sql
+│   │           │   └── V4__add_pagination_indexes.sql
 │   │           └── sqlite/tm/
 │   │               ├── V1__create_translation_memories.sql
-│   │               └── V2__create_translation_units.sql
+│   │               ├── V2__create_translation_units.sql
+│   │               ├── V3__add_pagination_indexes.sql
+│   │               └── V4__add_fts5_virtual_table.sql
 │   │
 │   └── desktop-bundle/               # Combined desktop build
 │       ├── src/main/java/com/catnib/poc/desktop/
@@ -326,9 +353,12 @@ proof-of-concept/
 │       │       ├── DesktopFlywayInitializer.java    # Pre-JPA SQLite migrations
 │       │       ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/
 │       │       ├── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
-│       │       └── DesktopPersistenceConfig.java    # Dual EMF setup
+│       │       ├── DesktopPersistenceConfig.java    # Dual EMF setup
+│       │       ├── DesktopTransactionAttributeSourceConfig.java  # Multi-TM resolution
+│       │       └── SqleanRegexLoader.java           # SQLite regex extension
 │       ├── src/test/java/.../architecture/
-│       │   └── ModuleDependencyRulesTest.java       # ArchUnit dependency tests
+│       │   ├── ModuleDependencyRulesTest.java       # ArchUnit dependency tests
+│       │   └── NullSafetyConfigurationTest.java    # JSpecify validation
 │       └── src/main/resources/
 │           └── application.yml                      # Desktop config
 │
@@ -910,13 +940,31 @@ Each service uses a separate schema:
 
 ### TM Service Endpoints
 
+#### Translation Memory
+
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api/v1/translation-memories` | List all TMs (offset pagination) |
 | `GET` | `/api/v1/translation-memories/{id}` | Get TM by ID |
 | `POST` | `/api/v1/translation-memories` | Create a TM |
-| `GET` | `/api/v1/translation-memories/{tmId}/translation-units` | List TUs in a TM (offset pagination) |
-| `GET` | `/api/v1/translation-memories/{tmId}/translation-units/search-matches` | Get search match indices |
+
+#### Translation Units (List & Search)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/v1/translation-memories/{tmId}/translation-units` | List TUs (offset pagination with search) |
+| `GET` | `/api/v1/translation-memories/{tmId}/translation-units/search-matches` | Get indices of matching TUs |
+
+#### Translation Units (CRUD)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `POST` | `/api/v1/translation-memories/{tmId}/translation-units` | Create multiple TUs (bulk) |
+| `PATCH` | `/api/v1/translation-memories/{tmId}/translation-units` | Update multiple TUs (bulk) |
+| `DELETE` | `/api/v1/translation-memories/{tmId}/translation-units` | Delete multiple TUs (bulk) |
+| `POST` | `/api/v1/translation-memories/{tmId}/translation-units/single` | Create one TU |
+| `PATCH` | `/api/v1/translation-memories/{tmId}/translation-units/{tuId}` | Update one TU |
+| `DELETE` | `/api/v1/translation-memories/{tmId}/translation-units/{tuId}` | Delete one TU |
 
 ### Pagination Query Parameters
 
@@ -929,6 +977,39 @@ All list endpoints support these parameters:
 | `sort` | Field to sort by (endpoint-specific) |
 | `dir` | Sort direction: `ASC` or `DESC` |
 | `search` | Search filter (endpoint-specific) |
+
+### Search Modes (TranslationUnit only)
+
+The TranslationUnit list and search-matches endpoints support advanced search:
+
+| Parameter | Description |
+|-----------|-------------|
+| `searchMode` | `SUBSTRING_IC` (default), `SUBSTRING`, or `REGEX` |
+| `searchTargets` | Fields to search: `SOURCE_SEG`, or target language codes (`es`, `fr`, etc.) |
+
+| Mode | Description | Example |
+|------|-------------|---------|
+| `SUBSTRING_IC` | Case-insensitive substring (default) | `hello` matches "Hello World" |
+| `SUBSTRING` | Case-sensitive substring | `Hello` matches "Hello World", `hello` does not |
+| `REGEX` | Regular expression (case-sensitive) | `^Hello.*world$` matches "Hello cruel world" |
+
+> [!NOTE]
+> PostgreSQL uses native `~` for regex and `pg_trgm` GIN indexes for acceleration.
+> SQLite uses the `sqlean` `re` extension for regex and FTS5 trigram tokenizer for substring searches.
+
+### BCP 47 Language Code Validation
+
+Language codes (`sourceLang`, `targetLangs`) are validated as BCP 47 `language` or `language-region` pairs:
+
+| Valid | Invalid |
+|-------|---------|
+| `en`, `ko`, `zh` | `english` |
+| `en-US`, `ko-KR`, `zh-CN` | `en_US` (underscore) |
+| `sgn-419` | `en-Latn-US` (script subtag) |
+
+When creating TranslationUnits:
+- `sourceLang` must match the parent TM's `sourceLang`
+- Each variant's `targetLang` must be in the parent TM's `targetLangs`
 
 ### gRPC Services
 
@@ -1040,9 +1121,10 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 ### Unit Tests
 
 ```bash
-./gradlew :common-infrastructure:test  # EventBus, GlobalExceptionHandler
+./gradlew :common-infrastructure:test  # EventBus, GlobalExceptionHandler, Bcp47LanguageCodeValidator
 ./gradlew :editor-service:test          # gRPC client, in-memory event bus
-./gradlew :tm-service:test              # gRPC service, repositories
+./gradlew :tm-service:test              # gRPC service, repositories, search modes
+./gradlew :desktop-bundle:test          # Architecture tests, null-safety, SQLite repositories
 ```
 
 ### Integration Tests
@@ -1054,6 +1136,15 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 # gRPC integration tests
 ./gradlew :editor-service:test --tests "SaasGrpcIntegrationTest"
 ./gradlew :desktop-bundle:test --tests "DesktopGrpcIntegrationTest"
+
+# TranslationUnit repository tests (PostgreSQL with Testcontainers)
+./gradlew :tm-service:test --tests "TranslationUnitRepositoryIntegrationTest"
+
+# TranslationUnit repository tests (SQLite)
+./gradlew :desktop-bundle:test --tests "SqliteTranslationUnitRepositoryTest"
+
+# TranslationUnit controller integration tests
+./gradlew :tm-service:test --tests "TranslationUnitControllerIntegrationTest"
 
 # OpenAPI test
 ./gradlew :editor-service:test --tests "OpenApiIntegrationTest"
@@ -1068,11 +1159,19 @@ curl http://localhost:8085/actuator/health
 
 # Projects list
 curl http://localhost:8085/api/v1/projects
-# → {"items":[{"id":"...","name":"Website Redesign",...}],"page":{...}}
+# → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"Website Redesign",...}]}
 
 # Translation memories
 curl http://localhost:8085/api/v1/translation-memories
-# → {"items":[{"id":"...","name":"English -> Spanish/French","sourceLang":"en","targetLangs":["es","fr"],...}],"page":{...}}
+# → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"English -> Spanish/French","sourceLang":"en","targetLangs":["es","fr"],...}]}
+
+# Translation units with search (replace {tmId} with actual TM ID)
+curl "http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units?search=hello&searchMode=SUBSTRING_IC"
+# → {"offset":0,"limit":50,"total":5,"items":[...]}
+
+# Search-matches (get indices of matching rows)
+curl "http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units/search-matches?search=world&searchMode=REGEX"
+# → {"indices":[2,7,15],"total":100}
 
 # gRPC via REST bridge
 curl "http://localhost:8085/api/v1/grpc/hello?name=test"
@@ -1122,6 +1221,33 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 ```
 
 **Desktop mode:** Check logs for `In-process gRPC server started with name: tm-service`
+
+#### "Invalid regex pattern" (HTTP 400)
+
+When using `searchMode=REGEX`, the search pattern must be valid Java regex:
+```json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "Invalid regex pattern",
+  "fieldErrors": {"search": "Dangling meta character '*' near index 0"}
+}
+```
+
+Fix: Escape special regex characters or use `SUBSTRING_IC` mode for literal text search.
+
+#### "Invalid language code" (HTTP 400)
+
+Language codes must be valid BCP 47 `language` or `language-region` format:
+```json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "Invalid language code",
+  "fieldErrors": {"sourceLang": "Invalid BCP 47 language code"}
+}
+```
+
+Valid: `en`, `en-US`, `ko-KR`, `zh-CN`  
+Invalid: `english`, `en_US`, `en-Latn-US`
 
 #### "React proxy not working"
 

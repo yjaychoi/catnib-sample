@@ -20,12 +20,22 @@ Step-by-step instructions for building and running the Phase 0 proof-of-concept.
 proof-of-concept/backend/
 ├── build.gradle              # Root config with centralized versions
 ├── settings.gradle           # Module declarations
-├── common-infrastructure/    # Shared library (EventBus, exceptions, pagination, Flyway)
+├── common-infrastructure/    # Shared library (EventBus, validation, pagination, exceptions)
 ├── contracts/                # gRPC proto definitions and generated stubs
-├── editor-service/           # Editor service (projects, gRPC client, use cases)
-├── tm-service/               # TM service (translation memories, gRPC server, use cases)
-└── desktop-bundle/           # Combined desktop build (single JVM)
+├── editor-service/           # Editor service (projects, gRPC client, event bus demos)
+├── tm-service/               # TM service (translation memories, translation units, gRPC server)
+└── desktop-bundle/           # Combined desktop build (single JVM, dual SQLite)
 ```
+
+### Module Overview
+
+| Module | Purpose | Key Components |
+|--------|---------|----------------|
+| **common-infrastructure** | Shared library | `EventBus` (InMemory/Kafka), `PageOf`, `MatchedIndices`, `@Bcp47LanguageCode`, `@ValidSearchQuery`, `GlobalExceptionHandler` |
+| **contracts** | gRPC definitions | `tm_hello.proto`, generated Java stubs |
+| **editor-service** | User-facing service | REST API (Projects, gRPC relay, Events), gRPC client to TM |
+| **tm-service** | TM engine | REST API (Translation Memories, Translation Units), gRPC server, FTS/regex search |
+| **desktop-bundle** | Single-JVM deployment | Dual SQLite databases, in-process gRPC, in-memory EventBus |
 
 ### Centralized Dependency Versions
 
@@ -36,7 +46,8 @@ ext {
     versions = [
         grpc: '1.74.0',
         protobuf: '4.26.0',
-        springdoc: '3.0.0'
+        springdoc: '3.0.0',
+        swaggerAnnotations: '2.3.0'
     ]
 }
 ```
@@ -60,9 +71,10 @@ cd proof-of-concept/backend
 ./gradlew test
 
 # Run tests for a specific module
-./gradlew :common-infrastructure:test
-./gradlew :editor-service:test
-./gradlew :desktop-bundle:test  # Includes gRPC integration tests
+./gradlew :common-infrastructure:test        # Validation, EventBus, GlobalExceptionHandler
+./gradlew :editor-service:test               # gRPC client, Flyway integration
+./gradlew :tm-service:test                   # Repositories, controllers (Testcontainers)
+./gradlew :desktop-bundle:test               # In-process gRPC, ArchUnit, SQLite repos
 
 # Build executable JARs
 ./gradlew :editor-service:bootJar
@@ -90,14 +102,18 @@ cd proof-of-concept/backend
 | **Event Bus** | InMemoryEventBus (synchronous) |
 | **gRPC Transport** | In-Process (no network ports) |
 | **Flyway Tables** | `flyway_schema_history_editor`, `flyway_schema_history_tm` |
+| **Regex Extension** | sqlean `re` (bundled native library) |
+| **FTS** | SQLite FTS5 with trigram tokenizer |
 
 **What happens on startup:**
-1. `DesktopFlywayInitializer` runs Flyway migrations before Spring context
-2. `DesktopDataDirInitializer` ensures `~/.catnib-poc/` exists
-3. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` beans
-4. `InProcessGrpcServerRunner` starts gRPC server with name `"tm-service"`
-5. `GrpcClientConfig` creates in-process channel to `"tm-service"`
-6. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
+1. `DesktopDataDirInitializer` ensures `~/.catnib-poc/` exists
+2. `DesktopFlywayInitializer` runs Flyway migrations before Spring context
+3. `SqleanRegexLoader` loads the sqlean regex extension for SQLite
+4. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` beans
+5. `DesktopTransactionAttributeSourceConfig` routes transactions to correct manager
+6. `InProcessGrpcServerRunner` starts gRPC server with name `"tm-service"`
+7. `GrpcClientConfig` creates in-process channel to `"tm-service"`
+8. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
 
 #### SaaS Mode (PostgreSQL + Kafka, Separate Processes)
 
@@ -122,6 +138,7 @@ cd proof-of-concept/backend
 
 **SaaS mode configuration:**
 - PostgreSQL database: `catnib_poc` with per-service schemas
+- `pg_trgm` extension for trigram-based fuzzy search
 - Kafka for event bus (topic: `poc.eventbus.echo`)
 - Network gRPC transport (TCP)
 
@@ -218,44 +235,7 @@ VITE_API_URL=http://localhost:8085 npm run generate:api
 This generates React Query hooks in `src/api/generated/`:
 - `desktop-bundle.ts` (if running in desktop mode)
 - `editor-service.ts` + `tm-service.ts` (if running in SaaS mode)
-- `index.ts` (main entry point)
-
-**Orval Configuration (`orval.config.ts`):**
-```typescript
-// orval.config.ts
-const apiUrl = process.env.VITE_API_URL;
-
-export default defineConfig(
-  apiUrl
-    ? {
-        // Desktop mode: single backend serves all APIs
-        desktopBundle: {
-          input: `${apiUrl}/v3/api-docs`,
-          output: {
-            target: "./src/api/generated/desktop-bundle.ts",
-            client: "react-query",
-          },
-        },
-      }
-    : {
-        // SaaS mode: separate services
-        editorService: {
-          input: "http://localhost:8080/v3/api-docs",
-          output: {
-            target: "./src/api/generated/editor-service.ts",
-            client: "react-query",
-          },
-        },
-        tmService: {
-          input: "http://localhost:8081/v3/api-docs",
-          output: {
-            target: "./src/api/generated/tm-service.ts",
-            client: "react-query",
-          },
-        },
-      }
-);
-```
+- `index-desktop.ts` / `index-saas.ts` (entry points)
 
 ### Step 2: Run Web Client (Vite Dev Server)
 
@@ -357,13 +337,25 @@ After starting the backend, verify everything works:
 curl http://localhost:8085/actuator/health
 # → {"status":"UP","groups":["liveness","readiness"]}
 
-# Projects list (keyset pagination)
+# Projects list (offset pagination)
 curl http://localhost:8085/api/v1/projects
-# → {"items":[{"id":"...","name":"Sample Project A","createdAt":"..."},...],"page":{...}}
+# → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"Sample Project A","createdAt":"..."}]}
 
 # Translation memories
 curl http://localhost:8085/api/v1/translation-memories
-# → {"items":[{"id":"...","name":"En->Es","sourceLang":"en","targetLangs":["es"],...}],"page":{...}}
+# → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"En->Es/Fr","sourceLang":"en","targetLangs":["es","fr"],...}]}
+
+# Translation units (replace {tmId} with actual TM ID)
+curl "http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units"
+# → {"offset":0,"limit":50,"total":10,"items":[...]}
+
+# Search with mode
+curl "http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units?search=hello&searchMode=SUBSTRING_IC"
+# → {"offset":0,"limit":50,"total":2,"items":[...]}
+
+# Search-matches (get indices for jump-to-match)
+curl "http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units/search-matches?search=world"
+# → {"indices":[2,7,15],"total":100}
 
 # gRPC probe (editor → TM via gRPC)
 curl "http://localhost:8085/api/v1/grpc/hello?name=test"
@@ -410,7 +402,7 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 | `PoC: Vite (web-client)` | Wait for backend → Generate Orval clients → Start Vite |
 | `PoC: Vite (desktop-renderer)` | Wait for desktop bundle → Generate Orval clients → Start Vite |
 | `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients |
-| `PoC: Electron Dev` | Start Electron in dev mode |
+| `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
 
 Run with: `Cmd+Shift+P` → `Tasks: Run Task` → Select task
 
@@ -508,6 +500,24 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 **In SaaS mode**, ensure TM service is running first (gRPC server on port 50051).
 
 **In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for `In-process gRPC server started with name: tm-service`.
+
+### "Invalid regex pattern" (HTTP 400)
+
+When using `searchMode=REGEX`, the pattern must be valid Java regex:
+```json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "Invalid regex pattern",
+  "fieldErrors": {"search": "Dangling meta character '*' near index 0"}
+}
+```
+Use `SUBSTRING_IC` mode for literal text search or escape special regex characters.
+
+### "Invalid language code" (HTTP 400)
+
+Language codes must be valid BCP 47 `language` or `language-region` format:
+- Valid: `en`, `en-US`, `ko-KR`, `zh-CN`
+- Invalid: `english`, `en_US`, `en-Latn-US`
 
 ### "Orval generation failed"
 
