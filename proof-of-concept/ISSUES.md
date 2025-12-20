@@ -329,25 +329,6 @@ Or use an API gateway (Kong, AWS API Gateway) for production.
 
 ---
 
-### 15. **Undocumented `searchTargets` Parameter Behavior**
-
-**Location:** `ListTranslationUnitsQuery.java`, `SearchMatchIndicesQuery.java`
-
-**Issue:** The `searchTargets` parameter accepts `SOURCE_SEG` or target language codes (e.g., `es`, `fr`), but this is only partially documented in OpenAPI. Users need to know to use TM's configured `targetLangs`.
-
-**Impact:** API consumers may not understand what values are valid.
-
-**Fix:** Enhance OpenAPI description:
-```java
-@Schema(description = """
-    Fields to search in:
-    - 'SOURCE_SEG' for source segment text
-    - Target language codes configured in the TM (e.g., 'es', 'fr', 'ko-KR')
-    Defaults to SOURCE_SEG if not specified.""")
-```
-
----
-
 ### 16. **InMemoryEventBus Delivers Events Synchronously**
 
 **Location:** `common-infrastructure/event/InMemoryEventBus.java`
@@ -429,22 +410,6 @@ throw new InvalidLanguageCodeException(
 
 ---
 
-### 21. **Missing OpenAPI Examples for Error Responses**
-
-**Location:** Controller `@ApiResponses` annotations
-
-**Issue:** Error responses reference `ErrorResponse.class` but don't show examples in Swagger UI.
-
-**Fix:** Use `@ExampleObject` for common error cases:
-```java
-@ApiResponse(
-    responseCode = "400",
-    content = @Content(
-        examples = @ExampleObject(value = ErrorResponse.VALIDATION_EXAMPLE)))
-```
-
----
-
 ### 22. **No FTS5 Index Rebuild Strategy**
 
 **Location:** SQLite FTS5 virtual table migrations
@@ -486,9 +451,9 @@ if (repository.count() == 0) {
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 15 | 🟠 |
-| Minor (Nitpicks) | 7 | 🟢 |
-| **Total** | **23** | — |
+| Medium Priority | 14 | 🟠 |
+| Minor (Nitpicks) | 6 | 🟢 |
+| **Total** | **21** | — |
 
 ---
 

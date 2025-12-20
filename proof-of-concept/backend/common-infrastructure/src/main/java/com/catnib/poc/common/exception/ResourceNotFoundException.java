@@ -10,6 +10,9 @@ import java.util.UUID;
  */
 public class ResourceNotFoundException extends RuntimeException {
 
+  /** Error code used in API error responses. */
+  public static final String ERROR_CODE = "NOT_FOUND";
+
   public ResourceNotFoundException(String message) {
     super(message);
   }

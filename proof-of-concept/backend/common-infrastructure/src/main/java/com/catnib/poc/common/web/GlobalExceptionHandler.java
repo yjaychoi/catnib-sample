@@ -1,5 +1,7 @@
 package com.catnib.poc.common.web;
 
+import com.catnib.poc.common.exception.InvalidLanguageCodeException;
+import com.catnib.poc.common.exception.ResourceNotFoundException;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -60,7 +62,8 @@ public class GlobalExceptionHandler {
       com.catnib.poc.common.exception.ResourceNotFoundException ex) {
     ErrorResponse response =
         ErrorResponse.of(
-            "NOT_FOUND", ex.getMessage() != null ? ex.getMessage() : "Resource not found");
+            ResourceNotFoundException.ERROR_CODE,
+            ex.getMessage() != null ? ex.getMessage() : "Resource not found");
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
   }
 
@@ -70,7 +73,7 @@ public class GlobalExceptionHandler {
       com.catnib.poc.common.exception.InvalidLanguageCodeException ex) {
     ErrorResponse response =
         ErrorResponse.of(
-            "INVALID_LANGUAGE_CODE",
+            InvalidLanguageCodeException.ERROR_CODE,
             ex.getMessage() != null ? ex.getMessage() : "Invalid language code");
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
   }

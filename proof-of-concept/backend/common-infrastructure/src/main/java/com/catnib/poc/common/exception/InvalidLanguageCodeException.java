@@ -1,8 +1,5 @@
 package com.catnib.poc.common.exception;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.ResponseStatus;
-
 /**
  * Exception thrown when a language code is invalid or not supported.
  *
@@ -14,8 +11,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
  *   <li>Target language not configured in TM
  * </ul>
  */
-@ResponseStatus(HttpStatus.BAD_REQUEST)
 public class InvalidLanguageCodeException extends RuntimeException {
+
+  /** Error code used in API error responses. */
+  public static final String ERROR_CODE = "INVALID_LANGUAGE_CODE";
 
   public InvalidLanguageCodeException(String message) {
     super(message);

@@ -366,6 +366,7 @@ You can run and debug specific tests directly from VS Code.
 | **Common** | `InMemoryEventBusTest` | Unit | Verifies synchronous event delivery for desktop |
 | **Common** | `KafkaEventBusIntegrationTest` | Integration | Tests Kafka pub/sub using Testcontainers |
 | **Common** | `GlobalExceptionHandlerTest` | WebMvc | Tests error response structure (validation, 404s) |
+| **Common** | `GlobalErrorResponseOpenApiCustomizerTest` | Unit | Ensures all exceptions with ERROR_CODE have OpenAPI examples |
 | **Common** | `ProfileConditionsTest` | Unit | Verifies `@Conditional` logic for profile selection |
 | **Common** | `Bcp47LanguageCodeValidatorTest` | Unit | BCP 47 language code validation |
 | **Common** | `SearchQueryValidatorTest` | Unit | Regex pattern validation |

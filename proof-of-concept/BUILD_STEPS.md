@@ -31,7 +31,7 @@ proof-of-concept/backend/
 
 | Module | Purpose | Key Components |
 |--------|---------|----------------|
-| **common-infrastructure** | Shared library | `EventBus` (InMemory/Kafka), `PageOf`, `MatchedIndices`, `@Bcp47LanguageCode`, `@ValidSearchQuery`, `GlobalExceptionHandler` |
+| **common-infrastructure** | Shared library | `EventBus` (InMemory/Kafka), `PageOf`, `MatchedIndices`, `@Bcp47LanguageCode`, `@ValidSearchQuery`, `GlobalExceptionHandler`, `GlobalErrorResponseOpenApiCustomizer` |
 | **contracts** | gRPC definitions | `tm_hello.proto`, generated Java stubs |
 | **editor-service** | User-facing service | REST API (Projects, gRPC relay, Events), gRPC client to TM |
 | **tm-service** | TM engine | REST API (Translation Memories, Translation Units), gRPC server, FTS/regex search |

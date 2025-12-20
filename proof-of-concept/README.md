@@ -189,7 +189,8 @@ proof-of-concept/
 │   │   │   │   └── SearchQueryValidator.java        # Validates regex before DB
 │   │   │   └── web/
 │   │   │       ├── ErrorResponse.java               # Standard error format
-│   │   │       └── GlobalExceptionHandler.java      # Exception→HTTP mapping
+│   │   │       ├── GlobalExceptionHandler.java      # Exception→HTTP mapping
+│   │   │       └── GlobalErrorResponseOpenApiCustomizer.java  # OpenAPI error examples
 │   │   └── src/main/resources/META-INF/spring/
 │   │       └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
 │   │

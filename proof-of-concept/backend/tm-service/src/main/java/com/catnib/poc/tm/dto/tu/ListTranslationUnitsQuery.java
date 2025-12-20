@@ -30,7 +30,10 @@ public record ListTranslationUnitsQuery(
         @Nullable String search,
     @Schema(description = "Search matching mode", example = "SUBSTRING_IC")
         @Nullable SearchMode searchMode,
-    @Schema(description = "Fields to search in (e.g. SOURCE_SEG, target lang codes)")
+    @Schema(
+            description =
+                "Fields to search in. Use 'SOURCE_SEG' for source segment, or target language codes (e.g. 'es', 'fr')",
+            example = "[\"SOURCE_SEG\"]")
         @Nullable List<String> searchTargets) {
 
   /** Fields available for sorting. */
