@@ -244,9 +244,133 @@ public void shutdown() {
 
 ---
 
+### 11. **TranslationUnit Data Model Incompatible with Pivot Workflow**
+
+**Location:** `tm-service/domain/tu/TranslationUnit.java`
+
+**Issue:** The current data model treats one language as "source" and others as "target variants". This is incompatible with the pivot-based workflow mentioned in the entity's own Javadoc:
+
+```java
+/**
+ * <strong>NOTE:</strong> This data model uses a traditional TM structure (source segment +
+ * target variants) which is incompatible with the project's eventual multi-language pivot workflow.
+ */
+```
+
+**Impact:** Phase 1+ will require significant refactoring of the TM domain model.
+
+**Fix:** This is acknowledged tech debt. When implementing Phase 1:
+- Consider a peer-based model where all segments are equal (`segments` collection without source/target distinction)
+- Or use a `pivot` language that can be dynamically selected
+
+---
+
+### 12. **No `@PreUpdate` for `updatedAt` Timestamps**
+
+**Location:** Entity classes (`Project.java`, `TranslationMemory.java`, `TranslationUnit.java`)
+
+**Issue:** All entities have `createdAt` with `@PrePersist`, but there's no `updatedAt` timestamp to track modifications.
+
+**Impact:** Audit trail is incomplete; can't determine when records were last modified.
+
+**Fix:** Add `updatedAt` field with `@PreUpdate`:
+```java
+@Column(name = "updated_at")
+private @Nullable Instant updatedAt;
+
+@PreUpdate
+void onUpdate() {
+    this.updatedAt = Instant.now();
+}
+```
+
+---
+
+### 13. **No Bulk Operation Batch Size Limits**
+
+**Location:** `CreateTranslationUnits.java`, `UpdateTranslationUnits.java`, `DeleteTranslationUnits.java`
+
+**Issue:** Bulk endpoints accept unlimited items per request without validation:
+
+```java
+@NotEmpty(message = "At least one translation unit is required")
+List<@Valid TranslationUnitInput> units  // No @Size(max = ...)
+```
+
+**Impact:** Memory exhaustion, timeout issues, or database lock contention with very large payloads.
+
+**Fix:** Add max size validation:
+```java
+@Size(max = 1000, message = "Maximum 1000 units per request")
+List<@Valid TranslationUnitInput> units
+```
+
+---
+
+### 14. **No Rate Limiting or Request Throttling**
+
+**Location:** All controllers
+
+**Issue:** No rate limiting on any endpoint. In SaaS mode, a single client could overwhelm the service.
+
+**Impact:** Denial of service risk; cost runaway if hosted on pay-per-request infrastructure.
+
+**Fix:** Add Spring Boot rate limiting:
+```java
+@Bean
+public RateLimiter rateLimiter() {
+    return RateLimiter.builder()
+        .limit(100)
+        .perInterval(Duration.ofMinutes(1))
+        .build();
+}
+```
+Or use an API gateway (Kong, AWS API Gateway) for production.
+
+---
+
+### 15. **Undocumented `searchTargets` Parameter Behavior**
+
+**Location:** `ListTranslationUnitsQuery.java`, `SearchMatchIndicesQuery.java`
+
+**Issue:** The `searchTargets` parameter accepts `SOURCE_SEG` or target language codes (e.g., `es`, `fr`), but this is only partially documented in OpenAPI. Users need to know to use TM's configured `targetLangs`.
+
+**Impact:** API consumers may not understand what values are valid.
+
+**Fix:** Enhance OpenAPI description:
+```java
+@Schema(description = """
+    Fields to search in:
+    - 'SOURCE_SEG' for source segment text
+    - Target language codes configured in the TM (e.g., 'es', 'fr', 'ko-KR')
+    Defaults to SOURCE_SEG if not specified.""")
+```
+
+---
+
+### 16. **InMemoryEventBus Delivers Events Synchronously**
+
+**Location:** `common-infrastructure/event/InMemoryEventBus.java`
+
+**Issue:** Events are delivered synchronously on the publishing thread:
+
+```java
+public void publish(String topic, DomainEvent event) {
+    subscribers.getOrDefault(topic, List.of()).forEach(handler -> handler.accept(event));
+}
+```
+
+**Impact:** If a handler throws or blocks, it affects the publisher. This is documented but differs from Kafka's async behavior.
+
+**Fix:** Document this difference prominently. For Phase 1, consider:
+- Async delivery via `CompletableFuture.runAsync()`
+- Or document that handlers must be non-blocking and exception-safe
+
+---
+
 ## 🔧 Minor Issues (Nitpicks)
 
-### 11. **Electron main.cjs Uses Fixed Timeout**
+### 17. **Electron main.cjs Uses Fixed Timeout**
 
 **Location:** `desktop/electron/main.cjs`
 
@@ -259,7 +383,7 @@ const timeout = parseInt(process.env.BACKEND_TIMEOUT || '30000');
 
 ---
 
-### 12. **No Electron Crash Recovery**
+### 18. **No Electron Crash Recovery**
 
 **Location:** `desktop/electron/main.cjs`
 
@@ -277,7 +401,7 @@ backendProcess.on('exit', (code) => {
 
 ---
 
-### 13. **No Application Name in Log Output**
+### 19. **No Application Name in Log Output**
 
 **Issue:** When running multiple services (SaaS mode), log output doesn't clearly identify which service is logging.
 
@@ -290,7 +414,7 @@ logging:
 
 ---
 
-### 14. **Inconsistent Exception Message Formatting**
+### 20. **Inconsistent Exception Message Formatting**
 
 **Location:** Various exception classes
 
@@ -305,7 +429,7 @@ throw new InvalidLanguageCodeException(
 
 ---
 
-### 15. **Missing OpenAPI Examples for Error Responses**
+### 21. **Missing OpenAPI Examples for Error Responses**
 
 **Location:** Controller `@ApiResponses` annotations
 
@@ -321,14 +445,50 @@ throw new InvalidLanguageCodeException(
 
 ---
 
+### 22. **No FTS5 Index Rebuild Strategy**
+
+**Location:** SQLite FTS5 virtual table migrations
+
+**Issue:** FTS5 virtual tables in SQLite can become fragmented over time with many updates/deletes, degrading search performance. There's no documented strategy for rebuilding the index.
+
+**Impact:** Search performance degrades over time in desktop mode.
+
+**Fix:** Document rebuild strategy for desktop maintenance:
+```sql
+-- Rebuild FTS index (run periodically or when performance degrades)
+INSERT INTO translation_units_fts(translation_units_fts) VALUES('rebuild');
+```
+Consider adding a "Maintenance" menu in desktop UI.
+
+---
+
+### 23. **ProjectDataInitializer Creates Duplicates on Restart Edge Cases**
+
+**Location:** `editor-service/infrastructure/seed/ProjectDataInitializer.java`
+
+**Issue:** The check `if (repository.count() == 0)` is not atomic. In rare cases (fast restart, race condition), duplicate seed data could be created.
+
+```java
+if (repository.count() == 0) {
+    repository.saveAll(List.of(new Project("Website Redesign"), ...));
+}
+```
+
+**Impact:** Minimal for PoC; could cause confusion in development.
+
+**Fix:** Use idempotent inserts or ON CONFLICT handling in Phase 1. For PoC, acceptable.
+
+---
+
+
 ## 📊 Summary Table
 
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 9 | 🟠 |
-| Minor (Nitpicks) | 5 | 🟢 |
-| **Total** | **15** | — |
+| Medium Priority | 15 | 🟠 |
+| Minor (Nitpicks) | 7 | 🟢 |
+| **Total** | **23** | — |
 
 ---
 
@@ -339,24 +499,33 @@ throw new InvalidLanguageCodeException(
 1. ✅ Document API versioning strategy (Issue #1)
 2. ✅ Add `@PreDestroy` to `KafkaEventBus` (Issue #10)
 3. ✅ Fix gRPC channel shutdown (Issue #8)
+4. Add bulk operation batch size limits (Issue #13)
 
 ### Early Phase 1
 
-4. Add logging configuration with correlation IDs (Issue #2)
-5. Add gRPC Health Indicator (Issue #9)
-6. Add CORS configuration for SaaS (Issue #7)
-7. Implement proper `KafkaEventBus` lifecycle management (Issue #3)
+5. Add logging configuration with correlation IDs (Issue #2)
+6. Add gRPC Health Indicator (Issue #9)
+7. Add CORS configuration for SaaS (Issue #7)
+8. Implement proper `KafkaEventBus` lifecycle management (Issue #3)
+9. Add `updatedAt` timestamps to entities (Issue #12)
+10. Add rate limiting for SaaS deployment (Issue #14)
 
 ### Phase 1 Ongoing
 
-8. Replace hard-coded credentials with environment variables (Issue #6)
-9. Add request logging for dev profile (Issue #5)
-10. Log EventBus subscription errors (Issue #4)
+11. Replace hard-coded credentials with environment variables (Issue #6)
+12. Add request logging for dev profile (Issue #5)
+13. Log EventBus subscription errors (Issue #4)
+14. Improve `searchTargets` API documentation (Issue #15)
+15. Document InMemoryEventBus sync behavior differences (Issue #16)
+16. Plan TranslationUnit data model refactoring for pivot workflow (Issue #11)
 
 ### Nice-to-Have
 
-- Electron crash recovery (Issue #12)
-- Configurable Electron timeout (Issue #11)
-- Log pattern standardization (Issue #13)
-- Exception message standardization (Issue #14)
-- OpenAPI error examples (Issue #15)
+- Electron crash recovery (Issue #18)
+- Configurable Electron timeout (Issue #17)
+- Log pattern standardization (Issue #19)
+- Exception message standardization (Issue #20)
+- OpenAPI error examples (Issue #21)
+- FTS5 index rebuild documentation (Issue #22)
+- Idempotent data initializers (Issue #23)
+
