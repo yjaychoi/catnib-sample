@@ -209,7 +209,7 @@ proof-of-concept/
 │   │   │   │   │   └── PublishEventController.java
 │   │   │   │   ├── relaygreeting/
 │   │   │   │   │   ├── RelayGreetingRestController.java # Composed annotation
-│   │   │   │   │   └── RelayGreetingController.java     # /api/v1/grpc/hello
+│   │   │   │   │   └── RelayGreetingController.java     # /api/grpc/hello
 │   │   │   │   └── project/
 │   │   │   │       ├── ProjectRestController.java       # Composed annotation
 │   │   │   │       ├── CreateProjectController.java
@@ -842,17 +842,17 @@ resolve: {
 
 ```tsx
 import {
-  useGetApiV1Projects,
-  useGetApiV1GrpcHello,
-  useGetApiV1TranslationMemories,
-  usePublishApiV1Event,
+  useGetProjects,
+  useGetGrpcHello,
+  useGetTranslationMemories,
+  usePublishEvent,
 } from './api/generated';
 
 function App() {
-  const { data: projects, isLoading } = useGetApiV1Projects();
-  const { data: tms } = useGetApiV1TranslationMemories();
-  const { data: grpc } = useGetApiV1GrpcHello({ name: "Vite" });
-  const publishEvent = usePublishApiV1Event();
+  const { data: projects, isLoading } = useGetProjects();
+  const { data: tms } = useGetTranslationMemories();
+  const { data: grpc } = useGetGrpcHello({ name: "Vite" });
+  const publishEvent = usePublishEvent();
   // ...
 }
 ```
@@ -931,16 +931,32 @@ Each service uses a separate schema:
 
 ## API Reference
 
+### API Versioning Strategy
+
+The API uses **header-based versioning**.
+
+- **Header:** `Api-Version` (e.g., `Api-Version: 1.0`)
+- **Default:** `1.0` (if header is omitted)
+- **Format:** Major.Minor
+
+```bash
+# Explicit versioning
+curl -H "Api-Version: 1.0" http://localhost:8085/api/projects
+
+# Implicit versioning (defaults to 1.0)
+curl http://localhost:8085/api/projects
+```
+
 ### Editor Service Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/projects` | List all projects (offset pagination) |
-| `GET` | `/api/v1/projects/{id}` | Get project by ID |
-| `POST` | `/api/v1/projects` | Create a project |
-| `GET` | `/api/v1/grpc/hello?name=X` | Call TM service via gRPC |
-| `POST` | `/api/v1/events/publish` | Publish event to event bus |
-| `GET` | `/api/v1/events/last` | Get last received event |
+| `GET` | `/api/projects` | List all projects (offset pagination) |
+| `GET` | `/api/projects/{id}` | Get project by ID |
+| `POST` | `/api/projects` | Create a project |
+| `GET` | `/api/grpc/hello?name=X` | Call TM service via gRPC |
+| `POST` | `/api/events/publish` | Publish event to event bus |
+| `GET` | `/api/events/last` | Get last received event |
 
 ### TM Service Endpoints
 
@@ -948,27 +964,27 @@ Each service uses a separate schema:
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/translation-memories` | List all TMs (offset pagination) |
-| `GET` | `/api/v1/translation-memories/{id}` | Get TM by ID |
-| `POST` | `/api/v1/translation-memories` | Create a TM |
+| `GET` | `/api/translation-memories` | List all TMs (offset pagination) |
+| `GET` | `/api/translation-memories/{id}` | Get TM by ID |
+| `POST` | `/api/translation-memories` | Create a TM |
 
 #### Translation Units (List & Search)
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/translation-memories/{tmId}/translation-units` | List TUs (offset pagination with search) |
-| `GET` | `/api/v1/translation-memories/{tmId}/translation-units/search-matches` | Get indices of matching TUs |
+| `GET` | `/api/translation-memories/{tmId}/translation-units` | List TUs (offset pagination with search) |
+| `GET` | `/api/translation-memories/{tmId}/translation-units/search-matches` | Get indices of matching TUs |
 
 #### Translation Units (CRUD)
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/api/v1/translation-memories/{tmId}/translation-units` | Create multiple TUs (bulk) |
-| `PATCH` | `/api/v1/translation-memories/{tmId}/translation-units` | Update multiple TUs (bulk) |
-| `DELETE` | `/api/v1/translation-memories/{tmId}/translation-units` | Delete multiple TUs (bulk) |
-| `POST` | `/api/v1/translation-memories/{tmId}/translation-units/single` | Create one TU |
-| `PATCH` | `/api/v1/translation-memories/{tmId}/translation-units/{tuId}` | Update one TU |
-| `DELETE` | `/api/v1/translation-memories/{tmId}/translation-units/{tuId}` | Delete one TU |
+| `POST` | `/api/translation-memories/{tmId}/translation-units` | Create multiple TUs (bulk) |
+| `PATCH` | `/api/translation-memories/{tmId}/translation-units` | Update multiple TUs (bulk) |
+| `DELETE` | `/api/translation-memories/{tmId}/translation-units` | Delete multiple TUs (bulk) |
+| `POST` | `/api/translation-memories/{tmId}/translation-units/single` | Create one TU |
+| `PATCH` | `/api/translation-memories/{tmId}/translation-units/{tuId}` | Update one TU |
+| `DELETE` | `/api/translation-memories/{tmId}/translation-units/{tuId}` | Delete one TU |
 
 ### Pagination Query Parameters
 
@@ -1100,7 +1116,7 @@ Follow the Use Case First Architecture pattern:
    public class CreateThingController {
        private final CreateThing createThing;
        
-       @Operation(operationId = "createApiV1Thing")
+       @Operation(operationId = "createThing")
        @PostMapping
        @ResponseStatus(HttpStatus.CREATED)
        ThingSummary create(@RequestBody @Valid CreateThingCommand command) {
@@ -1162,30 +1178,30 @@ curl http://localhost:8085/actuator/health
 # → {"status":"UP"}
 
 # Projects list
-curl http://localhost:8085/api/v1/projects
+curl http://localhost:8085/api/projects
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"Website Redesign",...}]}
 
 # Translation memories
-curl http://localhost:8085/api/v1/translation-memories
+curl http://localhost:8085/api/translation-memories
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"English -> Spanish/French","sourceLang":"en","targetLangs":["es","fr"],...}]}
 
 # Translation units with search (replace {tmId} with actual TM ID)
-curl "http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units?search=hello&searchMode=SUBSTRING_IC"
+curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=hello&searchMode=SUBSTRING_IC"
 # → {"offset":0,"limit":50,"total":5,"items":[...]}
 
 # Search-matches (get indices of matching rows)
-curl "http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units/search-matches?search=world&searchMode=REGEX"
+curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=world&searchMode=REGEX"
 # → {"indices":[2,7,15],"total":100}
 
 # gRPC via REST bridge
-curl "http://localhost:8085/api/v1/grpc/hello?name=test"
+curl "http://localhost:8085/api/grpc/hello?name=test"
 # → {"message":"Hello from TM: test"}
 
 # Event bus test
-curl -X POST http://localhost:8085/api/v1/events/publish \
+curl -X POST http://localhost:8085/api/events/publish \
   -H 'Content-Type: application/json' \
   -d '{"message":"hello"}'
-curl http://localhost:8085/api/v1/events/last
+curl http://localhost:8085/api/events/last
 # → {"eventType":"EchoEvent","aggregateId":"test","payload":{"message":"hello"},...}
 ```
 

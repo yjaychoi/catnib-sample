@@ -27,25 +27,6 @@ All core objectives of Phase 0 have been met. The issues below are refinements a
 
 ---
 
-## ⚠️ High-Priority Issues
-
-### 1. **No API Versioning Strategy Documented**
-
-**Location:** All controllers  
-**Impact:** Future API evolution
-
-**Issue:** While `/api/v1/` prefix is used consistently, there's no documentation establishing:
-- What happens when v2 is needed?
-- Will v1 be deprecated gracefully?
-- How will breaking changes be communicated?
-
-**Fix:** Document the versioning strategy in a dedicated file. Consider:
-- URL-based versioning (current approach) vs header-based
-- Sunset headers for deprecated versions
-- OpenAPI spec versioning alignment
-
----
-
 ## 📋 Medium-Priority Issues
 
 ### 2. **Missing Logging Configuration**
@@ -395,21 +376,6 @@ logging:
 
 ---
 
-### 20. **Inconsistent Exception Message Formatting**
-
-**Location:** Various exception classes
-
-**Issue:** Some exceptions use `String.format()`, others use `formatted()`, others use concatenation.
-
-**Fix:** Standardize on Java text blocks with `formatted()` for consistency:
-```java
-// Preferred
-throw new InvalidLanguageCodeException(
-    "Invalid language code '%s' for field '%s': %s".formatted(value, field, reason));
-```
-
----
-
 ### 22. **No FTS5 Index Rebuild Strategy**
 
 **Location:** SQLite FTS5 virtual table migrations
@@ -450,10 +416,9 @@ if (repository.count() == 0) {
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 1 | 🔴 |
 | Medium Priority | 14 | 🟠 |
 | Minor (Nitpicks) | 6 | 🟢 |
-| **Total** | **21** | — |
+| **Total** | **20** | — |
 
 ---
 
@@ -461,7 +426,6 @@ if (repository.count() == 0) {
 
 ### Immediate (Before Any Phase 1 Work)
 
-1. ✅ Document API versioning strategy (Issue #1)
 2. ✅ Add `@PreDestroy` to `KafkaEventBus` (Issue #10)
 3. ✅ Fix gRPC channel shutdown (Issue #8)
 4. Add bulk operation batch size limits (Issue #13)
@@ -480,7 +444,6 @@ if (repository.count() == 0) {
 11. Replace hard-coded credentials with environment variables (Issue #6)
 12. Add request logging for dev profile (Issue #5)
 13. Log EventBus subscription errors (Issue #4)
-14. Improve `searchTargets` API documentation (Issue #15)
 15. Document InMemoryEventBus sync behavior differences (Issue #16)
 16. Plan TranslationUnit data model refactoring for pivot workflow (Issue #11)
 
@@ -489,8 +452,6 @@ if (repository.count() == 0) {
 - Electron crash recovery (Issue #18)
 - Configurable Electron timeout (Issue #17)
 - Log pattern standardization (Issue #19)
-- Exception message standardization (Issue #20)
-- OpenAPI error examples (Issue #21)
 - FTS5 index rebuild documentation (Issue #22)
 - Idempotent data initializers (Issue #23)
 

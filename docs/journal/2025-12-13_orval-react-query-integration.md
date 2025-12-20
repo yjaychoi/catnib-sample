@@ -26,8 +26,8 @@ The frontend used raw `fetch()` calls to communicate with backend services:
 graph TB
     subgraph "Frontend (React)"
         App[App.tsx]
-        EH[Editor Service Hooks<br/>useGetApiV1Projects<br/>useGetApiV1GrpcHello]
-        TH[TM Service Hooks<br/>useGetApiV1TranslationMemories]
+        EH[Editor Service Hooks<br/>useGetProjects<br/>useGetGrpcHello]
+        TH[TM Service Hooks<br/>useGetTranslationMemories]
         RQ[React Query<br/>QueryClient]
     end
     
@@ -58,7 +58,7 @@ graph TB
     TH --> RQ
     RQ --> Vite
     Vite --> Proxy
-    Proxy -->|/api/v1/translation-memories| TMS
+    Proxy -->|/api/translation-memories| TMS
     Proxy -->|/api/*| ES
     Proxy -->|VITE_API_URL set| DB
 ```
@@ -75,18 +75,18 @@ Added `@Operation(operationId = "...")` annotations to control generated hook na
 
 | Controller | Method | operationId | Generated Hook |
 |------------|--------|-------------|----------------|
-| [ProjectController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java) | list | `getApiV1Projects` | `useGetApiV1Projects()` |
-| [ProjectController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java) | create | `createApiV1Project` | `useCreateApiV1Project()` |
-| [EventBusController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java) | publish | `publishApiV1Event` | `usePublishApiV1Event()` |
-| [EventBusController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java) | last | `getApiV1LastEvent` | `useGetApiV1LastEvent()` |
-| [GrpcProbeController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/GrpcProbeController.java) | hello | `getApiV1GrpcHello` | `useGetApiV1GrpcHello()` |
-| [TranslationMemoryController](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java) | list | `getApiV1TranslationMemories` | `useGetApiV1TranslationMemories()` |
-| [TranslationMemoryController](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java) | create | `createApiV1TranslationMemory` | `useCreateApiV1TranslationMemory()` |
+| [ProjectController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java) | list | `getProjects` | `useGetProjects()` |
+| [ProjectController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/ProjectController.java) | create | `createProject` | `useCreateProject()` |
+| [EventBusController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java) | publish | `publishEvent` | `usePublishEvent()` |
+| [EventBusController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/EventBusController.java) | last | `getLastEvent` | `useGetLastEvent()` |
+| [GrpcProbeController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/GrpcProbeController.java) | hello | `getGrpcHello` | `useGetGrpcHello()` |
+| [TranslationMemoryController](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java) | list | `getTranslationMemories` | `useGetTranslationMemories()` |
+| [TranslationMemoryController](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/web/TranslationMemoryController.java) | create | `createTranslationMemory` | `useCreateTranslationMemory()` |
 
 Example annotation:
 
 ```java
-@Operation(operationId = "getApiV1Projects")
+@Operation(operationId = "getProjects")
 @GetMapping
 List<Project> list(@RequestParam(name = "name", required = false) String name) {
     // ...
@@ -133,9 +133,9 @@ Simulates API gateway routing for local development:
 | Mode | Environment Variable | Routing Behavior |
 |------|---------------------|------------------|
 | Desktop | `VITE_API_URL=http://localhost:8085` | All `/api` → Desktop Bundle |
-| SaaS | (default, no var set) | `/api/v1/translation-memories` → TM:8081, `/api/*` → Editor:8080 |
+| SaaS | (default, no var set) | `/api/translation-memories` → TM:8081, `/api/*` → Editor:8080 |
 
-**Production Note:** The generated clients use relative paths (`/api/v1/projects`), which work correctly in production where an API gateway serves all services on the same domain/port.
+**Production Note:** The generated clients use relative paths (`/api/projects`), which work correctly in production where an API gateway serves all services on the same domain/port.
 
 ---
 
@@ -167,15 +167,15 @@ Uses generated hooks from both services:
 
 ```tsx
 import {
-  useGetApiV1Projects,
-  useGetApiV1GrpcHello,
-  useGetApiV1LastEvent,
+  useGetProjects,
+  useGetGrpcHello,
+  useGetLastEvent,
 } from "./api/generated/editor-service";
-import { useGetApiV1TranslationMemories } from "./api/generated/tm-service";
+import { useGetTranslationMemories } from "./api/generated/tm-service";
 
 function App() {
-  const { data: projectsResponse, isLoading, error } = useGetApiV1Projects();
-  const { data: tmsResponse } = useGetApiV1TranslationMemories();
+  const { data: projectsResponse, isLoading, error } = useGetProjects();
+  const { data: tmsResponse } = useGetTranslationMemories();
   // ...
 }
 ```
@@ -243,5 +243,5 @@ Expected output in browser at `http://localhost:5173`:
 | API calls | Raw `fetch()` | Orval-generated React Query hooks |
 | Type safety | None | Full TypeScript types |
 | State management | Manual `useState`/`useEffect` | React Query handles loading/error/caching |
-| Method naming | Generic (`useList`) | Semantic (`useGetApiV1Projects`) |
+| Method naming | Generic (`useList`) | Semantic (`useGetProjects`) |
 | Local dev routing | Single port | Vite proxy simulates API gateway |

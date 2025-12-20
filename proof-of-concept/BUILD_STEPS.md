@@ -248,7 +248,7 @@ npm run dev
 ```
 
 - **Dev Server:** http://localhost:5173
-- **Uses:** Orval-generated React Query hooks like `useGetApiV1Projects()`
+- **Uses:** Orval-generated React Query hooks like `useGetProjects()`
 
 ### API Proxy and Alias Configuration
 
@@ -261,7 +261,7 @@ if (apiUrl) {
   proxyConfig["/api"] = { target: apiUrl, changeOrigin: true };
 } else {
   // SaaS mode: simulate API gateway routing
-  proxyConfig["/api/v1/translation-memories"] = { target: tmUrl, changeOrigin: true };
+  proxyConfig["/api/translation-memories"] = { target: tmUrl, changeOrigin: true };
   proxyConfig["/api"] = { target: editorUrl, changeOrigin: true };
 }
 ```
@@ -340,35 +340,38 @@ After starting the backend, verify everything works:
 curl http://localhost:8085/actuator/health
 # → {"status":"UP","groups":["liveness","readiness"]}
 
+# Note: All API requests default to version 1.0 if 'Api-Version' header is missing.
+# Explicit usage: curl -H "Api-Version: 1.0" http://localhost:8085/api/projects
+
 # Projects list (offset pagination)
-curl http://localhost:8085/api/v1/projects
+curl http://localhost:8085/api/projects
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"Sample Project A","createdAt":"..."}]}
 
 # Translation memories
-curl http://localhost:8085/api/v1/translation-memories
+curl http://localhost:8085/api/translation-memories
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"En->Es/Fr","sourceLang":"en","targetLangs":["es","fr"],...}]}
 
 # Translation units (replace {tmId} with actual TM ID)
-curl "http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units"
+curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units"
 # → {"offset":0,"limit":50,"total":10,"items":[...]}
 
 # Search with mode
-curl "http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units?search=hello&searchMode=SUBSTRING_IC"
+curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=hello&searchMode=SUBSTRING_IC"
 # → {"offset":0,"limit":50,"total":2,"items":[...]}
 
 # Search-matches (get indices for jump-to-match)
-curl "http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units/search-matches?search=world"
+curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=world"
 # → {"indices":[2,7,15],"total":100}
 
 # gRPC probe (editor → TM via gRPC)
-curl "http://localhost:8085/api/v1/grpc/hello?name=test"
+curl "http://localhost:8085/api/grpc/hello?name=test"
 # → {"message":"Hello from TM: test"}
 
 # Event bus publish/consume
-curl -X POST http://localhost:8085/api/v1/events/publish \
+curl -X POST http://localhost:8085/api/events/publish \
   -H 'Content-Type: application/json' \
   -d '{"message":"hello"}'
-curl http://localhost:8085/api/v1/events/last
+curl http://localhost:8085/api/events/last
 # → {"eventType":"EchoEvent","aggregateId":"test","payload":{"message":"hello"},...}
 
 # OpenAPI spec

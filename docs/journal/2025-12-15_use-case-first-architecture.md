@@ -78,7 +78,7 @@ The "one controller per domain entity" pattern (e.g., `ProjectController`, `Tran
 ```java
 // Before: All project operations in one controller
 @RestController
-@RequestMapping("/api/v1/projects")
+@RequestMapping("/api/projects")
 public class ProjectController {
     private final ProjectRepository repository;  // Direct repository access
     
@@ -199,7 +199,7 @@ To reduce boilerplate, composed annotations combine `@RestController`, `@Request
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @RestController
-@RequestMapping("/api/v1/projects")
+@RequestMapping("/api/projects")
 @Tag(name = "Projects", description = "Project management operations")
 public @interface ProjectRestController {}
 ```
@@ -592,7 +592,7 @@ public class GetProject {
 
 ```java
 @RestController
-@RequestMapping("/api/v1/projects")
+@RequestMapping("/api/projects")
 public class GetProjectController {
     private final GetProject getProject;
 

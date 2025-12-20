@@ -128,7 +128,7 @@ The simplest setup for local development with a single JVM.
 
 **Debugging the in-process gRPC flow:**
 ```
-Browser → /api/v1/grpc/hello → RelayGreetingController → TmGrpcClient → [in-process] → HelloGrpcHandler
+Browser → /api/grpc/hello → RelayGreetingController → TmGrpcClient → [in-process] → HelloGrpcHandler
 ```
 
 Set breakpoints at:
@@ -177,7 +177,7 @@ For testing the distributed microservices architecture.
 
 **Debugging network gRPC:**
 ```
-Browser → Editor:8080/api/v1/grpc/hello → RelayGreetingController → TmGrpcClient → [network:50051] → HelloGrpcHandler
+Browser → Editor:8080/api/grpc/hello → RelayGreetingController → TmGrpcClient → [network:50051] → HelloGrpcHandler
 ```
 
 #### Or Use Compound Configuration
@@ -190,37 +190,37 @@ Browser → Editor:8080/api/v1/grpc/hello → RelayGreetingController → TmGrpc
 
 **Event Bus (Desktop):**
 1. Set breakpoint in `InMemoryEventBus.publish()` (uses `@Conditional(DesktopCondition.class)`)
-2. POST to http://localhost:8085/api/v1/events/publish
+2. POST to http://localhost:8085/api/events/publish
 3. Step through synchronous delivery to `GetLastEvent.subscribe()` callback
 
 **Event Bus (SaaS):**
 1. Set breakpoint in `KafkaEventBus.publish()` and `handleRecord()`
-2. POST to http://localhost:8080/api/v1/events/publish
+2. POST to http://localhost:8080/api/events/publish
 3. Observe async delivery via Kafka (check `PoC: Docker Logs (Kafka)` task)
 
 **gRPC Flow (Desktop):**
 1. Set breakpoints in `RelayGreetingController`, `TmGrpcClient`, `HelloGrpcHandler`
-2. GET http://localhost:8085/api/v1/grpc/hello?name=debug
+2. GET http://localhost:8085/api/grpc/hello?name=debug
 3. Step through in-process call chain
 
 **gRPC Flow (SaaS):**
 1. Set breakpoints in Editor's `TmGrpcClient` and TM's `HelloGrpcHandler`
-2. GET http://localhost:8080/api/v1/grpc/hello?name=debug
+2. GET http://localhost:8080/api/grpc/hello?name=debug
 3. Observe network boundary between services
 
 **TranslationUnit CRUD:**
 1. Set breakpoints in `CreateTranslationUnitsController`, `CreateTranslationUnits` use case
-2. POST to http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units
+2. POST to http://localhost:8085/api/translation-memories/{tmId}/translation-units
 3. Step through BCP 47 language validation, entity creation, and batch insert
 
 **Search Modes (SUBSTRING_IC, SUBSTRING, REGEX):**
 1. Set breakpoints in `PostgresTranslationUnitRepository.listByTm()` or `SqliteTranslationUnitRepository.listByTm()`
-2. GET http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units?search=pattern&searchMode=REGEX
+2. GET http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=pattern&searchMode=REGEX
 3. Step through search clause building and SQL execution
 
 **Search Match Indices:**
 1. Set breakpoints in `SearchMatchingTranslationUnitIndices` use case
-2. GET http://localhost:8085/api/v1/translation-memories/{tmId}/translation-units/search-matches?search=test
+2. GET http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=test
 3. Observe `ROW_NUMBER()` index calculation
 
 ---

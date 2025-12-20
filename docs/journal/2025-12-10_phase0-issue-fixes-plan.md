@@ -116,7 +116,7 @@ public record DomainEvent(
 #### [MODIFY] All controller classes
 ```diff
 -@RequestMapping("/api/projects")
-+@RequestMapping("/api/v1/projects")
++@RequestMapping("/api/projects")
 ```
 
 Files:

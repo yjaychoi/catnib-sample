@@ -721,11 +721,26 @@ If this test fails, NullAway/JSpecify configuration is broken.
 - **Modularized Boot core**: smaller, focused modules; lowers footprint and eases selective adoption.
 - **JSpecify null-safety annotations**: see dedicated section below.
 - **API versioning autoconfig**: first-class support in MVC & WebFlux for versioned REST endpoints.
+  
+  *Note: We configure this via `application.yml` properties instead of the Java configuration below:*
+```yaml
+spring:
+  mvc:
+    apiversion:
+      use:
+        header: Api-Version
+      default: 1.0
+      required: false
+      # optional: explicitly list supported versions once v2 exists
+      # supported: 1.0,2.0
+```
+
+  The equivalent Java configuration (for reference):
 ```java
 @Configuration
 class ApiVersioningConfig implements WebMvcConfigurer {
   @Override public void configureApiVersioning(ApiVersionConfigurer c) {
-    c.useRequestHeader("X-API-Version").setDefaultVersion("1.0");
+    c.useRequestHeader("Api-Version").setDefaultVersion("1.0");
   }
 }
 
@@ -735,6 +750,7 @@ class HelloController {
   @GetMapping(path = "/hello", version = "2.0") String v2() { return "v2"; }
 }
 ```
+
 - **HTTP Service Clients**: declarative HTTP clients via annotated interfaces (autoconfig + starters).
 ```java
 @HttpExchange("/posts")

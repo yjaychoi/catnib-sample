@@ -76,23 +76,23 @@ private void validateLanguages(String tmSource, Set<String> tmTargets, Translati
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/v1/translation-memories/{tmId}/translation-units` | Create multiple TUs |
-| PATCH | `/api/v1/translation-memories/{tmId}/translation-units` | Update multiple TUs |
-| DELETE | `/api/v1/translation-memories/{tmId}/translation-units` | Delete multiple TUs |
+| POST | `/api/translation-memories/{tmId}/translation-units` | Create multiple TUs |
+| PATCH | `/api/translation-memories/{tmId}/translation-units` | Update multiple TUs |
+| DELETE | `/api/translation-memories/{tmId}/translation-units` | Delete multiple TUs |
 
 ### Single-Entity Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/v1/translation-memories/{tmId}/translation-units/single` | Create one TU |
-| PATCH | `/api/v1/translation-memories/{tmId}/translation-units/{tuId}` | Update one TU |
-| DELETE | `/api/v1/translation-memories/{tmId}/translation-units/{tuId}` | Delete one TU |
+| POST | `/api/translation-memories/{tmId}/translation-units/single` | Create one TU |
+| PATCH | `/api/translation-memories/{tmId}/translation-units/{tuId}` | Update one TU |
+| DELETE | `/api/translation-memories/{tmId}/translation-units/{tuId}` | Delete one TU |
 
 ### Request/Response Examples
 
 **Create Multiple TUs:**
 ```json
-POST /api/v1/translation-memories/{tmId}/translation-units
+POST /api/translation-memories/{tmId}/translation-units
 {
   "units": [
     {
@@ -106,7 +106,7 @@ POST /api/v1/translation-memories/{tmId}/translation-units
 
 **Update Single TU (partial):**
 ```json
-PATCH /api/v1/translation-memories/{tmId}/translation-units/{tuId}
+PATCH /api/translation-memories/{tmId}/translation-units/{tuId}
 {
   "sourceSeg": "Updated text"
 }

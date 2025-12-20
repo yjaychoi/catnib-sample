@@ -28,7 +28,7 @@ Both APIs support three search modes and work consistently across PostgreSQL and
 
 ### 1. List Translation Units
 
-**Endpoint:** `GET /api/v1/translation-memories/{tmId}/translation-units`
+**Endpoint:** `GET /api/translation-memories/{tmId}/translation-units`
 
 | Parameter | Type | Description | Default |
 |-----------|------|-------------|---------|
@@ -48,7 +48,7 @@ Both APIs support three search modes and work consistently across PostgreSQL and
 
 ### 2. Search Matching Translation Unit Indices
 
-**Endpoint:** `GET /api/v1/translation-memories/{tmId}/translation-units/search-matches`
+**Endpoint:** `GET /api/translation-memories/{tmId}/translation-units/search-matches`
 
 Supports two-stage querying:
 1. **Filter** - Define the "Universe" of visible rows

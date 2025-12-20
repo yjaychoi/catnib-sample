@@ -158,8 +158,8 @@ Added component scan for editor/tm packages, excluding standalone application cl
 
 | Old | New | Endpoint |
 |-----|-----|----------|
-| `editor-service/HelloController` | [EditorPingController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/EditorPingController.java) | `/api/v1/editor/ping` |
-| `tm-service/HelloController` | [TmPingController](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/TmPingController.java) | `/api/v1/tm/ping` |
+| `editor-service/HelloController` | [EditorPingController](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/EditorPingController.java) | `/api/editor/ping` |
+| `tm-service/HelloController` | [TmPingController](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/TmPingController.java) | `/api/tm/ping` |
 
 ---
 
@@ -189,7 +189,7 @@ class DesktopGrpcIntegrationTest {
     @Test
     void grpcHelloEndpointShouldWork() {
         webTestClient.get()
-            .uri("/api/v1/grpc/hello?name=desktop-test")
+            .uri("/api/grpc/hello?name=desktop-test")
             .exchange()
             .expectStatus().isOk()
             .expectBody()
@@ -223,7 +223,7 @@ Integration test verifying network gRPC with Testcontainers PostgreSQL.
 ./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop'
 
 # Test gRPC
-curl "http://localhost:8085/api/v1/grpc/hello?name=test"
+curl "http://localhost:8085/api/grpc/hello?name=test"
 # → {"message":"Hello from TM: test"}
 ```
 
@@ -242,7 +242,7 @@ InProcessGrpcServerRunner : Shutting down in-process gRPC server: tm-service
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 
 # Test gRPC
-curl "http://localhost:8080/api/v1/grpc/hello?name=test"
+curl "http://localhost:8080/api/grpc/hello?name=test"
 # → {"message":"Hello from TM: test"}
 ```
 

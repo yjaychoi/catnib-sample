@@ -40,7 +40,7 @@ Given these requirements, at a miniimum, the generic pagination and jumping to s
 
 ### List Endpoints
 
-`GET /api/v1/{resource}?offset=0&limit=50&sort=FIELD&dir=ASC&search=pattern`
+`GET /api/{resource}?offset=0&limit=50&sort=FIELD&dir=ASC&search=pattern`
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
@@ -73,7 +73,7 @@ public record PageOf<T>(
 
 ### Search Matches Endpoint (TranslationUnit only)
 
-`GET /api/v1/translation-memories/{tmId}/translation-units/search-matches?search=pattern&sort=FIELD&dir=ASC`
+`GET /api/translation-memories/{tmId}/translation-units/search-matches?search=pattern&sort=FIELD&dir=ASC`
 
 Returns indices of all matching rows for "jump to next hit" functionality:
 
