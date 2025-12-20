@@ -19,6 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @RestController
-@RequestMapping("/api/v1/projects")
+@RequestMapping(path = "/api/projects", version = "1.0+")
 @Tag(name = "Projects", description = "Project management operations")
 public @interface ProjectRestController {}

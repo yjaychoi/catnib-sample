@@ -75,7 +75,7 @@ class PostgresFlywayIntegrationTest {
     ProjectSummary created =
         webTestClient
             .post()
-            .uri("/api/v1/projects")
+            .uri("/api/projects")
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue("{\"name\": \"" + projectName + "\"}")
             .exchange()
@@ -95,7 +95,7 @@ class PostgresFlywayIntegrationTest {
     // Response is now PageOf<ProjectSummary> with items array
     webTestClient
         .get()
-        .uri("/api/v1/projects?search=" + projectName)
+        .uri("/api/projects?search=" + projectName)
         .exchange()
         .expectStatus()
         .isOk()
@@ -111,7 +111,7 @@ class PostgresFlywayIntegrationTest {
     // Attempt to create project with empty name
     webTestClient
         .post()
-        .uri("/api/v1/projects")
+        .uri("/api/projects")
         .contentType(MediaType.APPLICATION_JSON)
         .bodyValue("{\"name\": \"\"}")
         .exchange()
@@ -124,7 +124,7 @@ class PostgresFlywayIntegrationTest {
     // List endpoint now returns PageOf with items array
     webTestClient
         .get()
-        .uri("/api/v1/projects")
+        .uri("/api/projects")
         .exchange()
         .expectStatus()
         .isOk()

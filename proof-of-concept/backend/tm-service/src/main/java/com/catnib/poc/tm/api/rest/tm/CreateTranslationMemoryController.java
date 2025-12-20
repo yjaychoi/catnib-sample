@@ -26,7 +26,7 @@ public class CreateTranslationMemoryController {
   }
 
   @Operation(
-      operationId = "createApiV1TranslationMemory",
+      operationId = "createTranslationMemory",
       summary = "Create a new translation memory",
       description = "Creates a new translation memory with the specified name and language pair.")
   @ApiResponses({

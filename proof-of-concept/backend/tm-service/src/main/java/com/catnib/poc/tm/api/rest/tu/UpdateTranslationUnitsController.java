@@ -33,7 +33,7 @@ public class UpdateTranslationUnitsController {
   }
 
   @Operation(
-      operationId = "updateApiV1TranslationUnits",
+      operationId = "updateTranslationUnits",
       summary = "Update translation units",
       description =
           "Updates multiple translation units in a single transaction. Null fields are ignored.")

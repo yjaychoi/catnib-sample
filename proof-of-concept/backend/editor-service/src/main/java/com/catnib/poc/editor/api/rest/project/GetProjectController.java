@@ -24,7 +24,7 @@ public class GetProjectController {
   }
 
   @Operation(
-      operationId = "getApiV1Project",
+      operationId = "getProject",
       summary = "Get a project by ID",
       description = "Retrieves a single project by its unique identifier.")
   @ApiResponses({

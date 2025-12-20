@@ -21,7 +21,7 @@ public class RelayGreetingController {
   }
 
   @Operation(
-      operationId = "getApiV1GrpcHello",
+      operationId = "getGrpcHello",
       summary = "Test gRPC connectivity",
       description =
           "Sends a hello request to the TM service via gRPC and returns the greeting. "

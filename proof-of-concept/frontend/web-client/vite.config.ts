@@ -6,7 +6,7 @@ import { resolve } from "path";
  * Vite Development Server Configuration
  *
  * PRODUCTION DEPLOYMENT:
- * - All API requests use relative paths (/api/v1/xxx)
+ * - All API requests use relative paths (/api/xxx)
  * - Served from same origin via API gateway
  * - Gateway routes paths to appropriate microservices
  * - This config is NOT used in production builds
@@ -32,7 +32,7 @@ export default defineConfig((): UserConfig => {
     const editorUrl = process.env.VITE_EDITOR_URL || "http://localhost:8080";
     const tmUrl = process.env.VITE_TM_URL || "http://localhost:8081";
 
-    proxyConfig["/api/v1/translation-memories"] = {
+    proxyConfig["/api/translation-memories"] = {
       target: tmUrl,
       changeOrigin: true,
     };

@@ -17,7 +17,7 @@ public class GetLastEventController {
   }
 
   @Operation(
-      operationId = "getApiV1LastEvent",
+      operationId = "getLastEvent",
       summary = "Get the last event",
       description =
           "Retrieves the last event received on the event bus. Returns null values "

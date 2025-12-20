@@ -35,7 +35,7 @@ public class CreateTranslationUnitsController {
   }
 
   @Operation(
-      operationId = "createApiV1TranslationUnits",
+      operationId = "createTranslationUnits",
       summary = "Create translation units",
       description = "Creates multiple translation units in a single transaction.")
   @ApiResponses({

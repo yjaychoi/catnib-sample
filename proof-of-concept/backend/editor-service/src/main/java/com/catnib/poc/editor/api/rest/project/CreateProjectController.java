@@ -26,7 +26,7 @@ public class CreateProjectController {
   }
 
   @Operation(
-      operationId = "createApiV1Project",
+      operationId = "createProject",
       summary = "Create a new project",
       description = "Creates a new project with the specified name.")
   @ApiResponses({

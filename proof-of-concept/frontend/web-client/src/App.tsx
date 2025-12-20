@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import {
-  useGetApiV1Projects,
-  useGetApiV1GrpcHello,
-  useGetApiV1LastEvent,
-  useGetApiV1TranslationMemories,
-  usePublishApiV1Event,
+  useGetProjects,
+  useGetGrpcHello,
+  useGetLastEvent,
+  useGetTranslationMemories,
+  usePublishEvent,
 } from "./api/generated";
 import "./App.css";
 
@@ -17,28 +17,24 @@ function App() {
     data: projectsResponse,
     isLoading: loadingProjects,
     error: projectsError,
-  } = useGetApiV1Projects();
+  } = useGetProjects();
   const {
     data: grpcResponse,
     isLoading: loadingGrpc,
     error: grpcError,
-  } = useGetApiV1GrpcHello({ name: "Vite" });
+  } = useGetGrpcHello({ name: "Vite" });
   const {
     data: lastEventResponse,
     isLoading: loadingEvent,
     error: eventError,
     refetch: refetchLastEvent,
-  } = useGetApiV1LastEvent();
+  } = useGetLastEvent();
 
   // TM Service APIs
-  const {
-    data: tmsResponse,
-    isLoading: loadingTMs,
-    error: tmError,
-  } = useGetApiV1TranslationMemories();
+  const { data: tmsResponse, isLoading: loadingTMs, error: tmError } = useGetTranslationMemories();
 
   // Event publishing mutation
-  const publishEvent = usePublishApiV1Event();
+  const publishEvent = usePublishEvent();
 
   // Send a startup event after 2 seconds to verify EventBus functionality
   useEffect(() => {

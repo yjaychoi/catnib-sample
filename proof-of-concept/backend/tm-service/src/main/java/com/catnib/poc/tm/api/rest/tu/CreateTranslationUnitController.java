@@ -36,7 +36,7 @@ public class CreateTranslationUnitController {
   }
 
   @Operation(
-      operationId = "createApiV1TranslationUnit",
+      operationId = "createTranslationUnit",
       summary = "Create a single translation unit",
       description = "Creates one translation unit. Internally delegates to the bulk API.")
   @ApiResponses({

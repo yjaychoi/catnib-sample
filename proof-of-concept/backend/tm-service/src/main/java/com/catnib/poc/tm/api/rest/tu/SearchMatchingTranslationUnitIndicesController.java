@@ -26,7 +26,7 @@ public class SearchMatchingTranslationUnitIndicesController {
   }
 
   @Operation(
-      operationId = "getApiV1TranslationUnitMatches",
+      operationId = "getTranslationUnitMatches",
       summary = "Get matching indices",
       description =
           "Returns indices of all translation units matching the search criteria. "

@@ -19,7 +19,7 @@ public class ListTranslationMemoriesController {
   }
 
   @Operation(
-      operationId = "getApiV1TranslationMemories",
+      operationId = "getTranslationMemories",
       summary = "List translation memories",
       description =
           "Lists all translation memories with offset pagination. Supports sorting and filtering by name.")

@@ -24,7 +24,7 @@ public class ListProjectsController {
   }
 
   @Operation(
-      operationId = "getApiV1Projects",
+      operationId = "getProjects",
       summary = "List projects",
       description =
           "Lists all projects with offset pagination. Supports sorting and filtering by name.")

@@ -32,7 +32,7 @@ public class DeleteTranslationUnitController {
   }
 
   @Operation(
-      operationId = "deleteApiV1TranslationUnit",
+      operationId = "deleteTranslationUnit",
       summary = "Delete a single translation unit",
       description = "Deletes one translation unit. Internally delegates to the bulk API.")
   @ApiResponses({

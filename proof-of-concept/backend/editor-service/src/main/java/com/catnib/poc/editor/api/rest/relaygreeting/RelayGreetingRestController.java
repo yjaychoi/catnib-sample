@@ -19,6 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @RestController
-@RequestMapping("/api/v1/grpc")
+@RequestMapping(path = "/api/grpc", version = "1.0+")
 @Tag(name = "gRPC Probe", description = "Endpoints for testing gRPC connectivity to TM service")
 public @interface RelayGreetingRestController {}

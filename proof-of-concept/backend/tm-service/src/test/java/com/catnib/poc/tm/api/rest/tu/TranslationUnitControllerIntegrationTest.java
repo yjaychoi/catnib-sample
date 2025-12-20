@@ -110,7 +110,7 @@ class TranslationUnitControllerIntegrationTest {
 
     ResponseEntity<TranslationUnitSummary[]> response =
         restTemplate.postForEntity(
-            "/api/v1/translation-memories/{tmId}/translation-units",
+            "/api/translation-memories/{tmId}/translation-units",
             request,
             TranslationUnitSummary[].class,
             testTm.getId());
@@ -141,7 +141,7 @@ class TranslationUnitControllerIntegrationTest {
 
     ResponseEntity<ErrorResponse> response =
         restTemplate.postForEntity(
-            "/api/v1/translation-memories/{tmId}/translation-units",
+            "/api/translation-memories/{tmId}/translation-units",
             request,
             ErrorResponse.class,
             testTm.getId());
@@ -170,7 +170,7 @@ class TranslationUnitControllerIntegrationTest {
 
     ResponseEntity<TranslationUnitSummary> response =
         restTemplate.postForEntity(
-            "/api/v1/translation-memories/{tmId}/translation-units/single",
+            "/api/translation-memories/{tmId}/translation-units/single",
             request,
             TranslationUnitSummary.class,
             testTm.getId());
@@ -199,7 +199,7 @@ class TranslationUnitControllerIntegrationTest {
 
     ResponseEntity<TranslationUnitSummary> response =
         restTemplate.exchange(
-            "/api/v1/translation-memories/{tmId}/translation-units/{tuId}",
+            "/api/translation-memories/{tmId}/translation-units/{tuId}",
             HttpMethod.PATCH,
             request,
             TranslationUnitSummary.class,
@@ -220,7 +220,7 @@ class TranslationUnitControllerIntegrationTest {
                 testTm, "en-US", "ToDelete", Set.of(new TranslationUnitVariant("ko-KR", "삭제"))));
 
     restTemplate.delete(
-        "/api/v1/translation-memories/{tmId}/translation-units/{tuId}", testTm.getId(), tu.getId());
+        "/api/translation-memories/{tmId}/translation-units/{tuId}", testTm.getId(), tu.getId());
 
     assertThat(tuRepository.findById(tu.getId())).isEmpty();
   }
@@ -248,7 +248,7 @@ class TranslationUnitControllerIntegrationTest {
 
     ResponseEntity<ErrorResponse> response =
         restTemplate.postForEntity(
-            "/api/v1/translation-memories/{tmId}/translation-units",
+            "/api/translation-memories/{tmId}/translation-units",
             request,
             ErrorResponse.class,
             fakeTmId);

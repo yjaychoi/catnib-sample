@@ -21,7 +21,7 @@ public class ListTranslationUnitsController {
   }
 
   @Operation(
-      operationId = "getApiV1TranslationUnits",
+      operationId = "getTranslationUnits",
       summary = "List translation units",
       description =
           "Lists translation units in a translation memory with offset pagination. "

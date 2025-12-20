@@ -19,7 +19,7 @@ public class PublishEventController {
   }
 
   @Operation(
-      operationId = "publishApiV1Event",
+      operationId = "publishEvent",
       summary = "Publish an event",
       description =
           "Publishes an event to the event bus. In desktop mode, uses an in-memory "

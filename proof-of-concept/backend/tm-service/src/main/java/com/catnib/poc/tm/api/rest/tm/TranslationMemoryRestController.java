@@ -19,6 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @RestController
-@RequestMapping("/api/v1/translation-memories")
+@RequestMapping(path = "/api/translation-memories", version = "1.0+")
 @Tag(name = "Translation Memories", description = "Translation memory management operations")
 public @interface TranslationMemoryRestController {}

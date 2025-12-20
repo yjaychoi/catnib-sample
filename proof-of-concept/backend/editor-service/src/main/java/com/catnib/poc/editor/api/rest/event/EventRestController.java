@@ -19,6 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @RestController
-@RequestMapping("/api/v1/events")
+@RequestMapping(path = "/api/events", version = "1.0+")
 @Tag(name = "Events", description = "Event bus operations for testing and monitoring")
 public @interface EventRestController {}

@@ -28,6 +28,14 @@ spring:
       auto-offset-reset: latest
     producer:
       client-id: tm-service-producer
+  mvc:
+    apiversion:
+      use:
+        header: Api-Version
+      default: 1.0
+      required: false
+      # optional: explicitly list supported versions once v2 exists
+      # supported: 1.0,2.0
 
 server:
   port: 8081

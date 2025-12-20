@@ -24,7 +24,7 @@ public class GetTranslationMemoryController {
   }
 
   @Operation(
-      operationId = "getApiV1TranslationMemory",
+      operationId = "getTranslationMemory",
       summary = "Get a translation memory by ID",
       description = "Retrieves a single translation memory by its unique identifier.")
   @ApiResponses({

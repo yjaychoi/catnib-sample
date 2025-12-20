@@ -54,7 +54,7 @@ class DesktopGrpcIntegrationTest {
   void grpcHelloEndpointShouldWork() {
     webTestClient
         .get()
-        .uri("/api/v1/grpc/hello?name=desktop-test")
+        .uri("/api/grpc/hello?name=desktop-test")
         .exchange()
         .expectStatus()
         .isOk()
@@ -68,7 +68,7 @@ class DesktopGrpcIntegrationTest {
     for (int i = 0; i < 5; i++) {
       webTestClient
           .get()
-          .uri("/api/v1/grpc/hello?name=call-" + i)
+          .uri("/api/grpc/hello?name=call-" + i)
           .exchange()
           .expectStatus()
           .isOk()
@@ -82,7 +82,7 @@ class DesktopGrpcIntegrationTest {
   void grpcEndpointWithSpecialCharactersShouldWork() {
     webTestClient
         .get()
-        .uri("/api/v1/grpc/hello?name=hello world")
+        .uri("/api/grpc/hello?name=hello world")
         .exchange()
         .expectStatus()
         .isOk()

@@ -33,7 +33,7 @@ public class DeleteTranslationUnitsController {
   }
 
   @Operation(
-      operationId = "deleteApiV1TranslationUnits",
+      operationId = "deleteTranslationUnits",
       summary = "Delete translation units",
       description = "Deletes multiple translation units in a single transaction.")
   @ApiResponses({

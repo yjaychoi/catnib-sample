@@ -94,7 +94,7 @@ class SaasGrpcIntegrationTest {
   void grpcHelloEndpointShouldCallRemoteService() {
     webTestClient
         .get()
-        .uri("/api/v1/grpc/hello?name=saas-test")
+        .uri("/api/grpc/hello?name=saas-test")
         .exchange()
         .expectStatus()
         .isOk()
@@ -108,7 +108,7 @@ class SaasGrpcIntegrationTest {
     for (int i = 0; i < 5; i++) {
       webTestClient
           .get()
-          .uri("/api/v1/grpc/hello?name=saas-call-" + i)
+          .uri("/api/grpc/hello?name=saas-call-" + i)
           .exchange()
           .expectStatus()
           .isOk()

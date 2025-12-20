@@ -37,7 +37,7 @@ public class UpdateTranslationUnitController {
   }
 
   @Operation(
-      operationId = "updateApiV1TranslationUnit",
+      operationId = "updateTranslationUnit",
       summary = "Update a single translation unit",
       description = "Updates one translation unit. Null fields are ignored. Delegates to bulk API.")
   @ApiResponses({
