@@ -1,0 +1,47 @@
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        // Brand/accents
+        primary: "var(--c-primary)",
+        "primary-dark": "var(--c-primary-hover)",
+        secondary: "var(--c-green)", // Monokai green
+        accent: "var(--c-pink)", // Monokai pink
+        info: "var(--c-blue)", // Monokai blue
+        orange: "var(--c-orange)",
+        "cat-brown": "var(--c-cat-brown)",
+
+        // Text
+        "text-primary": "var(--c-text)",
+        "text-secondary": "var(--c-text-secondary)",
+        "text-muted": "var(--c-text-muted)",
+        "text-on-primary": "var(--c-text-on-primary)",
+
+        // Surfaces
+        app: "var(--c-app)",
+        activity: "var(--c-activity)",
+        chrome: "var(--c-chrome)",
+        sidebar: "var(--c-sidebar)",
+        canvas: "var(--c-canvas)", // IMPORTANT: white in light, dark-ish in dark
+        card: "var(--c-card)",
+        input: "var(--c-input)",
+
+        // Borders / selection
+        border: "var(--c-border)",
+        "border-strong": "var(--c-border-strong)",
+        "border-active": "var(--c-border-active)",
+        selection: "var(--c-selection)",
+        "selection-text": "var(--c-selection-text)",
+
+        // Status bar
+        statusbar: "var(--c-statusbar)",
+        "statusbar-text": "var(--c-statusbar-text)",
+      },
+      fontFamily: {
+        display: ["Inter", "sans-serif"],
+        mono: ["JetBrains Mono", "monospace"],
+      },
+    },
+  },
+};

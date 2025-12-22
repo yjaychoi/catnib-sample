@@ -1,0 +1,316 @@
+/* -----------------------
+   THEME TOKENS
+   ----------------------- */
+:root {
+  /* LIGHT MODE (MUST MATCH your light mock EXACTLY) */
+  --c-primary: #c67b46; /* Cat Brown */
+  --c-primary-hover: #a05a2c; /* Darker brown */
+  --c-cat-brown: #c67b46;
+
+  --c-text: #2f2327;
+  --c-text-secondary: #7a7267;
+  --c-text-muted: #a09c91;
+  --c-text-on-primary: #ffffff; /* White text on brown looks better */
+
+  --c-app: #fdfcf9;
+  --c-activity: #f4f2eb;
+  --c-chrome: #e8e5db; /* Darker than sidebar for header differentiation */
+  --c-sidebar: #f4f2eb;
+
+  /* Critical boundary rule */
+  --c-canvas: #ffffff;
+
+  --c-card: #ffffff;
+  --c-input: #ffffff;
+
+  --c-border: #e6e3da;
+  --c-border-strong: #c67b46; /* Match primary */
+  --c-border-active: #d6d3c9; /* Grey border for light mode active segment */
+
+  /* Darker, readable accents for Light Mode */
+  --c-blue: #008ba3; /* Darker than #66d9ef */
+  --c-green: #6ea306; /* Darker than #a6e22e */
+  --c-pink: #c41b58; /* Darker than #f92672 */
+  --c-orange: #e68a19; /* Darker than #fd971f */
+
+  --c-selection: #c67b46; /* Match primary */
+  --c-selection-text: #ffffff;
+
+  /* Status bar (neutral/dark) */
+  --c-statusbar: #c67b46; /* Fallback (will be overridden) */
+  --c-statusbar-text: #ffffff;
+
+  /* Scrollbar (light) */
+  --c-scrollbar-thumb: #d6d3c9;
+  --c-scrollbar-thumb-hover: #bebdb6;
+}
+
+.dark {
+  /* DARK MODE (from your dark mock) */
+  --c-primary: #e6db74; /* Monokai Yellow/Beige - RESTORED */
+  --c-primary-hover: #d4c85b;
+  --c-cat-brown: #c47c46;
+
+  --c-text: #f8f8f2;
+  --c-text-secondary: #75715e;
+  --c-text-muted: #75715e;
+  --c-text-on-primary: #272822; /* Dark text on Yellow */
+
+  --c-app: #272822;
+  --c-activity: #171814;
+  --c-chrome: #171814; /* Titlebar/Tabs */
+  --c-sidebar: #1e1f1c; /* VS Code Sidebar */
+
+  /* Dark canvas matches other panes */
+  --c-canvas: #1e1f1c;
+
+  --c-card: #272822; /* Card bg */
+  --c-input: #414339;
+
+  --c-border: #3e3d32;
+  --c-border-strong: #e6db74;
+
+  /* Subtle border for active segment in dark mode (slightly brighter than bg) */
+  --c-border-active: #49483e;
+
+  /* Bright accents for Dark Mode */
+  --c-blue: #66d9ef;
+  --c-green: #a6e22e;
+  --c-pink: #f92672;
+  --c-orange: #fd971f;
+
+  --c-selection: #49483e;
+  --c-selection-text: #f8f8f2;
+
+  /* Status Bar: Neutral Dark */
+  --c-statusbar: #1e1f1c;
+  --c-statusbar-text: #cccccc; /* Slightly brighter text for contrast on dark */
+
+  --c-scrollbar-thumb: #49483e;
+  --c-scrollbar-thumb-hover: #75715e;
+}
+
+/* -----------------------
+   GLOBAL UI BEHAVIOR
+   ----------------------- */
+::selection {
+  background: var(--c-selection);
+  color: var(--c-selection-text);
+}
+
+::-webkit-scrollbar {
+  width: 10px; /* match dark layout */
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--c-scrollbar-thumb);
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--c-scrollbar-thumb-hover);
+}
+
+/* 
+   Active Segment: VS Code Style 
+   - No thick border ("shouting")
+   - Subtle background highlight
+   - Left-accent strip to indicate focus (using box-shadow to avoid layout shift)
+*/
+.active-segment {
+  /* Subtle background */
+  background-color: color-mix(in srgb, var(--c-primary) 3%, var(--c-card));
+  /* Left accent strip using inset box-shadow (no layout shift) */
+  box-shadow: inset 2px 0 0 0 var(--c-primary);
+  /* No borders that would shift layout */
+  border: none;
+}
+
+/* Activity bar active item - use inset shadow instead of border */
+.activity-active {
+  box-shadow: inset 2px 0 0 0 var(--c-primary);
+}
+
+/* Sidebar selected item - use inset shadow instead of border */
+.sidebar-selected {
+  box-shadow: inset 2px 0 0 0 var(--c-primary);
+  background-color: color-mix(in srgb, var(--c-primary) 8%, var(--c-sidebar));
+}
+
+/* -----------------------
+   REUSABLE COMPONENT CLASSES
+   (For easier React migration)
+   ----------------------- */
+
+/* Hover surfaces - consistent interactive feedback
+   
+   Usage:
+   - hover-surface: Subtle hover for list items, tabs, sidebar items
+   - hover-surface-strong: Buttons, menu items, header actions
+   - hover-statusbar: Status bar items (needs higher contrast on dark bg)
+*/
+.hover-surface {
+  transition: background-color 0.15s ease;
+}
+.hover-surface:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+.dark .hover-surface:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.hover-surface-strong {
+  transition: background-color 0.15s ease;
+}
+.hover-surface-strong:hover {
+  background-color: rgba(0, 0, 0, 0.1);
+}
+.dark .hover-surface-strong:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Status bar needs higher contrast due to dark background */
+.hover-statusbar {
+  transition: background-color 0.15s ease;
+}
+.hover-statusbar:hover {
+  background-color: rgba(0, 0, 0, 0.1);
+}
+.dark .hover-statusbar:hover {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+/* List items */
+.list-item {
+  padding: 0.375rem 0.5rem; /* py-1.5 px-2 */
+  border-bottom: 1px solid var(--c-border);
+  cursor: pointer;
+}
+
+.list-item-interactive {
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--c-border);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.list-item-interactive:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+.dark .list-item-interactive:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* Toolbar button */
+.toolbar-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  cursor: pointer;
+  color: var(--c-text-secondary);
+  transition: color 0.15s ease;
+}
+.toolbar-btn:hover {
+  color: var(--c-text);
+}
+
+/* Section headers (uppercase labels) */
+.section-header {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--c-text-secondary);
+}
+
+/* Faded rows (for unfocused segments) */
+.row-faded {
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
+}
+.row-faded:hover {
+  opacity: 1;
+}
+
+/* Traditional grid rows use slightly higher base opacity */
+.row-faded-grid {
+  opacity: 0.7;
+  transition: opacity 0.15s ease;
+}
+.row-faded-grid:hover {
+  opacity: 1;
+}
+
+/* Vertical dividers */
+.divider-v {
+  width: 1px;
+  height: 0.75rem;
+  background-color: var(--c-border);
+}
+
+/* Avatar (user initials) */
+.avatar {
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.avatar-md {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 10px;
+}
+
+/* Icon sizes */
+.icon-xs {
+  font-size: 12px;
+}
+.icon-sm {
+  font-size: 14px;
+}
+.icon-md {
+  font-size: 16px;
+}
+.icon-lg {
+  font-size: 18px;
+}
+.icon-xl {
+  font-size: 22px;
+}
+.icon-2xl {
+  font-size: 24px;
+}
+
+/* Tooltip (activity bar style) */
+.tooltip-hover {
+  position: absolute;
+  left: 48px;
+  background-color: var(--c-input);
+  color: var(--c-text);
+  border: 1px solid var(--c-border);
+  font-size: 12px;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  opacity: 0;
+  white-space: nowrap;
+  z-index: 50;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.group:hover .tooltip-hover {
+  opacity: 1;
+}
+
+/* Grid header row */
+.grid-header {
+  background-color: var(--c-chrome);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--c-text-secondary);
+  user-select: none;
+}

@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>catnib - Translation Environment</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com" rel="preconnect" />
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="../shared/styles.css" />
+    <script src="../shared/tailwind-config.js"></script>
+  </head>
+  <body
+    class="bg-app text-text-primary font-display h-screen flex flex-col overflow-hidden text-sm"
+  >
+    <div class="flex flex-1 overflow-hidden w-full">
+      <!-- Activity Bar -->
+      <!-- COMPO: ActivityBar -->
+      <aside
+        class="w-[50px] bg-activity flex flex-col items-center border-r border-border shrink-0 z-20"
+        data-component="activity-bar"
+      >
+        <div class="h-[60px] w-full flex items-center justify-center shrink-0 mb-2 mt-1">
+          <div
+            class="w-10 h-10 rounded overflow-hidden flex items-center justify-center text-primary"
+            data-component="logo"
+          >
+            <img src="../shared/logo.png" alt="catnib" class="w-full h-full object-contain" />
+          </div>
+        </div>
+        <div class="flex flex-col gap-2 w-full items-center" data-component="activity-buttons">
+          <button
+            class="p-2 text-text-secondary hover:text-text-primary relative group w-full flex justify-center"
+            data-activity="explorer"
+          >
+            <span class="material-symbols-outlined icon-xl">folder_open</span>
+            <span class="tooltip-hover">Explorer</span>
+          </button>
+          <button
+            class="p-2 text-primary activity-active relative group hover-surface-strong w-full flex justify-center"
+            data-activity="strings"
+            data-selected="true"
+          >
+            <span class="material-symbols-outlined icon-xl">translate</span>
+            <span class="tooltip-hover">Strings List</span>
+          </button>
+          <button
+            class="p-2 text-text-secondary hover:text-text-primary relative group w-full flex justify-center"
+            data-activity="tm"
+          >
+            <span class="material-symbols-outlined icon-xl">library_books</span>
+            <span class="tooltip-hover">TM Management</span>
+          </button>
+        </div>
+        <div class="flex-1"></div>
+        <div class="flex flex-col gap-2 w-full items-center pb-2">
+          <button class="p-2 text-text-secondary hover:text-text-primary" data-action="account">
+            <span class="material-symbols-outlined icon-2xl">account_circle</span>
+          </button>
+          <button class="p-2 text-text-secondary hover:text-text-primary" data-action="settings">
+            <span class="material-symbols-outlined icon-2xl">settings</span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="flex-1 flex flex-col min-w-0">
+        <!-- Header -->
+        <!-- COMPO: Header -->
+        <header
+          class="h-[35px] bg-chrome flex items-center justify-between px-3 border-b border-border shrink-0 select-none"
+        >
+          <div class="flex items-center gap-4">
+            <div class="text-xs font-bold text-text-primary">Current Project Name</div>
+            <!-- COMPO: MenuBar -->
+            <nav class="hidden md:flex items-center gap-0.5">
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary">
+                File
+              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary">
+                Edit
+              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary">
+                Selection
+              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary">
+                View
+              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary">
+                Go
+              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary">
+                Run
+              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary">
+                Terminal
+              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary">
+                Help
+              </button>
+            </nav>
+          </div>
+          <div class="flex items-center gap-1">
+            <button
+              class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
+              title="Search"
+            >
+              <span class="material-symbols-outlined icon-lg">search</span>
+            </button>
+            <div class="divider-v mx-2"></div>
+            <a
+              href="../traditional_tm_editor/index.html"
+              class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
+              title="Switch to Traditional Layout"
+            >
+              <span class="material-symbols-outlined icon-lg">vertical_split</span>
+            </a>
+            <div class="divider-v mx-2"></div>
+            <button
+              class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
+              title="Toggle Left Sidebar"
+            >
+              <span class="material-symbols-outlined icon-lg">left_panel_open</span>
+            </button>
+            <button
+              class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
+              title="Toggle Bottom Panel"
+            >
+              <span class="material-symbols-outlined icon-lg">bottom_panel_open</span>
+            </button>
+            <button
+              class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
+              title="Toggle Right Sidebar"
+            >
+              <span class="material-symbols-outlined icon-lg">right_panel_open</span>
+            </button>
+            <div class="divider-v mx-2"></div>
+            <button
+              id="theme-toggle"
+              class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
+              title="Toggle Theme"
+            >
+              <span class="material-symbols-outlined icon-lg dark:hidden">dark_mode</span>
+              <span class="material-symbols-outlined icon-lg hidden dark:block">light_mode</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="flex flex-1 overflow-hidden">
+          <!-- Left Sidebar -->
+          <!-- COMPO: LeftSidebar -->
+          <div class="w-56 bg-sidebar flex flex-col border-r border-border shrink-0">
+            <div
+              class="px-2 py-1.5 section-header flex justify-between items-center group cursor-pointer hover:text-text-primary"
+            >
+              <span>Strings List</span>
+              <span class="material-symbols-outlined text-sm">more_horiz</span>
+            </div>
+            <div class="px-2 pb-1.5">
+              <div class="relative flex items-center">
+                <span
+                  class="material-symbols-outlined icon-sm text-text-secondary absolute left-2 pointer-events-none"
+                  >filter_list</span
+                >
+                <input
+                  class="w-full bg-input text-text-primary border border-transparent focus:border-border focus:ring-1 focus:ring-primary text-xs rounded pl-7 pr-2 py-1 placeholder:text-text-secondary"
+                  placeholder="Filter strings..."
+                  type="text"
+                />
+              </div>
+            </div>
+            <div class="flex-1 overflow-y-auto">
+              <div class="flex flex-col" data-component="strings-list">
+                <div class="list-item-interactive group" data-segment-id="201">
+                  <div class="flex justify-between items-center mb-0.5">
+                    <span class="text-[10px] text-secondary font-mono" data-bind="segment.id"
+                      >ID: 201</span
+                    >
+                  </div>
+                  <p class="text-xs text-text-primary line-clamp-2" data-bind="segment.source">
+                    Patient intake form
+                  </p>
+                </div>
+                <div class="list-item sidebar-selected" data-segment-id="202" data-selected="true">
+                  <div class="flex justify-between items-center mb-0.5">
+                    <span
+                      class="text-[10px] text-primary font-mono font-medium"
+                      data-bind="segment.id"
+                      >ID: 202</span
+                    >
+                  </div>
+                  <p class="text-xs text-text-primary line-clamp-2" data-bind="segment.source">
+                    Please consult your physician before taking this medication.
+                  </p>
+                </div>
+                <div class="list-item-interactive group" data-segment-id="203">
+                  <div class="flex justify-between items-center mb-0.5">
+                    <span class="text-[10px] text-secondary font-mono" data-bind="segment.id"
+                      >ID: 203</span
+                    >
+                  </div>
+                  <p class="text-xs text-text-primary line-clamp-2" data-bind="segment.source">
+                    Side effects may include drowsiness and nausea.
+                  </p>
+                </div>
+                <div class="list-item-interactive group" data-segment-id="204">
+                  <div class="flex justify-between items-center mb-0.5">
+                    <span class="text-[10px] text-secondary font-mono" data-bind="segment.id"
+                      >ID: 204</span
+                    >
+                  </div>
+                  <p class="text-xs text-text-primary line-clamp-2" data-bind="segment.source">
+                    Store in a cool, dry place away from direct sunlight.
+                  </p>
+                </div>
+                <div class="list-item-interactive group" data-segment-id="205">
+                  <div class="flex justify-between items-center mb-0.5">
+                    <span class="text-[10px] text-secondary font-mono" data-bind="segment.id"
+                      >ID: 205</span
+                    >
+                  </div>
+                  <p class="text-xs text-text-primary line-clamp-2" data-bind="segment.source">
+                    Do not exceed the recommended dosage.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div
+              class="px-2 py-1 border-t border-border text-[10px] text-text-secondary flex justify-between"
+              data-component="sidebar-footer"
+            >
+              <span data-bind="stats.count">2,847 Entries</span>
+              <span data-bind="stats.language">EN-US → JA</span>
+            </div>
+          </div>
+
+          <!-- Main Editor Area -->
+          <!-- COMPO: EditorLayout -->
+          <main class="flex-1 flex flex-col bg-sidebar min-w-0">
+            <!-- COMPO: EditorTabs -->
+            <div class="flex bg-chrome h-[35px] overflow-x-auto border-b border-border">
+              <div
+                class="flex items-center gap-2 px-3 bg-card border-t border-t-primary text-text-primary min-w-fit pr-8 relative group cursor-pointer text-xs"
+              >
+                <span class="material-symbols-outlined text-base text-cat-brown">dataset</span>
+                <span>Medical_Terms_2024</span>
+                <button
+                  class="absolute right-2 opacity-0 group-hover:opacity-100 hover-surface-strong rounded p-0.5"
+                >
+                  <span class="material-symbols-outlined icon-sm">close</span>
+                </button>
+              </div>
+              <div
+                class="flex items-center gap-2 px-3 text-text-secondary hover-surface cursor-pointer min-w-fit border-r border-border pr-8 relative group text-xs"
+              >
+                <span class="material-symbols-outlined text-base text-text-muted">dataset</span>
+                <span>Pharma_Clinical</span>
+                <button
+                  class="absolute right-2 opacity-0 group-hover:opacity-100 hover-surface-strong rounded p-0.5"
+                >
+                  <span class="material-symbols-outlined icon-sm">close</span>
+                </button>
+              </div>
+            </div>
+            <!-- COMPO: Toolbar -->
+            <div
+              class="flex items-center justify-end px-4 py-2 text-xs text-text-secondary bg-sidebar border-b border-border"
+              data-component="toolbar"
+            >
+              <div class="flex items-center gap-4" data-component="toolbar-actions">
+                <div class="toolbar-btn" data-action="filter">
+                  <span class="material-symbols-outlined icon-md">filter_list</span>
+                  <span class="font-medium">Filter rows</span>
+                </div>
+                <div class="divider-v"></div>
+                <div class="toolbar-btn" data-action="sort">
+                  <span class="material-symbols-outlined icon-md">sort</span>
+                  <span class="font-medium">Sort by ID</span>
+                </div>
+                <div class="divider-v"></div>
+                <div class="toolbar-btn" data-action="search">
+                  <span class="material-symbols-outlined icon-md">search</span>
+                  <span class="font-medium">Search</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Editor Scroll Canvas -->
+            <!-- COMPO: EditorCanvas -->
+            <div class="flex-1 overflow-y-scroll bg-canvas" data-component="editor-canvas">
+              <div class="p-4 max-w-3xl mx-auto w-full">
+                <div class="row-faded mb-2 group py-1 px-3" data-segment-id="201">
+                  <div
+                    class="text-[10px] font-medium text-text-secondary mb-0.5"
+                    data-bind="segment.id"
+                  >
+                    201
+                  </div>
+                  <p
+                    class="text-sm leading-relaxed text-text-primary mb-1"
+                    data-bind="segment.source"
+                  >
+                    Patient intake form
+                  </p>
+                  <p class="text-sm leading-relaxed text-text-secondary" data-bind="segment.target">
+                    患者受付フォーム
+                  </p>
+                </div>
+
+                <!-- COMPO: ActiveSegment -->
+                <div
+                  class="active-segment py-1.5 px-3 mb-2 relative group"
+                  data-segment-id="202"
+                  data-active="true"
+                >
+                  <div class="flex justify-between items-baseline mb-1">
+                    <div class="text-[10px] font-medium text-primary" data-bind="segment.id">
+                      202
+                    </div>
+                  </div>
+                  <div class="mb-2">
+                    <p class="text-sm leading-relaxed text-text-primary" data-bind="segment.source">
+                      Please consult your
+                      <span
+                        class="text-info border-b border-dashed border-info cursor-help font-medium"
+                        data-term="physician"
+                        data-term-target="医師"
+                        title="Term: physician -> 医師"
+                        >physician</span
+                      >
+                      before taking this medication.
+                    </p>
+                  </div>
+                  <div class="relative">
+                    <textarea
+                      class="w-full bg-input border border-border px-2 py-1.5 text-sm text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary min-h-[60px] font-display resize-none"
+                      placeholder="Enter translation..."
+                      data-bind="segment.target"
+                    >
+この薬を服用する前に医師に相談してください。</textarea
+                    >
+                    <div class="absolute bottom-1.5 right-2 flex gap-1.5">
+                      <span class="text-[10px] text-text-secondary self-center mr-1"
+                        >Ctrl+Enter to save</span
+                      >
+                      <button
+                        class="text-primary hover:text-primary-dark p-0.5 rounded"
+                        title="Save Entry"
+                        data-action="save"
+                      >
+                        <span class="material-symbols-outlined text-base">save</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="row-faded mb-2 group py-1 px-3" data-segment-id="203">
+                  <div
+                    class="text-[10px] font-medium text-text-secondary mb-0.5"
+                    data-bind="segment.id"
+                  >
+                    203
+                  </div>
+                  <p
+                    class="text-sm leading-relaxed text-text-primary mb-1"
+                    data-bind="segment.source"
+                  >
+                    Side effects may include drowsiness and nausea.
+                  </p>
+                  <p class="text-sm leading-relaxed text-text-secondary" data-bind="segment.target">
+                    副作用には眠気や吐き気が含まれる場合があります。
+                  </p>
+                </div>
+
+                <div class="row-faded mb-2 group py-1 px-3" data-segment-id="204">
+                  <div
+                    class="text-[10px] font-medium text-text-secondary mb-0.5"
+                    data-bind="segment.id"
+                  >
+                    204
+                  </div>
+                  <p
+                    class="text-sm leading-relaxed text-text-primary mb-1"
+                    data-bind="segment.source"
+                  >
+                    Store in a cool, dry place away from direct sunlight.
+                  </p>
+                  <p class="text-sm leading-relaxed text-text-secondary" data-bind="segment.target">
+                    直射日光を避け、涼しく乾燥した場所に保管してください。
+                  </p>
+                </div>
+
+                <div class="row-faded mb-2 group py-1 px-3" data-segment-id="205">
+                  <div
+                    class="text-[10px] font-medium text-text-secondary mb-0.5"
+                    data-bind="segment.id"
+                  >
+                    205
+                  </div>
+                  <p
+                    class="text-sm leading-relaxed text-text-primary mb-1"
+                    data-bind="segment.source"
+                  >
+                    Do not exceed the recommended dosage.
+                  </p>
+                  <p class="text-sm leading-relaxed text-text-secondary" data-bind="segment.target">
+                    推奨用量を超えないでください。
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- COMPO: BottomPanel -->
+            <div
+              class="h-48 border-t border-border bg-chrome flex flex-col"
+              data-component="bottom-panel"
+            >
+              <div class="flex border-b border-border">
+                <button
+                  class="px-4 py-1 text-xs uppercase text-text-primary border-b border-primary hover-surface"
+                  data-panel-tab="comments"
+                  data-selected="true"
+                >
+                  Comments (1)
+                </button>
+                <div class="flex-1 flex justify-end px-2 py-1">
+                  <button
+                    class="hover:text-text-primary text-text-secondary"
+                    data-action="close-panel"
+                  >
+                    <span class="material-symbols-outlined text-base">close</span>
+                  </button>
+                </div>
+              </div>
+              <div class="flex-1 overflow-y-auto p-0 bg-card" data-component="comments-list">
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-1">
+                  <div
+                    class="avatar avatar-md bg-accent text-[#272822]"
+                    data-user-id="user-ty"
+                    data-user-initials="TY"
+                  >
+                    TY
+                  </div>
+                  <div class="flex-1">
+                    <div class="flex justify-between items-baseline">
+                      <span class="text-xs font-bold text-text-primary" data-bind="comment.author"
+                        >Tanaka Yuki</span
+                      >
+                      <span class="text-[10px] text-text-secondary" data-bind="comment.time"
+                        >Mar 15, 2024 09:22 AM</span
+                      >
+                    </div>
+                    <p class="text-xs text-text-primary mt-1" data-bind="comment.text">
+                      Verified against JISZ8301 medical terminology guidelines. The term "physician"
+                      should consistently map to "医師" in clinical contexts.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </main>
+
+          <!-- Right Sidebar -->
+          <!-- COMPO: RightSidebar -->
+          <aside class="w-64 bg-sidebar flex flex-col border-l border-border shrink-0">
+            <div
+              class="px-2 py-1.5 section-header border-b border-border flex justify-between items-center bg-sidebar"
+            >
+              <span>Entry Metadata</span>
+            </div>
+            <div class="flex-1 overflow-y-auto px-2 py-2 space-y-3">
+              <!-- Created By section -->
+              <div>
+                <div
+                  class="text-[10px] font-medium uppercase tracking-wider text-text-secondary mb-0.5"
+                >
+                  Created By
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <div
+                    class="w-4 h-4 rounded-full bg-secondary flex items-center justify-center text-[8px] font-bold text-[#272822]"
+                  >
+                    KS
+                  </div>
+                  <span class="text-xs text-text-primary">Kimura Sato</span>
+                </div>
+              </div>
+
+              <!-- Last Edited By section -->
+              <div>
+                <div
+                  class="text-[10px] font-medium uppercase tracking-wider text-text-secondary mb-0.5"
+                >
+                  Last Edited By
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <div
+                    class="w-4 h-4 rounded-full bg-accent flex items-center justify-center text-[8px] font-bold text-[#272822]"
+                  >
+                    TY
+                  </div>
+                  <span class="text-xs text-text-primary">Tanaka Yuki</span>
+                </div>
+              </div>
+
+              <!-- Dates section -->
+              <div class="space-y-2">
+                <div>
+                  <div
+                    class="text-[10px] font-medium uppercase tracking-wider text-text-secondary mb-0.5"
+                  >
+                    Created On
+                  </div>
+                  <div class="text-xs text-text-primary">Jan 12, 2024 11:05</div>
+                </div>
+                <div>
+                  <div
+                    class="text-[10px] font-medium uppercase tracking-wider text-text-secondary mb-0.5"
+                  >
+                    Last Modified
+                  </div>
+                  <div class="text-xs text-text-primary">Mar 15, 2024 09:22</div>
+                </div>
+              </div>
+
+              <!-- Attributes Section -->
+              <div class="pt-2 border-t border-border">
+                <div
+                  class="text-[10px] font-medium uppercase tracking-wider text-text-secondary mb-1.5"
+                >
+                  Attributes
+                </div>
+                <div class="text-[11px] space-y-1.5">
+                  <div class="flex justify-between">
+                    <span class="text-text-secondary">Status</span>
+                    <span class="text-secondary font-medium">Verified</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-text-secondary">Match Score</span>
+                    <span class="text-text-primary">100%</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-text-secondary">Domain</span>
+                    <span class="text-text-primary">Medical</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-text-secondary">Usage Count</span>
+                    <span class="text-text-primary">156</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+    <!-- COMPO: StatusBar -->
+    <footer
+      class="h-6 bg-statusbar flex items-center justify-between px-3 text-[11px] text-statusbar-text shrink-0 select-none w-full z-30"
+    >
+      <div class="flex items-center gap-4">
+        <div class="flex items-center gap-1 hover-statusbar px-1 rounded cursor-pointer">
+          <span class="material-symbols-outlined icon-sm">check</span>
+          <span>Ready</span>
+        </div>
+        <div class="flex items-center gap-1 hover-statusbar px-1 rounded cursor-pointer">
+          <span class="material-symbols-outlined icon-sm">cloud_done</span>
+          <span>Auto-Saved</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-4">
+        <div class="hover-statusbar px-1 rounded cursor-pointer">EN-US → JA</div>
+      </div>
+    </footer>
+    <script>
+      const toggle = document.getElementById("theme-toggle");
+      const html = document.documentElement;
+
+      toggle.addEventListener("click", () => {
+        html.classList.toggle("dark");
+      });
+    </script>
+  </body>
+</html>
