@@ -12,11 +12,11 @@ tailwind.config = {
         orange: "var(--c-orange)",
         "cat-brown": "var(--c-cat-brown)",
 
-        // Text
-        "text-primary": "var(--c-text)",
-        "text-secondary": "var(--c-text-secondary)",
-        "text-muted": "var(--c-text-muted)",
-        "text-on-primary": "var(--c-text-on-primary)",
+        // Foreground (text colors) — using "fg" prefix to avoid collision with Tailwind's auto-generated text-{color} utilities
+        fg: "var(--c-text)",
+        "fg-muted": "var(--c-text-secondary)",
+        "fg-dim": "var(--c-text-muted)",
+        "fg-on-primary": "var(--c-text-on-primary)",
 
         // Surfaces
         app: "var(--c-app)",

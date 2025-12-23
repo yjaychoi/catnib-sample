@@ -20,7 +20,7 @@
     <script src="../shared/tailwind-config.js"></script>
   </head>
   <body
-    class="bg-app text-text-primary font-display h-screen flex flex-col overflow-hidden text-sm"
+    class="bg-app text-fg font-display h-screen flex flex-col overflow-hidden text-sm"
   >
     <div class="flex flex-1 overflow-hidden w-full">
       <!-- Activity Bar -->
@@ -39,7 +39,7 @@
         </div>
         <div class="flex flex-col gap-2 w-full items-center" data-component="activity-buttons">
           <button
-            class="p-2 text-text-secondary hover:text-text-primary relative group w-full flex justify-center"
+            class="p-2 text-fg-muted hover:text-fg relative group w-full flex justify-center"
             data-activity="explorer"
           >
             <span class="material-symbols-outlined icon-xl">folder_open</span>
@@ -54,7 +54,7 @@
             <span class="tooltip-hover">Strings List</span>
           </button>
           <button
-            class="p-2 text-text-secondary hover:text-text-primary relative group w-full flex justify-center"
+            class="p-2 text-fg-muted hover:text-fg relative group w-full flex justify-center"
             data-activity="tm"
           >
             <span class="material-symbols-outlined icon-xl">library_books</span>
@@ -63,10 +63,10 @@
         </div>
         <div class="flex-1"></div>
         <div class="flex flex-col gap-2 w-full items-center pb-2">
-          <button class="p-2 text-text-secondary hover:text-text-primary" data-action="account">
+          <button class="p-2 text-fg-muted hover:text-fg" data-action="account">
             <span class="material-symbols-outlined icon-2xl">account_circle</span>
           </button>
-          <button class="p-2 text-text-secondary hover:text-text-primary" data-action="settings">
+          <button class="p-2 text-fg-muted hover:text-fg" data-action="settings">
             <span class="material-symbols-outlined icon-2xl">settings</span>
           </button>
         </div>
@@ -80,55 +80,55 @@
           data-component="header"
         >
           <div class="flex items-center gap-4">
-            <div class="text-xs font-bold text-text-primary" data-bind="project.name">
+            <div class="text-xs font-bold text-fg" data-bind="project.name">
               Current Project Name
             </div>
             <!-- COMPO: MenuBar -->
             <nav class="hidden md:flex items-center gap-0.5" data-component="menu-bar">
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
                 data-menu="file"
               >
                 File
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
                 data-menu="edit"
               >
                 Edit
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
                 data-menu="selection"
               >
                 Selection
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
                 data-menu="view"
               >
                 View
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
                 data-menu="go"
               >
                 Go
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
                 data-menu="run"
               >
                 Run
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
                 data-menu="terminal"
               >
                 Terminal
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-text-primary"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
                 data-menu="help"
               >
                 Help
@@ -191,7 +191,7 @@
           <!-- COMPO: LeftSidebar -->
           <div class="w-56 bg-sidebar flex flex-col border-r border-border shrink-0">
             <div
-              class="px-2 py-1.5 section-header flex justify-between items-center group cursor-pointer hover:text-text-primary"
+              class="px-2 py-1.5 section-header flex justify-between items-center group cursor-pointer hover:text-fg"
             >
               <span>Strings List</span>
               <span class="material-symbols-outlined text-sm">more_horiz</span>
@@ -199,11 +199,11 @@
             <div class="px-2 pb-1.5">
               <div class="relative flex items-center">
                 <span
-                  class="material-symbols-outlined icon-sm text-text-secondary absolute left-2 pointer-events-none"
+                  class="material-symbols-outlined icon-sm text-fg-muted absolute left-2 pointer-events-none"
                   >filter_list</span
                 >
                 <input
-                  class="w-full bg-input text-text-primary border border-transparent focus:border-border focus:ring-1 focus:ring-primary text-xs rounded pl-7 pr-2 py-1 placeholder:text-text-secondary"
+                  class="w-full bg-input text-fg border border-transparent focus:border-border focus:ring-1 focus:ring-primary text-xs rounded pl-7 pr-2 py-1 placeholder:text-fg-muted"
                   placeholder="Filter strings..."
                   type="text"
                 />
@@ -217,7 +217,7 @@
                   data-status="translated"
                 >
                   <div class="flex justify-between items-center mb-0.5">
-                    <span class="text-[10px] text-secondary font-mono" data-bind="segment.id"
+                    <span class="text-[10px] text-fg-muted font-mono" data-bind="segment.id"
                       >ID: 401</span
                     >
                     <span
@@ -226,7 +226,7 @@
                       >check_circle</span
                     >
                   </div>
-                  <p class="text-xs text-text-primary line-clamp-2" data-bind="segment.source">
+                  <p class="text-xs text-fg line-clamp-2" data-bind="segment.source">
                     Welcome back to catnib.
                   </p>
                 </div>
@@ -246,7 +246,7 @@
                       >edit</span
                     >
                   </div>
-                  <p class="text-xs text-text-primary line-clamp-2" data-bind="segment.source">
+                  <p class="text-xs text-fg line-clamp-2" data-bind="segment.source">
                     The platform allows you to collaborate seamlessly.
                   </p>
                 </div>
@@ -256,16 +256,16 @@
                   data-status="untranslated"
                 >
                   <div class="flex justify-between items-center mb-0.5">
-                    <span class="text-[10px] text-secondary font-mono" data-bind="segment.id"
+                    <span class="text-[10px] text-fg-muted font-mono" data-bind="segment.id"
                       >ID: 403</span
                     >
                     <span
-                      class="material-symbols-outlined icon-xs text-text-secondary"
+                      class="material-symbols-outlined icon-xs text-fg-muted"
                       title="Untranslated"
                       >circle</span
                     >
                   </div>
-                  <p class="text-xs text-text-primary line-clamp-2" data-bind="segment.source">
+                  <p class="text-xs text-fg line-clamp-2" data-bind="segment.source">
                     Click here to manage your TMs.
                   </p>
                 </div>
@@ -275,16 +275,16 @@
                   data-status="untranslated"
                 >
                   <div class="flex justify-between items-center mb-0.5">
-                    <span class="text-[10px] text-secondary font-mono" data-bind="segment.id"
+                    <span class="text-[10px] text-fg-muted font-mono" data-bind="segment.id"
                       >ID: 404</span
                     >
                     <span
-                      class="material-symbols-outlined icon-xs text-text-secondary"
+                      class="material-symbols-outlined icon-xs text-fg-muted"
                       title="Untranslated"
                       >circle</span
                     >
                   </div>
-                  <p class="text-xs text-text-primary line-clamp-2" data-bind="segment.source">
+                  <p class="text-xs text-fg line-clamp-2" data-bind="segment.source">
                     Error: File not found in directory.
                   </p>
                 </div>
@@ -294,7 +294,7 @@
                   data-status="translated"
                 >
                   <div class="flex justify-between items-center mb-0.5">
-                    <span class="text-[10px] text-secondary font-mono" data-bind="segment.id"
+                    <span class="text-[10px] text-fg-muted font-mono" data-bind="segment.id"
                       >ID: 405</span
                     >
                     <span
@@ -303,14 +303,14 @@
                       >check_circle</span
                     >
                   </div>
-                  <p class="text-xs text-text-primary line-clamp-2" data-bind="segment.source">
+                  <p class="text-xs text-fg line-clamp-2" data-bind="segment.source">
                     Upload complete.
                   </p>
                 </div>
               </div>
             </div>
             <div
-              class="px-2 py-1 border-t border-border text-[10px] text-text-secondary flex justify-between"
+              class="px-2 py-1 border-t border-border text-[10px] text-fg-muted flex justify-between"
               data-component="sidebar-footer"
             >
               <span data-bind="stats.count">245 Strings</span>
@@ -324,7 +324,7 @@
             <!-- COMPO: EditorTabs -->
             <div class="flex bg-chrome h-[35px] overflow-x-auto border-b border-border">
               <div
-                class="flex items-center gap-2 px-3 bg-card border-t border-t-primary text-text-primary min-w-fit pr-8 relative group cursor-pointer text-xs"
+                class="flex items-center gap-2 px-3 bg-card border-t border-t-primary text-fg min-w-fit pr-8 relative group cursor-pointer text-xs"
               >
                 <span class="material-symbols-outlined text-base text-info">description</span>
                 <span>manual_en-fr.md</span>
@@ -335,7 +335,7 @@
                 </button>
               </div>
               <div
-                class="flex items-center gap-2 px-3 text-text-secondary hover-surface cursor-pointer min-w-fit border-r border-border pr-8 relative group text-xs"
+                class="flex items-center gap-2 px-3 text-fg-muted hover-surface cursor-pointer min-w-fit border-r border-border pr-8 relative group text-xs"
               >
                 <span class="material-symbols-outlined text-base text-primary">data_object</span>
                 <span>global_strings.json</span>
@@ -346,7 +346,7 @@
                 </button>
               </div>
               <div
-                class="flex items-center gap-2 px-3 text-text-secondary hover-surface cursor-pointer min-w-fit border-r border-border pr-8 relative group text-xs"
+                class="flex items-center gap-2 px-3 text-fg-muted hover-surface cursor-pointer min-w-fit border-r border-border pr-8 relative group text-xs"
               >
                 <span class="material-symbols-outlined text-base text-accent">preview</span>
                 <span>Preview: Landing Page</span>
@@ -359,7 +359,7 @@
             </div>
             <!-- COMPO: Breadcrumbs + Toolbar -->
             <div
-              class="flex items-center justify-between px-4 py-2 text-xs text-text-secondary bg-sidebar border-b border-border"
+              class="flex items-center justify-between px-4 py-2 text-xs text-fg-muted bg-sidebar border-b border-border"
             >
               <div class="flex items-center gap-2">
                 <span>catnib-docs</span>
@@ -396,18 +396,18 @@
                   data-status="translated"
                 >
                   <div
-                    class="text-[10px] font-medium text-text-secondary mb-0.5"
+                    class="text-[10px] font-medium text-fg-muted mb-0.5"
                     data-bind="segment.id"
                   >
                     401
                   </div>
                   <p
-                    class="text-sm leading-relaxed text-text-primary mb-1"
+                    class="text-sm leading-relaxed text-fg mb-1"
                     data-bind="segment.source"
                   >
                     Welcome back to catnib.
                   </p>
-                  <p class="text-sm leading-relaxed text-text-secondary" data-bind="segment.target">
+                  <p class="text-sm leading-relaxed text-fg-muted" data-bind="segment.target">
                     Bienvenue sur catnib.
                   </p>
                 </div>
@@ -425,7 +425,7 @@
                     </div>
                   </div>
                   <div class="mb-2">
-                    <p class="text-sm leading-relaxed text-text-primary" data-bind="segment.source">
+                    <p class="text-sm leading-relaxed text-fg" data-bind="segment.source">
                       The
                       <span
                         class="text-info border-b border-dashed border-info cursor-help font-medium"
@@ -439,18 +439,18 @@
                   </div>
                   <div class="relative">
                     <textarea
-                      class="w-full bg-input border border-border px-2 py-1.5 text-sm text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary min-h-[60px] font-display resize-none"
+                      class="w-full bg-input border border-border px-2 py-1.5 text-sm text-fg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary min-h-[60px] font-display resize-none"
                       placeholder="Enter translation..."
                       data-bind="segment.target"
                     >
 La plateforme vous permet de collaborer de manière transparente avec les membres de votre équipe en temps réel.</textarea
                     >
                     <div class="absolute bottom-1.5 right-2 flex gap-1.5">
-                      <span class="text-[10px] text-text-secondary self-center mr-1"
+                      <span class="text-[10px] text-fg-muted self-center mr-1"
                         >Ctrl+Enter to confirm</span
                       >
                       <button
-                        class="p-0.5 hover-surface rounded text-text-secondary"
+                        class="p-0.5 hover-surface rounded text-fg-muted"
                         title="Copy Source"
                         data-action="copy-source"
                       >
@@ -473,12 +473,12 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                   data-status="untranslated"
                 >
                   <div
-                    class="text-[10px] font-medium text-text-secondary mb-0.5"
+                    class="text-[10px] font-medium text-fg-muted mb-0.5"
                     data-bind="segment.id"
                   >
                     403
                   </div>
-                  <p class="text-sm leading-relaxed text-text-primary" data-bind="segment.source">
+                  <p class="text-sm leading-relaxed text-fg" data-bind="segment.source">
                     Click here to manage your TMs. You can import TMX files or connect to remote
                     servers.
                   </p>
@@ -494,7 +494,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
             >
               <div class="flex border-b border-border">
                 <button
-                  class="px-4 py-1 text-xs uppercase text-text-primary border-b border-primary hover-surface"
+                  class="px-4 py-1 text-xs uppercase text-fg border-b border-primary hover-surface"
                   data-panel-tab="comments"
                   data-selected="true"
                 >
@@ -502,7 +502,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                 </button>
                 <div class="flex-1 flex justify-end px-2 py-1">
                   <button
-                    class="hover:text-text-primary text-text-secondary"
+                    class="hover:text-fg text-fg-muted"
                     data-action="close-panel"
                   >
                     <span class="material-symbols-outlined text-base">close</span>
@@ -520,14 +520,14 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                   </div>
                   <div class="flex-1">
                     <div class="flex justify-between items-baseline">
-                      <span class="text-xs font-bold text-text-primary" data-bind="comment.author"
+                      <span class="text-xs font-bold text-fg" data-bind="comment.author"
                         >John Doe</span
                       >
-                      <span class="text-[10px] text-text-secondary" data-bind="comment.time"
+                      <span class="text-[10px] text-fg-muted" data-bind="comment.time"
                         >2 mins ago</span
                       >
                     </div>
-                    <p class="text-xs text-text-primary mt-1" data-bind="comment.text">
+                    <p class="text-xs text-fg mt-1" data-bind="comment.text">
                       Should we use "transparente" or "fluide" for "seamlessly" here?
                     </p>
                   </div>
@@ -546,7 +546,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
               class="px-2 py-1.5 section-header border-b border-border flex justify-between items-center bg-sidebar"
             >
               <span>Translation Memory</span>
-              <span class="text-[10px] text-text-secondary font-mono" data-bind="tm.count">2</span>
+              <span class="text-[10px] text-fg-muted font-mono" data-bind="tm.count">2</span>
             </div>
             <div class="flex-1 overflow-y-auto" data-component="tm-matches">
               <!-- COMPO: TM Match (Flat List Item) -->
@@ -558,13 +558,13 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
               >
                 <div class="flex justify-between items-center text-[11px]">
                   <span class="font-medium text-secondary" data-bind="match.score">98% Match</span>
-                  <span class="text-[10px] text-text-muted" data-bind="match.source">Main</span>
+                  <span class="text-[10px] text-fg-dim" data-bind="match.source">Main</span>
                 </div>
-                <div class="text-[11px] text-text-secondary" data-bind="match.sourceText">
+                <div class="text-[11px] text-fg-muted" data-bind="match.sourceText">
                   The platform allows you to collaborate
                   <span class="line-through">easily</span> with your team.
                 </div>
-                <div class="text-xs text-text-primary" data-bind="match.targetText">
+                <div class="text-xs text-fg" data-bind="match.targetText">
                   La plateforme vous permet de collaborer
                   <span class="text-primary">facilement</span> avec votre équipe.
                 </div>
@@ -578,12 +578,12 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
               >
                 <div class="flex justify-between items-center text-[11px]">
                   <span class="font-medium text-orange" data-bind="match.score">75% Match</span>
-                  <span class="text-[10px] text-text-muted" data-bind="match.source">Legacy</span>
+                  <span class="text-[10px] text-fg-dim" data-bind="match.source">Legacy</span>
                 </div>
-                <div class="text-[11px] text-text-secondary" data-bind="match.sourceText">
+                <div class="text-[11px] text-fg-muted" data-bind="match.sourceText">
                   Collaboration is key on this platform.
                 </div>
-                <div class="text-xs text-text-primary" data-bind="match.targetText">
+                <div class="text-xs text-fg" data-bind="match.targetText">
                   La collaboration est essentielle sur cette plateforme.
                 </div>
               </div>
@@ -598,7 +598,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
               >
                 <span>Terminology</span>
                 <span
-                  class="material-symbols-outlined text-sm cursor-pointer hover:text-text-primary"
+                  class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
                   data-action="add-term"
                   >add</span
                 >
@@ -610,12 +610,12 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                   data-term-status="approved"
                 >
                   <div>
-                    <div class="text-xs font-medium text-text-primary" data-bind="term.source">
+                    <div class="text-xs font-medium text-fg" data-bind="term.source">
                       platform
                     </div>
                     <div class="text-xs text-primary" data-bind="term.target">plateforme</div>
                     <div
-                      class="text-[10px] text-text-primary/50 italic font-display"
+                      class="text-[10px] text-fg/50 italic font-display"
                       data-bind="term.pos"
                     >
                       Noun
@@ -631,12 +631,12 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                   data-term-status="draft"
                 >
                   <div>
-                    <div class="text-xs font-medium text-text-primary" data-bind="term.source">
+                    <div class="text-xs font-medium text-fg" data-bind="term.source">
                       collaborate
                     </div>
                     <div class="text-xs text-primary" data-bind="term.target">collaborer</div>
                     <div
-                      class="text-[10px] text-text-primary/50 italic font-display"
+                      class="text-[10px] text-fg/50 italic font-display"
                       data-bind="term.pos"
                     >
                       Verb
@@ -649,7 +649,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
               </div>
             </div>
             <div
-              class="px-2 py-1 border-t border-border text-[10px] text-text-secondary font-mono"
+              class="px-2 py-1 border-t border-border text-[10px] text-fg-muted font-mono"
               data-component="stats-footer"
             >
               <div class="flex gap-2">
