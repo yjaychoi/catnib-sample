@@ -10,6 +10,7 @@ tailwind.config = {
         accent: "var(--c-pink)", // Monokai pink
         info: "var(--c-blue)", // Monokai blue
         orange: "var(--c-orange)",
+        purple: "var(--c-purple)", // Monokai purple
         "cat-brown": "var(--c-cat-brown)",
 
         // Foreground (text colors) — using "fg" prefix to avoid collision with Tailwind's auto-generated text-{color} utilities

@@ -32,6 +32,7 @@
   --c-green: #6ea306; /* Darker than #a6e22e */
   --c-pink: #c41b58; /* Darker than #f92672 */
   --c-orange: #e68a19; /* Darker than #fd971f */
+  --c-purple: #7c5dba; /* Darker than #ae81ff */
 
   --c-selection: #c67b46; /* Match primary */
   --c-selection-text: #ffffff;
@@ -78,6 +79,7 @@
   --c-green: #a6e22e;
   --c-pink: #f92672;
   --c-orange: #fd971f;
+  --c-purple: #ae81ff;
 
   --c-selection: #49483e;
   --c-selection-text: #f8f8f2;
