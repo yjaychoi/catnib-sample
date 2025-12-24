@@ -47,8 +47,14 @@
 }
 
 .dark {
-  /* DARK MODE (from your dark mock) */
-  --c-primary: #e6db74; /* Monokai Yellow/Beige - RESTORED */
+  /* 
+   * DARK MODE - Center-Darker Philosophy
+   * The closer to the center editor pane, the darker the background.
+   * This mirrors light mode's approach (center is highest contrast).
+   * 
+   * Gradient (outer → inner): activity → chrome → sidebar → canvas (darkest)
+   */
+  --c-primary: #e6db74; /* Monokai Yellow/Beige */
   --c-primary-hover: #d4c85b;
   --c-cat-brown: #c47c46;
 
@@ -57,21 +63,18 @@
   --c-text-muted: #75715e;
   --c-text-on-primary: #272822; /* Dark text on Yellow */
 
-  --c-app: #272822;
-  --c-activity: #171814;
-  --c-chrome: #171814; /* Titlebar/Tabs */
-  --c-sidebar: #1e1f1c; /* VS Code Sidebar */
+  /* Surfaces: outer (lighter) → inner (darker) - NEUTRAL grays */
+  --c-app: #272822; /* Base app background (Monokai) */
+  --c-activity: #232521; /* Activity bar - slightly darker than app */
+  --c-chrome: #1f201c; /* Titlebar/Tabs - neutral dark gray */
+  --c-sidebar: #1a1b18; /* Sidebars - darker */
+  --c-canvas: #161714; /* Editor canvas - DARKEST (center) */
 
-  /* Dark canvas matches other panes */
-  --c-canvas: #1e1f1c;
-
-  --c-card: #272822; /* Card bg */
-  --c-input: #414339;
+  --c-card: #1a1b18; /* Cards match sidebar */
+  --c-input: #1e1f1b; /* Input fields - darker for high text contrast */
 
   --c-border: #3e3d32;
   --c-border-strong: #e6db74;
-
-  /* Subtle border for active segment in dark mode (slightly brighter than bg) */
   --c-border-active: #49483e;
 
   /* Bright accents for Dark Mode */
@@ -84,9 +87,9 @@
   --c-selection: #49483e;
   --c-selection-text: #f8f8f2;
 
-  /* Status Bar: Neutral Dark */
-  --c-statusbar: #1e1f1c;
-  --c-statusbar-text: #cccccc; /* Slightly brighter text for contrast on dark */
+  /* Status Bar: darkest shell element for grounding */
+  --c-statusbar: #141512;
+  --c-statusbar-text: #a0a0a0;
 
   --c-scrollbar-thumb: #49483e;
   --c-scrollbar-thumb-hover: #75715e;
@@ -117,24 +120,13 @@
 
 /* 
    Active Segment: VS Code Style 
-   - No thick border ("shouting")
-   - Subtle background highlight
-   - Left-accent strip to indicate focus (using box-shadow to avoid layout shift)
-   - Dark mode: subtle tint with Monokai Yellow (original behavior)
-   - Light mode: more prominent with darker orange accent
+   - Subtle background highlight (primary color tint)
+   - Left-accent strip via box-shadow (avoids layout shift)
+   - Unified approach for both light and dark modes
 */
-
-/* Dark mode: subtle tint with Monokai Yellow (original behavior) */
-.dark .active-segment {
-  background-color: color-mix(in srgb, var(--c-primary) 3%, var(--c-card));
+.active-segment {
+  background-color: color-mix(in srgb, var(--c-primary) 8%, var(--c-canvas));
   box-shadow: inset 2px 0 0 0 var(--c-primary);
-  border: none;
-}
-
-/* Light mode: more prominent active segment (darker orange accent, warmer bg, stronger emphasis) */
-:root:not(.dark) .active-segment {
-  background-color: color-mix(in srgb, #c67b46 12%, var(--c-card));
-  box-shadow: inset 4px 0 0 0 #8b5a32; /* Darker, more saturated orange */
   border: none;
 }
 

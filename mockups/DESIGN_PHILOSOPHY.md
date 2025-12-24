@@ -82,12 +82,16 @@ Active segments should feel **focused**, not **in error**. VS Code uses thin hig
 
 ### Dark Mode (Default)
 
-Faithful to the **Monokai** aesthetic: dark backgrounds with vibrant accent colors.
+Faithful to the **Monokai** aesthetic with a **center-darker gradient**: background gets progressively darker toward the central editor canvas, maximizing contrast for the main work area.
 
 ```
-Background:    #272822   (Monokai Dark)
-Sidebar:       #1e1f1c   (Slightly darker)
-Activity Bar:  #171814   (Darkest)
+Background Gradient (outer → inner):
+Activity Bar:  #272822   (Lightest - outermost shell)
+Chrome:        #232419   (Slightly darker - headers/tabs)
+Sidebar:       #1e1f1c   (Darker - navigation panels)
+Canvas:        #1a1b17   (DARKEST - center editor)
+
+Accents:
 Primary:       #e6db74   (Monokai Yellow)
 Green:         #a6e22e   (Monokai Green)
 Blue:          #66d9ef   (Monokai Blue)
@@ -99,12 +103,16 @@ Text:          #f8f8f2   (Monokai Foreground)
 
 ### Light Mode
 
-Adapted for readability with darker, more saturated accent colors.
+Adapted for readability with a **center-lighter gradient**: background gets progressively lighter toward the central editor canvas (pure white), maximizing contrast for dark text.
 
 ```
-Background:    #fdfcf9   (Warm off-white)
-Sidebar:       #f4f2eb   (Light cream)
-Chrome:        #e8e5db   (Differentiated header)
+Background Gradient (outer → inner):
+Activity Bar:  #f4f2eb   (Darker cream - outermost shell)
+Chrome:        #e8e5db   (Slightly lighter - headers/tabs)
+Sidebar:       #f4f2eb   (Light cream - navigation panels)
+Canvas:        #ffffff   (WHITE - center editor, maximum contrast)
+
+Accents (darker for readability on light backgrounds):
 Primary:       #c67b46   (Cat Brown – brand identity)
 Green:         #6ea306   (Darker for contrast)
 Blue:          #008ba3   (Darker cyan)

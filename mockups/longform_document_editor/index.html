@@ -15,11 +15,29 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
       rel="stylesheet"
     />
+    <!-- Hide body until fonts load to prevent FOUT -->
+    <style>
+      .fonts-loading {
+        opacity: 0;
+      }
+      .fonts-loaded {
+        opacity: 1;
+        transition: opacity 0.1s ease-in;
+      }
+    </style>
 
     <link rel="stylesheet" href="../shared/styles.css" />
     <script src="../shared/tailwind-config.js"></script>
   </head>
-  <body class="bg-app text-fg font-display h-screen flex flex-col overflow-hidden text-sm">
+  <body
+    class="fonts-loading bg-app text-fg font-display h-screen flex flex-col overflow-hidden text-sm"
+  >
+    <script>
+      document.fonts.ready.then(() => {
+        document.body.classList.remove("fonts-loading");
+        document.body.classList.add("fonts-loaded");
+      });
+    </script>
     <div class="flex flex-1 overflow-hidden w-full">
       <!-- Activity Bar -->
       <!-- COMPO: ActivityBar -->
