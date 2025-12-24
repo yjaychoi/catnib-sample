@@ -33,9 +33,9 @@ Every color in the UI must have a **semantic purpose**. Colors are signals—not
 │ Primary (Yellow/Brown)  → Focus, selection, primary actions     │
 │ Green                   → Success: Confirmed, approved, ≥85%    │
 │ Orange                  → Warning: Draft, fuzzy match (<85%)    │
-│ Blue                    → Info: Terms, inline code, metadata    │
-│ Pink/Accent             → Highlight: Tags, placeholders         │
-│ Purple                  → Reserved: Future semantic use         │
+│ Blue                    → Highlight: Tags                       │
+│ Pink/Accent             → Reserved: Future semantic use         │
+│ Purple                  → Highlight: Terms                      │
 │ Neutral grays           → Everything else                       │
 └─────────────────────────────────────────────────────────────────┘
 ```

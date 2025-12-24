@@ -8,8 +8,8 @@
   --c-cat-brown: #c67b46;
 
   --c-text: #2f2327;
-  --c-text-secondary: #7a7267;
-  --c-text-muted: #a09c91;
+  --c-text-secondary: #7a746a; /* Lighter for less prominence */
+  --c-text-muted: #9e998f; /* Much lighter for clear source/target differentiation */
   --c-text-on-primary: #ffffff; /* White text on brown looks better */
 
   --c-app: #fdfcf9;
@@ -37,8 +37,8 @@
   --c-selection: #c67b46; /* Match primary */
   --c-selection-text: #ffffff;
 
-  /* Status bar (neutral/dark) */
-  --c-statusbar: #c67b46; /* Fallback (will be overridden) */
+  /* Status bar - darker in light mode for better hierarchy */
+  --c-statusbar: #8b5a32; /* Darker brown for prominence */
   --c-statusbar-text: #ffffff;
 
   /* Scrollbar (light) */
@@ -120,13 +120,21 @@
    - No thick border ("shouting")
    - Subtle background highlight
    - Left-accent strip to indicate focus (using box-shadow to avoid layout shift)
+   - Dark mode: subtle tint with Monokai Yellow (original behavior)
+   - Light mode: more prominent with darker orange accent
 */
-.active-segment {
-  /* Subtle background */
+
+/* Dark mode: subtle tint with Monokai Yellow (original behavior) */
+.dark .active-segment {
   background-color: color-mix(in srgb, var(--c-primary) 3%, var(--c-card));
-  /* Left accent strip using inset box-shadow (no layout shift) */
   box-shadow: inset 2px 0 0 0 var(--c-primary);
-  /* No borders that would shift layout */
+  border: none;
+}
+
+/* Light mode: more prominent active segment (darker orange accent, warmer bg, stronger emphasis) */
+:root:not(.dark) .active-segment {
+  background-color: color-mix(in srgb, #c67b46 12%, var(--c-card));
+  box-shadow: inset 4px 0 0 0 #8b5a32; /* Darker, more saturated orange */
   border: none;
 }
 
@@ -244,11 +252,128 @@
   opacity: 1;
 }
 
-/* Vertical dividers */
+/* Vertical dividers - use muted text color for visibility against chrome bg */
 .divider-v {
   width: 1px;
   height: 0.75rem;
-  background-color: var(--c-border);
+  background-color: var(--c-text-muted);
+  opacity: 0.4;
+}
+
+/* -----------------------
+   UNIFIED HEADER HEIGHT
+   ----------------------- */
+
+/* 
+ * Shared height for tabs and sidebar headers.
+ * Both use content-box sizing so height specifies the content area.
+ * Borders are added outside this height, ensuring identical content dimensions.
+ */
+:root {
+  --header-height: 35px;
+}
+
+/* -----------------------
+   SIDEBAR HEADERS
+   ----------------------- */
+
+/* Base sidebar header - content-box so border is outside the height */
+.sidebar-header {
+  display: flex;
+  box-sizing: content-box;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--header-height);
+  padding: 0 0.5rem;
+  background-color: var(--c-chrome);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--c-text-secondary);
+  border-bottom: 1px solid var(--c-border);
+}
+
+/* Right sidebar header - inherits all styles from base .sidebar-header */
+
+/* -----------------------
+   EDITOR TABS
+   ----------------------- */
+
+/* Tab container - content-box so borders are outside the height */
+.editor-tabs {
+  display: flex;
+  box-sizing: content-box;
+  height: var(--header-height);
+  background-color: var(--c-chrome);
+  overflow-x: auto;
+  align-items: center;
+  border-top: 1px solid var(--c-border);
+  border-bottom: 1px solid var(--c-border);
+}
+
+/* Individual tab */
+.editor-tab {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.75rem;
+  padding-right: 2rem;
+  height: 100%;
+  min-width: fit-content;
+  position: relative;
+  cursor: pointer;
+  font-size: 0.75rem;
+  color: var(--c-text-muted);
+  transition: background-color 0.15s ease;
+}
+
+.editor-tab:hover {
+  background-color: color-mix(in srgb, var(--c-text-muted) 8%, var(--c-chrome));
+}
+
+/* Active tab - card background + yellow strip */
+.editor-tab.active {
+  background-color: var(--c-card);
+  color: var(--c-text);
+  box-shadow: inset 0 2px 0 0 var(--c-primary);
+}
+
+/* Tab close button */
+.editor-tab .tab-close {
+  position: absolute;
+  right: 0.5rem;
+  opacity: 0;
+  padding: 0.125rem;
+  border-radius: 0.25rem;
+}
+.editor-tab:hover .tab-close,
+.editor-tab.active .tab-close {
+  opacity: 1;
+}
+.editor-tab .tab-close:hover {
+  background-color: color-mix(in srgb, var(--c-text-muted) 20%, transparent);
+}
+
+/* Tab dividers - hide next to active or hovered tabs */
+.tab-divider {
+  width: 1px;
+  height: 0.75rem;
+  background-color: var(--c-text-muted);
+  opacity: 0.3;
+  flex-shrink: 0;
+}
+
+/* Hide divider before active tab */
+.editor-tab.active + .tab-divider,
+.tab-divider:has(+ .editor-tab.active) {
+  opacity: 0;
+}
+
+/* Hide divider on hover (using CSS adjacent selectors) */
+.editor-tab:hover + .tab-divider,
+.tab-divider:has(+ .editor-tab:hover) {
+  opacity: 0;
 }
 
 /* Avatar (user initials) */
@@ -315,4 +440,165 @@
   letter-spacing: 0.05em;
   color: var(--c-text-secondary);
   user-select: none;
+}
+
+/* Segment state header (ID - Status - String ID) */
+.segment-state-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--c-text-muted);
+  margin-bottom: 0.25rem;
+}
+
+.segment-state-header .segment-id {
+  font-family: "JetBrains Mono", monospace;
+  color: var(--c-primary);
+}
+
+.segment-state-header .segment-status {
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+/* String ID in segments - readable size, works standalone or nested */
+.segment-string-id {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: var(--c-text-muted);
+}
+
+/* Status colors */
+.status-confirmed {
+  color: var(--c-green);
+}
+.status-edited {
+  color: var(--c-orange);
+}
+.status-ai {
+  color: var(--c-purple);
+}
+.status-not-started {
+  color: var(--c-text-muted);
+}
+
+/* -----------------------
+   TERMINOLOGY PANEL
+   ----------------------- */
+
+/* Term status styling */
+.term-approved {
+  opacity: 1;
+}
+
+.term-draft {
+  opacity: 0.7;
+}
+
+/* Forbidden terms: use pink/accent color to indicate "do not use" - no strikethrough for readability */
+.term-forbidden .term-target {
+  color: var(--c-pink);
+}
+
+/* Click-to-insert terms */
+.term-clickable {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.term-clickable:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+.dark .term-clickable:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* Highlight matching terms in editor */
+.term-match-highlight {
+  color: var(--c-purple);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--c-purple);
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
+/* -----------------------
+   MINIMAL ACTION BUTTONS
+   ----------------------- */
+
+/* Minimal action button - stays out of the way */
+.action-btn-minimal {
+  padding: 0.25rem;
+  font-size: 12px;
+  color: var(--c-text-muted);
+  background: transparent;
+  border: none;
+  border-radius: 0.25rem;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+  opacity: 0.6;
+}
+
+.action-btn-minimal:hover {
+  color: var(--c-text);
+  background-color: rgba(0, 0, 0, 0.05);
+  opacity: 1;
+}
+
+.dark .action-btn-minimal:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Primary action (e.g., Confirm) - slightly more visible */
+.action-btn-minimal.action-primary {
+  color: var(--c-primary);
+  opacity: 0.8;
+}
+
+.action-btn-minimal.action-primary:hover {
+  color: var(--c-primary);
+  opacity: 1;
+}
+
+/* -----------------------
+   ICE MATCH INDICATOR
+   ----------------------- */
+
+/* ICE (In-Context Exact) match badge */
+.match-ice {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--c-green);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* TM provenance label - slightly more visible */
+.tm-provenance {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--c-text-secondary);
+  background-color: color-mix(in srgb, var(--c-text-muted) 15%, transparent);
+  padding: 0 0.25rem;
+  border-radius: 2px;
+}
+
+/* -----------------------
+   AUTO-EXPANDING TEXTAREA
+   ----------------------- */
+
+/*
+ * Textarea that expands with content.
+ * Uses field-sizing: content (modern browsers) for automatic height.
+ * Always reserves pb-6 (24px) at bottom for action buttons overlay.
+ */
+.textarea-autoexpand {
+  field-sizing: content; /* Modern CSS - auto-grows with content */
+  min-height: 3.5rem; /* Fallback minimum: ~2 lines + action button space */
+  max-height: 50vh; /* Prevent excessive growth */
+  overflow-y: auto; /* Scroll if exceeds max-height */
+  resize: none; /* Disable manual resize */
+  padding-bottom: 1.5rem; /* Space for action buttons */
 }

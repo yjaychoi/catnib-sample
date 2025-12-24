@@ -19,9 +19,7 @@
     <link rel="stylesheet" href="../shared/styles.css" />
     <script src="../shared/tailwind-config.js"></script>
   </head>
-  <body
-    class="bg-app text-fg font-display h-screen flex flex-col overflow-hidden text-sm"
-  >
+  <body class="bg-app text-fg font-display h-screen flex flex-col overflow-hidden text-sm">
     <div class="flex flex-1 overflow-hidden w-full">
       <!-- Activity Bar -->
       <!-- COMPO: ActivityBar -->
@@ -76,36 +74,24 @@
         <!-- Header -->
         <!-- COMPO: Header -->
         <header
-          class="h-[35px] bg-chrome flex items-center justify-between px-3 border-b border-border shrink-0 select-none"
+          class="h-[35px] bg-chrome flex items-center justify-between px-3 shrink-0 select-none"
         >
           <div class="flex items-center gap-4">
             <div class="text-xs font-bold text-fg">Current Project Name</div>
             <!-- COMPO: MenuBar -->
             <nav class="hidden md:flex items-center gap-0.5">
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">
-                File
-              </button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">
-                Edit
-              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">File</button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">Edit</button>
               <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">
                 Selection
               </button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">
-                View
-              </button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">
-                Go
-              </button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">
-                Run
-              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">View</button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">Go</button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">Run</button>
               <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">
                 Terminal
               </button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">
-                Help
-              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">Help</button>
             </nav>
           </div>
           <div class="flex items-center gap-1">
@@ -157,14 +143,14 @@
         <div class="flex flex-1 overflow-hidden">
           <!-- Left Sidebar -->
           <!-- COMPO: LeftSidebar -->
-          <div class="w-56 bg-sidebar flex flex-col border-r border-border shrink-0">
-            <div class="px-2 py-1.5 section-header flex justify-between items-center bg-sidebar">
+          <div class="w-56 bg-sidebar flex flex-col border-r border-t border-border shrink-0">
+            <div class="sidebar-header">
               <span>Explorer</span>
               <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
                 >more_horiz</span
               >
             </div>
-            <div class="px-2 pb-1.5">
+            <div class="px-2 pt-2 pb-1.5">
               <div class="relative flex items-center">
                 <span
                   class="material-symbols-outlined icon-sm text-fg-muted absolute left-2 pointer-events-none"
@@ -183,19 +169,19 @@
                 <div
                   class="flex items-center gap-1.5 py-0.5 px-3 text-xs text-fg-muted cursor-pointer hover-surface"
                 >
-                  <span class="material-symbols-outlined icon-sm text-primary">folder</span>
+                  <span class="material-symbols-outlined icon-md text-primary">folder</span>
                   <span>src</span>
                 </div>
                 <div
                   class="flex items-center gap-1.5 py-0.5 px-3 text-xs text-fg-muted cursor-pointer hover-surface"
                 >
-                  <span class="material-symbols-outlined icon-sm text-primary">folder</span>
+                  <span class="material-symbols-outlined icon-md text-primary">folder</span>
                   <span>legal</span>
                 </div>
                 <div
                   class="flex items-center gap-1.5 py-0.5 px-3 text-xs text-fg-muted cursor-pointer hover-surface"
                 >
-                  <span class="material-symbols-outlined icon-sm text-primary">folder_open</span>
+                  <span class="material-symbols-outlined icon-md text-primary">folder_open</span>
                   <span>website</span>
                 </div>
                 <!-- Files under website folder -->
@@ -203,7 +189,7 @@
                   <div
                     class="flex items-center gap-1.5 py-0.5 px-2 text-xs text-fg sidebar-selected cursor-pointer"
                   >
-                    <span class="material-symbols-outlined icon-sm text-cat-brown"
+                    <span class="material-symbols-outlined icon-md text-cat-brown"
                       >description</span
                     >
                     <span>landing_page.xliff</span>
@@ -211,15 +197,13 @@
                   <div
                     class="flex items-center gap-1.5 py-0.5 px-2 text-xs text-fg-muted cursor-pointer hover-surface"
                   >
-                    <span class="material-symbols-outlined icon-sm text-fg-dim"
-                      >description</span
-                    >
+                    <span class="material-symbols-outlined icon-md text-fg-dim">description</span>
                     <span>about_us.xliff</span>
                   </div>
                   <div
                     class="flex items-center gap-1.5 py-0.5 px-2 text-xs text-fg-muted cursor-pointer hover-surface"
                   >
-                    <span class="material-symbols-outlined icon-sm text-secondary">table_view</span>
+                    <span class="material-symbols-outlined icon-md text-secondary">table_view</span>
                     <span>pricing.csv</span>
                   </div>
                 </div>
@@ -231,26 +215,19 @@
           <!-- COMPO: EditorLayout -->
           <main class="flex-1 flex flex-col bg-sidebar min-w-0">
             <!-- COMPO: EditorTabs -->
-            <div class="flex bg-chrome h-[35px] overflow-x-auto border-b border-border">
-              <div
-                class="flex items-center gap-2 px-3 bg-card border-t border-t-primary text-fg min-w-fit pr-8 relative group cursor-pointer text-xs"
-              >
+            <div class="editor-tabs">
+              <div class="editor-tab active">
                 <span class="material-symbols-outlined text-base text-cat-brown">description</span>
                 <span>landing_page.xliff</span>
-                <button
-                  class="absolute right-2 opacity-0 group-hover:opacity-100 hover-surface-strong rounded p-0.5"
-                >
+                <button class="tab-close">
                   <span class="material-symbols-outlined icon-sm">close</span>
                 </button>
               </div>
-              <div
-                class="flex items-center gap-2 px-3 text-fg-muted hover-surface cursor-pointer min-w-fit border-r border-border pr-8 relative group text-xs"
-              >
+              <div class="tab-divider"></div>
+              <div class="editor-tab">
                 <span class="material-symbols-outlined text-base text-fg-dim">description</span>
                 <span>about_us.xliff</span>
-                <button
-                  class="absolute right-2 opacity-0 group-hover:opacity-100 hover-surface-strong rounded p-0.5"
-                >
+                <button class="tab-close">
                   <span class="material-symbols-outlined icon-sm">close</span>
                 </button>
               </div>
@@ -318,81 +295,104 @@
                 </div>
                 <div class="col-span-11 grid grid-cols-2 text-sm">
                   <div class="px-2 py-1.5 text-fg" data-bind="segment.source">
-                    Welcome to
-                    <span
-                      class="text-xs font-mono bg-sidebar px-0.5 text-accent"
-                      data-placeholder="catnib"
-                      >catnib</span
-                    >
+                    Welcome to catnib
                   </div>
                   <div class="px-2 py-1.5 text-fg" data-bind="segment.target">
-                    Bienvenue à
-                    <span
-                      class="text-xs font-mono bg-sidebar px-0.5 text-accent"
-                      data-placeholder="catnib"
-                      >catnib</span
-                    >
+                    Bienvenue à catnib
                   </div>
                 </div>
               </div>
 
               <!-- Row 2 (Active) -->
-              <!-- COMPO: ActiveSegment -->
+              <!-- COMPO: ActiveSegment
+                   Interactive behavior:
+                   - Click on row to select and focus textarea
+                   - Ctrl+Enter confirms and moves to next segment
+                   - data-action="confirm" confirms segment
+                   - data-action="skip" moves to next without confirming
+                   - data-action="copy-source" copies source to target
+                   - data-action="insert-tm" inserts best TM match
+              -->
               <div
                 class="grid grid-cols-12 gap-0 active-segment z-10"
                 data-segment-id="2"
-                data-status="draft"
+                data-string-id="best_tool_devs"
+                data-status="edited"
                 data-active="true"
               >
+                <!-- ID column: shows segment ID (integer) -->
                 <div class="col-span-1 px-1.5 py-1.5 flex items-center justify-center gap-1">
                   <span
                     class="text-[11px] font-mono font-medium text-primary"
                     data-bind="segment.id"
                     >2</span
                   >
-                  <span class="material-symbols-outlined icon-xs text-orange">edit</span>
+                  <!-- Status indicator -->
+                  <span class="material-symbols-outlined icon-xs text-orange" title="Edited"
+                    >edit</span
+                  >
                 </div>
                 <div class="col-span-11 grid grid-cols-2 text-sm">
-                  <div
-                    class="px-2 py-1.5 text-fg leading-relaxed"
-                    data-bind="segment.source"
-                  >
-                    The best tool for
+                  <!-- Source cell with string ID below -->
+                  <div class="px-2 py-1.5 flex flex-col" data-bind="segment.source">
+                    <p class="text-fg leading-relaxed">
+                      The best tool for
+                      <!-- INTERACTIVITY: Click term to insert target -->
+                      <span
+                        class="term-match-highlight term-clickable font-medium"
+                        data-term="developers"
+                        data-term-target="développeurs"
+                        data-action="insert-term"
+                        title="Click to insert: développeurs"
+                        >developers</span
+                      >
+                      who translate.
+                    </p>
                     <span
-                      class="text-info border-b border-dashed border-info cursor-help font-medium"
-                      data-term="developers"
-                      data-term-target="développeurs"
-                      title="Term: developers -> développeurs"
-                      >developers</span
+                      class="segment-string-id mt-1"
+                      data-bind="segment.stringId"
+                      title="String ID: best_tool_devs"
+                      >best_tool_devs</span
                     >
-                    who translate.
                   </div>
-                  <div class="relative h-full flex flex-col">
-                    <textarea
-                      class="w-full flex-1 px-2 py-1.5 bg-transparent border-none focus:ring-0 text-sm text-fg resize-none leading-relaxed focus:outline-none"
-                      placeholder="Type translation..."
-                      data-bind="segment.target"
-                    >
+                  <!-- Target cell with bordered textarea and actions inside -->
+                  <div class="px-2 py-1.5">
+                    <div class="relative">
+                      <textarea
+                        class="w-full bg-input border border-border px-2 py-1.5 text-sm text-fg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary textarea-autoexpand"
+                        placeholder="Type translation..."
+                        data-bind="segment.target"
+                      >
 L'outil idéal pour les développeurs qui traduisent.</textarea
-                    >
-                    <div class="flex justify-end px-2 py-1 gap-1.5">
-                      <span class="text-[10px] text-fg-muted self-center mr-1"
-                        >Ctrl+Enter to confirm</span
                       >
-                      <button
-                        class="p-0.5 hover-surface-strong rounded text-fg-muted"
-                        title="Copy Source"
-                        data-action="copy-source"
-                      >
-                        <span class="material-symbols-outlined text-base">content_copy</span>
-                      </button>
-                      <button
-                        class="text-primary hover:text-primary-dark p-0.5 rounded"
-                        title="Confirm Translation"
-                        data-action="confirm"
-                      >
-                        <span class="material-symbols-outlined text-base">check_circle</span>
-                      </button>
+                      <!-- Actions inside textarea container -->
+                      <div class="absolute bottom-1.5 right-2 flex items-center gap-1">
+                        <span class="text-[9px] text-fg-dim opacity-60 mr-1">Ctrl+Enter</span>
+                        <button
+                          class="action-btn-minimal"
+                          title="Copy Source"
+                          data-action="copy-source"
+                        >
+                          <span class="material-symbols-outlined text-sm">content_copy</span>
+                        </button>
+                        <button
+                          class="action-btn-minimal"
+                          title="Insert Best TM"
+                          data-action="insert-tm"
+                        >
+                          <span class="material-symbols-outlined text-sm">library_books</span>
+                        </button>
+                        <button class="action-btn-minimal" title="Skip" data-action="skip">
+                          <span class="material-symbols-outlined text-sm">skip_next</span>
+                        </button>
+                        <button
+                          class="action-btn-minimal action-primary"
+                          title="Confirm Translation"
+                          data-action="confirm"
+                        >
+                          <span class="material-symbols-outlined text-sm">check_circle</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -412,11 +412,7 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
                 </div>
                 <div class="col-span-11 grid grid-cols-2 text-sm">
                   <div class="px-2 py-1.5 text-fg" data-bind="segment.source">
-                    Manage your
-                    <span class="text-xs font-mono bg-sidebar px-0.5 text-info" data-tag="tm"
-                      >&lt;tm&gt;</span
-                    >
-                    assets efficiently.
+                    Manage your TM assets efficiently.
                   </div>
                   <div class="px-2 py-1.5 text-fg-dim italic">Empty target...</div>
                 </div>
@@ -433,11 +429,7 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
                   <span class="material-symbols-outlined icon-xs text-fg-dim">circle</span>
                 </div>
                 <div class="col-span-11 grid grid-cols-2 text-sm">
-                  <div class="px-2 py-1.5 text-fg">
-                    Click
-                    <span class="text-xs font-mono bg-sidebar px-0.5 text-accent">File > Save</span>
-                    to commit changes.
-                  </div>
+                  <div class="px-2 py-1.5 text-fg">Click File > Save to commit changes.</div>
                   <div class="px-2 py-1.5 text-fg-dim italic">Empty target...</div>
                 </div>
               </div>
@@ -453,11 +445,7 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
                   <span class="material-symbols-outlined icon-xs text-fg-dim">circle</span>
                 </div>
                 <div class="col-span-11 grid grid-cols-2 text-sm">
-                  <div class="px-2 py-1.5 text-fg">
-                    Integrates with
-                    <span class="text-xs font-mono bg-sidebar px-0.5 text-orange">git</span>
-                    workflows seamlessly.
-                  </div>
+                  <div class="px-2 py-1.5 text-fg">Integrates with git workflows seamlessly.</div>
                   <div class="px-2 py-1.5 text-fg-dim italic">Empty target...</div>
                 </div>
               </div>
@@ -467,9 +455,23 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
             <div class="h-48 border-t border-border bg-chrome flex flex-col">
               <div class="flex border-b border-border">
                 <button
+                  class="px-4 py-1 text-xs uppercase text-fg-muted hover-surface"
+                  data-panel-tab="preview"
+                >
+                  Preview
+                </button>
+                <button
                   class="px-4 py-1 text-xs uppercase text-fg border-b border-primary hover-surface"
+                  data-panel-tab="comments"
+                  data-selected="true"
                 >
                   Comments (1)
+                </button>
+                <button
+                  class="px-4 py-1 text-xs uppercase text-fg-muted hover-surface"
+                  data-panel-tab="problems"
+                >
+                  Problems
                 </button>
                 <div class="flex-1 flex justify-end px-2 py-1">
                   <button class="hover:text-fg text-fg-muted">
@@ -501,49 +503,79 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
 
           <!-- Right Sidebar -->
           <!-- COMPO: RightSidebar -->
-          <aside class="w-64 bg-sidebar flex flex-col border-l border-border shrink-0">
-            <div
-              class="px-2 py-1.5 section-header border-b border-border flex justify-between items-center bg-sidebar"
-            >
+          <aside class="w-64 bg-sidebar flex flex-col border-l border-t border-border shrink-0">
+            <div class="sidebar-header sidebar-header-right">
               <span>Translation Memory</span>
               <span class="text-[10px] text-fg-muted font-mono">2</span>
             </div>
             <div class="flex-1 overflow-y-auto">
-              <!-- COMPO: TM Match (Flat List Item) -->
+              <!-- COMPO: TM Match (Flat List Item)
+                   Interactive behavior:
+                   - Click to insert match into target textarea
+                   - Double-click to insert and confirm
+                   - data-action="insert-match" triggers insertion
+              -->
+              <!-- ICE Match -->
               <div
                 class="px-2 py-1.5 border-b border-border hover-surface cursor-pointer group flex flex-col gap-0.5"
+                data-match-id="tm-ice"
+                data-match-score="100"
+                data-match-type="ice"
+                data-tm-source="Product_Docs_2024"
+                data-action="insert-match"
               >
                 <div class="flex justify-between items-center text-[11px]">
-                  <span class="font-medium text-secondary">85% Match</span>
-                  <span class="text-[10px] text-fg-dim">Main</span>
+                  <span class="match-ice">ICE</span>
+                  <span class="tm-provenance">Product_Docs_2024</span>
                 </div>
-                <div class="text-[11px] text-fg-muted">
-                  The best tool for <span class="line-through">coders</span>.
+                <div class="text-[13px] text-fg-muted">
+                  The best tool for developers who translate.
                 </div>
-                <div class="text-xs text-fg">
+                <div class="text-[13px] text-fg">
+                  L'outil idéal pour les développeurs qui traduisent.
+                </div>
+              </div>
+
+              <!-- Fuzzy Match -->
+              <div
+                class="px-2 py-1.5 border-b border-border hover-surface cursor-pointer group flex flex-col gap-0.5"
+                data-match-id="tm-1"
+                data-match-score="85"
+                data-tm-source="Product_Docs_2024"
+                data-action="insert-match"
+              >
+                <div class="flex justify-between items-center text-[11px]">
+                  <span class="font-medium text-secondary">85%</span>
+                  <span class="tm-provenance">Product_Docs_2024</span>
+                </div>
+                <div class="text-[13px] text-fg-muted">
+                  The best tool for <span class="line-through opacity-60">coders</span>.
+                </div>
+                <div class="text-[13px] text-fg">
                   L'outil idéal pour les <span class="text-primary">codeurs</span>.
                 </div>
               </div>
 
               <div
                 class="px-2 py-1.5 border-b border-border hover-surface cursor-pointer group flex flex-col gap-0.5"
+                data-match-id="tm-2"
+                data-match-score="72"
+                data-tm-source="Customer_Support_v3"
+                data-action="insert-match"
               >
                 <div class="flex justify-between items-center text-[11px]">
-                  <span class="font-medium text-orange">72% Match</span>
-                  <span class="text-[10px] text-fg-dim">Legacy</span>
+                  <span class="font-medium text-orange">72%</span>
+                  <span class="tm-provenance">Customer_Support_v3</span>
                 </div>
-                <div class="text-[11px] text-fg-muted">A good tool for developers.</div>
-                <div class="text-xs text-fg">Un bon outil pour les développeurs.</div>
+                <div class="text-[13px] text-fg-muted">A good tool for developers.</div>
+                <div class="text-[13px] text-fg">Un bon outil pour les développeurs.</div>
               </div>
             </div>
             <!-- COMPO: TerminologyPane -->
             <div class="h-1/3 border-t border-border flex flex-col bg-sidebar">
-              <div
-                class="px-2 py-1.5 section-header border-b border-border flex justify-between items-center"
-              >
+              <div class="sidebar-header sidebar-header-right">
                 <span>Terminology</span>
-                <span
-                  class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
+                <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
                   >add</span
                 >
               </div>
