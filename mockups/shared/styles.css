@@ -23,9 +23,9 @@
   --c-card: #ffffff;
   --c-input: #ffffff;
 
-  --c-border: #e6e3da;
+  --c-border: #d1cec5; /* Darker border for visibility in light mode */
   --c-border-strong: #c67b46; /* Match primary */
-  --c-border-active: #d6d3c9; /* Grey border for light mode active segment */
+  --c-border-active: #b8b5ac; /* Darker grey for light mode active segment */
 
   /* Darker, readable accents for Light Mode */
   --c-blue: #008ba3; /* Darker than #66d9ef */
@@ -37,9 +37,9 @@
   --c-selection: #c67b46; /* Match primary */
   --c-selection-text: #ffffff;
 
-  /* Status bar - darker in light mode for better hierarchy */
-  --c-statusbar: #8b5a32; /* Darker brown for prominence */
-  --c-statusbar-text: #ffffff;
+  /* Status bar - chrome shade one step darker than activity bar */
+  --c-statusbar: #dbd8cf; /* Grey chrome, darker than activity */
+  --c-statusbar-text: #2f2327; /* Dark text */
 
   /* Scrollbar (light) */
   --c-scrollbar-thumb: #d6d3c9;
@@ -143,10 +143,9 @@
   box-shadow: inset 2px 0 0 0 var(--c-primary);
 }
 
-/* Sidebar selected item - use inset shadow instead of border */
+/* Sidebar selected item - background only, no left border highlight */
 .sidebar-selected {
-  box-shadow: inset 2px 0 0 0 var(--c-primary);
-  background-color: color-mix(in srgb, var(--c-primary) 8%, var(--c-sidebar));
+  background-color: color-mix(in srgb, var(--c-primary) 12%, var(--c-sidebar));
 }
 
 /* -----------------------
@@ -570,9 +569,9 @@
    ICE MATCH INDICATOR
    ----------------------- */
 
-/* ICE (In-Context Exact) match badge */
+/* ICE (In-Context Exact) match badge - larger for visibility */
 .match-ice {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--c-green);
   text-transform: uppercase;
