@@ -28,18 +28,18 @@
       <!-- Activity Bar -->
       <!-- COMPO: ActivityBar -->
       <aside
-        class="w-[50px] bg-activity flex flex-col items-center border-r border-border shrink-0 z-20"
+        class="w-[45px] bg-activity flex flex-col items-center border-r border-border shrink-0 z-20"
         data-component="activity-bar"
       >
         <div class="h-[60px] w-full flex items-center justify-center shrink-0 mb-2 mt-1">
           <div
-            class="w-10 h-10 rounded overflow-hidden flex items-center justify-center text-primary"
+            class="w-9 h-9 rounded overflow-hidden flex items-center justify-center text-primary"
             data-component="logo"
           >
             <img src="../shared/logo.png" alt="catnib" class="w-full h-full object-contain" />
           </div>
         </div>
-        <div class="flex flex-col gap-2 w-full items-center" data-component="activity-buttons">
+        <div class="flex flex-col gap-1 w-full items-center" data-component="activity-buttons">
           <button
             class="p-2 text-primary activity-active relative group hover-surface-strong w-full flex justify-center"
             data-activity="explorer"
@@ -64,12 +64,20 @@
           </button>
         </div>
         <div class="flex-1"></div>
-        <div class="flex flex-col gap-2 w-full items-center pb-2">
-          <button class="p-2 text-fg-muted hover:text-fg" data-action="account">
+        <div class="flex flex-col gap-1 w-full items-center pb-2">
+          <button
+            class="p-2 text-fg-muted hover:text-fg relative group w-full flex justify-center"
+            data-action="account"
+          >
             <span class="material-symbols-outlined icon-2xl">account_circle</span>
+            <span class="tooltip-hover">Account</span>
           </button>
-          <button class="p-2 text-fg-muted hover:text-fg" data-action="settings">
+          <button
+            class="p-2 text-fg-muted hover:text-fg relative group w-full flex justify-center"
+            data-action="settings"
+          >
             <span class="material-symbols-outlined icon-2xl">settings</span>
+            <span class="tooltip-hover">Settings</span>
           </button>
         </div>
       </aside>
@@ -82,59 +90,62 @@
           data-component="header"
         >
           <div class="flex items-center gap-4">
-            <div class="text-xs font-bold text-fg" data-bind="project.name">
+            <div class="text-xs font-bold text-fg-muted" data-bind="project.name">
               Current Project Name
             </div>
             <!-- COMPO: MenuBar -->
             <nav class="hidden md:flex items-center gap-0.5" data-component="menu-bar">
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg-muted"
                 data-menu="file"
               >
                 File
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg-muted"
                 data-menu="edit"
               >
                 Edit
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg-muted"
                 data-menu="selection"
               >
                 Selection
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg-muted"
                 data-menu="view"
               >
                 View
               </button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg" data-menu="go">
+              <button
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg-muted"
+                data-menu="go"
+              >
                 Go
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg-muted"
                 data-menu="run"
               >
                 Run
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg-muted"
                 data-menu="terminal"
               >
                 Terminal
               </button>
               <button
-                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg-muted"
                 data-menu="help"
               >
                 Help
               </button>
             </nav>
           </div>
-          <div class="flex items-center gap-1" data-component="header-actions">
+          <div class="flex items-center gap-1 text-fg-muted" data-component="header-actions">
             <button
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Search"
@@ -214,19 +225,19 @@
               <div class="flex flex-col">
                 <!-- Folders -->
                 <div
-                  class="flex items-center gap-1.5 py-1 px-3 text-xs text-fg-muted cursor-pointer hover-surface"
+                  class="flex items-center gap-1.5 py-1 px-3 text-xs text-fg cursor-pointer hover-surface"
                 >
                   <span class="material-symbols-outlined icon-md text-primary">folder</span>
                   <span>src</span>
                 </div>
                 <div
-                  class="flex items-center gap-1.5 py-1 px-3 text-xs text-fg-muted cursor-pointer hover-surface"
+                  class="flex items-center gap-1.5 py-1 px-3 text-xs text-fg cursor-pointer hover-surface"
                 >
                   <span class="material-symbols-outlined icon-md text-primary">folder</span>
                   <span>legal</span>
                 </div>
                 <div
-                  class="flex items-center gap-1.5 py-1 px-3 text-xs text-fg-muted cursor-pointer hover-surface"
+                  class="flex items-center gap-1.5 py-1 px-3 text-xs text-fg cursor-pointer hover-surface"
                 >
                   <span class="material-symbols-outlined icon-md text-primary">folder_open</span>
                   <span>website</span>
@@ -242,13 +253,13 @@
                     <span>landing_page.xliff</span>
                   </div>
                   <div
-                    class="flex items-center gap-1.5 py-1 pl-5 pr-2 text-xs text-fg-muted cursor-pointer hover-surface"
+                    class="flex items-center gap-1.5 py-1 pl-5 pr-2 text-xs text-fg cursor-pointer hover-surface"
                   >
                     <span class="material-symbols-outlined icon-md text-fg-dim">description</span>
                     <span>about_us.xliff</span>
                   </div>
                   <div
-                    class="flex items-center gap-1.5 py-1 pl-5 pr-2 text-xs text-fg-muted cursor-pointer hover-surface"
+                    class="flex items-center gap-1.5 py-1 pl-5 pr-2 text-xs text-fg cursor-pointer hover-surface"
                   >
                     <span class="material-symbols-outlined icon-md text-secondary">table_view</span>
                     <span>pricing.csv</span>
