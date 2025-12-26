@@ -201,6 +201,36 @@
   background-color: rgba(255, 255, 255, 0.05);
 }
 
+/* TM Match item - subtle container for visual separation */
+.tm-match {
+  padding: 0.5rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  transition: background-color 0.15s ease;
+  position: relative;
+}
+.tm-match::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0.5rem;
+  right: 0;
+  height: 1px;
+  background-color: var(--c-border);
+  opacity: 0.5;
+}
+.tm-match:last-child::after {
+  display: none;
+}
+.tm-match:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+.dark .tm-match:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
 /* Toolbar button */
 .toolbar-btn {
   display: flex;
