@@ -631,3 +631,45 @@
   resize: none; /* Disable manual resize */
   padding-bottom: 1.5rem; /* Space for action buttons */
 }
+
+/* Resize Handles */
+.resize-handle-left,
+.resize-handle-right,
+.resize-handle-top {
+  position: absolute;
+  z-index: 50;
+  transition: background-color 0.2s;
+}
+
+.resize-handle-right {
+  top: 0;
+  bottom: 0;
+  right: -2px; /* Overlap border */
+  width: 4px;
+  cursor: ew-resize;
+}
+
+.resize-handle-left {
+  top: 0;
+  bottom: 0;
+  left: -2px; /* Overlap border */
+  width: 4px;
+  cursor: ew-resize;
+}
+
+.resize-handle-top {
+  left: 0;
+  right: 0;
+  top: -2px; /* Overlap border */
+  height: 4px;
+  cursor: ns-resize;
+}
+
+.resize-handle-left:hover,
+.resize-handle-right:hover,
+.resize-handle-top:hover,
+.resize-handle-left:active,
+.resize-handle-right:active,
+.resize-handle-top:active {
+  background-color: var(--c-primary);
+}
