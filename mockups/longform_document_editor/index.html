@@ -15,29 +15,15 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
       rel="stylesheet"
     />
-    <!-- Hide body until fonts load to prevent FOUT -->
-    <style>
-      .fonts-loading {
-        opacity: 0;
-      }
-      .fonts-loaded {
-        opacity: 1;
-        transition: opacity 0.1s ease-in;
-      }
-    </style>
+    <!-- Hide body until fonts load to prevent FOUT (styles in shared/styles.css) -->
 
     <link rel="stylesheet" href="../shared/styles.css" />
     <script src="../shared/tailwind-config.js"></script>
+    <script src="../shared/font-loading.js" defer></script>
   </head>
   <body
     class="fonts-loading bg-app text-fg font-display h-screen flex flex-col overflow-hidden text-sm"
   >
-    <script>
-      document.fonts.ready.then(() => {
-        document.body.classList.remove("fonts-loading");
-        document.body.classList.add("fonts-loaded");
-      });
-    </script>
     <div class="flex flex-1 overflow-hidden w-full">
       <!-- Activity Bar -->
       <!-- COMPO: ActivityBar -->
@@ -150,7 +136,7 @@
           </div>
           <div class="flex items-center gap-1" data-component="header-actions">
             <button
-              class="p-1.5 rounded hover-surface-strong transition-colors flex items-center justify-center"
+              class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Search"
               data-action="global-search"
             >
@@ -159,7 +145,7 @@
             <div class="divider-v mx-2"></div>
             <a
               href="../traditional_document_editor/index.html"
-              class="p-1.5 rounded hover-surface-strong transition-colors flex items-center justify-center"
+              class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Switch to Traditional Layout"
               data-action="switch-layout"
               data-layout-target="traditional"
@@ -168,14 +154,14 @@
             </a>
             <div class="divider-v mx-2"></div>
             <button
-              class="p-1.5 rounded hover-surface-strong transition-colors flex items-center justify-center"
+              class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Toggle Left Sidebar"
               data-action="toggle-left-sidebar"
             >
               <span class="material-symbols-outlined icon-lg">left_panel_open</span>
             </button>
             <button
-              class="p-1.5 rounded hover-surface-strong transition-colors flex items-center justify-center"
+              class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Toggle Bottom Panel"
               data-action="toggle-bottom-panel"
             >
@@ -184,6 +170,7 @@
             <button
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Toggle Right Sidebar"
+              data-action="toggle-right-sidebar"
             >
               <span class="material-symbols-outlined icon-lg">right_panel_open</span>
             </button>
@@ -202,8 +189,11 @@
         <div class="flex flex-1 overflow-hidden">
           <!-- Left Sidebar -->
           <!-- COMPO: LeftSidebar -->
-          <div class="w-56 bg-sidebar flex flex-col border-r border-t border-border shrink-0">
-            <div class="sidebar-header group cursor-pointer hover:text-fg">
+          <div
+            class="w-56 bg-sidebar flex flex-col border-r border-t border-border shrink-0"
+            data-component="left-sidebar"
+          >
+            <div class="sidebar-header">
               <span>Strings List</span>
               <span class="material-symbols-outlined text-sm">more_horiz</span>
             </div>
@@ -356,6 +346,7 @@
             <!-- COMPO: Breadcrumbs + Toolbar -->
             <div
               class="flex items-center justify-between px-4 py-2 text-xs text-fg-muted bg-sidebar"
+              data-component="breadcrumbs-toolbar"
             >
               <div class="flex items-center gap-2">
                 <span>catnib-docs</span>
@@ -557,7 +548,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
             class="w-64 bg-sidebar flex flex-col border-l border-t border-border shrink-0"
             data-component="right-sidebar"
           >
-            <div class="sidebar-header sidebar-header-right">
+            <div class="sidebar-header">
               <span>Translation Memory</span>
               <span class="text-[10px] text-fg-muted font-mono" data-bind="tm.count">3</span>
             </div>
@@ -604,6 +595,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
               >
                 <div class="flex justify-between items-center text-xs">
                   <div class="flex items-center gap-1">
+                    <!-- SVG Percentage Ring: stroke-dasharray = 2πr * (percentage/100), where r=6 -->
                     <svg class="w-3 h-3" viewBox="0 0 16 16">
                       <circle
                         cx="8"
@@ -696,7 +688,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
               class="h-1/3 border-t border-border flex flex-col bg-sidebar"
               data-component="terminology-pane"
             >
-              <div class="sidebar-header sidebar-header-right">
+              <div class="sidebar-header">
                 <span>Terminology</span>
                 <span
                   class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
@@ -716,7 +708,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                   <div>
                     <div class="text-xs font-medium text-fg" data-bind="term.source">platform</div>
                     <div class="text-xs text-primary" data-bind="term.target">plateforme</div>
-                    <div class="text-[10px] text-fg-dim italic font-display" data-bind="term.pos">
+                    <div class="text-[10px] text-fg-dim italic font-display" data-bind="term.notes">
                       Noun
                     </div>
                   </div>
@@ -737,7 +729,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                       collaborate
                     </div>
                     <div class="text-xs text-primary" data-bind="term.target">collaborer</div>
-                    <div class="text-[10px] text-fg-dim italic font-display" data-bind="term.pos">
+                    <div class="text-[10px] text-fg-dim italic font-display" data-bind="term.notes">
                       Verb
                     </div>
                   </div>
@@ -811,13 +803,6 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
         </div>
       </div>
     </footer>
-    <script>
-      const toggle = document.getElementById("theme-toggle");
-      const html = document.documentElement;
-
-      toggle.addEventListener("click", () => {
-        html.classList.toggle("dark");
-      });
-    </script>
+    <script src="../shared/theme-toggle.js"></script>
   </body>
 </html>

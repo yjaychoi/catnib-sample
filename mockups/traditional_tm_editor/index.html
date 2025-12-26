@@ -15,29 +15,15 @@
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
       rel="stylesheet"
     />
-    <!-- Hide body until fonts load to prevent FOUT -->
-    <style>
-      .fonts-loading {
-        opacity: 0;
-      }
-      .fonts-loaded {
-        opacity: 1;
-        transition: opacity 0.1s ease-in;
-      }
-    </style>
+    <!-- Hide body until fonts load to prevent FOUT (styles in shared/styles.css) -->
 
     <link rel="stylesheet" href="../shared/styles.css" />
     <script src="../shared/tailwind-config.js"></script>
+    <script src="../shared/font-loading.js" defer></script>
   </head>
   <body
     class="fonts-loading bg-app text-fg font-display h-screen flex flex-col overflow-hidden text-sm"
   >
-    <script>
-      document.fonts.ready.then(() => {
-        document.body.classList.remove("fonts-loading");
-        document.body.classList.add("fonts-loaded");
-      });
-    </script>
     <div class="flex flex-1 overflow-hidden w-full">
       <!-- Activity Bar -->
       <!-- COMPO: ActivityBar -->
@@ -93,29 +79,66 @@
         <!-- COMPO: Header -->
         <header
           class="h-[35px] bg-chrome flex items-center justify-between px-3 shrink-0 select-none"
+          data-component="header"
         >
           <div class="flex items-center gap-4">
-            <div class="text-xs font-bold text-fg">Current Project Name</div>
+            <div class="text-xs font-bold text-fg" data-bind="project.name">
+              Current Project Name
+            </div>
             <!-- COMPO: MenuBar -->
-            <nav class="hidden md:flex items-center gap-0.5">
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">File</button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">Edit</button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">
+            <nav class="hidden md:flex items-center gap-0.5" data-component="menu-bar">
+              <button
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                data-menu="file"
+              >
+                File
+              </button>
+              <button
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                data-menu="edit"
+              >
+                Edit
+              </button>
+              <button
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                data-menu="selection"
+              >
                 Selection
               </button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">View</button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">Go</button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">Run</button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">
+              <button
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                data-menu="view"
+              >
+                View
+              </button>
+              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg" data-menu="go">
+                Go
+              </button>
+              <button
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                data-menu="run"
+              >
+                Run
+              </button>
+              <button
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                data-menu="terminal"
+              >
                 Terminal
               </button>
-              <button class="px-2 py-1 hover-surface-strong rounded text-xs text-fg">Help</button>
+              <button
+                class="px-2 py-1 hover-surface-strong rounded text-xs text-fg"
+                data-menu="help"
+              >
+                Help
+              </button>
             </nav>
           </div>
-          <div class="flex items-center gap-1">
+          <div class="flex items-center gap-1" data-component="header-actions">
             <button
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Search"
+              data-action="toggle-search"
             >
               <span class="material-symbols-outlined icon-lg">search</span>
             </button>
@@ -131,18 +154,21 @@
             <button
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Toggle Left Sidebar"
+              data-action="toggle-sidebar-left"
             >
               <span class="material-symbols-outlined icon-lg">left_panel_open</span>
             </button>
             <button
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Toggle Bottom Panel"
+              data-action="toggle-bottom-panel"
             >
               <span class="material-symbols-outlined icon-lg">bottom_panel_open</span>
             </button>
             <button
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Toggle Right Sidebar"
+              data-action="toggle-sidebar-right"
             >
               <span class="material-symbols-outlined icon-lg">right_panel_open</span>
             </button>
@@ -254,7 +280,10 @@
             </div>
 
             <!-- COMPO: Toolbar -->
-            <div class="flex items-center justify-end px-4 py-2 text-xs text-fg-muted bg-sidebar">
+            <div
+              class="flex items-center justify-end px-4 py-2 text-xs text-fg-muted bg-sidebar"
+              data-component="toolbar"
+            >
               <div class="flex items-center gap-4" data-component="toolbar-actions">
                 <div class="toolbar-btn" data-action="filter">
                   <span class="material-symbols-outlined icon-md">filter_list</span>
@@ -412,9 +441,7 @@ Bitte wenden Sie sich an den Support.</textarea
               </div>
 
               <!-- Row 5 -->
-              <div
-                class="grid grid-cols-12 gap-0 border-b border-border opacity-70 hover:opacity-100 transition-opacity"
-              >
+              <div class="grid grid-cols-12 gap-0 border-b border-border row-faded-grid">
                 <div
                   class="col-span-1 bg-sidebar px-1.5 py-1.5 flex flex-col items-center justify-center text-fg-dim"
                 >
@@ -467,17 +494,17 @@ Bitte wenden Sie sich an den Support.</textarea
               <!-- Comments tab content (active) -->
               <div class="flex-1 overflow-y-auto p-0 bg-card" data-panel-content="comments">
                 <div class="flex gap-3 p-3 hover-surface group">
-                  <div
-                    class="w-6 h-6 rounded-full bg-info flex items-center justify-center text-[10px] font-bold text-canvas shrink-0"
-                  >
-                    JD
-                  </div>
+                  <div class="avatar avatar-md bg-info text-canvas">JD</div>
                   <div class="flex-1">
                     <div class="flex justify-between items-baseline">
-                      <span class="text-xs font-bold text-fg">Jane Doe</span>
-                      <span class="text-[10px] text-fg-muted">Oct 26, 2023 10:45 AM</span>
+                      <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                        >Jane Doe</span
+                      >
+                      <span class="text-[10px] text-fg-muted" data-bind="comment.time"
+                        >Oct 26, 2023 10:45 AM</span
+                      >
                     </div>
-                    <p class="text-xs text-fg mt-1">
+                    <p class="text-xs text-fg mt-1" data-bind="comment.text">
                       Check terminology consistency for 'login'. We previously used 'anmelden' but
                       style guide suggests 'einloggen' for technical contexts.
                     </p>
@@ -558,8 +585,11 @@ Bitte wenden Sie sich an den Support.</textarea
 
           <!-- Right Sidebar -->
           <!-- COMPO: RightSidebar -->
-          <aside class="w-64 bg-sidebar flex flex-col border-l border-t border-border shrink-0">
-            <div class="sidebar-header sidebar-header-right">
+          <aside
+            class="w-64 bg-sidebar flex flex-col border-l border-t border-border shrink-0"
+            data-component="right-sidebar"
+          >
+            <div class="sidebar-header">
               <span>Entry Metadata</span>
             </div>
             <div class="flex-1 overflow-y-auto px-2 py-2 space-y-3">
@@ -569,7 +599,7 @@ Bitte wenden Sie sich an den Support.</textarea
                   Created By
                 </div>
                 <div class="flex items-center gap-1.5">
-                  <div class="w-4 h-4 rounded-full bg-fg-muted flex items-center justify-center">
+                  <div class="avatar avatar-sm bg-fg-muted">
                     <span class="material-symbols-outlined text-[10px] text-canvas">sync</span>
                   </div>
                   <span class="text-xs text-fg">System Import</span>
@@ -582,11 +612,7 @@ Bitte wenden Sie sich an den Support.</textarea
                   Last Edited By
                 </div>
                 <div class="flex items-center gap-1.5">
-                  <div
-                    class="w-4 h-4 rounded-full bg-info flex items-center justify-center text-[8px] font-bold text-canvas"
-                  >
-                    JD
-                  </div>
+                  <div class="avatar avatar-sm bg-info text-canvas">JD</div>
                   <span class="text-xs text-fg">Jane Doe</span>
                 </div>
               </div>
@@ -672,28 +698,30 @@ Bitte wenden Sie sich an den Support.</textarea
     <!-- COMPO: StatusBar -->
     <footer
       class="h-6 bg-statusbar flex items-center justify-between px-3 text-[11px] text-statusbar-text shrink-0 select-none w-full z-30"
+      data-component="status-bar"
     >
       <div class="flex items-center gap-4">
-        <div class="flex items-center gap-1 hover-statusbar px-1 rounded cursor-pointer">
+        <div
+          class="flex items-center gap-1 hover-statusbar px-1 rounded cursor-pointer"
+          data-status="ready"
+        >
           <span class="material-symbols-outlined icon-sm">check</span>
           <span>Ready</span>
         </div>
-        <div class="flex items-center gap-1 hover-statusbar px-1 rounded cursor-pointer">
+        <div
+          class="flex items-center gap-1 hover-statusbar px-1 rounded cursor-pointer"
+          data-status="saved"
+        >
           <span class="material-symbols-outlined icon-sm">cloud_done</span>
-          <span>Auto-Saved</span>
+          <span data-bind="sync.status">Auto-Saved</span>
         </div>
       </div>
       <div class="flex items-center gap-4">
-        <div class="hover-statusbar px-1 rounded cursor-pointer">EN-US → DE</div>
+        <div class="hover-statusbar px-1 rounded cursor-pointer" data-bind="languages.pair">
+          EN-US → DE
+        </div>
       </div>
     </footer>
-    <script>
-      const toggle = document.getElementById("theme-toggle");
-      const html = document.documentElement;
-
-      toggle.addEventListener("click", () => {
-        html.classList.toggle("dark");
-      });
-    </script>
+    <script src="../shared/theme-toggle.js"></script>
   </body>
 </html>

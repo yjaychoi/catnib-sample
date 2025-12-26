@@ -1,4 +1,15 @@
 /* -----------------------
+   FOUT PREVENTION
+   ----------------------- */
+.fonts-loading {
+  opacity: 0;
+}
+.fonts-loaded {
+  opacity: 1;
+  transition: opacity 0.1s ease-in;
+}
+
+/* -----------------------
    THEME TOKENS
    ----------------------- */
 :root {
@@ -148,17 +159,29 @@
 /* Hover surfaces - consistent interactive feedback
    
    Usage:
-   - hover-surface: Subtle hover for list items, tabs, sidebar items
-   - hover-surface-strong: Buttons, menu items, header actions
-   - hover-statusbar: Status bar items (needs higher contrast on dark bg)
+   - hover-surface: Explicit hover class for tabs, sidebar items
+   - list-item-interactive: Sidebar list items with padding
+   - tm-match: TM match items with special divider
+   - term-clickable: Click-to-insert terminology items
+   
+   All share the same 5% opacity overlay hover effect.
 */
-.hover-surface {
+.hover-surface,
+.list-item-interactive,
+.tm-match,
+.term-clickable {
   transition: background-color 0.15s ease;
 }
-.hover-surface:hover {
+.hover-surface:hover,
+.list-item-interactive:hover,
+.tm-match:hover,
+.term-clickable:hover {
   background-color: rgba(0, 0, 0, 0.05);
 }
-.dark .hover-surface:hover {
+.dark .hover-surface:hover,
+.dark .list-item-interactive:hover,
+.dark .tm-match:hover,
+.dark .term-clickable:hover {
   background-color: rgba(255, 255, 255, 0.05);
 }
 
@@ -183,32 +206,25 @@
   background-color: rgba(255, 255, 255, 0.2);
 }
 
-/* List items - no borders to reduce visual noise within regions */
-.list-item {
-  padding: 0.375rem 0.5rem; /* py-1.5 px-2 */
-  cursor: pointer;
-}
-
+/* List items - no borders to reduce visual noise within regions
+   Note: Uses same hover as .hover-surface (5% opacity overlay)
+*/
+.list-item,
 .list-item-interactive {
   padding: 0.375rem 0.5rem;
   cursor: pointer;
-  transition: background-color 0.15s ease;
 }
-.list-item-interactive:hover {
-  background-color: rgba(0, 0, 0, 0.05);
-}
-.dark .list-item-interactive:hover {
-  background-color: rgba(255, 255, 255, 0.05);
-}
+/* Hover shared with .hover-surface via selector list above */
 
-/* TM Match item - subtle container for visual separation */
+/* TM Match item - subtle container for visual separation
+   Note: Uses same hover as .hover-surface (5% opacity overlay)
+*/
 .tm-match {
   padding: 0.5rem;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  transition: background-color 0.15s ease;
   position: relative;
 }
 .tm-match::after {
@@ -224,12 +240,7 @@
 .tm-match:last-child::after {
   display: none;
 }
-.tm-match:hover {
-  background-color: rgba(0, 0, 0, 0.05);
-}
-.dark .tm-match:hover {
-  background-color: rgba(255, 255, 255, 0.05);
-}
+/* Hover shared with .hover-surface via selector list above */
 
 /* Toolbar button */
 .toolbar-btn {
@@ -242,15 +253,6 @@
 }
 .toolbar-btn:hover {
   color: var(--c-text);
-}
-
-/* Section headers (uppercase labels) */
-.section-header {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--c-text-secondary);
 }
 
 /* Faded rows (for unfocused segments) */
@@ -315,8 +317,6 @@
   color: var(--c-text-secondary);
   /* No border-bottom - reduces Excel-like appearance */
 }
-
-/* Right sidebar header - inherits all styles from base .sidebar-header */
 
 /* -----------------------
    EDITOR TABS
@@ -401,7 +401,11 @@
   opacity: 0;
 }
 
-/* Avatar (user initials) */
+/* Avatar (user initials)
+   Usage:
+   - .avatar-sm: 16px, mini avatars in metadata sidebars
+   - .avatar-md: 24px, comments list, standard user badges
+*/
 .avatar {
   border-radius: 9999px;
   display: flex;
@@ -409,6 +413,11 @@
   justify-content: center;
   font-weight: 700;
   flex-shrink: 0;
+}
+.avatar-sm {
+  width: 1rem;
+  height: 1rem;
+  font-size: 8px;
 }
 .avatar-md {
   width: 1.5rem;
@@ -527,16 +536,11 @@
   color: var(--c-pink);
 }
 
-/* Click-to-insert terms */
+/* Click-to-insert terms
+   Note: hover shared with hover-surface via selector list above
+*/
 .term-clickable {
   cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-.term-clickable:hover {
-  background-color: rgba(0, 0, 0, 0.05);
-}
-.dark .term-clickable:hover {
-  background-color: rgba(255, 255, 255, 0.05);
 }
 
 /* Highlight matching terms in editor */
