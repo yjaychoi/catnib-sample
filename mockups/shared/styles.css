@@ -6,7 +6,7 @@
 }
 .fonts-loaded {
   opacity: 1;
-  transition: opacity 0.1s ease-in;
+  /* transition: opacity 0.1s ease-in; */
 }
 
 /* -----------------------
@@ -166,12 +166,16 @@
    
    All share the same 5% opacity overlay hover effect.
 */
+
+/*
 .hover-surface,
 .list-item-interactive,
 .tm-match,
 .term-clickable {
   transition: background-color 0.15s ease;
 }
+*/
+
 .hover-surface:hover,
 .list-item-interactive:hover,
 .tm-match:hover,
@@ -185,9 +189,11 @@
   background-color: rgba(255, 255, 255, 0.05);
 }
 
+/*
 .hover-surface-strong {
   transition: background-color 0.15s ease;
 }
+*/
 .hover-surface-strong:hover {
   background-color: rgba(0, 0, 0, 0.1);
 }
@@ -196,9 +202,12 @@
 }
 
 /* Status bar needs higher contrast due to dark background */
+
+/*
 .hover-statusbar {
   transition: background-color 0.15s ease;
 }
+*/
 .hover-statusbar:hover {
   background-color: rgba(0, 0, 0, 0.1);
 }
@@ -249,7 +258,7 @@
   gap: 0.25rem;
   cursor: pointer;
   color: var(--c-text-secondary);
-  transition: color 0.15s ease;
+  /* transition: color 0.15s ease; */
 }
 .toolbar-btn:hover {
   color: var(--c-text);
@@ -258,7 +267,7 @@
 /* Faded rows (for unfocused segments) */
 .row-faded {
   opacity: 0.6;
-  transition: opacity 0.15s ease;
+  /* transition: opacity 0.15s ease; */
 }
 .row-faded:hover {
   opacity: 1;
@@ -267,7 +276,7 @@
 /* Traditional grid rows use slightly higher base opacity */
 .row-faded-grid {
   opacity: 0.7;
-  transition: opacity 0.15s ease;
+  /* transition: opacity 0.15s ease; */
 }
 .row-faded-grid:hover {
   opacity: 1;
@@ -350,7 +359,7 @@
   cursor: pointer;
   font-size: 0.75rem;
   color: var(--c-text-muted);
-  transition: background-color 0.15s ease;
+  /* transition: background-color 0.15s ease; */
 }
 
 .editor-tab:hover {
@@ -459,7 +468,7 @@
   white-space: nowrap;
   z-index: 50;
   pointer-events: none;
-  transition: opacity 0.15s ease;
+  /* transition: opacity 0.15s ease; */
 }
 .group:hover .tooltip-hover {
   opacity: 1;
@@ -566,7 +575,7 @@
   border: none;
   border-radius: 0.25rem;
   cursor: pointer;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  /* transition: color 0.15s ease, background-color 0.15s ease; */
   opacity: 0.6;
 }
 
@@ -638,7 +647,7 @@
 .resize-handle-top {
   position: absolute;
   z-index: 50;
-  transition: background-color 0.2s;
+  /* transition: background-color 0.2s; */
 }
 
 .resize-handle-right {
