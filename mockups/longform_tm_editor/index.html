@@ -158,6 +158,8 @@
               href="../traditional_tm_editor/index.html"
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Switch to Traditional Layout"
+              data-action="switch-layout"
+              data-layout-target="traditional"
             >
               <span class="material-symbols-outlined icon-lg">vertical_split</span>
             </a>
@@ -198,7 +200,10 @@
         <div class="flex flex-1 overflow-hidden">
           <!-- Left Sidebar -->
           <!-- COMPO: LeftSidebar -->
-          <div class="w-56 bg-sidebar flex flex-col border-r border-t border-border shrink-0">
+          <div
+            class="w-56 bg-sidebar flex flex-col border-r border-t border-border shrink-0"
+            data-component="left-sidebar"
+          >
             <div class="sidebar-header">
               <span>Strings List</span>
               <span class="material-symbols-outlined text-sm">more_horiz</span>
@@ -496,67 +501,35 @@
               <div class="hidden flex-1 overflow-y-auto p-3 bg-card" data-panel-content="metadata">
                 <div class="grid grid-cols-4 gap-4 text-xs">
                   <div>
-                    <div
-                      class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5"
-                    >
-                      Entry ID
-                    </div>
+                    <div class="metadata-label">Entry ID</div>
                     <div class="font-mono text-fg">tm_med_physician_consult</div>
                   </div>
                   <div>
-                    <div
-                      class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5"
-                    >
-                      Created Date
-                    </div>
+                    <div class="metadata-label">Created Date</div>
                     <div class="text-fg">Jan 12, 2024</div>
                   </div>
                   <div>
-                    <div
-                      class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5"
-                    >
-                      Created By
-                    </div>
+                    <div class="metadata-label">Created By</div>
                     <div class="text-fg">Kimura Sato</div>
                   </div>
                   <div>
-                    <div
-                      class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5"
-                    >
-                      Last Edited
-                    </div>
+                    <div class="metadata-label">Last Edited</div>
                     <div class="text-fg">Mar 15, 2024 09:22</div>
                   </div>
                   <div>
-                    <div
-                      class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5"
-                    >
-                      Domain
-                    </div>
+                    <div class="metadata-label">Domain</div>
                     <div class="text-fg">Medical</div>
                   </div>
                   <div>
-                    <div
-                      class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5"
-                    >
-                      Usage Count
-                    </div>
+                    <div class="metadata-label">Usage Count</div>
                     <div class="text-fg">127</div>
                   </div>
                   <div>
-                    <div
-                      class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5"
-                    >
-                      Language Pair
-                    </div>
+                    <div class="metadata-label">Language Pair</div>
                     <div class="text-fg">EN → JA</div>
                   </div>
                   <div>
-                    <div
-                      class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5"
-                    >
-                      Last Modified By
-                    </div>
+                    <div class="metadata-label">Last Modified By</div>
                     <div class="text-fg">Tanaka Yuki</div>
                   </div>
                 </div>
@@ -576,9 +549,7 @@
             <div class="flex-1 overflow-y-auto px-2 py-2 space-y-3">
               <!-- Created By section -->
               <div>
-                <div class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5">
-                  Created By
-                </div>
+                <div class="metadata-label">Created By</div>
                 <div class="flex items-center gap-1.5">
                   <div class="avatar avatar-sm bg-secondary text-canvas">KS</div>
                   <span class="text-xs text-fg">Kimura Sato</span>
@@ -587,9 +558,7 @@
 
               <!-- Last Edited By section -->
               <div>
-                <div class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5">
-                  Last Edited By
-                </div>
+                <div class="metadata-label">Last Edited By</div>
                 <div class="flex items-center gap-1.5">
                   <div class="avatar avatar-sm bg-accent text-canvas">TY</div>
                   <span class="text-xs text-fg">Tanaka Yuki</span>
@@ -599,28 +568,18 @@
               <!-- Dates section -->
               <div class="space-y-2">
                 <div>
-                  <div
-                    class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5"
-                  >
-                    Created On
-                  </div>
+                  <div class="metadata-label">Created On</div>
                   <div class="text-xs text-fg">Jan 12, 2024 11:05</div>
                 </div>
                 <div>
-                  <div
-                    class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-0.5"
-                  >
-                    Last Modified
-                  </div>
+                  <div class="metadata-label">Last Modified</div>
                   <div class="text-xs text-fg">Mar 15, 2024 09:22</div>
                 </div>
               </div>
 
               <!-- Attributes Section -->
               <div class="pt-2">
-                <div class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-1.5">
-                  Attributes
-                </div>
+                <div class="metadata-label mb-1">Attributes</div>
                 <div class="text-[11px] space-y-2">
                   <div class="grid grid-cols-[70px_1fr] gap-x-2">
                     <span class="text-fg-muted">Source</span>
@@ -635,9 +594,7 @@
 
               <!-- Style Metadata Section -->
               <div class="pt-2">
-                <div class="text-[10px] font-medium uppercase tracking-wider text-fg-muted mb-1.5">
-                  Style Metadata
-                </div>
+                <div class="metadata-label mb-1">Style Metadata</div>
                 <div class="text-[11px] space-y-2">
                   <div class="grid grid-cols-[70px_1fr] gap-x-2">
                     <span class="text-fg-muted">Speaker</span>

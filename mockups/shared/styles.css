@@ -168,6 +168,9 @@
 */
 
 /*
+ * DEPRECATED: Transition animations removed in favor of instant pop in/out.
+ * Keeping for reference in case animations are re-enabled in the future.
+ *
 .hover-surface,
 .list-item-interactive,
 .tm-match,
@@ -190,6 +193,8 @@
 }
 
 /*
+ * DEPRECATED: Transition animations removed in favor of instant pop in/out.
+ *
 .hover-surface-strong {
   transition: background-color 0.15s ease;
 }
@@ -204,6 +209,8 @@
 /* Status bar needs higher contrast due to dark background */
 
 /*
+ * DEPRECATED: Transition animations removed in favor of instant pop in/out.
+ *
 .hover-statusbar {
   transition: background-color 0.15s ease;
 }
@@ -483,6 +490,16 @@
   letter-spacing: 0.05em;
   color: var(--c-text-secondary);
   user-select: none;
+}
+
+/* Metadata label - used in TM editor sidebars and panels */
+.metadata-label {
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--c-text-muted);
+  margin-bottom: 0.125rem;
 }
 
 /* Segment state header (ID - Status - String ID) */

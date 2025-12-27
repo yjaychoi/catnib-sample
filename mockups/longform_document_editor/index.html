@@ -149,7 +149,7 @@
             <button
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Search"
-              data-action="global-search"
+              data-action="toggle-search"
             >
               <span class="material-symbols-outlined icon-lg">search</span>
             </button>
@@ -167,7 +167,7 @@
             <button
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Toggle Left Sidebar"
-              data-action="toggle-left-sidebar"
+              data-action="toggle-sidebar-left"
             >
               <span class="material-symbols-outlined icon-lg">left_panel_open</span>
             </button>
@@ -181,7 +181,7 @@
             <button
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
               title="Toggle Right Sidebar"
-              data-action="toggle-right-sidebar"
+              data-action="toggle-sidebar-right"
             >
               <span class="material-symbols-outlined icon-lg">right_panel_open</span>
             </button>
@@ -526,7 +526,11 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                   </button>
                 </div>
               </div>
-              <div class="flex-1 overflow-y-auto p-0 bg-card" data-component="comments-list">
+              <div
+                class="flex-1 overflow-y-auto p-0 bg-card"
+                data-panel-content="comments"
+                data-component="comments-list"
+              >
                 <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-1">
                   <div
                     class="avatar avatar-md bg-info text-canvas"
@@ -757,7 +761,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                   <div>
                     <div class="text-xs font-medium text-fg" data-bind="term.source">seamless</div>
                     <div class="text-xs term-target" data-bind="term.target">transparent</div>
-                    <div class="text-[10px] text-fg-dim italic font-display" data-bind="term.note">
+                    <div class="text-[10px] text-fg-dim italic font-display" data-bind="term.notes">
                       Do not use
                     </div>
                   </div>

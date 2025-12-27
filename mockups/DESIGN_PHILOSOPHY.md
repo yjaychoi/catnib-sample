@@ -167,15 +167,14 @@ Text:          #2f2327   (Dark warm gray)
 ```css
 /* Active segment - subtle, not alarming */
 .active-segment {
-  background-color: color-mix(in srgb, var(--c-primary) 3%, var(--c-card));
+  background-color: color-mix(in srgb, var(--c-primary) 8%, var(--c-canvas));
   box-shadow: inset 2px 0 0 0 var(--c-primary);
   border: none;
 }
 
 /* Sidebar selected item */
 .sidebar-selected {
-  box-shadow: inset 2px 0 0 0 var(--c-primary);
-  background-color: color-mix(in srgb, var(--c-primary) 8%, var(--c-sidebar));
+  background-color: color-mix(in srgb, var(--c-primary) 12%, var(--c-sidebar));
 }
 ```
 
@@ -232,7 +231,7 @@ Non-active segments are de-emphasized to draw focus:
 ```css
 .row-faded {
   opacity: 0.6;
-  transition: opacity 0.15s ease;
+  /* transition: opacity 0.15s ease; -- DEPRECATED: removed in favor of instant pop in/out */
 }
 .row-faded:hover {
   opacity: 1;

@@ -9,21 +9,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function initLayout() {
   // identifiers
-  const leftSidebar =
-    document.querySelector('[data-component="left-sidebar"]') ||
-    document.querySelector(".w-56.bg-sidebar.border-r"); // Fallback for some mocks
+  const leftSidebar = document.querySelector('[data-component="left-sidebar"]');
   const rightSidebar = document.querySelector('[data-component="right-sidebar"]');
-  const bottomPanel =
-    document.querySelector(".h-48.border-t.bg-chrome") ||
-    document.querySelector("[data-panel-content]").parentElement; // Heuristic
+  const bottomPanel = document.querySelector('[data-component="bottom-panel"]');
 
-  // Toggle Buttons
-  const btnToggleLeft =
-    document.querySelector('[data-action="toggle-sidebar-left"]') ||
-    document.querySelector('[data-action="toggle-left-sidebar"]'); // handle both namings
-  const btnToggleRight =
-    document.querySelector('[data-action="toggle-sidebar-right"]') ||
-    document.querySelector('[data-action="toggle-right-sidebar"]'); // handle both
+  // Toggle Buttons (standardized naming: toggle-sidebar-left, toggle-sidebar-right)
+  const btnToggleLeft = document.querySelector('[data-action="toggle-sidebar-left"]');
+  const btnToggleRight = document.querySelector('[data-action="toggle-sidebar-right"]');
   const btnToggleBottom = document.querySelector('[data-action="toggle-bottom-panel"]');
   const btnClosePanel = document.querySelector('[data-action="close-panel"]');
 
