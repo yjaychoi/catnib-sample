@@ -565,7 +565,9 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
           >
             <div class="sidebar-header">
               <span>Translation Memory</span>
-              <span class="text-[10px] text-fg-muted font-mono" data-bind="tm.count">3</span>
+              <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
+                >more_horiz</span
+              >
             </div>
             <div class="flex-1 overflow-y-auto" data-component="tm-matches">
               <!-- COMPO: TM Match (Flat List Item)
@@ -705,11 +707,16 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
             >
               <div class="sidebar-header">
                 <span>Terminology</span>
-                <span
-                  class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                  data-action="add-term"
-                  >add</span
-                >
+                <div class="flex items-center gap-1">
+                  <span
+                    class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
+                    data-action="add-term"
+                    >add</span
+                  >
+                  <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
+                    >more_horiz</span
+                  >
+                </div>
               </div>
               <div class="flex-1 overflow-y-auto" data-component="term-list">
                 <!-- Approved term -->

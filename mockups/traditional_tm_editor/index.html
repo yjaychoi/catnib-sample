@@ -206,10 +206,17 @@
             data-component="left-sidebar"
           >
             <div class="sidebar-header">
-              <span>TM Explorer</span>
-              <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                >add_circle</span
-              >
+              <span>TM Management</span>
+              <div class="flex items-center gap-1">
+                <span
+                  class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
+                  data-action="add-tm"
+                  >add</span
+                >
+                <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
+                  >more_horiz</span
+                >
+              </div>
             </div>
             <div class="px-2 pt-2 pb-1.5">
               <div class="relative flex items-center">
@@ -582,6 +589,9 @@ Bitte wenden Sie sich an den Support.</textarea
           >
             <div class="sidebar-header">
               <span>Entry Metadata</span>
+              <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
+                >more_horiz</span
+              >
             </div>
             <div class="flex-1 overflow-y-auto px-2 py-2 space-y-3">
               <!-- Created By section -->
