@@ -718,63 +718,88 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                   >
                 </div>
               </div>
-              <div class="flex-1 overflow-y-auto" data-component="term-list">
+              <div class="flex-1 overflow-y-auto term-grid" data-component="term-list">
                 <!-- Approved term -->
                 <div
-                  class="list-item-interactive term-clickable term-approved flex justify-between items-start"
+                  class="term-grid-item term-clickable term-approved"
                   data-term-id="term-1"
                   data-term-status="approved"
                   data-action="insert-term"
                   data-term-target="plateforme"
                 >
-                  <div>
-                    <div class="text-xs font-medium text-fg" data-bind="term.source">platform</div>
-                    <div class="text-xs text-primary" data-bind="term.target">plateforme</div>
-                    <div class="text-[10px] text-fg-dim italic font-display" data-bind="term.notes">
-                      Noun
+                  <div class="term-header">
+                    <div class="term-content">
+                      <div class="text-xs font-medium text-fg" data-bind="term.source">
+                        platform
+                      </div>
+                      <div class="text-xs text-primary" data-bind="term.target">plateforme</div>
+                      <div
+                        class="text-[10px] text-fg-dim italic font-display"
+                        data-bind="term.notes"
+                      >
+                        Noun
+                      </div>
                     </div>
+                    <span
+                      class="text-[10px] text-secondary font-medium shrink-0"
+                      data-bind="term.status"
+                      >Approved</span
+                    >
                   </div>
-                  <span class="text-[10px] text-secondary font-medium" data-bind="term.status"
-                    >Approved</span
-                  >
                 </div>
                 <!-- Draft term -->
                 <div
-                  class="list-item-interactive term-clickable term-draft flex justify-between items-start"
+                  class="term-grid-item term-clickable term-draft"
                   data-term-id="term-2"
                   data-term-status="draft"
                   data-action="insert-term"
                   data-term-target="collaborer"
                 >
-                  <div>
-                    <div class="text-xs font-medium text-fg" data-bind="term.source">
-                      collaborate
+                  <div class="term-header">
+                    <div class="term-content">
+                      <div class="text-xs font-medium text-fg" data-bind="term.source">
+                        collaborate
+                      </div>
+                      <div class="text-xs text-primary" data-bind="term.target">collaborer</div>
+                      <div
+                        class="text-[10px] text-fg-dim italic font-display"
+                        data-bind="term.notes"
+                      >
+                        Verb
+                      </div>
                     </div>
-                    <div class="text-xs text-primary" data-bind="term.target">collaborer</div>
-                    <div class="text-[10px] text-fg-dim italic font-display" data-bind="term.notes">
-                      Verb
-                    </div>
+                    <span
+                      class="text-[10px] text-orange font-medium shrink-0"
+                      data-bind="term.status"
+                      >Draft</span
+                    >
                   </div>
-                  <span class="text-[10px] text-orange font-medium" data-bind="term.status"
-                    >Draft</span
-                  >
                 </div>
                 <!-- Forbidden term example -->
                 <div
-                  class="list-item-interactive term-forbidden flex justify-between items-start"
+                  class="term-grid-item term-forbidden"
                   data-term-id="term-3"
                   data-term-status="forbidden"
                 >
-                  <div>
-                    <div class="text-xs font-medium text-fg" data-bind="term.source">seamless</div>
-                    <div class="text-xs term-target" data-bind="term.target">transparent</div>
-                    <div class="text-[10px] text-fg-dim italic font-display" data-bind="term.notes">
-                      Do not use
+                  <div class="term-header">
+                    <div class="term-content">
+                      <div class="text-xs font-medium text-fg" data-bind="term.source">
+                        seamless
+                      </div>
+                      <div class="text-xs term-target" data-bind="term.target">transparent</div>
+                      <div
+                        class="text-[10px] text-fg-dim italic font-display"
+                        data-bind="term.notes"
+                      >
+                        Do not use
+                      </div>
                     </div>
+                    <span
+                      class="text-[10px] text-accent font-medium shrink-0"
+                      data-bind="term.status"
+                      >Forbidden</span
+                    >
                   </div>
-                  <span class="text-[10px] text-accent font-medium" data-bind="term.status"
-                    >Forbidden</span
-                  >
                 </div>
               </div>
             </div>
