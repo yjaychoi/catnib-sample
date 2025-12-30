@@ -147,29 +147,29 @@ public record ListTranslationUnitsQuery(
 ## Key Files
 
 ### DTOs
-- [`ListTranslationUnitsQuery.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java)
-- [`SearchMatchIndicesQuery.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java)
-- [`MatchedIndices.java`](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/pagination/MatchedIndices.java)
+- [`ListTranslationUnitsQuery.java`](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java)
+- [`SearchMatchIndicesQuery.java`](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java)
+- [`MatchedIndices.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/pagination/MatchedIndices.java)
 
 ### Controllers
-- [`ListTranslationUnitsController.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/ListTranslationUnitsController.java)
-- [`SearchMatchingTranslationUnitIndicesController.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/SearchMatchingTranslationUnitIndicesController.java)
+- [`ListTranslationUnitsController.java`](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/ListTranslationUnitsController.java)
+- [`SearchMatchingTranslationUnitIndicesController.java`](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/SearchMatchingTranslationUnitIndicesController.java)
 
 ### Repository Implementations
-- [`PostgresTranslationUnitRepository.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java)
-- [`SqliteTranslationUnitRepository.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java)
+- [`PostgresTranslationUnitRepository.java`](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java)
+- [`SqliteTranslationUnitRepository.java`](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java)
 
 ### Validation
-- [`ValidSearchQuery.java`](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/ValidSearchQuery.java)
-- [`SearchQueryValidator.java`](***REMOVED***/catnib/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/SearchQueryValidator.java)
+- [`ValidSearchQuery.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/ValidSearchQuery.java)
+- [`SearchQueryValidator.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/SearchQueryValidator.java)
 
 ### SQLite Extensions
-- [`SqleanRegexLoader.java`](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java)
-- [`V4__add_fts5_virtual_table.sql`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V4__add_fts5_virtual_table.sql)
+- [`SqleanRegexLoader.java`](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java)
+- [`V4__add_fts5_virtual_table.sql`](../../proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V4__add_fts5_virtual_table.sql)
 
 ### Tests
-- [`TranslationUnitRepositoryIntegrationTest.java`](***REMOVED***/catnib/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java) (PostgreSQL)
-- [`SqliteTranslationUnitRepositoryTest.java`](***REMOVED***/catnib/proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java) (SQLite)
+- [`TranslationUnitRepositoryIntegrationTest.java`](../../proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java) (PostgreSQL)
+- [`SqliteTranslationUnitRepositoryTest.java`](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java) (SQLite)
 
 ---
 
