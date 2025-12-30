@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
-    <title>catnib - Translation Environment</title>
+    <title>Longform TM Editor</title>
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
     <link href="https://fonts.googleapis.com" rel="preconnect" />
     <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
@@ -45,16 +45,16 @@
             <span class="tooltip-hover">Explorer</span>
           </button>
           <button
-            class="p-2 text-fg-muted hover:text-fg relative group w-full flex justify-center"
+            class="p-2 text-primary activity-active hover:text-fg relative group w-full flex justify-center"
             data-activity="strings"
+            data-selected="true"
           >
             <span class="material-symbols-outlined icon-xl">translate</span>
             <span class="tooltip-hover">Strings List</span>
           </button>
           <button
-            class="p-2 text-primary activity-active hover:text-fg relative group w-full flex justify-center"
+            class="p-2 text-fg-muted hover:text-fg relative group w-full flex justify-center"
             data-activity="tm"
-            data-selected="true"
           >
             <span class="material-symbols-outlined icon-xl">library_books</span>
             <span class="tooltip-hover">TM Management</span>
@@ -152,11 +152,11 @@
             </button>
             <div class="divider-v mx-2"></div>
             <a
-              href="../longform_tm_editor/index.html"
+              href="traditional_tm_editor.html"
               class="p-1.5 rounded hover-surface-strong flex items-center justify-center"
-              title="Switch to Longform Layout"
+              title="Switch to Traditional Layout"
               data-action="switch-layout"
-              data-layout-target="longform"
+              data-layout-target="traditional"
             >
               <span class="material-symbols-outlined icon-lg">vertical_split</span>
             </a>
@@ -195,7 +195,6 @@
         </header>
 
         <div class="flex flex-1 overflow-hidden">
-          <!-- TODO: TM EXPLORER HERE -->
           <!-- Left Sidebar -->
           <!-- COMPO: LeftSidebar -->
           <div
@@ -203,17 +202,8 @@
             data-component="left-sidebar"
           >
             <div class="sidebar-header">
-              <span>TM Management</span>
-              <div class="flex items-center gap-1">
-                <span
-                  class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                  data-action="add-tm"
-                  >add</span
-                >
-                <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                  >more_horiz</span
-                >
-              </div>
+              <span>Strings List</span>
+              <span class="material-symbols-outlined text-sm">more_horiz</span>
             </div>
             <div class="px-2 pt-2 pb-1.5">
               <div class="relative flex items-center">
@@ -223,55 +213,67 @@
                 >
                 <input
                   class="w-full bg-input text-fg border border-transparent focus:border-border focus:ring-1 focus:ring-primary text-xs rounded pl-7 pr-2 py-1 placeholder:text-fg-muted"
-                  placeholder="Filter TMs..."
+                  placeholder="Filter strings..."
                   type="text"
                 />
               </div>
             </div>
-            <div class="flex-1 overflow-y-auto py-1">
-              <div class="flex flex-col">
-                <!-- TM Item: Active -->
-                <div
-                  class="flex flex-col gap-0.5 px-2 py-1.5 sidebar-selected cursor-pointer group"
-                >
-                  <div class="flex justify-between items-center">
-                    <div class="flex items-center gap-1.5 font-medium text-fg text-xs">
-                      <span class="material-symbols-outlined icon-sm text-cat-brown">dataset</span>
-                      <span>Legal_2023_Q4</span>
-                    </div>
-                    <span class="text-[10px] text-primary font-medium">Active</span>
+            <div class="flex-1 overflow-y-auto">
+              <div class="flex flex-col" data-component="strings-list">
+                <!-- NOTE: TM strings lists intentionally omit status icons. 
+                     Unlike document editors, TM entries don't have translation workflow states
+                     (confirmed, edited, AI, etc). Status icons are only for document translation. -->
+                <div class="list-item-interactive group" data-segment-id="201">
+                  <div class="flex justify-between items-center mb-0.5">
+                    <span class="text-[10px] text-fg-muted font-mono" data-bind="segment.id"
+                      >ID: 201</span
+                    >
                   </div>
-                  <div class="flex items-center gap-1.5 text-[10px] text-fg-muted pl-5">
-                    <span>EN-US → DE</span>
-                  </div>
+                  <p class="text-xs text-fg line-clamp-2" data-bind="segment.source">
+                    Patient intake form
+                  </p>
                 </div>
-
-                <!-- TM Item -->
-                <div class="flex flex-col gap-0.5 px-2 py-1.5 hover-surface cursor-pointer group">
-                  <div class="flex justify-between items-center">
-                    <div class="flex items-center gap-1.5 text-fg text-xs">
-                      <span class="material-symbols-outlined icon-sm text-fg-muted">dataset</span>
-                      <span>Global_Marketing</span>
-                    </div>
-                    <span class="text-[10px] text-fg-dim">Idle</span>
+                <div class="list-item sidebar-selected" data-segment-id="202" data-selected="true">
+                  <div class="flex justify-between items-center mb-0.5">
+                    <span
+                      class="text-[10px] text-primary font-mono font-medium"
+                      data-bind="segment.id"
+                      >ID: 202</span
+                    >
                   </div>
-                  <div class="flex items-center gap-1.5 text-[10px] text-fg-muted pl-5">
-                    <span>EN-US → DE</span>
-                  </div>
+                  <p class="text-xs text-fg line-clamp-2" data-bind="segment.source">
+                    Please consult your physician before taking this medication.
+                  </p>
                 </div>
-
-                <!-- TM Item -->
-                <div class="flex flex-col gap-0.5 px-2 py-1.5 hover-surface cursor-pointer group">
-                  <div class="flex justify-between items-center">
-                    <div class="flex items-center gap-1.5 text-fg text-xs">
-                      <span class="material-symbols-outlined icon-sm text-fg-muted">dataset</span>
-                      <span>App_UI_Strings</span>
-                    </div>
-                    <span class="text-[10px] text-fg-dim">Idle</span>
+                <div class="list-item-interactive group" data-segment-id="203">
+                  <div class="flex justify-between items-center mb-0.5">
+                    <span class="text-[10px] text-fg-muted font-mono" data-bind="segment.id"
+                      >ID: 203</span
+                    >
                   </div>
-                  <div class="flex items-center gap-1.5 text-[10px] text-fg-muted pl-5">
-                    <span>EN-US → ES</span>
+                  <p class="text-xs text-fg line-clamp-2" data-bind="segment.source">
+                    Side effects may include drowsiness and nausea.
+                  </p>
+                </div>
+                <div class="list-item-interactive group" data-segment-id="204">
+                  <div class="flex justify-between items-center mb-0.5">
+                    <span class="text-[10px] text-fg-muted font-mono" data-bind="segment.id"
+                      >ID: 204</span
+                    >
                   </div>
+                  <p class="text-xs text-fg line-clamp-2" data-bind="segment.source">
+                    Store in a cool, dry place away from direct sunlight.
+                  </p>
+                </div>
+                <div class="list-item-interactive group" data-segment-id="205">
+                  <div class="flex justify-between items-center mb-0.5">
+                    <span class="text-[10px] text-fg-muted font-mono" data-bind="segment.id"
+                      >ID: 205</span
+                    >
+                  </div>
+                  <p class="text-xs text-fg line-clamp-2" data-bind="segment.source">
+                    Do not exceed the recommended dosage.
+                  </p>
                 </div>
               </div>
             </div>
@@ -284,21 +286,20 @@
             <div class="editor-tabs">
               <div class="editor-tab active">
                 <span class="material-symbols-outlined text-base text-cat-brown">dataset</span>
-                <span>Legal_2023_Q4</span>
+                <span>Medical_Terms_2024</span>
                 <button class="tab-close">
                   <span class="material-symbols-outlined icon-sm">close</span>
                 </button>
               </div>
               <div class="tab-divider"></div>
               <div class="editor-tab">
-                <span class="material-symbols-outlined text-base text-fg-dim">description</span>
-                <span>Contract_Draft_v2.docx</span>
+                <span class="material-symbols-outlined text-base text-fg-dim">dataset</span>
+                <span>Pharma_Clinical</span>
                 <button class="tab-close">
                   <span class="material-symbols-outlined icon-sm">close</span>
                 </button>
               </div>
             </div>
-
             <!-- COMPO: Toolbar -->
             <div
               class="flex items-center justify-end px-4 py-2 text-xs text-fg-muted bg-sidebar"
@@ -324,162 +325,111 @@
 
             <!-- Editor Scroll Canvas -->
             <!-- COMPO: EditorCanvas -->
-            <div
-              class="flex-1 overflow-y-auto bg-canvas flex flex-col"
-              data-component="editor-canvas"
-            >
-              <!-- Header Row -->
-              <div
-                class="grid grid-cols-12 gap-0 border-b border-border grid-header"
-                data-component="grid-header"
-              >
-                <div class="col-span-1 px-1.5 py-1 flex items-center justify-center">#</div>
-                <div class="col-span-11 grid grid-cols-2">
-                  <div class="px-2 py-1 flex items-center gap-1.5">
-                    <span class="material-symbols-outlined icon-xs text-fg-dim">flag</span>
-                    <span data-bind="languages.source">Source (EN-US)</span>
+            <div class="flex-1 overflow-y-scroll bg-canvas" data-component="editor-canvas">
+              <div class="p-4 max-w-3xl mx-auto w-full">
+                <div class="row-faded mb-2 group py-1 px-3" data-segment-id="201">
+                  <div class="text-[10px] font-medium text-fg-muted mb-0.5" data-bind="segment.id">
+                    201
                   </div>
-                  <div class="px-2 py-1 flex items-center gap-1.5">
-                    <span class="material-symbols-outlined icon-xs text-fg-dim">flag</span>
-                    <span data-bind="languages.target">Target (DE)</span>
-                  </div>
+                  <p class="text-sm leading-relaxed text-fg mb-1" data-bind="segment.source">
+                    Patient intake form
+                  </p>
+                  <p class="text-sm leading-relaxed text-fg-muted" data-bind="segment.target">
+                    患者受付フォーム
+                  </p>
                 </div>
-              </div>
 
-              <!-- Row 1 -->
-              <div
-                class="grid grid-cols-12 gap-0 border-b border-border row-faded-grid"
-                data-segment-id="101"
-              >
+                <!-- COMPO: ActiveSegment
+                     Interactive behavior:
+                     - Click on segment to select and focus textarea
+                     - Ctrl+Enter saves entry
+                     - data-action="save" saves the TM entry
+                -->
                 <div
-                  class="col-span-1 bg-sidebar px-1.5 py-1.5 flex flex-col items-center justify-center text-fg-dim"
+                  class="active-segment py-1.5 px-3 mb-2 relative group"
+                  data-segment-id="202"
+                  data-string-id="tm_med_physician_consult"
+                  data-active="true"
                 >
-                  <span class="text-[11px] font-mono" data-bind="segment.id">101</span>
-                </div>
-                <div class="col-span-11 grid grid-cols-2 text-sm">
-                  <div class="px-2 py-1.5 text-fg truncate" data-bind="segment.source">
-                    Click here to login.
-                  </div>
-                  <div class="px-2 py-1.5 text-fg truncate" data-bind="segment.target">
-                    Klicken Sie hier, um sich anzumelden.
-                  </div>
-                </div>
-              </div>
-
-              <!-- Row 2 -->
-              <div
-                class="grid grid-cols-12 gap-0 border-b border-border row-faded-grid"
-                data-segment-id="102"
-              >
-                <div
-                  class="col-span-1 bg-sidebar px-1.5 py-1.5 flex flex-col items-center justify-center text-fg-dim"
-                >
-                  <span class="text-[11px] font-mono" data-bind="segment.id">102</span>
-                </div>
-                <div class="col-span-11 grid grid-cols-2 text-sm">
-                  <div class="px-2 py-1.5 text-fg truncate" data-bind="segment.source">
-                    Invalid password.
-                  </div>
-                  <div class="px-2 py-1.5 text-fg truncate" data-bind="segment.target">
-                    Ungültiges Passwort.
-                  </div>
-                </div>
-              </div>
-
-              <!-- Row 3 (Active) -->
-              <!-- COMPO: ActiveSegment
-                   Interactive behavior:
-                   - Click on row to select and focus textarea
-                   - Ctrl+Enter saves entry
-                   - data-action="save" saves the TM entry
-              -->
-              <div
-                class="grid grid-cols-12 gap-0 active-segment z-10"
-                data-segment-id="103"
-                data-string-id="tm_legal_contact_support"
-                data-active="true"
-              >
-                <!-- ID column: shows TM entry ID (integer) -->
-                <div class="col-span-1 px-1.5 py-1.5 flex items-center justify-center">
-                  <span
-                    class="text-[11px] font-mono font-medium text-primary"
-                    data-bind="segment.id"
-                    >103</span
-                  >
-                </div>
-                <div class="col-span-11 grid grid-cols-2 text-sm">
-                  <!-- Source cell with string ID below -->
-                  <div class="px-2 py-1.5 flex flex-col" data-bind="segment.source">
-                    <p class="text-fg leading-relaxed">Please contact support.</p>
-                    <span
-                      class="segment-string-id mt-1"
-                      data-bind="segment.stringId"
-                      title="String ID: tm_legal_contact_support"
-                      >tm_legal_contact_support</span
+                  <!-- Segment State Header: ID - STRING_ID (TM entries have no status) -->
+                  <div class="segment-state-header">
+                    <span class="segment-id" data-bind="segment.id">202</span>
+                    <span class="text-fg-dim">-</span>
+                    <span class="segment-string-id" data-bind="segment.stringId"
+                      >tm_med_physician_consult</span
                     >
                   </div>
-                  <!-- Target cell with bordered textarea and actions inside -->
-                  <div class="px-2 py-1.5">
-                    <div class="relative">
-                      <textarea
-                        class="w-full bg-input border border-border px-2 py-1.5 text-sm text-fg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary textarea-autoexpand"
-                        placeholder="Type translation..."
-                        data-bind="segment.target"
+                  <div class="mb-2">
+                    <p class="text-sm leading-relaxed text-fg" data-bind="segment.source">
+                      Please consult your
+                      <!-- INTERACTIVITY: term-clickable allows click-to-insert into target textarea -->
+                      <span
+                        class="term-match-highlight term-clickable font-medium"
+                        data-term="physician"
+                        data-term-target="医師"
+                        data-action="insert-term"
+                        title="Click to insert: 医師"
+                        >physician</span
                       >
-Bitte wenden Sie sich an den Support.</textarea
+                      before taking this medication.
+                    </p>
+                  </div>
+                  <div class="relative">
+                    <textarea
+                      class="w-full bg-input border border-border px-2 py-1.5 text-sm text-fg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary font-display textarea-autoexpand"
+                      placeholder="Enter translation..."
+                      data-bind="segment.target"
+                    >
+この薬を服用する前に医師に相談してください。</textarea
+                    >
+                    <!-- Action bar: inside textarea container, absolute positioned at bottom -->
+                    <div class="absolute bottom-1.5 right-2 flex items-center gap-1">
+                      <span class="text-[9px] text-fg-dim opacity-60 mr-1">Ctrl+Enter</span>
+                      <button
+                        class="action-btn-minimal action-primary"
+                        title="Save Entry"
+                        data-action="save"
                       >
-                      <!-- Actions inside textarea container -->
-                      <div class="absolute bottom-1.5 right-2 flex items-center gap-1">
-                        <span class="text-[9px] text-fg-dim opacity-60 mr-1">Ctrl+Enter</span>
-                        <button
-                          class="action-btn-minimal action-primary"
-                          title="Save Entry"
-                          data-action="save"
-                        >
-                          <span class="material-symbols-outlined text-sm">save</span>
-                        </button>
-                      </div>
+                        <span class="material-symbols-outlined text-sm">save</span>
+                      </button>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              <!-- Row 4 -->
-              <div
-                class="grid grid-cols-12 gap-0 border-b border-border row-faded-grid"
-                data-segment-id="104"
-              >
-                <div
-                  class="col-span-1 bg-sidebar px-1.5 py-1.5 flex flex-col items-center justify-center text-fg-dim"
-                >
-                  <span class="text-[11px] font-mono" data-bind="segment.id">104</span>
+                <div class="row-faded mb-2 group py-1 px-3" data-segment-id="203">
+                  <div class="text-[10px] font-medium text-fg-muted mb-0.5" data-bind="segment.id">
+                    203
+                  </div>
+                  <p class="text-sm leading-relaxed text-fg mb-1" data-bind="segment.source">
+                    Side effects may include drowsiness and nausea.
+                  </p>
+                  <p class="text-sm leading-relaxed text-fg-muted" data-bind="segment.target">
+                    副作用には眠気や吐き気が含まれる場合があります。
+                  </p>
                 </div>
-                <div class="col-span-11 grid grid-cols-2 text-sm">
-                  <div class="px-2 py-1.5 text-fg">Confirm selection</div>
-                  <div class="px-2 py-1.5 text-fg">Auswahl bestätigen</div>
-                </div>
-              </div>
 
-              <!-- Row 5 -->
-              <div class="grid grid-cols-12 gap-0 border-b border-border row-faded-grid">
-                <div
-                  class="col-span-1 bg-sidebar px-1.5 py-1.5 flex flex-col items-center justify-center text-fg-dim"
-                >
-                  <span class="text-[11px] font-mono">105</span>
+                <div class="row-faded mb-2 group py-1 px-3" data-segment-id="204">
+                  <div class="text-[10px] font-medium text-fg-muted mb-0.5" data-bind="segment.id">
+                    204
+                  </div>
+                  <p class="text-sm leading-relaxed text-fg mb-1" data-bind="segment.source">
+                    Store in a cool, dry place away from direct sunlight.
+                  </p>
+                  <p class="text-sm leading-relaxed text-fg-muted" data-bind="segment.target">
+                    直射日光を避け、涼しく乾燥した場所に保管してください。
+                  </p>
                 </div>
-                <div class="col-span-11 grid grid-cols-2 text-sm">
-                  <div class="px-2 py-1.5 text-fg">
-                    <span class="text-info">&lt;b&gt;</span>Error<span class="text-info"
-                      >&lt;/b&gt;</span
-                    >
-                    occurred.
+
+                <div class="row-faded mb-2 group py-1 px-3" data-segment-id="205">
+                  <div class="text-[10px] font-medium text-fg-muted mb-0.5" data-bind="segment.id">
+                    205
                   </div>
-                  <div class="px-2 py-1.5 text-fg">
-                    <span class="text-info">&lt;b&gt;</span>Fehler<span class="text-info"
-                      >&lt;/b&gt;</span
-                    >
-                    aufgetreten.
-                  </div>
+                  <p class="text-sm leading-relaxed text-fg mb-1" data-bind="segment.source">
+                    Do not exceed the recommended dosage.
+                  </p>
+                  <p class="text-sm leading-relaxed text-fg-muted" data-bind="segment.target">
+                    推奨用量を超えないでください。
+                  </p>
                 </div>
               </div>
             </div>
@@ -520,20 +470,26 @@ Bitte wenden Sie sich an den Support.</textarea
                 data-panel-content="comments"
                 data-component="comments-list"
               >
-                <div class="flex gap-3 p-3 hover-surface group">
-                  <div class="avatar avatar-md bg-info text-canvas">JD</div>
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-1">
+                  <div
+                    class="avatar avatar-md bg-accent text-canvas"
+                    data-user-id="user-ty"
+                    data-user-initials="TY"
+                  >
+                    TY
+                  </div>
                   <div class="flex-1">
                     <div class="flex justify-between items-baseline">
                       <span class="text-xs font-bold text-fg" data-bind="comment.author"
-                        >Jane Doe</span
+                        >Tanaka Yuki</span
                       >
                       <span class="text-[10px] text-fg-muted" data-bind="comment.time"
-                        >Oct 26, 2023 10:45 AM</span
+                        >Mar 15, 2024 09:22 AM</span
                       >
                     </div>
                     <p class="text-xs text-fg mt-1" data-bind="comment.text">
-                      Check terminology consistency for 'login'. We previously used 'anmelden' but
-                      style guide suggests 'einloggen' for technical contexts.
+                      Verified against JISZ8301 medical terminology guidelines. The term "physician"
+                      should consistently map to "医師" in clinical contexts.
                     </p>
                   </div>
                 </div>
@@ -543,35 +499,35 @@ Bitte wenden Sie sich an den Support.</textarea
                 <div class="grid grid-cols-4 gap-4 text-xs">
                   <div>
                     <div class="metadata-label">Entry ID</div>
-                    <div class="font-mono text-fg">tm_legal_103</div>
+                    <div class="font-mono text-fg">tm_med_physician_consult</div>
                   </div>
                   <div>
                     <div class="metadata-label">Created Date</div>
-                    <div class="text-fg">Oct 27, 2023</div>
+                    <div class="text-fg">Jan 12, 2024</div>
                   </div>
                   <div>
                     <div class="metadata-label">Created By</div>
-                    <div class="text-fg">System Import</div>
+                    <div class="text-fg">Kimura Sato</div>
                   </div>
                   <div>
                     <div class="metadata-label">Last Edited</div>
-                    <div class="text-fg">Oct 29, 2023 09:15</div>
+                    <div class="text-fg">Mar 15, 2024 09:22</div>
                   </div>
                   <div>
                     <div class="metadata-label">Domain</div>
-                    <div class="text-fg">Legal</div>
+                    <div class="text-fg">Medical</div>
                   </div>
                   <div>
                     <div class="metadata-label">Usage Count</div>
-                    <div class="text-fg">42</div>
+                    <div class="text-fg">127</div>
                   </div>
                   <div>
-                    <div class="metadata-label">Match Score</div>
-                    <div class="text-fg">100%</div>
+                    <div class="metadata-label">Language Pair</div>
+                    <div class="text-fg">EN → JA</div>
                   </div>
                   <div>
                     <div class="metadata-label">Last Modified By</div>
-                    <div class="text-fg">Jane Doe</div>
+                    <div class="text-fg">Tanaka Yuki</div>
                   </div>
                 </div>
               </div>
@@ -595,10 +551,8 @@ Bitte wenden Sie sich an den Support.</textarea
               <div>
                 <div class="metadata-label">Created By</div>
                 <div class="flex items-center gap-1.5">
-                  <div class="avatar avatar-sm bg-fg-muted">
-                    <span class="material-symbols-outlined text-[10px] text-canvas">sync</span>
-                  </div>
-                  <span class="text-xs text-fg">System Import</span>
+                  <div class="avatar avatar-sm bg-secondary text-canvas">KS</div>
+                  <span class="text-xs text-fg">Kimura Sato</span>
                 </div>
               </div>
 
@@ -606,8 +560,8 @@ Bitte wenden Sie sich an den Support.</textarea
               <div>
                 <div class="metadata-label">Last Edited By</div>
                 <div class="flex items-center gap-1.5">
-                  <div class="avatar avatar-sm bg-info text-canvas">JD</div>
-                  <span class="text-xs text-fg">Jane Doe</span>
+                  <div class="avatar avatar-sm bg-accent text-canvas">TY</div>
+                  <span class="text-xs text-fg">Tanaka Yuki</span>
                 </div>
               </div>
 
@@ -615,11 +569,11 @@ Bitte wenden Sie sich an den Support.</textarea
               <div class="space-y-2">
                 <div>
                   <div class="metadata-label">Created On</div>
-                  <div class="text-xs text-fg">Oct 27, 2023 14:30</div>
+                  <div class="text-xs text-fg">Jan 12, 2024 11:05</div>
                 </div>
                 <div>
                   <div class="metadata-label">Last Modified</div>
-                  <div class="text-xs text-fg">Oct 29, 2023 09:15</div>
+                  <div class="text-xs text-fg">Mar 15, 2024 09:22</div>
                 </div>
               </div>
 
@@ -629,11 +583,11 @@ Bitte wenden Sie sich an den Support.</textarea
                 <div class="text-[11px] space-y-2">
                   <div class="grid grid-cols-[70px_1fr] gap-x-2">
                     <span class="text-fg-muted">Source</span>
-                    <span class="text-fg">TMX Import</span>
+                    <span class="text-fg">TMMaintain</span>
                   </div>
                   <div class="grid grid-cols-[70px_1fr] gap-x-2">
                     <span class="text-fg-muted">Domain</span>
-                    <span class="text-fg">Legal</span>
+                    <span class="text-fg">Medical</span>
                   </div>
                 </div>
               </div>
@@ -644,11 +598,11 @@ Bitte wenden Sie sich an den Support.</textarea
                 <div class="text-[11px] space-y-2">
                   <div class="grid grid-cols-[70px_1fr] gap-x-2">
                     <span class="text-fg-muted">Speaker</span>
-                    <span class="text-fg line-clamp-2">Support Agent</span>
+                    <span class="text-fg line-clamp-2">Dr. Tanaka</span>
                   </div>
                   <div class="grid grid-cols-[70px_1fr] gap-x-2">
                     <span class="text-fg-muted">Listener</span>
-                    <span class="text-fg line-clamp-2">Customer</span>
+                    <span class="text-fg line-clamp-2">Patient</span>
                   </div>
                   <div class="grid grid-cols-[70px_1fr] gap-x-2">
                     <span class="text-fg-muted">Period</span>
@@ -656,14 +610,16 @@ Bitte wenden Sie sich an den Support.</textarea
                   </div>
                   <div class="grid grid-cols-[70px_1fr] gap-x-2">
                     <span class="text-fg-muted self-start">Politeness</span>
-                    <span class="text-fg line-clamp-2">professional; helpful and courteous</span>
+                    <span class="text-fg line-clamp-2"
+                      >professional; reassuring bedside manner</span
+                    >
                   </div>
                   <div class="grid grid-cols-[70px_1fr] gap-x-2">
                     <span class="text-fg-muted self-start">Scene</span>
                     <div>
                       <span class="text-fg line-clamp-2"
-                        >written, legal support documentation, user guidance for contract terms and
-                        conditions</span
+                        >spoken, clinical consultation, medical instruction for patient care and
+                        treatment options</span
                       >
                       <a href="#" class="text-primary text-[10px] underline cursor-pointer"
                         >Show all</a
@@ -700,7 +656,7 @@ Bitte wenden Sie sich an den Support.</textarea
       </div>
       <div class="flex items-center gap-4">
         <div class="hover-statusbar px-1 rounded cursor-pointer" data-bind="languages.pair">
-          EN-US → DE
+          EN-US → JA
         </div>
       </div>
     </footer>
