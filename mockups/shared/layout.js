@@ -1,6 +1,7 @@
 /**
  * Layout Manager for Catnib Mockups
  * Handles sidebar/panel toggling and resizing with auto-hide behavior.
+ * Also manages Activity Bar indicator sync with left sidebar visibility.
  */
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -12,6 +13,7 @@ function initLayout() {
   const leftSidebar = document.querySelector('[data-component="left-sidebar"]');
   const rightSidebar = document.querySelector('[data-component="right-sidebar"]');
   const bottomPanel = document.querySelector('[data-component="bottom-panel"]');
+  const activityBar = document.querySelector('[data-component="activity-bar"]');
 
   // Toggle Buttons (standardized naming: toggle-sidebar-left, toggle-sidebar-right)
   const btnToggleLeft = document.querySelector('[data-action="toggle-sidebar-left"]');
@@ -19,12 +21,34 @@ function initLayout() {
   const btnToggleBottom = document.querySelector('[data-action="toggle-bottom-panel"]');
   const btnClosePanel = document.querySelector('[data-action="close-panel"]');
 
+  // Activity Bar buttons (the main navigation items that toggle sidebar)
+  const activityButtons = activityBar ? activityBar.querySelectorAll("[data-activity]") : [];
+
   // State management
   const state = {
     left: { el: leftSidebar, visible: true, width: 224, min: 150, def: 224 }, // 56 * 4 = 224px
     right: { el: rightSidebar, visible: true, width: 256, min: 200, def: 256 }, // 64 * 4 = 256px
     bottom: { el: bottomPanel, visible: true, height: 192, min: 100, def: 192 }, // 48 * 4 = 192px
   };
+
+  /**
+   * Update Activity Bar indicator based on left sidebar visibility.
+   * When sidebar is hidden, no activity button should show as active.
+   * When sidebar is visible, the selected activity button shows indicator.
+   */
+  function updateActivityIndicator() {
+    activityButtons.forEach((btn) => {
+      if (state.left.visible && btn.dataset.selected === "true") {
+        // Sidebar visible + this button is selected: show active state
+        btn.classList.add("activity-active", "text-primary");
+        btn.classList.remove("text-fg-muted");
+      } else {
+        // Sidebar hidden OR not selected: remove active state
+        btn.classList.remove("activity-active", "text-primary");
+        btn.classList.add("text-fg-muted");
+      }
+    });
+  }
 
   // Helper to toggle visibility
   const toggle = (side) => {
@@ -39,6 +63,11 @@ function initLayout() {
     } else {
       s.el.style.display = "none";
     }
+
+    // Sync activity bar indicator when left sidebar toggles
+    if (side === "left") {
+      updateActivityIndicator();
+    }
   };
 
   // Add Toggle Listeners
@@ -46,6 +75,16 @@ function initLayout() {
   if (btnToggleRight) btnToggleRight.addEventListener("click", () => toggle("right"));
   if (btnToggleBottom) btnToggleBottom.addEventListener("click", () => toggle("bottom"));
   if (btnClosePanel) btnClosePanel.addEventListener("click", () => toggle("bottom"));
+
+  // Activity Bar button clicks toggle the left sidebar (same as GNB toggle)
+  activityButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      toggle("left");
+    });
+  });
+
+  // Initialize activity indicator state
+  updateActivityIndicator();
 
   // --- Resizing Logic ---
 
@@ -119,6 +158,8 @@ function initLayout() {
     if (!s.visible && newDim > s.min) {
       s.visible = true;
       s.el.style.display = "flex";
+      // Sync activity indicator if left sidebar becomes visible
+      if (s === state.left) updateActivityIndicator();
     }
   }
 
