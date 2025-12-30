@@ -180,12 +180,32 @@ Text:          #2f2327   (Dark warm gray)
 
 ### Typography
 
-| Element | Font | Size | Weight |
-|---------|------|------|--------|
-| UI text | Inter | 14px | 400 |
-| UI labels | Inter | 11px | 700, uppercase |
-| Code/Tags | JetBrains Mono | 12px | 400 |
-| Segment text | Inter | 14px | 400 |
+Catnib uses **OS-native system fonts** for a native look that matches the user's operating system:
+
+| Stack | Fonts by OS | Usage |
+|-------|-------------|-------|
+| **System UI** | macOS: SF Pro, Windows: Segoe UI, Linux: Ubuntu/Cantarell | UI text, labels, segment content |
+| **System Mono** | macOS: SF Mono/Menlo, Windows: Consolas, Linux: Liberation Mono | IDs, tags, code snippets |
+
+**CSS Font Stacks:**
+
+```css
+/* Variable (display) */
+font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+/* Monospace (mono) */
+font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+```
+
+| Element | Font Stack | Size | Weight |
+|---------|------------|------|--------|
+| UI text | System UI | 14px | 400 |
+| UI labels | System UI | 11px | 700, uppercase |
+| Code/Tags | System Mono | 12px | 400 |
+| Segment text | System UI | 14px | 400 |
+
+> [!TIP]
+> Using system fonts eliminates external font loading, improves performance, and ensures text renders with the native look users expect from their OS.
 
 ### Match Score Colors
 

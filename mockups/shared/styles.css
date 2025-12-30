@@ -514,7 +514,8 @@
 }
 
 .segment-state-header .segment-id {
-  font-family: "JetBrains Mono", monospace;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono",
+    monospace;
   color: var(--c-primary);
 }
 
@@ -525,7 +526,8 @@
 
 /* String ID in segments - readable size, works standalone or nested */
 .segment-string-id {
-  font-family: "JetBrains Mono", monospace;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono",
+    monospace;
   font-size: 11px;
   color: var(--c-text-muted);
 }

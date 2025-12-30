@@ -40,8 +40,29 @@ tailwind.config = {
         "statusbar-text": "var(--c-statusbar-text)",
       },
       fontFamily: {
-        display: ["Inter", "sans-serif"],
-        mono: ["JetBrains Mono", "monospace"],
+        /* System UI font stack - uses native fonts on each OS:
+           macOS: SF Pro, Windows: Segoe UI, Linux: Ubuntu/Cantarell */
+        display: [
+          "system-ui",
+          "-apple-system",
+          "BlinkMacSystemFont",
+          '"Segoe UI"',
+          "Roboto",
+          '"Helvetica Neue"',
+          "Arial",
+          "sans-serif",
+        ],
+        /* System monospace font stack:
+           macOS: SF Mono/Menlo, Windows: Consolas, Linux: Liberation Mono */
+        mono: [
+          "ui-monospace",
+          "SFMono-Regular",
+          '"SF Mono"',
+          "Menlo",
+          "Consolas",
+          '"Liberation Mono"',
+          "monospace",
+        ],
       },
     },
   },
