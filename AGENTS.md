@@ -498,7 +498,7 @@ All entities extending `BaseEntity` require database columns for auditing, multi
 | `updated_at` | `TIMESTAMP WITH TIME ZONE` | `TIMESTAMP` | Audit: modification time |
 | `updated_by_user_id` | `UUID NOT NULL` | `BLOB(16) NOT NULL` | Audit: modifier |
 | `tenant_id` | `UUID NOT NULL` | `BLOB(16) NOT NULL` | Multi-tenancy |
-| `version` | `BIGINT NOT NULL DEFAULT 0` | `INTEGER NOT NULL DEFAULT 0` | Optimistic locking |
+| `version` | `BIGINT NOT NULL DEFAULT 0` | `BIGINT NOT NULL DEFAULT 0` | Optimistic locking |
 
 ### Migration Templates
 
