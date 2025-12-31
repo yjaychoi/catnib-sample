@@ -570,10 +570,11 @@ Add `@TenantId` and `@Column` to entity classes:
 private UUID tenantId;
 
 @SuppressWarnings("NullAway.Init") // tenantId is set by Hibernate via @TenantId
-public Project(String name, UUID createdByUserId) { ... }
+public Project(String name) { ... }
 ```
 
 Note: Use `@SuppressWarnings("NullAway.Init")` on constructors since Hibernate (not the constructor) sets the `tenantId` field.
+*Note: In this codebase, `@TenantId` is centralized in `BaseEntity`.*
 
 **TenantIdentifierResolver**
 
@@ -662,6 +663,31 @@ Multi-tenancy tests verify tenant isolation:
 - `PostgresMultiTenancyTest.java` (editor-service)
 - `SqliteMultiTenancyTest.java` (desktop-bundle)
 
+#### JPA Auditing
+
+The system automatically tracks who created or modified an entity and when. This is handled by **Spring Data JPA Auditing** and the `BaseEntity` class.
+
+**Standard Audit Fields**
+
+Every transactional entity (`Project`, `TranslationMemory`, `TranslationUnit`) extends `BaseEntity` and inherits:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `created_at` | `TIMESTAMP` | When the record was created |
+| `created_by_user_id` | `UUID` | User ID of creator |
+| `updated_at` | `TIMESTAMP` | When the record was last modified |
+| `updated_by_user_id` | `UUID` | User ID of last modifier |
+
+**Mock Auditor Implementation**
+
+In Phase 0, we use a `MockAuditorAware` bean (`com.catnib.poc.common.jpa.MockAuditorAware`) that populates user IDs with a hardcoded `UserIds.DEFAULT_USER`.
+> **Note**: This will be replaced by Spring Security integration in Phase 1 to capture the actual logged-in user.
+
+> [!CAUTION]
+> **Native SQL Bypass**
+> 
+> Similar to multi-tenancy, raw SQL queries executed via `JdbcTemplate` **bypass** JPA Auditing. If you manually update records using SQL, you MUST manually update the `updated_at` and `updated_by_user_id` columns in your query.
+
 ### Editor Service (`editor-service`)
 
 The main application service managing projects and coordinating with TM service.
@@ -680,15 +706,14 @@ import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "projects")
-public class Project {
+public class Project extends BaseEntity {
     @Id
     private UUID id = UUID.randomUUID();
     
     @Column(nullable = false)
     private String name;
     
-    @Column(name = "created_at")
-    private @Nullable Instant createdAt;  // Set in @PrePersist
+    // createdAt, createdByUserId, etc. inherited from BaseEntity
 }
 ```
 
@@ -761,7 +786,7 @@ Translation memory service with gRPC server.
 ```java
 @Entity
 @Table(name = "translation_memories")
-public class TranslationMemory {
+public class TranslationMemory extends BaseEntity {
     @Id
     private UUID id = UUID.randomUUID();
     
@@ -780,7 +805,7 @@ public class TranslationMemory {
 
 @Entity
 @Table(name = "translation_units")
-public class TranslationUnit {
+public class TranslationUnit extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "tm_id", nullable = false)
     private TranslationMemory translationMemory;

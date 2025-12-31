@@ -57,7 +57,7 @@ public class UpdateTranslationUnits {
 
     Set<String> tmTargets =
         tm.getTargetLangs().stream()
-            .map(lang -> Locale.forLanguageTag(lang).toLanguageTag().toLowerCase())
+            .map(lang -> Locale.forLanguageTag(lang).toLanguageTag().toLowerCase(Locale.ROOT))
             .collect(Collectors.toSet());
 
     // Fetch all TUs to update
@@ -99,7 +99,7 @@ public class UpdateTranslationUnits {
     if (update.variants() != null) {
       // Validate target languages
       for (VariantInput v : update.variants()) {
-        String normalized = Locale.forLanguageTag(v.targetLang()).toLanguageTag().toLowerCase();
+        String normalized = Locale.forLanguageTag(v.targetLang()).toLanguageTag().toLowerCase(Locale.ROOT);
         if (!tmTargets.contains(normalized)) {
           throw new InvalidLanguageCodeException(
               "targetLang", v.targetLang(), "not configured in TM");
@@ -112,7 +112,6 @@ public class UpdateTranslationUnits {
               .collect(Collectors.toSet());
     }
     
-    // TODO: Replace with authenticated user ID
-    tu.update(newSourceSeg, newVariants, com.catnib.poc.common.UserIds.SYSTEM);
+    tu.update(newSourceSeg, newVariants);
   }
 }

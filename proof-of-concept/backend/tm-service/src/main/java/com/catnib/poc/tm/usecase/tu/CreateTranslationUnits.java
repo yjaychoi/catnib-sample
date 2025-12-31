@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.usecase.tu;
 
-import com.catnib.poc.common.UserIds;
+
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -62,9 +62,9 @@ public class CreateTranslationUnits {
     // Normalize TM target languages for comparison
     Set<String> tmTargets =
         tm.getTargetLangs().stream()
-            .map(lang -> Locale.forLanguageTag(lang).toLanguageTag().toLowerCase())
+            .map(lang -> Locale.forLanguageTag(lang).toLanguageTag().toLowerCase(Locale.ROOT))
             .collect(Collectors.toSet());
-    String tmSource = Locale.forLanguageTag(tm.getSourceLang()).toLanguageTag().toLowerCase();
+    String tmSource = Locale.forLanguageTag(tm.getSourceLang()).toLanguageTag().toLowerCase(Locale.ROOT);
 
     List<TranslationUnit> units = new ArrayList<>();
     for (TranslationUnitInput input : command.units()) {
@@ -79,7 +79,7 @@ public class CreateTranslationUnits {
   private void validateLanguages(
       String tmSource, Set<String> tmTargets, TranslationUnitInput input) {
     // Normalize input source language
-    String inputSource = Locale.forLanguageTag(input.sourceLang()).toLanguageTag().toLowerCase();
+    String inputSource = Locale.forLanguageTag(input.sourceLang()).toLanguageTag().toLowerCase(Locale.ROOT);
     if (!inputSource.equals(tmSource)) {
       throw new InvalidLanguageCodeException(
           "sourceLang", input.sourceLang(), "does not match TM source language");
@@ -88,7 +88,7 @@ public class CreateTranslationUnits {
     // Validate each variant's target language
     for (VariantInput variant : input.variants()) {
       String variantTarget =
-          Locale.forLanguageTag(variant.targetLang()).toLanguageTag().toLowerCase();
+          Locale.forLanguageTag(variant.targetLang()).toLanguageTag().toLowerCase(Locale.ROOT);
       if (!tmTargets.contains(variantTarget)) {
         throw new InvalidLanguageCodeException(
             "targetLang", variant.targetLang(), "not configured in TM");
@@ -102,6 +102,6 @@ public class CreateTranslationUnits {
             .map(v -> new TranslationUnitVariant(v.targetLang(), v.targetSeg()))
             .collect(Collectors.toSet());
     // TODO: Replace with authenticated user ID from security context
-    return new TranslationUnit(tm, input.sourceLang(), input.sourceSeg(), variants, UserIds.SYSTEM);
+    return new TranslationUnit(tm, input.sourceLang(), input.sourceSeg(), variants);
   }
 }

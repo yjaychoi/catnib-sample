@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
+
 
 /**
  * Summary view of a translation memory for API responses.
@@ -37,11 +37,11 @@ public record TranslationMemorySummary(
     @Schema(
             description = "When the translation memory was created",
             example = "2024-01-15T10:30:00Z")
-        @Nullable Instant createdAt,
+        Instant createdAt,
     @Schema(
             description = "When the translation memory was last updated",
             example = "2024-01-16T14:45:00Z")
-        @Nullable Instant updatedAt) {
+        Instant updatedAt) {
 
   /** Creates a summary from a domain entity. */
   public static TranslationMemorySummary from(TranslationMemory entity) {

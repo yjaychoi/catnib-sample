@@ -83,6 +83,7 @@ Domain entities are the **most important** to document. Use this structure:
 ```
 
 **Example**: See `Project.java` and `TranslationMemory.java` for reference implementations.
+*Note: Entities should typically extend `BaseEntity` to inherit standard auditing and multi-tenancy fields.*
 
 ### Repository/Specifications Template
 
@@ -472,6 +473,63 @@ For comprehensive multi-tenancy documentation, see [README.md](proof-of-concept/
 > ```
 >
 > Spring Boot auto-configuration handles this automatically, but manual configurations bypass it.
+
+---
+
+## JPA Auditing
+
+All entities automatically track creation/modification timestamps and users via Spring Data JPA Auditing.
+
+### Standard Entity Pattern
+Extend `BaseEntity` to inherit `id`, `createdAt`, `updatedAt`, `createdByUserId`, `updatedByUserId`, and `tenantId`.
+
+```java
+@Entity
+@Table(name = "projects")
+@EntityListeners(AuditingEntityListener.class) // Required for auditing to fire
+public class Project extends BaseEntity {
+    
+    // BaseEntity provides @Id id, audit fields, and @TenantId
+    
+    @Column(nullable = false)
+    private String name;
+
+    @SuppressWarnings("NullAway.Init") 
+    protected Project() { 
+        // Required by JPA.
+        // BaseEntity's no-arg constructor handles base field initialization suppression.
+    }
+
+    public Project(String name) {
+        this.name = name;
+        // Do NOT set createdAt/createdByUserId here - auditing handles it
+    }
+}
+```
+
+### Automatic Fields
+| Field | Column | Populated By | Value |
+|-------|--------|--------------|-------|
+| `createdAt` | `created_at` | `@CreatedDate` | `Instant.now()` |
+| `updatedAt` | `updated_at` | `@LastModifiedDate` | `Instant.now()` |
+| `createdByUserId` | `created_by_user_id` | `@CreatedBy` | `AuditorAware.getCurrentAuditor()` |
+| `updatedByUserId` | `updated_by_user_id` | `@LastModifiedBy` | `AuditorAware.getCurrentAuditor()` |
+
+> [!NOTE]
+> Currently, `MockAuditorAware` provides a hardcoded `UserIds.DEFAULT_USER` (or `SYSTEM` for background tasks). This will be replaced by a real security context integration in Phase 1.
+
+### Pitfalls & Gotchas
+
+#### 1. SQLite Timestamp Precision
+SQLite stores timestamps with second-level precision by default (unless configured otherwise), while Java uses nanoseconds.
+**Impact**: In tests, `saved.getUpdatedAt()` (nanos) might not equal `repository.findById(id).getUpdatedAt()` (seconds).
+**Fix**: When asserting timestamps in SQLite tests, reload the entity from the DB to align precision, or verify with a tolerance (e.g. 1 second).
+
+#### 2. Manual EntityManager Configuration
+If you manually configure `LocalContainerEntityManagerFactoryBean` (like in `DesktopPersistenceConfig`), you **MUST** ensure the `AuditingEntityListener` can find the `AuditingHandler` bean. This usually works automatically if the `AuditorAware` bean (`com.catnib.poc.common`) is scanned.
+
+#### 3. Native SQL Bypasses Auditing
+Just like multi-tenancy filters, native SQL (`jdbcTemplate.update(...)`) **bypasses** JPA Auditing. You must manually set `updated_at` and `updated_by_user_id` in your SQL statements if updating via JDBC.
 
 ---
 

@@ -68,6 +68,22 @@ public final class RowValueExtractor {
   }
 
   /**
+   * Extracts a required non-null Instant from a timestamp column.
+   *
+   * @param row the row map from JdbcTemplate
+   * @param column the column name
+   * @return the Instant value
+   * @throws IllegalStateException if column is null
+   */
+  public static Instant requireInstant(Map<String, @Nullable Object> row, String column) {
+    Instant value = getInstant(row, column);
+    if (value == null) {
+      throw new IllegalStateException("Required column '" + column + "' is null");
+    }
+    return value;
+  }
+
+  /**
    * Extracts an optional Instant from a timestamp column.
    *
    * <p>Handles multiple formats:

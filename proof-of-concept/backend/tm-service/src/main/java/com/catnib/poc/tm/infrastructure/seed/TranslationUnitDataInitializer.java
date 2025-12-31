@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.infrastructure.seed;
 
-import com.catnib.poc.common.UserIds;
+
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -31,30 +31,27 @@ class TranslationUnitDataInitializer {
               List.of(
                   new TranslationUnit(
                       tm,
-                      "en",
-                      "Hello, world!",
+                      "en-US",
+                      "Hello, World!",
                       Set.of(
                           new TranslationUnitVariant("es", "¡Hola, mundo!"),
-                          new TranslationUnitVariant("fr", "Bonjour le monde!")),
-                      UserIds.SYSTEM),
+                          new TranslationUnitVariant("fr", "Bonjour le monde!"))),
                   new TranslationUnit(
                       tm,
-                      "en",
+                      "en-US",
                       "Welcome to our application.",
                       Set.of(
                           new TranslationUnitVariant("es", "Bienvenido a nuestra aplicación."),
-                          new TranslationUnitVariant("fr", "Bienvenue dans notre application.")),
-                      UserIds.SYSTEM),
+                          new TranslationUnitVariant("fr", "Bienvenue dans notre application."))),
                   new TranslationUnit(
                       tm,
-                      "en",
+                      "en-US",
                       "Please enter your username.",
                       Set.of(
                           new TranslationUnitVariant(
                               "es", "Por favor, ingrese su nombre de usuario."),
                           new TranslationUnitVariant(
-                              "fr", "Veuillez entrer votre nom d'utilisateur.")),
-                      UserIds.SYSTEM));
+                              "fr", "Veuillez entrer votre nom d'utilisateur."))));
 
           tuRepository.saveAll(units);
         }

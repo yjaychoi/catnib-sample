@@ -1,13 +1,11 @@
 package com.catnib.poc.editor.domain.project;
 
+import com.catnib.poc.common.jpa.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-import java.time.Instant;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 
 /**
  * A translation project that organizes translation work for a set of documents.
@@ -39,37 +37,18 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(name = "projects")
-public class Project {
+public class Project extends BaseEntity {
 
   @Id private UUID id = UUID.randomUUID();
 
   @Column(nullable = false)
   private String name;
 
-  @Column(name = "created_by_user_id", nullable = false)
-  private UUID createdByUserId;
-
-  @Column(name = "updated_by_user_id", nullable = false)
-  private UUID updatedByUserId;
-
-  @Column(name = "created_at")
-  private @Nullable Instant createdAt;
-
-  @Column(name = "updated_at")
-  private @Nullable Instant updatedAt;
-
-  @org.hibernate.annotations.TenantId
-  @Column(name = "tenant_id", nullable = false)
-  private UUID tenantId;
-
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected Project() {}
 
-  @SuppressWarnings("NullAway.Init") // tenantId is set by Hibernate via @TenantId
-  public Project(String name, UUID createdByUserId) {
+  public Project(String name) {
     this.name = name;
-    this.createdByUserId = createdByUserId;
-    this.updatedByUserId = createdByUserId;
   }
 
   public UUID getId() {
@@ -80,40 +59,8 @@ public class Project {
     return name;
   }
 
-  public UUID getCreatedByUserId() {
-    return createdByUserId;
-  }
-
-  public UUID getUpdatedByUserId() {
-    return updatedByUserId;
-  }
-
-  public @Nullable Instant getCreatedAt() {
-    return createdAt;
-  }
-
-  public @Nullable Instant getUpdatedAt() {
-    return updatedAt;
-  }
-
-  public UUID getTenantId() {
-    return tenantId;
-  }
-
-  @PrePersist
-  void onCreate() {
-    Instant now = Instant.now();
-    if (createdAt == null) {
-      createdAt = now;
-    }
-    if (updatedAt == null) {
-      updatedAt = now;
-    }
-  }
-
-  @jakarta.persistence.PreUpdate
-  void onUpdate() {
-    updatedAt = Instant.now();
+  public void rename(String name) {
+    this.name = name;
   }
 }
 

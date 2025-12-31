@@ -3,7 +3,7 @@ package com.catnib.poc.desktop.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.common.UserIds;
+
 import com.catnib.poc.common.tenant.TenantIdentifierResolver;
 import com.catnib.poc.desktop.DesktopBundleApplication;
 import com.catnib.poc.editor.domain.project.Project;
@@ -114,7 +114,7 @@ class SqliteMultiTenancyTest {
     projectTenantA =
         txTemplate.execute(
             tx -> {
-              Project p = new Project("Project A", UserIds.SYSTEM);
+              Project p = new Project("Project A");
               return repository.save(p).getId();
             });
 
@@ -123,7 +123,7 @@ class SqliteMultiTenancyTest {
     projectTenantB =
         txTemplate.execute(
             tx -> {
-              Project p = new Project("Project B", UserIds.SYSTEM);
+              Project p = new Project("Project B");
               return repository.save(p).getId();
             });
   }
@@ -199,7 +199,7 @@ class SqliteMultiTenancyTest {
       UUID savedId =
           txTemplate.execute(
               tx -> {
-                Project project = new Project("New Project", UserIds.SYSTEM);
+                Project project = new Project("New Project");
                 return repository.save(project).getId();
               });
 

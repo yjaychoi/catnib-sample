@@ -312,9 +312,9 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
               String sourceSeg = RowValueExtractor.requireString(row, "source_seg");
               UUID createdByUserId =
                   RowValueExtractor.requireUuidFromBytes(row, "created_by_user_id");
-              @Nullable Instant createdAt = RowValueExtractor.getInstant(row, "created_at");
+              Instant createdAt = RowValueExtractor.requireInstant(row, "created_at");
               UUID updatedByUserId = RowValueExtractor.requireUuidFromBytes(row, "updated_by_user_id");
-              @Nullable Instant updatedAt = RowValueExtractor.getInstant(row, "updated_at");
+              Instant updatedAt = RowValueExtractor.requireInstant(row, "updated_at");
               return new TranslationUnitSummary(
                   id,
                   tmId,

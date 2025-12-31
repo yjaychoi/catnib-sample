@@ -1,18 +1,16 @@
 package com.catnib.poc.tm.domain.tm;
 
+import com.catnib.poc.common.jpa.BaseEntity;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 
 /**
  * A translation memory database that stores previously translated segments for reuse.
@@ -51,7 +49,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(name = "translation_memories")
-public class TranslationMemory {
+public class TranslationMemory extends BaseEntity {
 
   @Id private UUID id = UUID.randomUUID();
 
@@ -68,33 +66,13 @@ public class TranslationMemory {
   @Column(name = "target_lang")
   private Set<String> targetLangs = new HashSet<>();
 
-  @Column(name = "created_by_user_id", nullable = false)
-  private UUID createdByUserId;
-
-  @Column(name = "updated_by_user_id", nullable = false)
-  private UUID updatedByUserId;
-
-  @Column(name = "created_at")
-  private @Nullable Instant createdAt;
-
-  @Column(name = "updated_at")
-  private @Nullable Instant updatedAt;
-
-  @org.hibernate.annotations.TenantId
-  @Column(name = "tenant_id", nullable = false)
-  private UUID tenantId;
-
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected TranslationMemory() {}
 
-  @SuppressWarnings("NullAway.Init") // tenantId is set by Hibernate via @TenantId
-  public TranslationMemory(
-      String name, String sourceLang, Set<String> targetLangs, UUID createdByUserId) {
+  public TranslationMemory(String name, String sourceLang, Set<String> targetLangs) {
     this.name = name;
     this.sourceLang = sourceLang;
     this.targetLangs = new HashSet<>(targetLangs);
-    this.createdByUserId = createdByUserId;
-    this.updatedByUserId = createdByUserId;
   }
 
   public UUID getId() {
@@ -111,42 +89,6 @@ public class TranslationMemory {
 
   public Set<String> getTargetLangs() {
     return Set.copyOf(targetLangs);
-  }
-
-  public UUID getCreatedByUserId() {
-    return createdByUserId;
-  }
-
-  public UUID getUpdatedByUserId() {
-    return updatedByUserId;
-  }
-
-  public @Nullable Instant getCreatedAt() {
-    return createdAt;
-  }
-
-  public @Nullable Instant getUpdatedAt() {
-    return updatedAt;
-  }
-
-  public UUID getTenantId() {
-    return tenantId;
-  }
-
-  @PrePersist
-  void onCreate() {
-    Instant now = Instant.now();
-    if (createdAt == null) {
-      createdAt = now;
-    }
-    if (updatedAt == null) {
-      updatedAt = now;
-    }
-  }
-
-  @jakarta.persistence.PreUpdate
-  void onUpdate() {
-    updatedAt = Instant.now();
   }
 }
 

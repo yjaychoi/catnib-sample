@@ -3,7 +3,7 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.common.UserIds;
+
 import com.catnib.poc.common.tenant.TenantIdentifierResolver;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
@@ -81,7 +81,7 @@ class PostgresMultiTenancyTest {
     projectTenantA =
         txTemplate.execute(
             tx -> {
-              Project p = new Project("Project A", UserIds.SYSTEM);
+              Project p = new Project("Project A");
               return repository.save(p).getId();
             });
 
@@ -90,7 +90,7 @@ class PostgresMultiTenancyTest {
     projectTenantB =
         txTemplate.execute(
             tx -> {
-              Project p = new Project("Project B", UserIds.SYSTEM);
+              Project p = new Project("Project B");
               return repository.save(p).getId();
             });
   }
@@ -166,7 +166,7 @@ class PostgresMultiTenancyTest {
       UUID savedId =
           txTemplate.execute(
               tx -> {
-                Project project = new Project("New Project", UserIds.SYSTEM);
+                Project project = new Project("New Project");
                 return repository.save(project).getId();
               });
 

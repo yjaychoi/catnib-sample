@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
+
 
 /**
  * Summary view of a translation unit for API responses.
@@ -34,9 +34,9 @@ public record TranslationUnitSummary(
             example = "00000000-0000-0000-0000-000000000001")
         UUID updatedByUserId,
     @Schema(description = "When the translation unit was created", example = "2024-01-15T10:30:00Z")
-        @Nullable Instant createdAt,
+        Instant createdAt,
     @Schema(description = "When the translation unit was last updated", example = "2024-01-16T14:45:00Z")
-        @Nullable Instant updatedAt) {
+        Instant updatedAt) {
 
   /** Creates a summary from a domain entity. */
   public static TranslationUnitSummary from(TranslationUnit entity) {

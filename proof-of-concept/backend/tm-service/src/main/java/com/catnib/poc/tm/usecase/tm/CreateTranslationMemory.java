@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.usecase.tm;
 
-import com.catnib.poc.common.UserIds;
+
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tm.CreateTranslationMemoryCommand;
@@ -21,8 +21,7 @@ public class CreateTranslationMemory {
 
   public TranslationMemorySummary execute(CreateTranslationMemoryCommand command) {
     // TODO: Replace with authenticated user ID from security context
-    TranslationMemory tm = repository.save(command.toEntity(UserIds.SYSTEM));
+    TranslationMemory tm = repository.save(command.toEntity());
     return TranslationMemorySummary.from(tm);
   }
 }
-

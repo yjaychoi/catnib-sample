@@ -4,7 +4,7 @@ import com.catnib.poc.editor.domain.project.Project;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
+
 
 /**
  * Summary view of a project for API responses.
@@ -27,9 +27,9 @@ public record ProjectSummary(
             example = "00000000-0000-0000-0000-000000000001")
         UUID updatedByUserId,
     @Schema(description = "When the project was created", example = "2024-01-15T10:30:00Z")
-        @Nullable Instant createdAt,
+        Instant createdAt,
     @Schema(description = "When the project was last updated", example = "2024-01-16T14:45:00Z")
-        @Nullable Instant updatedAt) {
+        Instant updatedAt) {
 
   /** Creates a summary from a domain entity. */
   public static ProjectSummary from(Project entity) {
