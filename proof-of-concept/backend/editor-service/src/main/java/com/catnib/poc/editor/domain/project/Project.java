@@ -58,9 +58,14 @@ public class Project {
   @Column(name = "updated_at")
   private @Nullable Instant updatedAt;
 
+  @org.hibernate.annotations.TenantId
+  @Column(name = "tenant_id", nullable = false)
+  private UUID tenantId;
+
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected Project() {}
 
+  @SuppressWarnings("NullAway.Init") // tenantId is set by Hibernate via @TenantId
   public Project(String name, UUID createdByUserId) {
     this.name = name;
     this.createdByUserId = createdByUserId;
@@ -89,6 +94,10 @@ public class Project {
 
   public @Nullable Instant getUpdatedAt() {
     return updatedAt;
+  }
+
+  public UUID getTenantId() {
+    return tenantId;
   }
 
   @PrePersist

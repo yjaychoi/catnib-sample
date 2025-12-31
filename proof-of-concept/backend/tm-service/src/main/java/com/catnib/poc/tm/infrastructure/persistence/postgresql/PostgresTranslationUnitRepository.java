@@ -29,6 +29,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import com.catnib.poc.common.tenant.TenantIdentifierResolver;
 
 /**
  * PostgreSQL-specific implementation of {@link TranslationUnitRepository}.
@@ -42,10 +43,13 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     implements TranslationUnitRepository {
 
   private final JdbcTemplate jdbc;
+  private final TenantIdentifierResolver tenantResolver;
 
-  public PostgresTranslationUnitRepository(EntityManager em, DataSource dataSource) {
+  public PostgresTranslationUnitRepository(
+      EntityManager em, DataSource dataSource, TenantIdentifierResolver tenantResolver) {
     super(TranslationUnit.class, em);
     this.jdbc = new JdbcTemplate(dataSource);
+    this.tenantResolver = tenantResolver;
   }
 
   @Override
@@ -58,12 +62,13 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     String sortDir = dir == SortDirection.ASC ? "ASC" : "DESC";
     SearchClause searchClause = buildSearchClause(query, "tu");
 
-    // Items query with OFFSET/LIMIT
+    // Items query with OFFSET/LIMIT - MUST include tenant_id filter for native SQL
+    UUID tenantId = tenantResolver.getCurrentTenant();
     String itemsSql =
         """
         SELECT tu.id, tu.tm_id, tu.source_lang, tu.source_seg, tu.created_by_user_id, tu.created_at, tu.updated_by_user_id, tu.updated_at
         FROM translation_units tu
-        WHERE tu.tm_id = ?%s
+        WHERE tu.tm_id = ? AND tu.tenant_id = ?%s
         ORDER BY tu.%s %s, tu.id %s
         LIMIT ? OFFSET ?
         """
@@ -71,6 +76,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
 
     List<Object> params = new ArrayList<>();
     params.add(tmId);
+    params.add(tenantId);
     params.addAll(searchClause.params());
     params.add(limit);
     params.add(offset);
@@ -78,11 +84,12 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     List<Map<String, @Nullable Object>> rows = jdbc.queryForList(itemsSql, params.toArray());
     List<TranslationUnitSummary> items = buildSummaries(rows);
 
-    // Separate count query
+    // Separate count query - MUST include tenant_id filter
     String countSql =
-        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ?" + searchClause.sql();
+        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ? AND tu.tenant_id = ?" + searchClause.sql();
     List<Object> countParams = new ArrayList<>();
     countParams.add(tmId);
+    countParams.add(tenantId);
     countParams.addAll(searchClause.params());
     long total =
         Objects.requireNonNull(
@@ -94,6 +101,8 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
 
   @Override
   public MatchedIndices matchIndicesByTm(UUID tmId, SearchMatchIndicesQuery query) {
+    UUID tenantId = tenantResolver.getCurrentTenant();
+
     // 1. Build filter clause (if provided)
     SearchClause filterClause = SearchClause.empty();
     if (query.hasFilter() && query.filterSearch() != null) {
@@ -105,11 +114,12 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
               "tu");
     }
 
-    // 2. Calculate filtered total
+    // 2. Calculate filtered total - MUST include tenant_id filter
     String countSql =
-        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ?" + filterClause.sql();
+        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ? AND tu.tenant_id = ?" + filterClause.sql();
     List<Object> countParams = new ArrayList<>();
     countParams.add(tmId);
+    countParams.add(tenantId);
     countParams.addAll(filterClause.params());
 
     Long total = jdbc.queryForObject(countSql, Long.class, countParams.toArray());
@@ -129,7 +139,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     String sortColumn = query.effectiveSort().columnName();
     String sortDir = query.effectiveDir() == SortDirection.ASC ? "ASC" : "DESC";
 
-    // 5. Find indices of matches within filtered set
+    // 5. Find indices of matches within filtered set - MUST include tenant_id filter
     // CRITICAL: ROW_NUMBER must be calculated over ALL rows (filtered or not)
     // Then we filter to find matches, returning their original row numbers
     String matchSql =
@@ -143,13 +153,14 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
             + ") - 1 as row_idx, "
             + "  tu.id, tu.source_seg, tu.created_at "
             + "  FROM translation_units tu "
-            + "  WHERE tu.tm_id = ?"
+            + "  WHERE tu.tm_id = ? AND tu.tenant_id = ?"
             + filterClause.sql()
             + ") sub WHERE 1=1 "
             + searchClause.sql();
 
     List<Object> matchParams = new ArrayList<>();
     matchParams.add(tmId);
+    matchParams.add(tenantId);
     matchParams.addAll(filterClause.params());
     matchParams.addAll(searchClause.params());
 

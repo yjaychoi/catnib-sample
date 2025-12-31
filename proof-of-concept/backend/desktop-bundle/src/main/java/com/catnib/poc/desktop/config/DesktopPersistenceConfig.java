@@ -1,11 +1,13 @@
 package com.catnib.poc.desktop.config;
 
+import com.catnib.poc.common.tenant.TenantIdentifierResolver;
 import jakarta.persistence.EntityManager;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
+import org.hibernate.cfg.AvailableSettings;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
@@ -89,8 +91,10 @@ class DesktopPersistenceConfig {
 
     @Bean
     LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(
-        @Qualifier("editorDataSource") DataSource dataSource, Environment environment) {
-      return buildEmf("editor", dataSource, environment, List.of("com.catnib.poc.editor"));
+        @Qualifier("editorDataSource") DataSource dataSource,
+        Environment environment,
+        TenantIdentifierResolver tenantResolver) {
+      return buildEmf("editor", dataSource, environment, List.of("com.catnib.poc.editor"), tenantResolver);
     }
 
     @Bean
@@ -116,8 +120,10 @@ class DesktopPersistenceConfig {
 
     @Bean
     LocalContainerEntityManagerFactoryBean tmEntityManagerFactory(
-        @Qualifier("tmDataSource") DataSource dataSource, Environment environment) {
-      return buildEmf("tm", dataSource, environment, List.of("com.catnib.poc.tm"));
+        @Qualifier("tmDataSource") DataSource dataSource,
+        Environment environment,
+        TenantIdentifierResolver tenantResolver) {
+      return buildEmf("tm", dataSource, environment, List.of("com.catnib.poc.tm"), tenantResolver);
     }
 
     @Bean
@@ -135,7 +141,11 @@ class DesktopPersistenceConfig {
   }
 
   private static LocalContainerEntityManagerFactoryBean buildEmf(
-      String unitName, DataSource dataSource, Environment environment, List<String> packages) {
+      String unitName,
+      DataSource dataSource,
+      Environment environment,
+      List<String> packages,
+      TenantIdentifierResolver tenantResolver) {
     HibernateJpaVendorAdapter vendorAdapter = new HibernateJpaVendorAdapter();
     LocalContainerEntityManagerFactoryBean factoryBean =
         new LocalContainerEntityManagerFactoryBean();
@@ -143,11 +153,12 @@ class DesktopPersistenceConfig {
     factoryBean.setJpaVendorAdapter(vendorAdapter);
     factoryBean.setPackagesToScan(packages.toArray(new String[0]));
     factoryBean.setPersistenceUnitName(unitName);
-    factoryBean.setJpaPropertyMap(determineJpaProperties(environment));
+    factoryBean.setJpaPropertyMap(determineJpaProperties(environment, tenantResolver));
     return factoryBean;
   }
 
-  private static Map<String, Object> determineJpaProperties(Environment environment) {
+  private static Map<String, Object> determineJpaProperties(
+      Environment environment, TenantIdentifierResolver tenantResolver) {
     Map<String, Object> props = new HashMap<>();
     String dialect = environment.getProperty("spring.jpa.database-platform");
     if (StringUtils.hasText(dialect)) {
@@ -157,6 +168,9 @@ class DesktopPersistenceConfig {
     if (StringUtils.hasText(ddlAuto)) {
       props.put("hibernate.hbm2ddl.auto", ddlAuto);
     }
+    // Register multi-tenancy resolver for @TenantId support
+    props.put(AvailableSettings.MULTI_TENANT_IDENTIFIER_RESOLVER, tenantResolver);
     return props;
   }
 }
+

@@ -425,6 +425,56 @@ The default `REQUIRED` propagation is correct for most use cases. If a use case 
 
 ---
 
+## Multi-Tenancy with Hibernate @TenantId
+
+> [!CAUTION]
+> **Native SQL queries do NOT get automatic tenant filtering.**
+> 
+> JPA/JPQL queries automatically include `WHERE tenant_id = ?` via Hibernate's `@TenantId`. But `JdbcTemplate` queries bypass Hibernate entirely—you MUST add explicit `AND tenant_id = ?` clauses to every native SQL query.
+
+### Native SQL: Correct vs Incorrect
+
+**INCORRECT** (data leak vulnerability):
+```java
+String sql = "SELECT * FROM translation_units WHERE tm_id = ?";
+jdbc.queryForList(sql, tmId);  // ❌ Returns ALL tenants' data
+```
+
+**CORRECT** (explicit tenant filter):
+```java
+UUID tenantId = tenantResolver.getCurrentTenant();
+String sql = "SELECT * FROM translation_units WHERE tm_id = ? AND tenant_id = ?";
+jdbc.queryForList(sql, tmId, tenantId);  // ✓ Filtered by tenant
+```
+
+### Repository Pattern
+
+Native SQL repositories must inject `TenantIdentifierResolver`:
+
+```java
+public PostgresEntityRepository(
+    EntityManager em, DataSource dataSource, TenantIdentifierResolver tenantResolver) {
+  super(Entity.class, em);
+  this.jdbc = new JdbcTemplate(dataSource);
+  this.tenantResolver = tenantResolver;
+}
+```
+
+For comprehensive multi-tenancy documentation, see [README.md](proof-of-concept/README.md#multi-tenancy-with-tenantid).
+
+> [!CAUTION]
+> **Manual EntityManagerFactory Configuration**
+>
+> If you create a `LocalContainerEntityManagerFactoryBean` manually (like in `desktop-bundle` for multi-datasource support), you **MUST** explicitly register the `TenantIdentifierResolver` in the JPA properties.
+>
+> ```java
+> props.put(AvailableSettings.MULTI_TENANT_IDENTIFIER_RESOLVER, tenantResolver);
+> ```
+>
+> Spring Boot auto-configuration handles this automatically, but manual configurations bypass it.
+
+---
+
 ## DTO Naming Standard
 
 This codebase uses a consistent naming scheme for DTOs that distinguishes between **operation DTOs** (API inputs) and **resource view DTOs** (embeddable outputs).

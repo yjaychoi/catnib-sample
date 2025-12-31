@@ -1,0 +1,48 @@
+package com.catnib.poc.common;
+
+import java.util.UUID;
+
+/**
+ * Well-known tenant IDs for system operations and default contexts.
+ *
+ * <p>These constants represent special tenant identifiers used for multi-tenancy in the
+ * discriminator-column pattern. Tenants are isolated at the row level within a shared database.
+ *
+ * <p>Tenant IDs are stored in each entity's {@code tenantId} field. The actual tenant ID is
+ * obtained from the authentication context (JWT from Keycloak in SaaS deployments). Desktop
+ * deployments always use {@link #DEFAULT_TENANT}.
+ *
+ * @see TenantIdentifierResolver
+ */
+public final class TenantIds {
+
+  /**
+   * Represents an unknown or unassigned tenant.
+   *
+   * <p>This ID corresponds to the default value used in database migrations
+   * ({@code 00000000-0000-0000-0000-000000000000}). Data with this tenant ID indicates a migration
+   * issue or uninitialized state.
+   */
+  public static final UUID UNKNOWN = UUID.fromString("00000000-0000-0000-0000-000000000000");
+
+  /**
+   * System tenant ID for internal operations and seeded data.
+   *
+   * <p>Use this ID for system-generated records that are not attributed to a specific customer
+   * tenant, such as template data, system configuration, or seed data.
+   */
+  public static final UUID SYSTEM = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+  /**
+   * Default tenant ID for desktop/offline deployments.
+   *
+   * <p>Desktop deployments operate in single-tenant mode. All entities created in desktop mode
+   * use this fixed tenant ID. This enables potential future sync with SaaS by providing a
+   * consistent tenant identifier.
+   */
+  public static final UUID DEFAULT_TENANT = UUID.fromString("00000000-0000-0000-0000-000000000002");
+
+  private TenantIds() {
+    // Utility class - prevent instantiation
+  }
+}

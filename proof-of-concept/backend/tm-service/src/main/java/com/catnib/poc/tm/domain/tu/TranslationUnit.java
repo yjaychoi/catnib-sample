@@ -70,9 +70,14 @@ public class TranslationUnit {
   @Column(name = "updated_at")
   private @Nullable Instant updatedAt;
 
+  @org.hibernate.annotations.TenantId
+  @Column(name = "tenant_id", nullable = false)
+  private UUID tenantId;
+
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected TranslationUnit() {}
 
+  @SuppressWarnings("NullAway.Init") // tenantId is set by Hibernate via @TenantId
   public TranslationUnit(
       TranslationMemory translationMemory,
       String sourceLang,
@@ -133,6 +138,10 @@ public class TranslationUnit {
 
   public @Nullable Instant getUpdatedAt() {
     return updatedAt;
+  }
+
+  public UUID getTenantId() {
+    return tenantId;
   }
 
   /** Updates the translation unit content and tracks the modifier. */

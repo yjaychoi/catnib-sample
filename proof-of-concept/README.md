@@ -548,6 +548,120 @@ All REST endpoints automatically return structured errors:
 }
 ```
 
+#### Multi-Tenancy with @TenantId
+
+The common-infrastructure module provides **discriminator-column multi-tenancy** using Hibernate's `@TenantId` annotation. Each entity has a `tenant_id` column, and Hibernate automatically filters queries by the current tenant.
+
+**TenantIds Constants**
+
+| Constant | UUID | Purpose |
+|----------|------|---------|
+| `TenantIds.UNKNOWN` | `00000000-0000-0000-0000-000000000000` | Database default for uninitialized state |
+| `TenantIds.SYSTEM` | `00000000-0000-0000-0000-000000000001` | System-generated records, seed data |
+| `TenantIds.DEFAULT_TENANT` | `00000000-0000-0000-0000-000000000002` | Desktop single-tenant mode |
+
+**Entity Annotation**
+
+Add `@TenantId` and `@Column` to entity classes:
+
+```java
+@org.hibernate.annotations.TenantId
+@Column(name = "tenant_id", nullable = false)
+private UUID tenantId;
+
+@SuppressWarnings("NullAway.Init") // tenantId is set by Hibernate via @TenantId
+public Project(String name, UUID createdByUserId) { ... }
+```
+
+Note: Use `@SuppressWarnings("NullAway.Init")` on constructors since Hibernate (not the constructor) sets the `tenantId` field.
+
+**TenantIdentifierResolver**
+
+The `TenantIdentifierResolver` component provides the current tenant to Hibernate:
+
+```java
+@Component
+public class TenantIdentifierResolver
+    implements CurrentTenantIdentifierResolver<UUID>, HibernatePropertiesCustomizer {
+    
+  private final ThreadLocal<UUID> currentTenant = 
+      ThreadLocal.withInitial(() -> TenantIds.DEFAULT_TENANT);
+
+  public void setCurrentTenant(UUID tenantId) { currentTenant.set(tenantId); }
+  public void clearCurrentTenant() { currentTenant.remove(); }
+  public UUID getCurrentTenant() { return currentTenant.get(); }
+  
+  @Override
+  public UUID resolveCurrentTenantIdentifier() { return currentTenant.get(); }
+}
+```
+
+**Usage Pattern**
+
+```java
+@Autowired TenantIdentifierResolver tenantResolver;
+
+// Set current tenant (e.g., from JWT claims in a filter)
+tenantResolver.setCurrentTenant(extractedTenantId);
+
+// All JPA operations now filter by this tenant automatically
+List<Project> projects = repository.findAll();  // WHERE tenant_id = ? added
+Project saved = repository.save(new Project(...));  // tenant_id auto-set
+
+// Clear at end of request to prevent leakage
+tenantResolver.clearCurrentTenant();
+```
+
+**How It Works**
+
+1. **Automatic Filtering**: Hibernate adds `WHERE tenant_id = ?` to all JPA Criteria and JPQL queries
+2. **Automatic Assignment**: On persist, Hibernate calls `resolveCurrentTenantIdentifier()` to set `tenant_id`
+3. **Cross-Tenant Protection**: `findById()` with an ID from another tenant returns empty
+
+**Desktop vs SaaS**
+
+| Profile | Tenant Behavior |
+|---------|-----------------|
+| `desktop` | Fixed `TenantIds.DEFAULT_TENANT` (single-tenant mode) |
+| `saas` | Tenant extracted from JWT claims (auth context injection TBD) |
+
+**Native SQL Warning**
+
+> **Important**: Native SQL queries using `JdbcTemplate` bypass Hibernate and do NOT get automatic tenant filtering. You MUST add explicit `AND tenant_id = ?` clauses to every native SQL query. See [AGENTS.md](../AGENTS.md#multi-tenancy-with-hibernate-tenantid) for examples.
+
+**Manual Configuration Warning**
+
+If manually creating a `LocalContainerEntityManagerFactoryBean` (e.g., for multi-datasource setups like `DesktopPersistenceConfig`), you must explicitly register the `TenantIdentifierResolver`:
+
+```java
+props.put(org.hibernate.cfg.AvailableSettings.MULTI_TENANT_IDENTIFIER_RESOLVER, tenantResolver);
+```
+
+Spring Boot auto-configuration handles this automatically, but manual manual definition bypasses it.
+
+**Database Migrations**
+
+Migration scripts add `tenant_id` column with appropriate defaults:
+
+```sql
+-- PostgreSQL
+ALTER TABLE projects ADD COLUMN tenant_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';
+UPDATE projects SET tenant_id = '00000000-0000-0000-0000-000000000001';
+ALTER TABLE projects ALTER COLUMN tenant_id DROP DEFAULT;
+CREATE INDEX idx_projects_tenant_id ON projects(tenant_id);
+
+-- SQLite  
+ALTER TABLE projects ADD COLUMN tenant_id BLOB(16) NOT NULL DEFAULT X'00000000000000000000000000000000';
+UPDATE projects SET tenant_id = X'00000000000000000000000000000001';
+CREATE INDEX idx_projects_tenant_id ON projects(tenant_id);
+```
+
+**Test Coverage**
+
+Multi-tenancy tests verify tenant isolation:
+- `PostgresMultiTenancyTest.java` (editor-service)
+- `SqliteMultiTenancyTest.java` (desktop-bundle)
+
 ### Editor Service (`editor-service`)
 
 The main application service managing projects and coordinating with TM service.

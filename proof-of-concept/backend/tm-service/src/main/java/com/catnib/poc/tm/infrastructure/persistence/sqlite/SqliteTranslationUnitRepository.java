@@ -31,6 +31,7 @@ import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import com.catnib.poc.common.tenant.TenantIdentifierResolver;
 
 /**
  * SQLite-specific implementation of {@link TranslationUnitRepository}.
@@ -48,12 +49,15 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     implements TranslationUnitRepository {
 
   private final JdbcTemplate jdbc;
+  private final TenantIdentifierResolver tenantResolver;
 
   public SqliteTranslationUnitRepository(
       @Qualifier("tmEntityManager") EntityManager em,
-      @Qualifier("tmDataSource") DataSource dataSource) {
+      @Qualifier("tmDataSource") DataSource dataSource,
+      TenantIdentifierResolver tenantResolver) {
     super(TranslationUnit.class, em);
     this.jdbc = new JdbcTemplate(dataSource);
+    this.tenantResolver = tenantResolver;
   }
 
   @Override
@@ -67,26 +71,29 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     // We use "tu" alias in the query below
     SearchClause searchClause = buildSearchClause(query, "tu");
     String tmIdHex = uuidToHex(tmId);
+    String tenantIdHex = uuidToHex(tenantResolver.getCurrentTenant());
 
-    // Items query with OFFSET/LIMIT
+    // Items query with OFFSET/LIMIT - MUST include tenant_id filter for native SQL
     String itemsSql =
         """
         SELECT tu.id, tu.tm_id, tu.source_lang, tu.source_seg, tu.created_by_user_id, tu.created_at, tu.updated_by_user_id, tu.updated_at
         FROM translation_units tu
-        WHERE tu.tm_id = X'%s'%s
+        WHERE tu.tm_id = X'%s' AND tu.tenant_id = X'%s'%s
         ORDER BY tu.%s %s, tu.id %s
         LIMIT %d OFFSET %d
         """
-            .formatted(tmIdHex, searchClause.sql(), sortColumn, sortDir, sortDir, limit, offset);
+            .formatted(tmIdHex, tenantIdHex, searchClause.sql(), sortColumn, sortDir, sortDir, limit, offset);
 
     List<Map<String, @Nullable Object>> rows =
         jdbc.queryForList(itemsSql, searchClause.params().toArray());
     List<TranslationUnitSummary> items = buildSummaries(rows);
 
-    // Separate count query
+    // Separate count query - MUST include tenant_id filter
     String countSql =
         "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = X'"
             + tmIdHex
+            + "' AND tu.tenant_id = X'"
+            + tenantIdHex
             + "'"
             + searchClause.sql();
     long total =
@@ -100,6 +107,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
   @Override
   public MatchedIndices matchIndicesByTm(UUID tmId, SearchMatchIndicesQuery query) {
     String tmIdHex = uuidToHex(tmId);
+    String tenantIdHex = uuidToHex(tenantResolver.getCurrentTenant());
 
     // 1. Build filter clause (if provided)
     SearchClause filterClause = SearchClause.empty();
@@ -112,10 +120,12 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
               "tu");
     }
 
-    // 2. Calculate filtered total
+    // 2. Calculate filtered total - MUST include tenant_id filter
     String countSql =
         "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = X'"
             + tmIdHex
+            + "' AND tu.tenant_id = X'"
+            + tenantIdHex
             + "'"
             + filterClause.sql();
     Long total = jdbc.queryForObject(countSql, Long.class, filterClause.params().toArray());
@@ -143,18 +153,19 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     // 5. Find indices - CRITICAL: number ALL rows first, then filter
     // This preserves original indices when returning matches
     // NOTE: Expose tu.rowid as tu_rowid for FTS5 queries in outer WHERE clause
+    // MUST include tenant_id filter
     String sql =
         """
         WITH numbered AS (
             SELECT ROW_NUMBER() OVER (ORDER BY tu.%s %s, tu.id %s) - 1 as rn,
                    tu.rowid as tu_rowid, tu.id, tu.source_seg, tu.created_at
             FROM translation_units tu
-            WHERE tu.tm_id = X'%s'%s
+            WHERE tu.tm_id = X'%s' AND tu.tenant_id = X'%s'%s
         )
         SELECT rn FROM numbered WHERE 1=1%s
         """
             .formatted(
-                sortColumn, sortDir, sortDir, tmIdHex, filterClause.sql(), searchClause.sql());
+                sortColumn, sortDir, sortDir, tmIdHex, tenantIdHex, filterClause.sql(), searchClause.sql());
 
     List<Object> allParams = new ArrayList<>();
     allParams.addAll(filterClause.params());

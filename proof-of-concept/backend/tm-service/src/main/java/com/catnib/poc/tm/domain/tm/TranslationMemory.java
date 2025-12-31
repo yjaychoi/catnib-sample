@@ -80,9 +80,14 @@ public class TranslationMemory {
   @Column(name = "updated_at")
   private @Nullable Instant updatedAt;
 
+  @org.hibernate.annotations.TenantId
+  @Column(name = "tenant_id", nullable = false)
+  private UUID tenantId;
+
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected TranslationMemory() {}
 
+  @SuppressWarnings("NullAway.Init") // tenantId is set by Hibernate via @TenantId
   public TranslationMemory(
       String name, String sourceLang, Set<String> targetLangs, UUID createdByUserId) {
     this.name = name;
@@ -122,6 +127,10 @@ public class TranslationMemory {
 
   public @Nullable Instant getUpdatedAt() {
     return updatedAt;
+  }
+
+  public UUID getTenantId() {
+    return tenantId;
   }
 
   @PrePersist
