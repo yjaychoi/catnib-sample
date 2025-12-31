@@ -159,7 +159,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 | Service | Host | Port | Credentials |
 |---------|------|------|-------------|
 | PostgreSQL | localhost | 5432 | `catnib` / `secret` |
-| Kafka | localhost | 9092 | — |
+| Kafka | localhost | 29092 | — |
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
 

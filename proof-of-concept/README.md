@@ -98,7 +98,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 │           ▼                                                     │
 │  ┌──────────────────┐                                           │
 │  │  Kafka           │  KafkaEventBus                            │
-│  │  localhost:9092  │  (async pub/sub)                          │
+│  │  localhost:29092 │  (async pub/sub)                          │
 │  └──────────────────┘                                           │
 │                                                                 │
 │  Desktop Mode (single JVM):                                     │
@@ -913,7 +913,7 @@ docker compose -f proof-of-concept/docker-compose.yml down
 | Service | Image | Port | Credentials |
 |---------|-------|------|-------------|
 | PostgreSQL | `postgres:18.1` | 5432 | `catnib` / `secret` |
-| Kafka | `apache/kafka:4.1.1` | 9092 | — |
+| Kafka | `apache/kafka:4.1.1` | 29092 | — |
 
 #### Database Connection
 

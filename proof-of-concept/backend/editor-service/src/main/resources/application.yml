@@ -22,7 +22,7 @@ spring:
     locations: classpath:db/migration/postgresql/editor
     baseline-on-migrate: false
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: localhost:29092
     consumer:
       group-id: editor-service
       auto-offset-reset: latest
