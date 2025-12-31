@@ -16,40 +16,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest
-@Testcontainers
 @ActiveProfiles(ProfileNames.SAAS)
 @DisplayName("JPA Auditing - PostgreSQL")
-class PostgresJpaAuditTest {
+class PostgresJpaAuditTest extends AbstractEditorPostgresTest {
 
   private static final UUID TENANT_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
-
-  @Container
-  @SuppressWarnings("resource") // Lifecycle managed by Testcontainers @Container
-  static PostgreSQLContainer<?> postgres =
-      new PostgreSQLContainer<>("postgres:16-alpine")
-          .withDatabaseName("catnib_test")
-          .withUsername("test")
-          .withPassword("test");
-
-  @DynamicPropertySource
-  static void configureProperties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", postgres::getJdbcUrl);
-    registry.add("spring.datasource.username", postgres::getUsername);
-    registry.add("spring.datasource.password", postgres::getPassword);
-    registry.add("spring.flyway.schemas", () -> "catnib_editor");
-    registry.add("spring.flyway.create-schemas", () -> true);
-    registry.add(
-        "spring.datasource.hikari.connection-init-sql",
-        () -> "SET search_path TO catnib_editor, public");
-  }
 
   @Autowired ProjectRepository repository;
   @Autowired TenantIdentifierResolver tenantResolver;

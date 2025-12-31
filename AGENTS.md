@@ -533,6 +533,80 @@ Just like multi-tenancy filters, native SQL (`jdbcTemplate.update(...)`) **bypas
 
 ---
 
+## Optimistic Locking
+
+All entities support optimistic locking to prevent lost updates in concurrent scenarios. This is handled by the `@Version` field in `BaseEntity`.
+
+### Usage
+- **JPA**: Automatic. Hibernate checks the version on update and throws `ObjectOptimisticLockingFailureException` if it has changed.
+- **Native SQL**: **MANUAL**. You must manually increment the version and check it in the WHERE clause.
+
+**Native SQL Update Example:**
+```java
+String sql = """
+    UPDATE projects 
+    SET name = ?, updated_at = ?, version = version + 1 
+    WHERE id = ? AND version = ?
+    """;
+int updated = jdbc.update(sql, newName, Instant.now(), id, currentVersion);
+
+if (updated == 0) {
+    throw new ObjectOptimisticLockingFailureException(Project.class, id);
+}
+```
+
+---
+
+## Flyway Migration Standards
+
+All entities extending `BaseEntity` require database columns for auditing, multi-tenancy, and optimistic locking. When creating a new entity table, you must add migrations for **both PostgreSQL and SQLite**.
+
+### Required Columns from BaseEntity
+
+| Column | PostgreSQL Type | SQLite Type | Purpose |
+|--------|-----------------|-------------|---------|
+| `created_at` | `TIMESTAMP` | `TIMESTAMP` | Audit: creation time |
+| `created_by_user_id` | `UUID NOT NULL` | `BLOB(16) NOT NULL` | Audit: creator |
+| `updated_at` | `TIMESTAMP WITH TIME ZONE` | `TIMESTAMP` | Audit: modification time |
+| `updated_by_user_id` | `UUID NOT NULL` | `BLOB(16) NOT NULL` | Audit: modifier |
+| `tenant_id` | `UUID NOT NULL` | `BLOB(16) NOT NULL` | Multi-tenancy |
+| `version` | `BIGINT NOT NULL DEFAULT 0` | `INTEGER NOT NULL DEFAULT 0` | Optimistic locking |
+
+### Migration Templates
+
+**PostgreSQL:**
+```sql
+ALTER TABLE your_table ADD COLUMN tenant_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';
+UPDATE your_table SET tenant_id = '00000000-0000-0000-0000-000000000001';
+ALTER TABLE your_table ALTER COLUMN tenant_id DROP DEFAULT;
+CREATE INDEX idx_your_table_tenant_id ON your_table(tenant_id);
+```
+
+**SQLite:**
+```sql
+ALTER TABLE your_table ADD COLUMN tenant_id BLOB(16) NOT NULL DEFAULT X'00000000000000000000000000000000';
+UPDATE your_table SET tenant_id = X'00000000000000000000000000000001';
+CREATE INDEX idx_your_table_tenant_id ON your_table(tenant_id);
+```
+
+### Index Analysis for Multi-Tenancy
+
+> [!WARNING]
+> Existing indexes created before multi-tenancy do **not** include `tenant_id`. Since Hibernate's `@TenantId` always adds `WHERE tenant_id = ?`, queries filter by `tenant_id` first, then these indexes.
+
+| Index | Columns | Impact |
+|-------|---------|--------|
+| `idx_tu_tm_id` | `(tm_id)` | Low: `tm_id` provides good selectivity |
+| `idx_tu_source_seg` | `(source_seg)` | Low: text search, post-filtered |
+| `idx_tu_tm_created_at` | `(tm_id, created_at, id)` | Low: pagination, `tm_id` leads |
+| `idx_tu_tm_source_seg` | `(tm_id, source_seg, id)` | Low: sorting, `tm_id` leads |
+| `idx_*_trgm` (GIN) | trigram ops | None: fuzzy search acceleration |
+| `idx_tm_name` | `(name)` | Low: TM lookup by name |
+
+**Verdict**: No immediate action needed. Desktop is single-tenant; SaaS will have few tenants initially. If performance degrades, add `tenant_id` as first column to composite indexes.
+
+---
+
 ## DTO Naming Standard
 
 This codebase uses a consistent naming scheme for DTOs that distinguishes between **operation DTOs** (API inputs) and **resource view DTOs** (embeddable outputs).

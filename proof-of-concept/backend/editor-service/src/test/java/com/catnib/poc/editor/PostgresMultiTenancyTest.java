@@ -3,7 +3,6 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
-
 import com.catnib.poc.common.tenant.TenantIdentifierResolver;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
@@ -17,12 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Integration tests verifying multi-tenancy filtering with Hibernate's @TenantId annotation.
@@ -37,33 +31,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * </ul>
  */
 @SpringBootTest
-@Testcontainers
 @ActiveProfiles(ProfileNames.SAAS)
 @DisplayName("Multi-Tenancy - PostgreSQL")
-class PostgresMultiTenancyTest {
+class PostgresMultiTenancyTest extends AbstractEditorPostgresTest {
 
   private static final UUID TENANT_A = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
   private static final UUID TENANT_B = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
-
-  @Container
-  @SuppressWarnings("resource") // Lifecycle managed by Testcontainers @Container
-  static PostgreSQLContainer<?> postgres =
-      new PostgreSQLContainer<>("postgres:16-alpine")
-          .withDatabaseName("catnib_test")
-          .withUsername("test")
-          .withPassword("test");
-
-  @DynamicPropertySource
-  static void configureProperties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", postgres::getJdbcUrl);
-    registry.add("spring.datasource.username", postgres::getUsername);
-    registry.add("spring.datasource.password", postgres::getPassword);
-    registry.add("spring.flyway.schemas", () -> "catnib_editor");
-    registry.add("spring.flyway.create-schemas", () -> true);
-    registry.add(
-        "spring.datasource.hikari.connection-init-sql",
-        () -> "SET search_path TO catnib_editor, public");
-  }
 
   @Autowired ProjectRepository repository;
 

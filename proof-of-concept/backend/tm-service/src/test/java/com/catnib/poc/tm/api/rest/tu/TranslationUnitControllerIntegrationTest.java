@@ -29,11 +29,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Integration tests for TranslationUnit REST API controllers.
@@ -41,33 +36,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * <p>Tests bulk and single-entity CRUD operations including language code validation.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-@Testcontainers
 @AutoConfigureTestRestTemplate
 @ActiveProfiles(ProfileNames.SAAS)
 @DisplayName("TranslationUnit Controllers - PostgreSQL")
-class TranslationUnitControllerIntegrationTest {
-
-  @Container
-  static PostgreSQLContainer<?> postgres =
-      new PostgreSQLContainer<>("postgres:16-alpine")
-          .withDatabaseName("catnib_test")
-          .withUsername("test")
-          .withPassword("test");
-
-  @DynamicPropertySource
-  static void configureProperties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", postgres::getJdbcUrl);
-    registry.add("spring.datasource.username", postgres::getUsername);
-    registry.add("spring.datasource.password", postgres::getPassword);
-    registry.add("spring.flyway.schemas", () -> "catnib_tm");
-    registry.add("spring.flyway.create-schemas", () -> true);
-    // Set search_path for native SQL queries (hikari.schema doesn't work reliably for PG)
-    registry.add(
-        "spring.datasource.hikari.connection-init-sql",
-        () -> "SET search_path TO catnib_tm, public");
-    // Use random gRPC port to avoid binding conflicts with other tests
-    registry.add("grpc.port", () -> 0);
-  }
+class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.AbstractTmPostgresTest {
 
   @Autowired TestRestTemplate restTemplate;
   @Autowired TranslationUnitRepository tuRepository;

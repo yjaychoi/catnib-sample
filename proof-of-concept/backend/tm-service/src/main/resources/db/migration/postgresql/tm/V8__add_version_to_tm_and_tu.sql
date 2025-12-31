@@ -1,0 +1,4 @@
+ALTER TABLE translation_memories
+ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE translation_units
+ADD COLUMN version BIGINT NOT NULL DEFAULT 0;

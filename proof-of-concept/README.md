@@ -255,8 +255,17 @@ proof-of-concept/
 │   │       └── db/migration/
 │   │           ├── postgresql/editor/
 │   │           │   ├── V1__create_projects.sql
-│   │           │   └── V2__enable_pg_trgm.sql
-│   │           └── sqlite/editor/V1__create_projects.sql
+│   │           │   ├── V2__enable_pg_trgm.sql
+│   │           │   ├── V3__add_created_by_user_id.sql
+│   │           │   ├── V4__add_update_fields.sql
+│   │           │   ├── V5__add_tenant_id.sql
+│   │           │   └── V6__add_version_to_projects.sql
+│   │           └── sqlite/editor/
+│   │               ├── V1__create_projects.sql
+│   │               ├── V2__add_created_by_user_id.sql
+│   │               ├── V3__add_update_fields.sql
+│   │               ├── V4__add_tenant_id.sql
+│   │               └── V5__add_version_to_projects.sql
 │   │
 │   ├── tm-service/                   # Translation memory service
 │   │   ├── src/main/java/com/catnib/poc/tm/
@@ -340,12 +349,20 @@ proof-of-concept/
 │   │           │   ├── V1__create_translation_memories.sql
 │   │           │   ├── V2__create_translation_units.sql
 │   │           │   ├── V3__enable_pg_trgm.sql
-│   │           │   └── V4__add_pagination_indexes.sql
+│   │           │   ├── V4__add_pagination_indexes.sql
+│   │           │   ├── V5__add_created_by_user_id.sql
+│   │           │   ├── V6__add_update_fields.sql
+│   │           │   ├── V7__add_tenant_id.sql
+│   │           │   └── V8__add_version_to_tm_and_tu.sql
 │   │           └── sqlite/tm/
 │   │               ├── V1__create_translation_memories.sql
 │   │               ├── V2__create_translation_units.sql
 │   │               ├── V3__add_pagination_indexes.sql
-│   │               └── V4__add_fts5_virtual_table.sql
+│   │               ├── V4__add_fts5_virtual_table.sql
+│   │               ├── V5__add_created_by_user_id.sql
+│   │               ├── V6__add_update_fields.sql
+│   │               ├── V7__add_tenant_id.sql
+│   │               └── V8__add_version_to_tm_and_tu.sql
 │   │
 │   └── desktop-bundle/               # Combined desktop build
 │       ├── src/main/java/com/catnib/poc/desktop/
@@ -687,6 +704,15 @@ In Phase 0, we use a `MockAuditorAware` bean (`com.catnib.poc.common.jpa.MockAud
 > **Native SQL Bypass**
 > 
 > Similar to multi-tenancy, raw SQL queries executed via `JdbcTemplate` **bypass** JPA Auditing. If you manually update records using SQL, you MUST manually update the `updated_at` and `updated_by_user_id` columns in your query.
+### Optimistic Locking
+
+Entities use a `@Version` field for optimistic locking.
+
+> [!CAUTION]
+> **Native SQL Caveat**
+>
+> Native `JdbcTemplate` updates bypass optimistic locking checks. You must manually include `version = version + 1` in the SET clause and `AND version = ?` in the WHERE clause, then verify that the update count is 1. If 0, throw `ObjectOptimisticLockingFailureException`.
+
 
 ### Editor Service (`editor-service`)
 

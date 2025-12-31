@@ -13,12 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Integration test using PostgreSQL Testcontainer with Flyway migrations.
@@ -33,30 +28,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles(ProfileNames.SAAS)
-@Testcontainers
-class PostgresFlywayIntegrationTest {
-
-  @Container
-  static PostgreSQLContainer<?> postgres =
-      new PostgreSQLContainer<>("postgres:18.1")
-          .withDatabaseName("catnib_test")
-          .withUsername("test")
-          .withPassword("test");
-
-  @DynamicPropertySource
-  static void configureProperties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", postgres::getJdbcUrl);
-    registry.add("spring.datasource.username", postgres::getUsername);
-    registry.add("spring.datasource.password", postgres::getPassword);
-    registry.add("spring.flyway.schemas", () -> "catnib_editor");
-    registry.add("spring.flyway.create-schemas", () -> true);
-    registry.add(
-        "spring.datasource.hikari.connection-init-sql",
-        () -> "SET search_path TO catnib_editor, public");
-    // Disable gRPC client (not needed for this test)
-    registry.add("tm.grpc.host", () -> "localhost");
-    registry.add("tm.grpc.port", () -> 50051);
-  }
+class PostgresFlywayIntegrationTest extends AbstractEditorPostgresTest {
 
   @LocalServerPort private int port;
 

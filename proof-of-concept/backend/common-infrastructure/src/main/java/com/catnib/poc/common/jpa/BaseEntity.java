@@ -48,6 +48,10 @@ public abstract class BaseEntity {
   @Column(name = "tenant_id", nullable = false)
   private UUID tenantId;
 
+  @Version
+  @Column(name = "version", nullable = false)
+  private Long version;
+
   // No-arg constructor for JPA
   @SuppressWarnings("NullAway.Init")
   protected BaseEntity() {}
@@ -70,5 +74,9 @@ public abstract class BaseEntity {
 
   public UUID getTenantId() {
     return tenantId;
+  }
+
+  public Long getVersion() {
+    return version;
   }
 }

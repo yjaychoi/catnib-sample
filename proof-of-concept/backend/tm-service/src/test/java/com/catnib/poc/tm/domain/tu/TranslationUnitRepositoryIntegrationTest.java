@@ -24,14 +24,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Integration tests for {@link TranslationUnitRepository} implementations.
@@ -46,33 +41,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * </ul>
  */
 @SpringBootTest
-@Testcontainers
 @ActiveProfiles(ProfileNames.SAAS)
 @Transactional
 @DisplayName("TranslationUnitRepository - PostgreSQL")
-class TranslationUnitRepositoryIntegrationTest {
-
-  @Container
-  static PostgreSQLContainer<?> postgres =
-      new PostgreSQLContainer<>("postgres:16-alpine")
-          .withDatabaseName("catnib_test")
-          .withUsername("test")
-          .withPassword("test");
-
-  @DynamicPropertySource
-  static void configureProperties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", postgres::getJdbcUrl);
-    registry.add("spring.datasource.username", postgres::getUsername);
-    registry.add("spring.datasource.password", postgres::getPassword);
-    registry.add("spring.flyway.schemas", () -> "catnib_tm");
-    registry.add("spring.flyway.create-schemas", () -> true);
-    // Set search_path for native SQL queries (hikari.schema doesn't work reliably for PG)
-    registry.add(
-        "spring.datasource.hikari.connection-init-sql",
-        () -> "SET search_path TO catnib_tm, public");
-    // Use random gRPC port to avoid binding conflicts with other tests
-    registry.add("grpc.port", () -> 0);
-  }
+class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.AbstractTmPostgresTest {
 
   @Autowired TranslationUnitRepository repository;
 
