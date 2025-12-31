@@ -22,13 +22,24 @@ public record ProjectSummary(
             description = "User ID of the project creator",
             example = "00000000-0000-0000-0000-000000000001")
         UUID createdByUserId,
+    @Schema(
+            description = "User ID of the user who last updated the project",
+            example = "00000000-0000-0000-0000-000000000001")
+        UUID updatedByUserId,
     @Schema(description = "When the project was created", example = "2024-01-15T10:30:00Z")
-        @Nullable Instant createdAt) {
+        @Nullable Instant createdAt,
+    @Schema(description = "When the project was last updated", example = "2024-01-16T14:45:00Z")
+        @Nullable Instant updatedAt) {
 
   /** Creates a summary from a domain entity. */
   public static ProjectSummary from(Project entity) {
     return new ProjectSummary(
-        entity.getId(), entity.getName(), entity.getCreatedByUserId(), entity.getCreatedAt());
+        entity.getId(),
+        entity.getName(),
+        entity.getCreatedByUserId(),
+        entity.getUpdatedByUserId(),
+        entity.getCreatedAt(),
+        entity.getUpdatedAt());
   }
 }
 

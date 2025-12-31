@@ -61,7 +61,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     // Items query with OFFSET/LIMIT
     String itemsSql =
         """
-        SELECT tu.id, tu.tm_id, tu.source_lang, tu.source_seg, tu.created_by_user_id, tu.created_at
+        SELECT tu.id, tu.tm_id, tu.source_lang, tu.source_seg, tu.created_by_user_id, tu.created_at, tu.updated_by_user_id, tu.updated_at
         FROM translation_units tu
         WHERE tu.tm_id = ?%s
         ORDER BY tu.%s %s, tu.id %s
@@ -296,6 +296,8 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
               String sourceSeg = RowValueExtractor.requireString(row, "source_seg");
               UUID createdByUserId = RowValueExtractor.requireUuid(row, "created_by_user_id");
               @Nullable Instant createdAt = RowValueExtractor.getInstant(row, "created_at");
+              UUID updatedByUserId = RowValueExtractor.requireUuid(row, "updated_by_user_id");
+              @Nullable Instant updatedAt = RowValueExtractor.getInstant(row, "updated_at");
               return new TranslationUnitSummary(
                   id,
                   tmId,
@@ -303,7 +305,9 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
                   sourceSeg,
                   variantsByTu.getOrDefault(id, Set.of()),
                   createdByUserId,
-                  createdAt);
+                  updatedByUserId,
+                  createdAt,
+                  updatedAt);
             })
         .toList();
   }

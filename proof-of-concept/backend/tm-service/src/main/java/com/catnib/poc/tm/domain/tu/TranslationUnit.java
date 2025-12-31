@@ -61,8 +61,14 @@ public class TranslationUnit {
   @Column(name = "created_by_user_id", nullable = false)
   private UUID createdByUserId;
 
+  @Column(name = "updated_by_user_id", nullable = false)
+  private UUID updatedByUserId;
+
   @Column(name = "created_at")
   private @Nullable Instant createdAt;
+
+  @Column(name = "updated_at")
+  private @Nullable Instant updatedAt;
 
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected TranslationUnit() {}
@@ -78,6 +84,7 @@ public class TranslationUnit {
     this.sourceSeg = sourceSeg;
     this.variants = new HashSet<>(variants);
     this.createdByUserId = createdByUserId;
+    this.updatedByUserId = createdByUserId;
   }
 
   public UUID getId() {
@@ -112,15 +119,43 @@ public class TranslationUnit {
     return createdByUserId;
   }
 
+  public UUID getUpdatedByUserId() {
+    return updatedByUserId;
+  }
+
+  public void setUpdatedByUserId(UUID updatedByUserId) {
+    this.updatedByUserId = updatedByUserId;
+  }
+
   public @Nullable Instant getCreatedAt() {
     return createdAt;
   }
 
+  public @Nullable Instant getUpdatedAt() {
+    return updatedAt;
+  }
+
+  /** Updates the translation unit content and tracks the modifier. */
+  public void update(String sourceSeg, Set<TranslationUnitVariant> variants, UUID updatedByUserId) {
+    this.sourceSeg = sourceSeg;
+    this.variants = new HashSet<>(variants);
+    this.updatedByUserId = updatedByUserId;
+  }
+
   @PrePersist
   void onCreate() {
+    Instant now = Instant.now();
     if (createdAt == null) {
-      createdAt = Instant.now();
+      createdAt = now;
     }
+    if (updatedAt == null) {
+      updatedAt = now;
+    }
+  }
+
+  @jakarta.persistence.PreUpdate
+  void onUpdate() {
+    updatedAt = Instant.now();
   }
 }
 

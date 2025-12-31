@@ -31,9 +31,17 @@ public record TranslationMemorySummary(
             example = "00000000-0000-0000-0000-000000000001")
         UUID createdByUserId,
     @Schema(
+            description = "User ID of the user who last updated the TM",
+            example = "00000000-0000-0000-0000-000000000001")
+        UUID updatedByUserId,
+    @Schema(
             description = "When the translation memory was created",
             example = "2024-01-15T10:30:00Z")
-        @Nullable Instant createdAt) {
+        @Nullable Instant createdAt,
+    @Schema(
+            description = "When the translation memory was last updated",
+            example = "2024-01-16T14:45:00Z")
+        @Nullable Instant updatedAt) {
 
   /** Creates a summary from a domain entity. */
   public static TranslationMemorySummary from(TranslationMemory entity) {
@@ -43,7 +51,9 @@ public record TranslationMemorySummary(
         entity.getSourceLang(),
         entity.getTargetLangs(),
         entity.getCreatedByUserId(),
-        entity.getCreatedAt());
+        entity.getUpdatedByUserId(),
+        entity.getCreatedAt(),
+        entity.getUpdatedAt());
   }
 }
 

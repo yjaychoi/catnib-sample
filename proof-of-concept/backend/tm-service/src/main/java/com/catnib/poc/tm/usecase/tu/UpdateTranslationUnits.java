@@ -90,12 +90,12 @@ public class UpdateTranslationUnits {
 
   private void applyUpdate(
       TranslationUnit tu, TranslationUnitUpdate update, Set<String> tmTargets) {
-    // Update source segment if provided
+    String newSourceSeg = tu.getSourceSeg();
     if (update.sourceSeg() != null) {
-      tu.setSourceSeg(update.sourceSeg());
+      newSourceSeg = update.sourceSeg();
     }
 
-    // Replace variants if provided
+    Set<TranslationUnitVariant> newVariants = tu.getVariants();
     if (update.variants() != null) {
       // Validate target languages
       for (VariantInput v : update.variants()) {
@@ -106,11 +106,13 @@ public class UpdateTranslationUnits {
         }
       }
 
-      Set<TranslationUnitVariant> newVariants =
+      newVariants =
           update.variants().stream()
               .map(v -> new TranslationUnitVariant(v.targetLang(), v.targetSeg()))
               .collect(Collectors.toSet());
-      tu.setVariants(newVariants);
     }
+    
+    // TODO: Replace with authenticated user ID
+    tu.update(newSourceSeg, newVariants, com.catnib.poc.common.UserIds.SYSTEM);
   }
 }

@@ -71,8 +71,14 @@ public class TranslationMemory {
   @Column(name = "created_by_user_id", nullable = false)
   private UUID createdByUserId;
 
+  @Column(name = "updated_by_user_id", nullable = false)
+  private UUID updatedByUserId;
+
   @Column(name = "created_at")
   private @Nullable Instant createdAt;
+
+  @Column(name = "updated_at")
+  private @Nullable Instant updatedAt;
 
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected TranslationMemory() {}
@@ -83,6 +89,7 @@ public class TranslationMemory {
     this.sourceLang = sourceLang;
     this.targetLangs = new HashSet<>(targetLangs);
     this.createdByUserId = createdByUserId;
+    this.updatedByUserId = createdByUserId;
   }
 
   public UUID getId() {
@@ -105,15 +112,32 @@ public class TranslationMemory {
     return createdByUserId;
   }
 
+  public UUID getUpdatedByUserId() {
+    return updatedByUserId;
+  }
+
   public @Nullable Instant getCreatedAt() {
     return createdAt;
   }
 
+  public @Nullable Instant getUpdatedAt() {
+    return updatedAt;
+  }
+
   @PrePersist
   void onCreate() {
+    Instant now = Instant.now();
     if (createdAt == null) {
-      createdAt = Instant.now();
+      createdAt = now;
     }
+    if (updatedAt == null) {
+      updatedAt = now;
+    }
+  }
+
+  @jakarta.persistence.PreUpdate
+  void onUpdate() {
+    updatedAt = Instant.now();
   }
 }
 
