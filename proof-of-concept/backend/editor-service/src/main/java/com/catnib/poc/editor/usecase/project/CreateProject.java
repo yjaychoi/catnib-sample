@@ -1,5 +1,6 @@
 package com.catnib.poc.editor.usecase.project;
 
+import com.catnib.poc.common.UserIds;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.project.CreateProjectCommand;
@@ -19,7 +20,9 @@ public class CreateProject {
   }
 
   public ProjectSummary execute(CreateProjectCommand command) {
-    Project project = repository.save(command.toEntity());
+    // TODO: Replace with authenticated user ID from security context
+    Project project = repository.save(command.toEntity(UserIds.SYSTEM));
     return ProjectSummary.from(project);
   }
 }
+

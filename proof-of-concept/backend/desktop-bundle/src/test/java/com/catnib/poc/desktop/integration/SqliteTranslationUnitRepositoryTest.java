@@ -3,6 +3,7 @@ package com.catnib.poc.desktop.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
+import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.search.SearchMode;
 import com.catnib.poc.desktop.DesktopBundleApplication;
@@ -115,7 +116,7 @@ class SqliteTranslationUnitRepositoryTest {
           tmRepository.deleteAll();
 
           // Create a test TM
-          TranslationMemory testTm = new TranslationMemory("Test TM", "en", Set.of("es", "fr"));
+          TranslationMemory testTm = new TranslationMemory("Test TM", "en", Set.of("es", "fr"), UserIds.SYSTEM);
           testTm = tmRepository.save(testTm);
           testTmId = testTm.getId();
 
@@ -127,24 +128,29 @@ class SqliteTranslationUnitRepositoryTest {
                       testTm,
                       "en",
                       "Hello world",
-                      Set.of(new TranslationUnitVariant("es", "Hola mundo"))),
+                      Set.of(new TranslationUnitVariant("es", "Hola mundo")),
+                      UserIds.SYSTEM),
                   new TranslationUnit(
-                      testTm, "en", "Goodbye", Set.of(new TranslationUnitVariant("es", "Adiós"))),
+                      testTm, "en", "Goodbye", Set.of(new TranslationUnitVariant("es", "Adiós")),
+                      UserIds.SYSTEM),
                   new TranslationUnit(
                       testTm,
                       "en",
                       "Thank you",
-                      Set.of(new TranslationUnitVariant("es", "Gracias"))),
+                      Set.of(new TranslationUnitVariant("es", "Gracias")),
+                      UserIds.SYSTEM),
                   new TranslationUnit(
                       testTm,
                       "en",
                       "test_value",
-                      Set.of(new TranslationUnitVariant("es", "prueba"))),
+                      Set.of(new TranslationUnitVariant("es", "prueba")),
+                      UserIds.SYSTEM),
                   new TranslationUnit(
                       testTm,
                       "en",
                       "100% complete",
-                      Set.of(new TranslationUnitVariant("es", "100% completo"))));
+                      Set.of(new TranslationUnitVariant("es", "100% completo")),
+                      UserIds.SYSTEM));
 
           for (TranslationUnit tu : tus) {
             repository.save(tu);

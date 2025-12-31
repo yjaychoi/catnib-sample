@@ -4,6 +4,7 @@ import com.catnib.poc.editor.domain.project.Project;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.UUID;
 
 /**
  * Command for creating a new project.
@@ -19,7 +20,8 @@ public record CreateProjectCommand(
         String name) {
 
   /** Converts this command to a domain entity. */
-  public Project toEntity() {
-    return new Project(name);
+  public Project toEntity(UUID createdByUserId) {
+    return new Project(name, createdByUserId);
   }
 }
+

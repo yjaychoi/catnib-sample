@@ -25,6 +25,10 @@ public record TranslationUnitSummary(
         String sourceLang,
     @Schema(description = "Source segment text", example = "Hello, world!") String sourceSeg,
     @Schema(description = "Target language translations") Set<TranslationUnitVariant> variants,
+    @Schema(
+            description = "User ID of the TU creator",
+            example = "00000000-0000-0000-0000-000000000001")
+        UUID createdByUserId,
     @Schema(description = "When the translation unit was created", example = "2024-01-15T10:30:00Z")
         @Nullable Instant createdAt) {
 
@@ -36,6 +40,8 @@ public record TranslationUnitSummary(
         entity.getSourceLang(),
         entity.getSourceSeg(),
         entity.getVariants(),
+        entity.getCreatedByUserId(),
         entity.getCreatedAt());
   }
 }
+

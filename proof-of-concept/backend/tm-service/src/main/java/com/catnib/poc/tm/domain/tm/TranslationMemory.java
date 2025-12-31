@@ -41,6 +41,11 @@ import org.jspecify.annotations.Nullable;
  *   <li>SaaS: PostgreSQL with pg_trgm for fuzzy search
  * </ul>
  *
+ * <h2>Ownership</h2>
+ *
+ * <p>The {@code createdByUserId} field tracks the user who created this TM, obtained from the
+ * authentication context.
+ *
  * @see TranslationMemoryRepository
  * @see TranslationMemorySpecifications
  */
@@ -63,16 +68,21 @@ public class TranslationMemory {
   @Column(name = "target_lang")
   private Set<String> targetLangs = new HashSet<>();
 
+  @Column(name = "created_by_user_id", nullable = false)
+  private UUID createdByUserId;
+
   @Column(name = "created_at")
   private @Nullable Instant createdAt;
 
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected TranslationMemory() {}
 
-  public TranslationMemory(String name, String sourceLang, Set<String> targetLangs) {
+  public TranslationMemory(
+      String name, String sourceLang, Set<String> targetLangs, UUID createdByUserId) {
     this.name = name;
     this.sourceLang = sourceLang;
     this.targetLangs = new HashSet<>(targetLangs);
+    this.createdByUserId = createdByUserId;
   }
 
   public UUID getId() {
@@ -91,6 +101,10 @@ public class TranslationMemory {
     return Set.copyOf(targetLangs);
   }
 
+  public UUID getCreatedByUserId() {
+    return createdByUserId;
+  }
+
   public @Nullable Instant getCreatedAt() {
     return createdAt;
   }
@@ -102,3 +116,4 @@ public class TranslationMemory {
     }
   }
 }
+

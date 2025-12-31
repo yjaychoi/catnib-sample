@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.infrastructure.seed;
 
+import com.catnib.poc.common.UserIds;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -34,14 +35,16 @@ class TranslationUnitDataInitializer {
                       "Hello, world!",
                       Set.of(
                           new TranslationUnitVariant("es", "¡Hola, mundo!"),
-                          new TranslationUnitVariant("fr", "Bonjour le monde!"))),
+                          new TranslationUnitVariant("fr", "Bonjour le monde!")),
+                      UserIds.SYSTEM),
                   new TranslationUnit(
                       tm,
                       "en",
                       "Welcome to our application.",
                       Set.of(
                           new TranslationUnitVariant("es", "Bienvenido a nuestra aplicación."),
-                          new TranslationUnitVariant("fr", "Bienvenue dans notre application."))),
+                          new TranslationUnitVariant("fr", "Bienvenue dans notre application.")),
+                      UserIds.SYSTEM),
                   new TranslationUnit(
                       tm,
                       "en",
@@ -50,7 +53,8 @@ class TranslationUnitDataInitializer {
                           new TranslationUnitVariant(
                               "es", "Por favor, ingrese su nombre de usuario."),
                           new TranslationUnitVariant(
-                              "fr", "Veuillez entrer votre nom d'utilisateur."))));
+                              "fr", "Veuillez entrer votre nom d'utilisateur.")),
+                      UserIds.SYSTEM));
 
           tuRepository.saveAll(units);
         }
@@ -58,3 +62,4 @@ class TranslationUnitDataInitializer {
     };
   }
 }
+

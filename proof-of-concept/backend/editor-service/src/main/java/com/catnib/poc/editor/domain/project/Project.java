@@ -30,7 +30,9 @@ import org.jspecify.annotations.Nullable;
  * <h2>Lifecycle</h2>
  *
  * <p>Projects are created when a user starts new translation work and persist until explicitly
- * deleted. The {@code createdAt} timestamp is set automatically on first persist.
+ * deleted. The {@code createdAt} timestamp is set automatically on first persist. The {@code
+ * createdByUserId} tracks the user who created the project, obtained from the authentication
+ * context.
  *
  * @see ProjectRepository
  * @see ProjectSpecifications
@@ -44,14 +46,18 @@ public class Project {
   @Column(nullable = false)
   private String name;
 
+  @Column(name = "created_by_user_id", nullable = false)
+  private UUID createdByUserId;
+
   @Column(name = "created_at")
   private @Nullable Instant createdAt;
 
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected Project() {}
 
-  public Project(String name) {
+  public Project(String name, UUID createdByUserId) {
     this.name = name;
+    this.createdByUserId = createdByUserId;
   }
 
   public UUID getId() {
@@ -60,6 +66,10 @@ public class Project {
 
   public String getName() {
     return name;
+  }
+
+  public UUID getCreatedByUserId() {
+    return createdByUserId;
   }
 
   public @Nullable Instant getCreatedAt() {
@@ -73,3 +83,4 @@ public class Project {
     }
   }
 }
+

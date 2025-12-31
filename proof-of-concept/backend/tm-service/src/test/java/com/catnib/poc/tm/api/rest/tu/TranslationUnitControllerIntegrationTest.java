@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.web.ErrorResponse;
+import com.catnib.poc.common.UserIds;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -79,7 +80,7 @@ class TranslationUnitControllerIntegrationTest {
     tuRepository.deleteAll();
     tmRepository.deleteAll();
 
-    testTm = new TranslationMemory("Test TM", "en-US", Set.of("ko-KR", "ja-JP"));
+    testTm = new TranslationMemory("Test TM", "en-US", Set.of("ko-KR", "ja-JP"), UserIds.SYSTEM);
     testTm = tmRepository.save(testTm);
   }
 
@@ -183,10 +184,14 @@ class TranslationUnitControllerIntegrationTest {
   @Test
   @DisplayName("PATCH /translation-units/{id} should update single TU")
   void shouldUpdateSingleTU() {
-    TranslationUnit tu =
-        tuRepository.save(
-            new TranslationUnit(
-                testTm, "en-US", "Original", Set.of(new TranslationUnitVariant("ko-KR", "원래"))));
+    var existingTu =
+        new TranslationUnit(
+            testTm,
+            "en-US",
+            "Original",
+            Set.of(new TranslationUnitVariant("ko-KR", "원래")),
+            UserIds.SYSTEM);
+    tuRepository.save(existingTu);
 
     String json =
         """
@@ -204,7 +209,7 @@ class TranslationUnitControllerIntegrationTest {
             request,
             TranslationUnitSummary.class,
             testTm.getId(),
-            tu.getId());
+            existingTu.getId());
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(response.getBody()).isNotNull();
@@ -217,7 +222,7 @@ class TranslationUnitControllerIntegrationTest {
     TranslationUnit tu =
         tuRepository.save(
             new TranslationUnit(
-                testTm, "en-US", "ToDelete", Set.of(new TranslationUnitVariant("ko-KR", "삭제"))));
+                testTm, "en-US", "ToDelete", Set.of(new TranslationUnitVariant("ko-KR", "삭제")), UserIds.SYSTEM));
 
     restTemplate.delete(
         "/api/translation-memories/{tmId}/translation-units/{tuId}", testTm.getId(), tu.getId());

@@ -1,0 +1,8 @@
+ALTER TABLE translation_memories
+ADD COLUMN created_by_user_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';
+ALTER TABLE translation_memories
+ALTER COLUMN created_by_user_id DROP DEFAULT;
+ALTER TABLE translation_units
+ADD COLUMN created_by_user_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';
+ALTER TABLE translation_units
+ALTER COLUMN created_by_user_id DROP DEFAULT;

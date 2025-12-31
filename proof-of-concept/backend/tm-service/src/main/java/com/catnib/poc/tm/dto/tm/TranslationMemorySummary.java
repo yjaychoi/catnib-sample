@@ -27,6 +27,10 @@ public record TranslationMemorySummary(
             example = "[\"ko-KR\", \"ja-JP\"]")
         Set<String> targetLangs,
     @Schema(
+            description = "User ID of the TM creator",
+            example = "00000000-0000-0000-0000-000000000001")
+        UUID createdByUserId,
+    @Schema(
             description = "When the translation memory was created",
             example = "2024-01-15T10:30:00Z")
         @Nullable Instant createdAt) {
@@ -38,6 +42,8 @@ public record TranslationMemorySummary(
         entity.getName(),
         entity.getSourceLang(),
         entity.getTargetLangs(),
+        entity.getCreatedByUserId(),
         entity.getCreatedAt());
   }
 }
+

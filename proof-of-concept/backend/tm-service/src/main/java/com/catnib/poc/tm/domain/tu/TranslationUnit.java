@@ -30,6 +30,11 @@ import org.jspecify.annotations.Nullable;
  * This model is intended for the proof-of-concept stage only. A pivot-based model would treat all
  * language segments as equivalent rather than having a designated "source".
  *
+ * <h2>Ownership</h2>
+ *
+ * <p>The {@code createdByUserId} field tracks the user who created this translation unit, obtained
+ * from the authentication context.
+ *
  * @see TranslationMemory
  * @see TranslationUnitVariant
  */
@@ -53,6 +58,9 @@ public class TranslationUnit {
   @CollectionTable(name = "translation_unit_variants", joinColumns = @JoinColumn(name = "tu_id"))
   private Set<TranslationUnitVariant> variants = new HashSet<>();
 
+  @Column(name = "created_by_user_id", nullable = false)
+  private UUID createdByUserId;
+
   @Column(name = "created_at")
   private @Nullable Instant createdAt;
 
@@ -63,11 +71,13 @@ public class TranslationUnit {
       TranslationMemory translationMemory,
       String sourceLang,
       String sourceSeg,
-      Set<TranslationUnitVariant> variants) {
+      Set<TranslationUnitVariant> variants,
+      UUID createdByUserId) {
     this.translationMemory = translationMemory;
     this.sourceLang = sourceLang;
     this.sourceSeg = sourceSeg;
     this.variants = new HashSet<>(variants);
+    this.createdByUserId = createdByUserId;
   }
 
   public UUID getId() {
@@ -98,6 +108,10 @@ public class TranslationUnit {
     this.variants = new HashSet<>(variants);
   }
 
+  public UUID getCreatedByUserId() {
+    return createdByUserId;
+  }
+
   public @Nullable Instant getCreatedAt() {
     return createdAt;
   }
@@ -109,3 +123,4 @@ public class TranslationUnit {
     }
   }
 }
+

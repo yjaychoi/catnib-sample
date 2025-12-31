@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.usecase.tu;
 
+import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -100,6 +101,7 @@ public class CreateTranslationUnits {
         input.variants().stream()
             .map(v -> new TranslationUnitVariant(v.targetLang(), v.targetSeg()))
             .collect(Collectors.toSet());
-    return new TranslationUnit(tm, input.sourceLang(), input.sourceSeg(), variants);
+    // TODO: Replace with authenticated user ID from security context
+    return new TranslationUnit(tm, input.sourceLang(), input.sourceSeg(), variants, UserIds.SYSTEM);
   }
 }

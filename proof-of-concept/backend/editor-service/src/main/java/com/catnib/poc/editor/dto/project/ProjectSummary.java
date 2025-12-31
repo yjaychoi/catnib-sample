@@ -18,11 +18,17 @@ public record ProjectSummary(
             example = "550e8400-e29b-41d4-a716-446655440000")
         UUID id,
     @Schema(description = "Name of the project", example = "My Translation Project") String name,
+    @Schema(
+            description = "User ID of the project creator",
+            example = "00000000-0000-0000-0000-000000000001")
+        UUID createdByUserId,
     @Schema(description = "When the project was created", example = "2024-01-15T10:30:00Z")
         @Nullable Instant createdAt) {
 
   /** Creates a summary from a domain entity. */
   public static ProjectSummary from(Project entity) {
-    return new ProjectSummary(entity.getId(), entity.getName(), entity.getCreatedAt());
+    return new ProjectSummary(
+        entity.getId(), entity.getName(), entity.getCreatedByUserId(), entity.getCreatedAt());
   }
 }
+

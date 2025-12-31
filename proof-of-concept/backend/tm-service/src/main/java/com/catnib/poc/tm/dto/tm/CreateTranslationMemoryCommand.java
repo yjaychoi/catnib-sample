@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Command for creating a new translation memory.
@@ -32,7 +33,8 @@ public record CreateTranslationMemoryCommand(
         Set<@NotBlank @Size(max = 12) @Bcp47LanguageCode String> targetLangs) {
 
   /** Converts this command to a domain entity. */
-  public TranslationMemory toEntity() {
-    return new TranslationMemory(name, sourceLang, targetLangs);
+  public TranslationMemory toEntity(UUID createdByUserId) {
+    return new TranslationMemory(name, sourceLang, targetLangs, createdByUserId);
   }
 }
+
