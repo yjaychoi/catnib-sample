@@ -31,7 +31,7 @@ import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
-import com.catnib.poc.common.tenant.TenantIdentifierResolver;
+import com.catnib.poc.common.jpa.TenantIdentifierResolver;
 
 /**
  * SQLite-specific implementation of {@link TranslationUnitRepository}.

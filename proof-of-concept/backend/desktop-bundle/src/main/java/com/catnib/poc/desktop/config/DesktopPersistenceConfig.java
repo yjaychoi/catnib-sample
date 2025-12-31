@@ -1,6 +1,6 @@
 package com.catnib.poc.desktop.config;
 
-import com.catnib.poc.common.tenant.TenantIdentifierResolver;
+import com.catnib.poc.common.jpa.TenantIdentifierResolver;
 import jakarta.persistence.EntityManager;
 import java.util.HashMap;
 import java.util.List;

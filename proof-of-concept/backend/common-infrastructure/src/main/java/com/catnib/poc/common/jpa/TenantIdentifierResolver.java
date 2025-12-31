@@ -1,4 +1,4 @@
-package com.catnib.poc.common.tenant;
+package com.catnib.poc.common.jpa;
 
 import com.catnib.poc.common.TenantIds;
 import java.util.Map;
@@ -10,6 +10,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Resolves the current tenant identifier for Hibernate's discriminator-column multi-tenancy.
+ *
+ * <p>TODO: Replace ThreadLocal-based implementation with Spring Security integration once
+ * authentication is implemented. The tenant ID should be extracted from JWT claims.
  *
  * <p>This resolver provides the tenant ID that Hibernate uses for:
  *

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.tenant.TenantIdentifierResolver;
+import com.catnib.poc.common.jpa.TenantIdentifierResolver;
 import com.catnib.poc.desktop.DesktopBundleApplication;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;

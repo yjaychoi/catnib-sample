@@ -29,7 +29,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import com.catnib.poc.common.tenant.TenantIdentifierResolver;
+import com.catnib.poc.common.jpa.TenantIdentifierResolver;
 
 /**
  * PostgreSQL-specific implementation of {@link TranslationUnitRepository}.
