@@ -217,10 +217,12 @@ Even when an entity doesn't need custom optimized methods yet, we **still create
 
 ### Conditional Activation
 
-- `@Conditional(SaasCondition.class)` → Activates when profile is NOT `desktop`
-- `@Conditional(DesktopCondition.class)` → Activates when profile IS `desktop`
+| Condition | Profile | Deployment |
+|-----------|---------|------------|
+| `@Conditional(DesktopCondition.class)` | `desktop` | Single JAR via `desktop-bundle`, offline desktop app |
+| `@Conditional(SaasCondition.class)` | any non-`desktop` | Distributed deployment, one JVM per service |
 
-Only one implementation is active at runtime based on the Spring profile.
+Only one implementation is active at runtime.
 
 ### Desktop Bundle: Multi-Persistence-Unit Configuration
 
@@ -416,41 +418,18 @@ The desktop bundle uses a custom `TransactionAttributeSource` that determines th
 
 This means SQLite repositories should still have explicit class-level annotations (for clarity and inheritance), but use cases can use plain `@Transactional`.
 
-### When @Transactional is NOT needed
-
-- **Use cases that only delegate** to a single repository method without additional logic
-
-### Transaction Propagation
-
-The default `REQUIRED` propagation is correct for most use cases. If a use case calls another use case, they will share the same transaction.
+> [!NOTE]
+> `@Transactional` is NOT needed for use cases that only delegate to a single repository method. Default `REQUIRED` propagation causes nested use cases to share the same transaction.
 
 ---
 
-## Multi-Tenancy with Hibernate @TenantId
+## BaseEntity Features
 
-> [!CAUTION]
-> **Native SQL queries do NOT get automatic tenant filtering.**
-> 
-> JPA/JPQL queries automatically include `WHERE tenant_id = ?` via Hibernate's `@TenantId`. But `JdbcTemplate` queries bypass Hibernate entirely—you MUST add explicit `AND tenant_id = ?` clauses to every native SQL query.
+All entities extend `BaseEntity` to inherit auditing, multi-tenancy, and optimistic locking. See [Flyway Migration Standards](#flyway-migration-standards) for required database columns.
 
-### Native SQL: Correct vs Incorrect
+### Multi-Tenancy (@TenantId)
 
-**INCORRECT** (data leak vulnerability):
-```java
-String sql = "SELECT * FROM translation_units WHERE tm_id = ?";
-jdbc.queryForList(sql, tmId);  // ❌ Returns ALL tenants' data
-```
-
-**CORRECT** (explicit tenant filter):
-```java
-UUID tenantId = tenantResolver.getCurrentTenant();
-String sql = "SELECT * FROM translation_units WHERE tm_id = ? AND tenant_id = ?";
-jdbc.queryForList(sql, tmId, tenantId);  // ✓ Filtered by tenant
-```
-
-### Repository Pattern
-
-Native SQL repositories must inject `TenantIdentifierResolver`:
+Hibernate's `@TenantId` automatically filters all JPA/JPQL queries by `tenant_id`. Native SQL repositories must inject `TenantIdentifierResolver` and add explicit `AND tenant_id = ?` clauses.
 
 ```java
 public PostgresEntityRepository(
@@ -461,94 +440,43 @@ public PostgresEntityRepository(
 }
 ```
 
-For comprehensive multi-tenancy documentation, see [README.md](proof-of-concept/README.md#multi-tenancy-with-tenantid).
+For comprehensive documentation, see [README.md](proof-of-concept/README.md#multi-tenancy-with-tenantid).
 
 > [!CAUTION]
-> **Manual EntityManagerFactory Configuration**
->
-> If you create a `LocalContainerEntityManagerFactoryBean` manually (like in `desktop-bundle` for multi-datasource support), you **MUST** explicitly register the `TenantIdentifierResolver` in the JPA properties.
->
+> **Desktop Bundle Only**: `DesktopPersistenceConfig` creates `LocalContainerEntityManagerFactoryBean` manually for multi-datasource support. It **MUST** register `TenantIdentifierResolver`:
 > ```java
 > props.put(AvailableSettings.MULTI_TENANT_IDENTIFIER_RESOLVER, tenantResolver);
 > ```
->
-> Spring Boot auto-configuration handles this automatically, but manual configurations bypass it.
 
----
+### JPA Auditing
 
-## JPA Auditing
-
-All entities automatically track creation/modification timestamps and users via Spring Data JPA Auditing.
-
-### Standard Entity Pattern
-Extend `BaseEntity` to inherit `id`, `createdAt`, `updatedAt`, `createdByUserId`, `updatedByUserId`, and `tenantId`.
-
-```java
-@Entity
-@Table(name = "projects")
-@EntityListeners(AuditingEntityListener.class) // Required for auditing to fire
-public class Project extends BaseEntity {
-    
-    // BaseEntity provides @Id id, audit fields, and @TenantId
-    
-    @Column(nullable = false)
-    private String name;
-
-    @SuppressWarnings("NullAway.Init") 
-    protected Project() { 
-        // Required by JPA.
-        // BaseEntity's no-arg constructor handles base field initialization suppression.
-    }
-
-    public Project(String name) {
-        this.name = name;
-        // Do NOT set createdAt/createdByUserId here - auditing handles it
-    }
-}
-```
-
-### Automatic Fields
-| Field | Column | Populated By | Value |
-|-------|--------|--------------|-------|
-| `createdAt` | `created_at` | `@CreatedDate` | `Instant.now()` |
-| `updatedAt` | `updated_at` | `@LastModifiedDate` | `Instant.now()` |
-| `createdByUserId` | `created_by_user_id` | `@CreatedBy` | `AuditorAware.getCurrentAuditor()` |
-| `updatedByUserId` | `updated_by_user_id` | `@LastModifiedBy` | `AuditorAware.getCurrentAuditor()` |
+Spring Data JPA Auditing populates `createdAt`, `updatedAt`, `createdByUserId`, `updatedByUserId` automatically via `@CreatedDate`, `@LastModifiedDate`, `@CreatedBy`, `@LastModifiedBy`.
 
 > [!NOTE]
-> Currently, `MockAuditorAware` provides a hardcoded `UserIds.DEFAULT_USER` (or `SYSTEM` for background tasks). This will be replaced by a real security context integration in Phase 1.
+> Currently, `MockAuditorAware` provides hardcoded `UserIds.DEFAULT_USER`. Phase 1 will integrate Spring Security.
 
-### Pitfalls & Gotchas
+**SQLite Gotcha**: Timestamps have second-level precision. Reload entity from DB before asserting equality, or use 1-second tolerance.
 
-#### 1. SQLite Timestamp Precision
-SQLite stores timestamps with second-level precision by default (unless configured otherwise), while Java uses nanoseconds.
-**Impact**: In tests, `saved.getUpdatedAt()` (nanos) might not equal `repository.findById(id).getUpdatedAt()` (seconds).
-**Fix**: When asserting timestamps in SQLite tests, reload the entity from the DB to align precision, or verify with a tolerance (e.g. 1 second).
+### Optimistic Locking (@Version)
 
-#### 2. Manual EntityManager Configuration
-If you manually configure `LocalContainerEntityManagerFactoryBean` (like in `DesktopPersistenceConfig`), you **MUST** ensure the `AuditingEntityListener` can find the `AuditingHandler` bean. This usually works automatically if the `AuditorAware` bean (`com.catnib.poc.common`) is scanned.
+Hibernate checks `version` on update and throws `ObjectOptimisticLockingFailureException` on conflict.
 
-#### 3. Native SQL Bypasses Auditing
-Just like multi-tenancy filters, native SQL (`jdbcTemplate.update(...)`) **bypasses** JPA Auditing. You must manually set `updated_at` and `updated_by_user_id` in your SQL statements if updating via JDBC.
+### Native SQL Caveats
 
----
-
-## Optimistic Locking
-
-All entities support optimistic locking to prevent lost updates in concurrent scenarios. This is handled by the `@Version` field in `BaseEntity`.
-
-### Usage
-- **JPA**: Automatic. Hibernate checks the version on update and throws `ObjectOptimisticLockingFailureException` if it has changed.
-- **Native SQL**: **MANUAL**. You must manually increment the version and check it in the WHERE clause.
+> [!CAUTION]
+> Native SQL (`JdbcTemplate`) **bypasses** all BaseEntity features:
+> - **Multi-tenancy**: Add `AND tenant_id = ?`
+> - **Auditing**: Set `updated_at`, `updated_by_user_id`
+> - **Optimistic locking**: Include `version = version + 1` in SET and `AND version = ?` in WHERE
 
 **Native SQL Update Example:**
 ```java
 String sql = """
     UPDATE projects 
     SET name = ?, updated_at = ?, version = version + 1 
-    WHERE id = ? AND version = ?
+    WHERE id = ? AND version = ? AND tenant_id = ?
     """;
-int updated = jdbc.update(sql, newName, Instant.now(), id, currentVersion);
+int updated = jdbc.update(sql, newName, Instant.now(), id, currentVersion, tenantId);
 
 if (updated == 0) {
     throw new ObjectOptimisticLockingFailureException(Project.class, id);
