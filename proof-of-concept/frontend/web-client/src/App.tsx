@@ -59,10 +59,10 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Empty deps - run only on mount
 
-  const projects = projectsResponse?.data ?? [];
+  const projects = projectsResponse?.data?.items ?? [];
   const grpcMessage = grpcResponse?.data?.message ?? "";
   const lastEvent = lastEventResponse?.data ?? {};
-  const translationMemories = tmsResponse?.data ?? [];
+  const translationMemories = tmsResponse?.data?.items ?? [];
 
   return (
     <div className="app">
@@ -93,7 +93,7 @@ function App() {
           <ul>
             {translationMemories.map((tm) => (
               <li key={tm.id}>
-                {tm.name} ({tm.sourceLang} → {tm.targetLang})
+                {tm.name} ({tm.sourceLang} → {tm.targetLangs?.join(", ")})
               </li>
             ))}
           </ul>
