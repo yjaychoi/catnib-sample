@@ -1,7 +1,8 @@
-package com.catnib.poc.common.event;
+package com.catnib.poc.desktop.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.event.DomainEvent;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;

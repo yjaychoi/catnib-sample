@@ -1,6 +1,8 @@
-package com.catnib.poc.common.event;
+package com.catnib.poc.desktop.event;
 
 import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.event.DomainEvent;
+import com.catnib.poc.common.event.EventBus;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
