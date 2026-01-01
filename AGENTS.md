@@ -1,8 +1,31 @@
 # Agent Coding Standards & Reference Guide
 
+> [!CAUTION]
+> **MANDATORY**: When making changes that affect patterns, conventions, or standards documented here, you **MUST** update this file. No exceptions. Outdated documentation causes cascading errors.
+
+## Document Overview
+
 Coding conventions, patterns, and reference documentation for AI agents working on this codebase.
 
 **Stack**: Java 25, Spring Boot 4, PostgreSQL (SaaS), SQLite (Desktop)
+
+### Table of Contents
+
+| Section | Purpose |
+|---------|--------|
+| [Javadoc Standards](#javadoc-standards) | What to document, templates, OpenAPI annotations |
+| [Gradle Dependencies](#gradle-dependencies) | Module hierarchy, transitive deps, what NOT to add |
+| [Database-Agnostic Repository Pattern](#database-agnostic-repository-pattern) | PostgreSQL/SQLite dual implementations |
+| [JDBC Security Guidelines](#jdbc-security-guidelines) | Parameterized queries, SearchClause pattern |
+| [Transaction Guidelines](#transaction-guidelines) | Use case transactions, desktop bundle resolution |
+| [BaseEntity Features](#baseentity-features) | Multi-tenancy, auditing, optimistic locking |
+| [Flyway Migration Standards](#flyway-migration-standards) | Required columns, PostgreSQL/SQLite templates |
+| [DTO Naming Standard](#dto-naming-standard) | Command/Query/Ref/Summary/Details conventions |
+| [JSpecify Null-Safety](#jspecify-null-safety-spring-framework-7--boot-4) | Non-null by default, @Nullable usage |
+| [Quick Targets](#quick-targets) | Common file locations |
+| [Spring Boot 4.0 vs 3.x](#spring-boot-40-vs-3x) | API changes, migration notes |
+| [Spring Framework 7.0 highlights](#spring-framework-70-vs-6x-highlights) | New features, breaking changes |
+| [Java 25 vs Java 21](#java-25-vs-java-21) | Language features, concurrency, tooling |
 
 ---
 
@@ -125,6 +148,31 @@ When working on this codebase:
 - Test classes (use descriptive test method names instead)
 - Auto-generated code
 - Simple delegating methods
+
+---
+
+## Gradle Dependencies
+
+Before adding a dependency to a submodule, check if it's already exposed via `api` in an upstream module:
+
+| Module | Exposes via `api` |
+|--------|-------------------|
+| `common-infrastructure` | JPA, Flyway, JDBC, Web, Validation, Actuator, Swagger, OpenAPI |
+| `contracts` | gRPC stubs (`grpc-protobuf`, `grpc-stub`), transports (`grpc-netty`, `grpc-inprocess`) |
+
+> [!CAUTION]
+> Do **NOT** add these dependencies directly to consumer modules (`editor-service`, `tm-service`, `desktop-bundle`). They are available transitively.
+
+**Module Hierarchy:**
+```
+common-infrastructure (foundation)
+     ↓ implementation
+editor-service / tm-service
+     ↓ implementation (also depends on contracts)
+contracts (gRPC API + transports)
+     ↓ implementation
+desktop-bundle (aggregator)
+```
 
 ---
 
@@ -1135,11 +1183,3 @@ java -XX:StartFlightRecording=duration=60s,filename=app.jfr -jar app.jar
 - Observability stack is OpenTelemetry-first; ensure collectors/agents accept OTLP.
 - Build pipelines: use Gradle/Maven wrappers compatible with Boot 4; base images must ship JDK 25.
 
----
-
-## How to Use This File
-
-1. **Before modifying code**: Read relevant sections (e.g., repository pattern for persistence, DTO standards for API changes)
-2. **Java preview features**: Enable with `--enable-preview` in compiler and runtime; pin to JDK minor that supports it
-3. **Spring Boot 4 modules**: Consult Spring Boot 4.0 release notes for starter/module names; boundaries changed from Boot 3.x
-4. **Database-specific code**: Follow the repository pattern—always create both PostgreSQL and SQLite implementations

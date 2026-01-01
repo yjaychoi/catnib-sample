@@ -1,13 +1,5 @@
 plugins {
     id 'org.springframework.boot'
-    id 'io.spring.dependency-management'
-    id 'java'
-}
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
-    }
 }
 
 springBoot {
@@ -18,21 +10,11 @@ dependencies {
     implementation project(':common-infrastructure')
     implementation project(':editor-service')
     implementation project(':tm-service')
-    implementation 'org.springframework.boot:spring-boot-autoconfigure'
-    implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-    implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.xerial:sqlite-jdbc'
-    implementation 'io.grpc:grpc-inprocess'
-    implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${rootProject.versions.springdoc}"
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.4.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-}
-
-test {
-    useJUnitPlatform()
 }
 
 bootJar {

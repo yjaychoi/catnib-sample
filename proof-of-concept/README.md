@@ -416,6 +416,57 @@ proof-of-concept/
 
 ---
 
+## Module Dependencies
+
+### Dependency Hierarchy
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                       DEPENDENCY FLOW                           │
+│                                                                 │
+│  common-infrastructure ◄─────┐                                  │
+│  (Spring Boot foundation)    │                                  │
+│                              │ implementation                   │
+│  contracts ◄─────────────────┼─────────────┐                    │
+│  (gRPC stubs + transports)   │             │                    │
+│                              │             │ implementation     │
+│  editor-service ◄────────────┼─────────────┤                    │
+│  tm-service ◄────────────────┘             │                    │
+│                                            │                    │
+│  desktop-bundle ◄──────────────────────────┘                    │
+│  (Aggregates all for single JVM)                                │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Centralized Dependencies
+
+Dependencies are centralized in upstream modules to avoid redundancy:
+
+| Module | Exposes via `api` | Reason |
+|--------|-------------------|--------|
+| `common-infrastructure` | JPA, Flyway, JDBC, Web, Validation, Actuator, OpenAPI | Foundation for all services |
+| `contracts` | gRPC stubs, `grpc-netty`, `grpc-inprocess` | All consumers need both network and in-process transports |
+
+### Why gRPC Transports in Contracts?
+
+All gRPC consumers run in **both** deployment modes:
+- **SaaS**: Network transport via `grpc-netty`
+- **Desktop**: In-process transport via `grpc-inprocess`
+
+Centralizing in `contracts` eliminates duplicate declarations in `editor-service` and `tm-service`.
+
+### Module Responsibility
+
+| Module | Purpose |
+|--------|---------|
+| `common-infrastructure` | Shared utilities, JPA config, event bus, exceptions |
+| `contracts` | gRPC proto definitions + generated Java stubs |
+| `editor-service` | Project management, event publishing |
+| `tm-service` | Translation memory storage, gRPC server |
+| `desktop-bundle` | Aggregator for single-JVM desktop deployment |
+
+---
+
 ## Getting Started
 
 ### Prerequisites
