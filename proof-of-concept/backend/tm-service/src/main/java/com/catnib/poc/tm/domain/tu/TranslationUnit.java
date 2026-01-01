@@ -104,4 +104,3 @@ public class TranslationUnit extends BaseEntity {
     this.variants = new HashSet<>(variants);
   }
 }
-

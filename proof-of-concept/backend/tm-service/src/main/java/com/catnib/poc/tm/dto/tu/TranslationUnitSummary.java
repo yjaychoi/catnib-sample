@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
-
 /**
  * Summary view of a translation unit for API responses.
  *
@@ -35,7 +34,9 @@ public record TranslationUnitSummary(
         UUID updatedByUserId,
     @Schema(description = "When the translation unit was created", example = "2024-01-15T10:30:00Z")
         Instant createdAt,
-    @Schema(description = "When the translation unit was last updated", example = "2024-01-16T14:45:00Z")
+    @Schema(
+            description = "When the translation unit was last updated",
+            example = "2024-01-16T14:45:00Z")
         Instant updatedAt) {
 
   /** Creates a summary from a domain entity. */
@@ -52,4 +53,3 @@ public record TranslationUnitSummary(
         entity.getUpdatedAt());
   }
 }
-

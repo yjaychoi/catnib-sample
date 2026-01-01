@@ -2,6 +2,7 @@ package com.catnib.poc.tm.infrastructure.persistence.postgresql;
 
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.jdbc.RowValueExtractor;
+import com.catnib.poc.common.jpa.TenantIdentifierResolver;
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.pagination.SortDirection;
@@ -29,7 +30,6 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import com.catnib.poc.common.jpa.TenantIdentifierResolver;
 
 /**
  * PostgreSQL-specific implementation of {@link TranslationUnitRepository}.
@@ -86,7 +86,8 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
 
     // Separate count query - MUST include tenant_id filter
     String countSql =
-        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ? AND tu.tenant_id = ?" + searchClause.sql();
+        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ? AND tu.tenant_id = ?"
+            + searchClause.sql();
     List<Object> countParams = new ArrayList<>();
     countParams.add(tmId);
     countParams.add(tenantId);
@@ -116,7 +117,8 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
 
     // 2. Calculate filtered total - MUST include tenant_id filter
     String countSql =
-        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ? AND tu.tenant_id = ?" + filterClause.sql();
+        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ? AND tu.tenant_id = ?"
+            + filterClause.sql();
     List<Object> countParams = new ArrayList<>();
     countParams.add(tmId);
     countParams.add(tenantId);

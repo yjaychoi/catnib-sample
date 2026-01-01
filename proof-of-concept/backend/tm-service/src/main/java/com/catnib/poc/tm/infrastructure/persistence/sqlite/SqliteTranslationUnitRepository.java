@@ -2,6 +2,7 @@ package com.catnib.poc.tm.infrastructure.persistence.sqlite;
 
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.jdbc.RowValueExtractor;
+import com.catnib.poc.common.jpa.TenantIdentifierResolver;
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.pagination.SortDirection;
@@ -31,7 +32,6 @@ import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
-import com.catnib.poc.common.jpa.TenantIdentifierResolver;
 
 /**
  * SQLite-specific implementation of {@link TranslationUnitRepository}.
@@ -82,7 +82,15 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
         ORDER BY tu.%s %s, tu.id %s
         LIMIT %d OFFSET %d
         """
-            .formatted(tmIdHex, tenantIdHex, searchClause.sql(), sortColumn, sortDir, sortDir, limit, offset);
+            .formatted(
+                tmIdHex,
+                tenantIdHex,
+                searchClause.sql(),
+                sortColumn,
+                sortDir,
+                sortDir,
+                limit,
+                offset);
 
     List<Map<String, @Nullable Object>> rows =
         jdbc.queryForList(itemsSql, searchClause.params().toArray());
@@ -165,7 +173,13 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
         SELECT rn FROM numbered WHERE 1=1%s
         """
             .formatted(
-                sortColumn, sortDir, sortDir, tmIdHex, tenantIdHex, filterClause.sql(), searchClause.sql());
+                sortColumn,
+                sortDir,
+                sortDir,
+                tmIdHex,
+                tenantIdHex,
+                filterClause.sql(),
+                searchClause.sql());
 
     List<Object> allParams = new ArrayList<>();
     allParams.addAll(filterClause.params());
@@ -313,7 +327,8 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
               UUID createdByUserId =
                   RowValueExtractor.requireUuidFromBytes(row, "created_by_user_id");
               Instant createdAt = RowValueExtractor.requireInstant(row, "created_at");
-              UUID updatedByUserId = RowValueExtractor.requireUuidFromBytes(row, "updated_by_user_id");
+              UUID updatedByUserId =
+                  RowValueExtractor.requireUuidFromBytes(row, "updated_by_user_id");
               Instant updatedAt = RowValueExtractor.requireInstant(row, "updated_at");
               return new TranslationUnitSummary(
                   id,

@@ -7,8 +7,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 /**
  * Base class for Editor Service integration tests using a shared PostgreSQL container.
  *
- * <p>Implements the Singleton Container pattern to avoid restarting the database
- * between test classes.
+ * <p>Implements the Singleton Container pattern to avoid restarting the database between test
+ * classes.
  */
 public abstract class AbstractEditorPostgresTest {
 

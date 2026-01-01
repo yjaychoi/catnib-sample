@@ -1,6 +1,5 @@
 package com.catnib.poc.tm.infrastructure.seed;
 
-
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -59,4 +58,3 @@ class TranslationUnitDataInitializer {
     };
   }
 }
-

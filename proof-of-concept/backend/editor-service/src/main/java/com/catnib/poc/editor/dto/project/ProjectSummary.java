@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
 
-
 /**
  * Summary view of a project for API responses.
  *
@@ -42,4 +41,3 @@ public record ProjectSummary(
         entity.getUpdatedAt());
   }
 }
-

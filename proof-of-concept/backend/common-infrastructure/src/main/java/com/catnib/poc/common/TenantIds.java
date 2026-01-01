@@ -19,9 +19,9 @@ public final class TenantIds {
   /**
    * Represents an unknown or unassigned tenant.
    *
-   * <p>This ID corresponds to the default value used in database migrations
-   * ({@code 00000000-0000-0000-0000-000000000000}). Data with this tenant ID indicates a migration
-   * issue or uninitialized state.
+   * <p>This ID corresponds to the default value used in database migrations ({@code
+   * 00000000-0000-0000-0000-000000000000}). Data with this tenant ID indicates a migration issue or
+   * uninitialized state.
    */
   public static final UUID UNKNOWN = UUID.fromString("00000000-0000-0000-0000-000000000000");
 
@@ -36,9 +36,9 @@ public final class TenantIds {
   /**
    * Default tenant ID for desktop/offline deployments.
    *
-   * <p>Desktop deployments operate in single-tenant mode. All entities created in desktop mode
-   * use this fixed tenant ID. This enables potential future sync with SaaS by providing a
-   * consistent tenant identifier.
+   * <p>Desktop deployments operate in single-tenant mode. All entities created in desktop mode use
+   * this fixed tenant ID. This enables potential future sync with SaaS by providing a consistent
+   * tenant identifier.
    */
   public static final UUID DEFAULT_TENANT = UUID.fromString("00000000-0000-0000-0000-000000000002");
 

@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
-
 /**
  * Summary view of a translation memory for API responses.
  *
@@ -56,4 +55,3 @@ public record TranslationMemorySummary(
         entity.getUpdatedAt());
   }
 }
-

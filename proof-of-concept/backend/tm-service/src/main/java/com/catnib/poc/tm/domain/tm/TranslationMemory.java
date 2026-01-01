@@ -91,4 +91,3 @@ public class TranslationMemory extends BaseEntity {
     return Set.copyOf(targetLangs);
   }
 }
-

@@ -16,7 +16,8 @@ public final class UserIds {
   /**
    * Represents an unknown or unauthenticated user.
    *
-   * <p>This ID corresponds to the default value used in the database (`00000000-0000-0000-0000-000000000000`).
+   * <p>This ID corresponds to the default value used in the database
+   * (`00000000-0000-0000-0000-000000000000`).
    */
   public static final UUID UNKNOWN = UUID.fromString("00000000-0000-0000-0000-000000000000");
 

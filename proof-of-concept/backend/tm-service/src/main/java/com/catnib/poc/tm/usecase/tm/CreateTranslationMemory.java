@@ -1,6 +1,5 @@
 package com.catnib.poc.tm.usecase.tm;
 
-
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tm.CreateTranslationMemoryCommand;

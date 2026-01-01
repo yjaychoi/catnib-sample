@@ -36,8 +36,8 @@ import org.springframework.stereotype.Component;
  *
  * <h2>Important Limitations</h2>
  *
- * <p><strong>Native SQL queries do NOT get automatic tenant filtering.</strong> All
- * {@code JdbcTemplate} queries must include explicit {@code AND tenant_id = ?} clauses. This is a
+ * <p><strong>Native SQL queries do NOT get automatic tenant filtering.</strong> All {@code
+ * JdbcTemplate} queries must include explicit {@code AND tenant_id = ?} clauses. This is a
  * Hibernate limitation—only JPA Criteria, JPQL, and EntityManager operations receive automatic
  * filtering.
  *

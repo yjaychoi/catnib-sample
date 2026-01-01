@@ -3,7 +3,6 @@ package com.catnib.poc.desktop.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
-
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.search.SearchMode;
 import com.catnib.poc.desktop.DesktopBundleApplication;

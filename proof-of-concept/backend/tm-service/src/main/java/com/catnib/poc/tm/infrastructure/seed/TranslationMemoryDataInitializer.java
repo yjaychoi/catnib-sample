@@ -1,6 +1,5 @@
 package com.catnib.poc.tm.infrastructure.seed;
 
-
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import java.util.List;
@@ -19,10 +18,8 @@ class TranslationMemoryDataInitializer {
       if (repository.count() == 0) {
         repository.saveAll(
             List.of(
-                new TranslationMemory(
-                    "Product Manual", "en-US", Set.of("es", "fr")),
-                new TranslationMemory(
-                    "UI Strings", "en-US", Set.of("ja", "ko"))));
+                new TranslationMemory("Product Manual", "en-US", Set.of("es", "fr")),
+                new TranslationMemory("UI Strings", "en-US", Set.of("ja", "ko"))));
       }
     };
   }

@@ -17,6 +17,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
  * Base entity for all domain objects, providing standard audit fields and multi-tenancy support.
  *
  * <p>Includes:
+ *
  * <ul>
  *   <li>Multi-tenancy via {@link TenantId}
  *   <li>Audit timestamps via {@link CreatedDate} and {@link LastModifiedDate}

@@ -106,7 +106,7 @@ class SqliteJpaAuditTest {
 
     // Verify Created Fields
     assertThat(saved.getCreatedAt()).isNotNull();
-    assertThat(saved.getCreatedByUserId()).isEqualTo(UserIds.DEFAULT_USER); 
+    assertThat(saved.getCreatedByUserId()).isEqualTo(UserIds.DEFAULT_USER);
 
     // Verify Updated Fields
     assertThat(saved.getUpdatedAt()).isNotNull();

@@ -99,7 +99,8 @@ public class UpdateTranslationUnits {
     if (update.variants() != null) {
       // Validate target languages
       for (VariantInput v : update.variants()) {
-        String normalized = Locale.forLanguageTag(v.targetLang()).toLanguageTag().toLowerCase(Locale.ROOT);
+        String normalized =
+            Locale.forLanguageTag(v.targetLang()).toLanguageTag().toLowerCase(Locale.ROOT);
         if (!tmTargets.contains(normalized)) {
           throw new InvalidLanguageCodeException(
               "targetLang", v.targetLang(), "not configured in TM");
@@ -111,7 +112,7 @@ public class UpdateTranslationUnits {
               .map(v -> new TranslationUnitVariant(v.targetLang(), v.targetSeg()))
               .collect(Collectors.toSet());
     }
-    
+
     tu.update(newSourceSeg, newVariants);
   }
 }

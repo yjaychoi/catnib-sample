@@ -96,7 +96,7 @@ class PostgresJpaAuditTest extends AbstractEditorPostgresTest {
 
     // 3. Verify
     assertThat(updated.getName()).isEqualTo("Updated Name");
-    
+
     // Created fields should NOT change
     assertThat(updated.getCreatedAt()).isEqualTo(originalCreatedAt);
     assertThat(updated.getCreatedByUserId()).isEqualTo(UserIds.DEFAULT_USER);

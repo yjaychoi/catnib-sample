@@ -94,7 +94,8 @@ class DesktopPersistenceConfig {
         @Qualifier("editorDataSource") DataSource dataSource,
         Environment environment,
         TenantIdentifierResolver tenantResolver) {
-      return buildEmf("editor", dataSource, environment, List.of("com.catnib.poc.editor"), tenantResolver);
+      return buildEmf(
+          "editor", dataSource, environment, List.of("com.catnib.poc.editor"), tenantResolver);
     }
 
     @Bean
@@ -173,4 +174,3 @@ class DesktopPersistenceConfig {
     return props;
   }
 }
-

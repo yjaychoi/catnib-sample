@@ -1,6 +1,5 @@
 package com.catnib.poc.editor.infrastructure.seed;
 
-
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.util.List;
@@ -17,8 +16,7 @@ class ProjectDataInitializer {
     return args -> {
       if (repository.count() == 0) {
         repository.saveAll(
-            List.of(
-              new Project("Project A"), new Project("Mobile App Localization")));
+            List.of(new Project("Project A"), new Project("Mobile App Localization")));
       }
     };
   }

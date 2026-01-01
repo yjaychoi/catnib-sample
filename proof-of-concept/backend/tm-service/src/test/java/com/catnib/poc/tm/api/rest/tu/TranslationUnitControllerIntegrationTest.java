@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.web.ErrorResponse;
-
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -158,10 +157,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
   void shouldUpdateSingleTU() {
     var existingTu =
         new TranslationUnit(
-            testTm,
-            "en-US",
-            "Origin",
-            Set.of(new TranslationUnitVariant("ko-KR", "원래")));
+            testTm, "en-US", "Origin", Set.of(new TranslationUnitVariant("ko-KR", "원래")));
     tuRepository.save(existingTu);
 
     String json =

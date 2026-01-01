@@ -63,4 +63,3 @@ public class Project extends BaseEntity {
     this.name = name;
   }
 }
-

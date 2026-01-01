@@ -1,6 +1,5 @@
 package com.catnib.poc.tm.usecase.tu;
 
-
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -64,7 +63,8 @@ public class CreateTranslationUnits {
         tm.getTargetLangs().stream()
             .map(lang -> Locale.forLanguageTag(lang).toLanguageTag().toLowerCase(Locale.ROOT))
             .collect(Collectors.toSet());
-    String tmSource = Locale.forLanguageTag(tm.getSourceLang()).toLanguageTag().toLowerCase(Locale.ROOT);
+    String tmSource =
+        Locale.forLanguageTag(tm.getSourceLang()).toLanguageTag().toLowerCase(Locale.ROOT);
 
     List<TranslationUnit> units = new ArrayList<>();
     for (TranslationUnitInput input : command.units()) {
@@ -79,7 +79,8 @@ public class CreateTranslationUnits {
   private void validateLanguages(
       String tmSource, Set<String> tmTargets, TranslationUnitInput input) {
     // Normalize input source language
-    String inputSource = Locale.forLanguageTag(input.sourceLang()).toLanguageTag().toLowerCase(Locale.ROOT);
+    String inputSource =
+        Locale.forLanguageTag(input.sourceLang()).toLanguageTag().toLowerCase(Locale.ROOT);
     if (!inputSource.equals(tmSource)) {
       throw new InvalidLanguageCodeException(
           "sourceLang", input.sourceLang(), "does not match TM source language");

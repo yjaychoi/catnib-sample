@@ -40,7 +40,7 @@ class PostgresOptimisticLockingTest extends AbstractEditorPostgresTest {
 
     // 4. User 2 updates (stale version)
     user2.rename("Updated by User 2");
-    
+
     // 5. User 2 save should fail
     assertThatThrownBy(() -> repository.save(user2))
         .isInstanceOf(ObjectOptimisticLockingFailureException.class);

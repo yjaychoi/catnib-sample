@@ -77,20 +77,11 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
                 "Hello world",
                 Set.of(new TranslationUnitVariant("es", "Hola mundo"))),
             new TranslationUnit(
-                testTm,
-                "en",
-                "Goodbye",
-                Set.of(new TranslationUnitVariant("es", "Adiós"))),
+                testTm, "en", "Goodbye", Set.of(new TranslationUnitVariant("es", "Adiós"))),
             new TranslationUnit(
-                testTm,
-                "en",
-                "Thank you",
-                Set.of(new TranslationUnitVariant("es", "Gracias"))),
+                testTm, "en", "Thank you", Set.of(new TranslationUnitVariant("es", "Gracias"))),
             new TranslationUnit(
-                testTm,
-                "en",
-                "test_value",
-                Set.of(new TranslationUnitVariant("es", "prueba"))),
+                testTm, "en", "test_value", Set.of(new TranslationUnitVariant("es", "prueba"))),
             new TranslationUnit(
                 testTm,
                 "en",

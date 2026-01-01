@@ -1,6 +1,5 @@
 package com.catnib.poc.editor.usecase.project;
 
-
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.project.CreateProjectCommand;
