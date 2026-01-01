@@ -43,3 +43,6 @@ catnib:
       tm-service:
         url: jdbc:sqlite:${user.home}/.catnib-poc/tm.db
         driver-class-name: org.sqlite.JDBC
+  storage:
+    fs:
+      root: ${user.home}/.catnib-poc/blobs

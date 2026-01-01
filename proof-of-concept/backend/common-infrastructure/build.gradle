@@ -1,5 +1,6 @@
 plugins {
     id 'java-library'
+    id 'java-test-fixtures'
 }
 
 dependencies {
@@ -28,9 +29,17 @@ dependencies {
     // Messaging (SaaS only)
     implementation 'org.springframework.boot:spring-boot-starter-kafka'
 
+    // Storage (S3 for SaaS) - versions managed by AWS SDK BOM in root build.gradle
+    implementation 'software.amazon.awssdk:s3'
+    implementation 'software.amazon.awssdk:s3-transfer-manager'
+
     // Test
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.testcontainers:junit-jupiter'
     testImplementation 'org.testcontainers:kafka'
+    testImplementation 'org.testcontainers:localstack'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // TestFixtures need test dependencies
+    testFixturesImplementation 'org.junit.jupiter:junit-jupiter-api'
 }

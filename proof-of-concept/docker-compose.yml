@@ -31,6 +31,36 @@ services:
     volumes:
       - catnib_kafka_data:/var/lib/kafka/data
 
+  localstack:
+    image: localstack/localstack:4.6
+    container_name: catnib-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: s3
+      DEFAULT_REGION: us-east-1
+      EAGER_SERVICE_LOADING: 1
+    volumes:
+      - catnib_localstack_data:/var/lib/localstack
+    healthcheck:
+      test: ["CMD", "awslocal", "s3", "ls"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  localstack-init:
+    image: localstack/localstack:4.6
+    container_name: catnib-localstack-init
+    depends_on:
+      localstack:
+        condition: service_healthy
+    environment:
+      AWS_ENDPOINT_URL: http://localstack:4566
+    entrypoint:
+      ["awslocal", "s3", "mb", "s3://catnib-blobs", "--endpoint-url", "http://localstack:4566"]
+    restart: "no"
+
 volumes:
   catnib_pg_data:
   catnib_kafka_data:
+  catnib_localstack_data:

@@ -31,6 +31,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **Dual-frontend deployment works** — React app runs in both browser and Electron
 - ✅ **Orval code generation works** — Type-safe React Query clients generated from OpenAPI specs
 - ✅ **Offset-based pagination works** — Position-aware pagination with total count for virtualized table frameworks
+- ✅ **Blob storage abstraction works** — S3 for SaaS (presigned URLs, multipart), filesystem for desktop (atomic writes, file:// URLs)
 
 ### Production Roadmap
 
@@ -149,6 +150,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities; single-entity endpoints delegate internally
 20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations (PostgreSQL `~`/`pg_trgm`, SQLite FTS5/`sqlean`)
 21. **Search Query Validation** — `@ValidSearchQuery` validates regex patterns at the controller layer before database execution
+22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, file:// URLs) implementations
 
 ---
 
@@ -173,6 +175,24 @@ proof-of-concept/
 │   │   │   │   ├── EventBus.java                    # Interface
 │   │   │   │   ├── InMemoryEventBus.java            # @Conditional(DesktopCondition.class)
 │   │   │   │   └── KafkaEventBus.java               # @Conditional(SaasCondition.class)
+│   │   │   ├── storage/
+│   │   │   │   ├── BlobStore.java                   # Storage interface
+│   │   │   │   ├── model/                            # Data types
+│   │   │   │   │   ├── BlobKey.java, BlobMetadata.java
+│   │   │   │   │   ├── WriteSource.java, ReadHandle.java
+│   │   │   │   │   ├── MultipartUpload.java, PartETag.java
+│   │   │   │   │   ├── PresignedPart.java, ListResult.java
+│   │   │   │   ├── exception/                        # Exception hierarchy
+│   │   │   │   │   ├── StorageException.java
+│   │   │   │   │   ├── BlobNotFoundException.java
+│   │   │   │   │   ├── BlobAlreadyExistsException.java
+│   │   │   │   │   ├── EtagMismatchException.java
+│   │   │   │   │   ├── StorageAccessDeniedException.java
+│   │   │   │   │   └── TransientStorageException.java
+│   │   │   │   └── s3/
+│   │   │   │       ├── S3BlobStore.java             # @Conditional(SaasCondition.class)
+│   │   │   │       ├── S3StorageProperties.java
+│   │   │   │       └── S3ClientConfig.java
 │   │   │   ├── grpc/
 │   │   │   │   └── GrpcServerNames.java             # In-process server names
 │   │   │   ├── exception/
@@ -374,6 +394,9 @@ proof-of-concept/
 │       │       ├── DesktopPersistenceConfig.java    # Dual EMF setup
 │       │       ├── DesktopTransactionAttributeSourceConfig.java  # Multi-TM resolution
 │       │       └── SqleanRegexLoader.java           # SQLite regex extension
+│       ├── src/main/java/.../storage/
+│       │   ├── FileSystemBlobStore.java             # @Conditional(DesktopCondition.class)
+│       │   └── FileSystemStorageProperties.java
 │       ├── src/test/java/.../architecture/
 │       │   ├── ModuleDependencyRulesTest.java       # ArchUnit dependency tests
 │       │   └── NullSafetyConfigurationTest.java    # JSpecify validation
@@ -407,7 +430,7 @@ proof-of-concept/
 │       ├── electron-builder.yml      # Packaging config
 │       └── package.json
 │
-├── docker-compose.yml                # PostgreSQL + Kafka
+├── docker-compose.yml                # PostgreSQL + Kafka + LocalStack
 ├── BUILD_STEPS.md                    # Build instructions
 ├── ISSUES.md                         # Known issues
 ├── VSCODE_DEBUGGING.md               # VS Code debugging guide
@@ -1001,6 +1024,181 @@ class DesktopPersistenceConfig {
 >
 > Additionally, `EntityManager` beans are created using `SharedEntityManagerCreator` to ensure they participate in these managed transactions.
 
+### Blob Storage (`common-infrastructure` + `desktop-bundle`)
+
+The storage abstraction provides profile-specific blob/object storage:
+- **S3BlobStore** for SaaS mode (AWS SDK v2 + LocalStack)
+- **FileSystemBlobStore** for Desktop mode (atomic writes + file:// URLs)
+
+#### BlobStore Interface
+
+All storage operations use the `BlobStore` interface with cross-backend semantics:
+
+```java
+public interface BlobStore {
+  // Core operations
+  void put(BlobKey key, WriteSource source, BlobMetadata metadata);
+  ReadHandle get(BlobKey key);
+  BlobMetadata head(BlobKey key);
+  void delete(BlobKey key);
+  boolean exists(BlobKey key);
+  
+  // Presigned URLs (all client transfers)
+  URL presignGet(BlobKey key, Duration ttl);
+  URL presignPut(BlobKey key, Duration ttl, String contentType, long contentLength);
+  
+  // Multipart uploads (large files)
+  MultipartUpload initiateMultipartUpload(BlobKey key, BlobMetadata metadata);
+  PartETag uploadPart(MultipartUpload upload, int partNumber, WriteSource source);
+  void completeMultipartUpload(MultipartUpload upload, List<PartETag> parts);
+  void abortMultipartUpload(MultipartUpload upload);
+  PresignedPart presignUploadPart(MultipartUpload upload, int partNumber, Duration ttl);
+  
+  // Ranged reads
+  ReadHandle getRange(BlobKey key, long offset, long length);
+  
+  // Conditional writes
+  void putIfAbsent(BlobKey key, WriteSource source, BlobMetadata metadata);
+  void putIfMatch(BlobKey key, WriteSource source, BlobMetadata metadata, String expectedEtag);
+  
+  // List by prefix
+  ListResult list(String prefix, int pageSize, @Nullable String continuationToken);
+}
+```
+
+#### Key Features
+
+| Feature | Description | Use Case |
+|---------|-------------|----------|
+| **Presigned URLs** | Client uploads/downloads directly to storage | React SPA / Electron file transfers |
+| **Multipart Uploads** | Large file uploads (5MB+ per part for S3) | Document imports, TM exports |
+| **Ranged Reads** | Partial content retrieval | Streaming large files |
+| **Conditional Writes** | Optimistic concurrency (putIfAbsent, putIfMatch) | Prevent overwrite conflicts |
+| **List by Prefix** | Paginated listing | Admin cleanup, browse blobs by tenant |
+
+#### Supporting Types
+
+All data types are in the `com.catnib.poc.common.storage.model` package:
+
+```java
+// Opaque key with path traversal protection
+public record BlobKey(String value) {}  // e.g., "tenants/{id}/imports/{uuid}"
+
+// Cross-backend metadata
+public record BlobMetadata(
+    long size,
+    @Nullable String contentType,
+    Instant lastModified,
+    @Nullable String etag
+) {}
+
+// Retryable write sources
+public sealed interface WriteSource permits FromPath, FromBytes, FromStream {
+  long contentLength();  // Required for multipart/retry
+  InputStream openStream() throws IOException;
+}
+
+// Streaming read with metadata
+public interface ReadHandle extends AutoCloseable {
+  InputStream asInputStream();
+  BlobMetadata metadata();
+}
+```
+
+#### S3BlobStore (SaaS Mode)
+
+**Implementation:** `com.catnib.poc.common.storage.s3.S3BlobStore`  
+**Discovery:** Component scanning finds `S3ClientConfig` (annotated with `@Configuration` + `@Conditional(SaasCondition.class)`) when scanning `com.catnib.poc.common`
+
+**Features:**
+- AWS SDK v2 (S3Client + S3Presigner)
+- LocalStack support (endpoint override, force path-style access)
+- Multipart uploads with 5MB minimum part size
+- Range reads via HTTP Range header
+- Conditional writes via S3 preconditions (IfNoneMatch, IfMatch)
+
+**Configuration (`application.yml`):**
+```yaml
+catnib:
+  storage:
+    s3:
+      bucket-name: catnib-blobs
+      endpoint: http://localhost:4566  # LocalStack
+      region: us-east-1
+```
+
+**Example Usage:**
+```java
+@Autowired BlobStore storage;
+
+// Server-side upload
+byte[] content = Files.readAllBytes(importedFile);
+BlobKey key = BlobKey.of("tenants/123/imports/" + UUID.randomUUID());
+storage.put(key, new WriteSource.FromBytes(content), 
+    BlobMetadata.of(content.length, "application/xliff+xml"));
+
+// Client-side presigned upload (for React/Electron)
+URL uploadUrl = storage.presignPut(key, Duration.ofMinutes(15), 
+    "application/xliff+xml", fileSize);
+// Return URL to frontend for direct S3 upload
+```
+
+#### FileSystemBlobStore (Desktop Mode)
+
+**Implementation:** `com.catnib.poc.desktop.storage.FileSystemBlobStore`
+
+**Features:**
+- Atomic writes (temp file → fsync → atomic move)
+- Storage root: `~/.catnib-poc/blobs/`
+- Presigned URLs return `file://` URLs for Electron
+- In-memory multipart tracking with file concatenation
+- ETags via MD5 hash (fallback to size-mtime)
+
+**Configuration (`application.yml`):**
+```yaml
+catnib:
+  storage:
+    fs:
+      root: ${user.home}/.catnib-poc/blobs
+```
+
+**Directory Structure:**
+```
+~/.catnib-poc/
+├── blobs/
+│   ├── tenants/
+│   │   └── {tenantId}/
+│   │       └── imports/
+│   │           └── {uuid}
+│   ├── .tmp/          # Temporary files during writes
+│   └── .multipart/    # Multipart upload staging
+├── editor.db
+└── tm.db
+```
+
+#### Exception Hierarchy
+
+All exceptions are in the `com.catnib.poc.common.storage.exception` package:
+
+```java
+StorageException                    // Base exception
+├── BlobNotFoundException           // 404 - blob not found
+├── BlobAlreadyExistsException      // putIfAbsent failed
+├── EtagMismatchException           // putIfMatch failed
+├── StorageAccessDeniedException    // Permission denied
+└── TransientStorageException       // Retryable failures
+```
+
+#### Prohibited Patterns
+
+> [!CAUTION]
+> The following operations are **not supported** by the BlobStore interface:
+> - **move/rename** — Use copy+delete or immutable keys with DB pointers
+> - **directory creation** — Keys are opaque, not file paths
+> - **recursive delete** — Use DB as index, delete by key
+> - **file locks** — Not supported by S3
+> - **append/random writes** — S3 is immutable; rewrite entire object
+
 ---
 
 ## Frontend Applications
@@ -1130,6 +1328,10 @@ docker compose -f proof-of-concept/docker-compose.yml down
 |---------|-------|------|-------------|
 | PostgreSQL | `postgres:18.1` | 5432 | `catnib` / `secret` |
 | Kafka | `apache/kafka:4.1.1` | 29092 | — |
+| LocalStack | `localstack/localstack:4.6` | 4566 | — |
+
+> [!NOTE]
+> **LocalStack** provides a local S3 service for SaaS mode testing. The `catnib-blobs` bucket is automatically created on startup via the `localstack-init` service defined in `docker-compose.yml`.
 
 #### Database Connection
 

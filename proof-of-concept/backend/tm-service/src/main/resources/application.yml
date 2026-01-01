@@ -42,3 +42,10 @@ server:
 
 grpc:
   port: 50051
+
+catnib:
+  storage:
+    s3:
+      bucket-name: catnib-blobs
+      endpoint: http://localhost:4566
+      region: us-east-1

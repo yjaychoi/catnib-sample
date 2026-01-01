@@ -1,0 +1,78 @@
+package com.catnib.poc.common.storage.s3;
+
+import com.catnib.poc.common.storage.BlobStore;
+import com.catnib.poc.common.storage.BlobStoreContractTest;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.testcontainers.containers.localstack.LocalStackContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+
+/**
+ * Integration tests for S3BlobStore using LocalStack.
+ *
+ * <p>Extends BlobStoreContractTest to verify all contract requirements.
+ */
+@Testcontainers
+class S3BlobStoreIntegrationTest extends BlobStoreContractTest {
+
+  private static final String BUCKET_NAME = "test-bucket";
+
+  @Container
+  private static final LocalStackContainer localstack =
+      new LocalStackContainer(DockerImageName.parse("localstack/localstack:4.6"))
+          .withServices(LocalStackContainer.Service.S3);
+
+  private static S3Client s3Client;
+  private static S3Presigner s3Presigner;
+
+  @BeforeAll
+  static void setUp() {
+    var credentials =
+        AwsBasicCredentials.create(localstack.getAccessKey(), localstack.getSecretKey());
+    var credentialsProvider = StaticCredentialsProvider.create(credentials);
+
+    s3Client =
+        S3Client.builder()
+            .endpointOverride(localstack.getEndpoint())
+            .credentialsProvider(credentialsProvider)
+            .region(Region.of(localstack.getRegion()))
+            .forcePathStyle(true)
+            .build();
+
+    s3Presigner =
+        S3Presigner.builder()
+            .endpointOverride(localstack.getEndpoint())
+            .credentialsProvider(credentialsProvider)
+            .region(Region.of(localstack.getRegion()))
+            .build();
+
+    // Create bucket
+    s3Client.createBucket(CreateBucketRequest.builder().bucket(BUCKET_NAME).build());
+  }
+
+  @AfterAll
+  static void tearDown() {
+    if (s3Presigner != null) {
+      s3Presigner.close();
+    }
+    if (s3Client != null) {
+      s3Client.close();
+    }
+  }
+
+  @Override
+  protected BlobStore createBlobStore() {
+    var properties =
+        new S3StorageProperties(
+            BUCKET_NAME, localstack.getEndpoint().toString(), localstack.getRegion());
+    return new S3BlobStore(s3Client, s3Presigner, properties);
+  }
+}
