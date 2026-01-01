@@ -11,6 +11,7 @@ dependencies {
     implementation project(':editor-service')
     implementation project(':tm-service')
     implementation 'org.xerial:sqlite-jdbc'
+
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.4.1'

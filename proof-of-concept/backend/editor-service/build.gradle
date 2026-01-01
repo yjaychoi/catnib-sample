@@ -10,7 +10,6 @@ dependencies {
     implementation project(':common-infrastructure')
     implementation project(':contracts')
     runtimeOnly 'org.postgresql:postgresql'
-    runtimeOnly 'org.xerial:sqlite-jdbc'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
