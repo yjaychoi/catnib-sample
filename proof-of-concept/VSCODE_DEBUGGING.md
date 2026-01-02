@@ -62,9 +62,10 @@ All tasks are defined in `.vscode/tasks.json`.
 
 | Task | Description |
 |------|-------------|
-| `PoC: Docker Compose (Postgres + Kafka)` | Start PostgreSQL and Kafka containers |
+| `PoC: Docker Compose (Postgres + Kafka)` | Start PostgreSQL, Kafka, and LocalStack containers |
 | `PoC: Docker Logs (Postgres)` | Tail PostgreSQL container logs |
 | `PoC: Docker Logs (Kafka)` | Tail Kafka container logs |
+| `PoC: Docker Logs (LocalStack)` | Tail LocalStack container logs (S3 service) |
 
 ### Backend Build Tasks
 

@@ -271,10 +271,50 @@ public class FileSystemBlobStore implements BlobStore {
   @Override
   public void putIfAbsent(BlobKey key, WriteSource source, BlobMetadata metadata) {
     Path target = resolvePath(key);
-    if (Files.exists(target)) {
-      throw new BlobAlreadyExistsException(key);
+    Path tempFile = tempDir.resolve(UUID.randomUUID().toString());
+    try {
+      Files.createDirectories(target.getParent());
+
+      // Write to temp file first
+      try (InputStream is = source.openStream();
+          OutputStream os = Files.newOutputStream(tempFile, StandardOpenOption.CREATE_NEW)) {
+        is.transferTo(os);
+      }
+
+      // Fsync for durability
+      try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.WRITE)) {
+        channel.force(true);
+      }
+
+      // Use hardlink which is atomic and fails if target exists.
+      // Then delete temp file. If hardlink fails with UnsupportedOperationException,
+      // fall back to check-then-move (small race window acceptable for desktop/single-user).
+      try {
+        Files.createLink(target, tempFile);
+        Files.delete(tempFile);
+      } catch (UnsupportedOperationException e) {
+        // Hardlinks not supported, fall back to check-then-move
+        if (Files.exists(target)) {
+          throw new BlobAlreadyExistsException(key);
+        }
+        Files.move(
+            tempFile, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      } catch (java.nio.file.FileAlreadyExistsException e) {
+        throw new BlobAlreadyExistsException(key);
+      }
+    } catch (BlobAlreadyExistsException e) {
+      try {
+        Files.deleteIfExists(tempFile);
+      } catch (IOException ignored) {
+      }
+      throw e;
+    } catch (IOException e) {
+      try {
+        Files.deleteIfExists(tempFile);
+      } catch (IOException ignored) {
+      }
+      throw new StorageException("Failed to write blob", e);
     }
-    writeAtomically(target, source);
   }
 
   @Override
@@ -363,16 +403,31 @@ public class FileSystemBlobStore implements BlobStore {
   private String computeEtag(Path path) {
     try {
       MessageDigest md = MessageDigest.getInstance("MD5");
-      byte[] hash = md.digest(Files.readAllBytes(path));
-      return "\"" + HexFormat.of().formatHex(hash) + "\"";
+      // Stream the file to avoid loading entire content into memory
+      try (InputStream is = Files.newInputStream(path)) {
+        byte[] buffer = new byte[8192];
+        int bytesRead;
+        while ((bytesRead = is.read(buffer)) != -1) {
+          md.update(buffer, 0, bytesRead);
+        }
+      }
+      return "\"" + HexFormat.of().formatHex(md.digest()) + "\"";
     } catch (NoSuchAlgorithmException | IOException e) {
       // Return a fallback etag based on size and mtime
-      try {
-        BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
-        return "\"" + attrs.size() + "-" + attrs.lastModifiedTime().toMillis() + "\"";
-      } catch (IOException ex) {
-        return "\"unknown\"";
-      }
+      return computeFastEtag(path);
+    }
+  }
+
+  /**
+   * Compute a fast ETag based on file size and modification time. Used when MD5 is not available or
+   * when we need to avoid reading the file.
+   */
+  private String computeFastEtag(Path path) {
+    try {
+      BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
+      return "\"" + attrs.size() + "-" + attrs.lastModifiedTime().toMillis() + "\"";
+    } catch (IOException e) {
+      return "\"unknown\"";
     }
   }
 
@@ -398,21 +453,15 @@ public class FileSystemBlobStore implements BlobStore {
     private final BlobMetadata metadata;
 
     FileReadHandle(Path path) throws IOException {
-      this.inputStream = Files.newInputStream(path);
       BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
       String contentType = Files.probeContentType(path);
-
-      // Compute etag
-      String etag;
-      try {
-        MessageDigest md = MessageDigest.getInstance("MD5");
-        byte[] hash = md.digest(Files.readAllBytes(path));
-        etag = "\"" + HexFormat.of().formatHex(hash) + "\"";
-      } catch (NoSuchAlgorithmException e) {
-        etag = "\"" + attrs.size() + "-" + attrs.lastModifiedTime().toMillis() + "\"";
-      }
+      // Use fast size+mtime etag to avoid reading file content twice.
+      // The InputStream will be used for reading - we shouldn't also read for MD5.
+      String etag = "\"" + attrs.size() + "-" + attrs.lastModifiedTime().toMillis() + "\"";
       this.metadata =
           new BlobMetadata(attrs.size(), contentType, attrs.lastModifiedTime().toInstant(), etag);
+      // Open stream AFTER metadata is computed (no double-read)
+      this.inputStream = Files.newInputStream(path);
     }
 
     @Override

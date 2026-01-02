@@ -180,11 +180,11 @@ This matches S3's "eventual consistency with strong read-after-write for new obj
 | Backend | putIfAbsent | putIfMatch |
 |---------|-------------|------------|
 | **S3** | `IfNoneMatch: "*"` | `IfMatch: <etag>` |
-| **Filesystem** | `Files.exists()` check + `CREATE_NEW` flag | MD5 comparison before write |
+| **Filesystem** | `Files.createLink()` (atomic hardlink, fails if target exists) | Size+mtime ETag comparison before write |
 
 **Why different implementations:**
 - S3 has native precondition support (HTTP 412 on failure)
-- Filesystem requires manual check-then-write (race condition window exists but acceptable for desktop single-user)
+- Filesystem uses atomic hardlinks which fail with `FileAlreadyExistsException` if target exists (fallback to check-then-move if hardlinks unsupported)
 
 **Exception mapping:** Both backends throw `BlobAlreadyExistsException` / `EtagMismatchException` on failure, hiding implementation details.
 

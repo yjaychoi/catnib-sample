@@ -1152,7 +1152,7 @@ URL uploadUrl = storage.presignPut(key, Duration.ofMinutes(15),
 - Storage root: `~/.catnib-poc/blobs/`
 - Presigned URLs return `file://` URLs for Electron
 - In-memory multipart tracking with file concatenation
-- ETags via MD5 hash (fallback to size-mtime)
+- ETags via streaming MD5 for `head()`/conditional writes; fast size-mtime for `get()` to avoid double-read
 
 **Configuration (`application.yml`):**
 ```yaml

@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** Configuration for S3 client beans in SaaS mode. */
@@ -39,9 +40,11 @@ public class S3ClientConfig {
             .region(Region.of(properties.region()))
             .credentialsProvider(DefaultCredentialsProvider.create());
 
-    // LocalStack support
+    // LocalStack support: use path-style access and custom endpoint
     if (properties.endpoint() != null) {
-      builder.endpointOverride(URI.create(properties.endpoint()));
+      builder
+          .endpointOverride(URI.create(properties.endpoint()))
+          .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build());
     }
 
     return builder.build();

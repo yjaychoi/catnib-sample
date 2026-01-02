@@ -144,9 +144,9 @@ cd proof-of-concept/backend
 
 ---
 
-## Infrastructure (PostgreSQL + Kafka)
+## Infrastructure (PostgreSQL + Kafka + LocalStack)
 
-Required for SaaS mode only. Desktop mode uses embedded SQLite and in-memory event bus.
+Required for SaaS mode only. Desktop mode uses embedded SQLite, in-memory event bus, and filesystem storage.
 
 ### Start Infrastructure
 
@@ -160,12 +160,18 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 |---------|------|------|-------------|
 | PostgreSQL | localhost | 5432 | `catnib` / `secret` |
 | Kafka | localhost | 29092 | — |
+| LocalStack (S3) | localhost | 4566 | — |
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
+
+**S3 Endpoint:** `http://localhost:4566` (LocalStack provides S3-compatible API)
 
 **Docker Images:**
 - PostgreSQL: `postgres:18.1`
 - Kafka: `apache/kafka:4.1.1` (KRaft mode, no Zookeeper)
+- LocalStack: `localstack/localstack:4.6`
+
+> **Note:** The `catnib-blobs` S3 bucket is automatically created on startup via the `localstack-init` service in `docker-compose.yml`.
 
 ### View Logs
 
@@ -176,6 +182,7 @@ docker compose -f proof-of-concept/docker-compose.yml logs -f
 # Specific service
 docker compose -f proof-of-concept/docker-compose.yml logs -f postgres
 docker compose -f proof-of-concept/docker-compose.yml logs -f kafka
+docker compose -f proof-of-concept/docker-compose.yml logs -f localstack
 ```
 
 ### Stop Infrastructure

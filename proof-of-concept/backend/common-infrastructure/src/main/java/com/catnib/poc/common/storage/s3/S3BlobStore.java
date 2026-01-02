@@ -5,7 +5,9 @@ import com.catnib.poc.common.storage.BlobStore;
 import com.catnib.poc.common.storage.exception.BlobAlreadyExistsException;
 import com.catnib.poc.common.storage.exception.BlobNotFoundException;
 import com.catnib.poc.common.storage.exception.EtagMismatchException;
+import com.catnib.poc.common.storage.exception.StorageAccessDeniedException;
 import com.catnib.poc.common.storage.exception.StorageException;
+import com.catnib.poc.common.storage.exception.TransientStorageException;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.model.BlobMetadata;
 import com.catnib.poc.common.storage.model.ListResult;
@@ -349,7 +351,12 @@ public class S3BlobStore implements BlobStore {
   }
 
   private StorageException mapS3Exception(BlobKey key, S3Exception e) {
-    return new StorageException("S3 error for " + key.value() + ": " + e.getMessage(), e);
+    return switch (e.statusCode()) {
+      case 403 -> new StorageAccessDeniedException("Access denied for " + key.value(), e);
+      case 500, 502, 503, 504 ->
+          new TransientStorageException("Transient S3 error for " + key.value(), e);
+      default -> new StorageException("S3 error for " + key.value() + ": " + e.getMessage(), e);
+    };
   }
 
   /** ReadHandle implementation for S3 responses. */
