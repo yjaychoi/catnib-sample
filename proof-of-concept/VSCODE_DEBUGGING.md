@@ -62,10 +62,11 @@ All tasks are defined in `.vscode/tasks.json`.
 
 | Task | Description |
 |------|-------------|
-| `PoC: Docker Compose (Postgres + Kafka)` | Start PostgreSQL, Kafka, and LocalStack containers |
+| `PoC: Start Infrastructure` | Start PostgreSQL, Kafka, LocalStack, and Redis containers |
 | `PoC: Docker Logs (Postgres)` | Tail PostgreSQL container logs |
 | `PoC: Docker Logs (Kafka)` | Tail Kafka container logs |
 | `PoC: Docker Logs (LocalStack)` | Tail LocalStack container logs (S3 service) |
+| `PoC: Docker Logs (Redis)` | Tail Redis container logs (cache service) |
 
 ### Backend Build Tasks
 
@@ -151,7 +152,7 @@ For testing the distributed microservices architecture.
 #### Step-by-Step Launch Order
 
 1. **Start infrastructure:**
-   - Run task: `PoC: Docker Compose (Postgres + Kafka)`
+   - Run task: `PoC: Start Infrastructure`
    - Wait for containers to be healthy (check with `docker compose ps`)
 
 2. **Start TM Service first (gRPC server):**
@@ -366,6 +367,8 @@ You can run and debug specific tests directly from VS Code.
 |--------|------------|------|-------------|
 | **Common** | `InMemoryEventBusTest` | Unit | Verifies synchronous event delivery for desktop |
 | **Common** | `KafkaEventBusIntegrationTest` | Integration | Tests Kafka pub/sub using Testcontainers |
+| **Common** | `RedisCacheStoreIntegrationTest` | Integration | Tests Redis cache using Testcontainers (`redis:8.4.0`) |
+| **Common** | `S3BlobStoreIntegrationTest` | Integration | Tests S3 blob store using Testcontainers (LocalStack) |
 | **Common** | `GlobalExceptionHandlerTest` | WebMvc | Tests error response structure (validation, 404s) |
 | **Common** | `GlobalErrorResponseOpenApiCustomizerTest` | Unit | Ensures all exceptions with ERROR_CODE have OpenAPI examples |
 | **Common** | `ProfileConditionsTest` | Unit | Verifies `@Conditional` logic for profile selection |
@@ -380,6 +383,8 @@ You can run and debug specific tests directly from VS Code.
 | **TM** | `TranslationUnitRepositoryIntegrationTest` | Integration | PostgreSQL repository with search modes (Testcontainers) |
 | **TM** | `TranslationUnitControllerIntegrationTest` | Integration | Full CRUD HTTP tests |
 | **Desktop** | `DesktopGrpcIntegrationTest` | Integration | **Critical:** Verifies in-process gRPC + dual SQLite DBs |
+| **Desktop** | `CaffeineCacheStoreTest` | Unit | Tests Caffeine cache with loop-based bulk operations |
+| **Desktop** | `FileSystemBlobStoreTest` | Unit | Tests local filesystem blob storage |
 | **Desktop** | `SqliteTranslationUnitRepositoryTest` | Integration | SQLite repository with FTS5 and regex |
 | **Desktop** | `ModuleDependencyRulesTest` | ArchUnit | Enforces strict module boundaries |
 | **Desktop** | `NullSafetyConfigurationTest` | ArchUnit | Verifies JSpecify null-safety annotation usage |
@@ -509,14 +514,14 @@ The desktop bundle uses a custom `DesktopTransactionAttributeSourceConfig` to re
 
 ### Full SaaS Experience (Microservices)
 ```
-1. Task → PoC: Docker Compose (Postgres + Kafka)
+1. Task → PoC: Start Infrastructure
 2. F5 → PoC: Full Stack (SaaS)
 3. Wait for Chrome to open
 ```
 
 ### SaaS Integration Testing (Manual Control)
 ```
-1. Task → PoC: Docker Compose (Postgres + Kafka)
+1. Task → PoC: Start Infrastructure
 2. F5 → PoC: TM Service (SaaS)    # Start first (gRPC server)
 3. F5 → PoC: Editor Service (SaaS) # Start second (gRPC client)
 4. Task → PoC: Vite (web-client)   # Generates clients, starts Vite

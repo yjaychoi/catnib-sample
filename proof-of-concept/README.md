@@ -787,6 +787,165 @@ Entities use a `@Version` field for optimistic locking.
 >
 > Native `JdbcTemplate` updates bypass optimistic locking checks. You must manually include `version = version + 1` in the SET clause and `AND version = ?` in the WHERE clause, then verify that the update count is 1. If 0, throw `ObjectOptimisticLockingFailureException`.
 
+#### Cache Abstraction (`CacheStore`)
+
+The `CacheStore` interface provides a unified caching API with profile-specific implementations:
+
+**Interface Design**
+
+```java
+public interface CacheStore<V> {
+    // Single-key operations
+    Optional<V> getIfPresent(String key);
+    void put(String key, V value, CacheWriteOptions options);
+    void invalidate(String key);
+
+    // Bulk operations (MGET/MSET for Redis, loops for Caffeine)
+    Map<String, V> getAllPresent(Collection<String> keys);
+    void putAll(Map<String, V> entries, CacheWriteOptions options);
+    void invalidateAll(Collection<String> keys);
+
+    // Loader operations (compute-if-absent)
+    V get(String key, Function<String, V> loader, CacheWriteOptions options);
+    Map<String, V> getAll(Collection<String> keys, 
+                          Function<Collection<String>, Map<String, V>> loader,
+                          CacheWriteOptions options);
+
+    // Strong-consistency operations (Redis: WAIT command, Caffeine: no-op)
+    void putStrong(String key, V value, CacheWriteOptions options);
+    void putAllStrong(Map<String, V> entries, CacheWriteOptions options);
+    Optional<V> getStrong(String key);
+}
+```
+
+**CacheWriteOptions Record**
+
+```java
+public record CacheWriteOptions(
+    @Nullable Duration ttl,    // Custom TTL (null = use default)
+    boolean cacheNulls         // Whether to cache null/missing values
+) {
+    public static final CacheWriteOptions DEFAULT = new CacheWriteOptions(null, false);
+    public static CacheWriteOptions withTtl(Duration ttl) { ... }
+}
+```
+
+**Implementations**
+
+| Implementation | Profile | Backend | Features |
+|----------------|---------|---------|----------|
+| `RedisCacheStore` | saas | Redis via Lettuce | MGET/MSET bulk ops, UNLINK async delete, WAIT for strong writes, JSON serialization |
+| `CaffeineCacheStore` | desktop | Caffeine in-memory | Local JVM cache, loop-based bulk ops, no network overhead |
+
+**Redis Implementation (`RedisCacheStore`)**
+
+- Uses Spring Boot's auto-configured `LettuceConnectionFactory`
+- Accesses native Lettuce `RedisCommands` for operations not exposed by Spring Cache
+- JSON serialization via Jackson `ObjectMapper`
+- Strong-consistency via `WAIT` command (configurable replicas/timeout)
+- Conditional on both `SaasCondition` and `LettuceConnectionFactory` bean presence
+
+```java
+@Service
+@Conditional(SaasCondition.class)
+@ConditionalOnBean(LettuceConnectionFactory.class)
+```
+
+**Caffeine Implementation (`CaffeineCacheStore`)**
+
+- Uses Caffeine's native `Cache<String, Object>` directly
+- Parses Spring's `spring.cache.caffeine.spec` format
+- Strong-consistency methods delegate to regular methods (in-process cache is inherently consistent)
+- Simple loop-based bulk operations (no network overhead)
+
+**Configuration**
+
+SaaS mode (`application.yml`):
+```yaml
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+catnib:
+  cache:
+    redis:
+      default-ttl: PT1H
+      strong-write-min-replicas: 1
+      strong-write-timeout: PT5S
+```
+
+Desktop mode (`application.yml`):
+```yaml
+spring:
+  cache:
+    type: caffeine
+    cache-names: default
+    caffeine:
+      spec: maximumSize=10000,expireAfterWrite=3600s
+```
+
+**Exception Hierarchy**
+
+| Exception | Cause |
+|-----------|-------|
+| `CacheException` | Base class for all cache errors |
+| `CacheReplicationException` | Redis WAIT command failed to reach required replicas |
+| `CacheSerializationException` | JSON serialization/deserialization failed |
+
+**Usage Pattern**
+
+```java
+@Autowired CacheStore<Object> cacheStore;
+
+// Simple get/put
+Optional<Object> cached = cacheStore.getIfPresent("user:123");
+cacheStore.put("user:123", userDto, CacheWriteOptions.withTtl(Duration.ofMinutes(30)));
+
+// Compute-if-absent with loader
+Object user = cacheStore.get("user:123", 
+    key -> userRepository.findById(key).orElse(null),
+    CacheWriteOptions.DEFAULT);
+
+// Bulk operations
+Map<String, Object> users = cacheStore.getAllPresent(List.of("user:1", "user:2"));
+
+// Strong-consistency write (waits for replica acknowledgment)
+cacheStore.putStrong("session:abc", sessionData, CacheWriteOptions.DEFAULT);
+```
+
+**Important Notes**
+
+> [!WARNING]
+> **Strong-Writes Require Replicas**
+>
+> The `putStrong` and `putAllStrong` methods use Redis `WAIT` command, which requires at least one replica to be configured. With standalone Redis (no replicas), these methods will throw `CacheReplicationException` if `strong-write-min-replicas > 0`. Set to `0` for development with standalone Redis.
+
+> [!NOTE]
+> **Bean Auto-Loading**
+>
+> `RedisCacheStore` is annotated with `@ConditionalOnBean(LettuceConnectionFactory.class)`, so it only loads when Redis is configured. Tests that don't configure Redis will not have a cache bean injected. This is intentional — cache is optional infrastructure.
+
+**Testing**
+
+- `RedisCacheStoreIntegrationTest` — Uses Testcontainers with `redis:8.4.0`
+- `CaffeineCacheStoreTest` — Pure unit tests (no Spring context needed)
+
+**Docker Compose**
+
+Redis 8.4 is included in `docker-compose.yml`:
+```yaml
+redis:
+  image: redis:8.4.0
+  container_name: catnib-redis
+  ports:
+    - "6379:6379"
+  volumes:
+    - catnib_redis_data:/data
+  command: redis-server --appendonly yes
+```
+
 
 ### Editor Service (`editor-service`)
 

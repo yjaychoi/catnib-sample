@@ -6,6 +6,13 @@ spring:
       enabled: true
   profiles:
     active: desktop
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.health.DataRedisHealthContributorAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.health.DataRedisReactiveHealthContributorAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration
   flyway:
     enabled: false # disable Boot auto-run; EarlyFlywayInitializer runs per context below
   jpa:
@@ -20,6 +27,11 @@ spring:
       required: false
       # optional: explicitly list supported versions once v2 exists
       # supported: 1.0,2.0
+  cache:
+    type: caffeine
+    cache-names: default
+    caffeine:
+      spec: maximumSize=10000,expireAfterWrite=3600s
 
 server:
   port: 8085

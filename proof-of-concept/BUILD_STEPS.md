@@ -144,9 +144,9 @@ cd proof-of-concept/backend
 
 ---
 
-## Infrastructure (PostgreSQL + Kafka + LocalStack)
+## Infrastructure (PostgreSQL + Kafka + LocalStack + Redis)
 
-Required for SaaS mode only. Desktop mode uses embedded SQLite, in-memory event bus, and filesystem storage.
+Required for SaaS mode only. Desktop mode uses embedded SQLite, in-memory event bus, filesystem storage, and Caffeine cache.
 
 ### Start Infrastructure
 
@@ -161,15 +161,19 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 | PostgreSQL | localhost | 5432 | `catnib` / `secret` |
 | Kafka | localhost | 29092 | — |
 | LocalStack (S3) | localhost | 4566 | — |
+| Redis | localhost | 6379 | — |
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
 
 **S3 Endpoint:** `http://localhost:4566` (LocalStack provides S3-compatible API)
 
+**Redis Connection:** `localhost:6379` (no password by default)
+
 **Docker Images:**
 - PostgreSQL: `postgres:18.1`
 - Kafka: `apache/kafka:4.1.1` (KRaft mode, no Zookeeper)
 - LocalStack: `localstack/localstack:4.6`
+- Redis: `redis:8.4.0` (with persistence enabled)
 
 > **Note:** The `catnib-blobs` S3 bucket is automatically created on startup via the `localstack-init` service in `docker-compose.yml`.
 
@@ -183,6 +187,7 @@ docker compose -f proof-of-concept/docker-compose.yml logs -f
 docker compose -f proof-of-concept/docker-compose.yml logs -f postgres
 docker compose -f proof-of-concept/docker-compose.yml logs -f kafka
 docker compose -f proof-of-concept/docker-compose.yml logs -f localstack
+docker compose -f proof-of-concept/docker-compose.yml logs -f redis
 ```
 
 ### Stop Infrastructure
@@ -396,9 +401,11 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 
 | Task | Description |
 |------|-------------|
-| `PoC: Docker Compose (Postgres + Kafka)` | Start infrastructure containers |
+| `PoC: Start Infrastructure` | Start infrastructure containers (Postgres, Kafka, LocalStack, Redis) |
 | `PoC: Docker Logs (Postgres)` | Tail PostgreSQL logs |
 | `PoC: Docker Logs (Kafka)` | Tail Kafka logs |
+| `PoC: Docker Logs (LocalStack)` | Tail LocalStack logs |
+| `PoC: Docker Logs (Redis)` | Tail Redis logs |
 
 ### Backend Build Tasks
 

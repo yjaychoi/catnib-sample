@@ -48,6 +48,20 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:8.4.0
+    container_name: catnib-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - catnib_redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   localstack-init:
     image: localstack/localstack:4.6
     container_name: catnib-localstack-init
@@ -64,3 +78,4 @@ volumes:
   catnib_pg_data:
   catnib_kafka_data:
   catnib_localstack_data:
+  catnib_redis_data:

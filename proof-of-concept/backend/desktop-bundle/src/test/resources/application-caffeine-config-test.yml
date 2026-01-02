@@ -1,0 +1,9 @@
+# Test configuration for CaffeineCacheStore config binding verification
+# These specific values are used by CaffeineCacheStoreConfigIntegrationTest
+
+spring:
+  main:
+    banner-mode: off
+  cache:
+    caffeine:
+      spec: maximumSize=42,expireAfterWrite=1800s
