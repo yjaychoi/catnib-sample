@@ -4,15 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.responses.ApiResponse;
-import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.net.URL;
-import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AssignableTypeFilter;
 
 /**
  * Ensures that all custom exceptions with ERROR_CODE have corresponding examples in {@link
@@ -54,48 +54,44 @@ class GlobalErrorResponseOpenApiCustomizerTest {
   private Set<String> findExceptionErrorCodes() throws Exception {
     Set<String> errorCodes = new HashSet<>();
 
-    // Get all classes in the exception package
-    Set<Class<?>> classes = findClassesInPackage(EXCEPTION_PACKAGE);
+    // Get all RuntimeException subclasses in the exception package
+    Set<Class<?>> classes = findExceptionClassesInPackage(EXCEPTION_PACKAGE);
 
     for (Class<?> clazz : classes) {
-      if (RuntimeException.class.isAssignableFrom(clazz)) {
-        try {
-          Field errorCodeField = clazz.getField("ERROR_CODE");
-          if (Modifier.isStatic(errorCodeField.getModifiers())
-              && Modifier.isFinal(errorCodeField.getModifiers())
-              && errorCodeField.getType() == String.class) {
-            String errorCode = (String) errorCodeField.get(null);
-            errorCodes.add(errorCode);
-          }
-        } catch (NoSuchFieldException ignored) {
-          // This exception doesn't have an ERROR_CODE field, skip it
+      try {
+        Field errorCodeField = clazz.getField("ERROR_CODE");
+        if (Modifier.isStatic(errorCodeField.getModifiers())
+            && Modifier.isFinal(errorCodeField.getModifiers())
+            && errorCodeField.getType() == String.class) {
+          String errorCode = (String) errorCodeField.get(null);
+          errorCodes.add(errorCode);
         }
+      } catch (NoSuchFieldException ignored) {
+        // This exception doesn't have an ERROR_CODE field, skip it
       }
     }
 
     return errorCodes;
   }
 
-  /** Finds all classes in the given package using ClassLoader. */
-  private Set<Class<?>> findClassesInPackage(String packageName) throws Exception {
+  /**
+   * Finds all RuntimeException subclasses in the given package using Spring's classpath scanner.
+   *
+   * <p>This approach works with both filesystem classes (IDE) and JAR-packaged classes (Gradle).
+   */
+  private Set<Class<?>> findExceptionClassesInPackage(String packageName)
+      throws ClassNotFoundException {
     Set<Class<?>> classes = new HashSet<>();
-    String path = packageName.replace('.', '/');
 
-    ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
-    Enumeration<URL> resources = classLoader.getResources(path);
+    // Use Spring's classpath scanner - works with both files and JARs
+    ClassPathScanningCandidateComponentProvider scanner =
+        new ClassPathScanningCandidateComponentProvider(false);
+    scanner.addIncludeFilter(new AssignableTypeFilter(RuntimeException.class));
 
-    while (resources.hasMoreElements()) {
-      URL resource = resources.nextElement();
-      File directory = new File(resource.toURI());
-
-      if (directory.exists()) {
-        for (File file : directory.listFiles()) {
-          if (file.getName().endsWith(".class")) {
-            String className =
-                packageName + "." + file.getName().substring(0, file.getName().length() - 6);
-            classes.add(Class.forName(className));
-          }
-        }
+    for (BeanDefinition bd : scanner.findCandidateComponents(packageName)) {
+      String className = bd.getBeanClassName();
+      if (className != null) {
+        classes.add(Class.forName(className));
       }
     }
 
