@@ -62,11 +62,13 @@ All tasks are defined in `.vscode/tasks.json`.
 
 | Task | Description |
 |------|-------------|
-| `PoC: Start Infrastructure` | Start PostgreSQL, Kafka, LocalStack, and Redis containers |
+| `PoC: Start Infrastructure` | Start PostgreSQL, Kafka, LocalStack, and Redis containers (SaaS mode only) |
 | `PoC: Docker Logs (Postgres)` | Tail PostgreSQL container logs |
 | `PoC: Docker Logs (Kafka)` | Tail Kafka container logs |
 | `PoC: Docker Logs (LocalStack)` | Tail LocalStack container logs (S3 service) |
 | `PoC: Docker Logs (Redis)` | Tail Redis container logs (cache service) |
+
+> **Note:** Desktop mode uses embedded SQLite, in-memory event bus, filesystem storage, and Caffeine cache — no Docker infrastructure required.
 
 ### Backend Build Tasks
 
@@ -225,6 +227,36 @@ Browser → Editor:8080/api/grpc/hello → RelayGreetingController → TmGrpcCli
 2. GET http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=test
 3. Observe `ROW_NUMBER()` index calculation
 
+**Cache Store (SaaS - Redis):**
+1. Set breakpoints in `RedisCacheStore.put()`, `getIfPresent()`, or `get()` (with loader)
+2. Observe JSON serialization via `ObjectMapper` and Lettuce Redis commands
+3. For strong-consistency debugging, set breakpoints in `putStrong()` to see `WAIT` command execution
+4. Check `CacheReplicationException` if replicas are not reached
+
+**Cache Store (Desktop - Caffeine):**
+1. Set breakpoints in `CaffeineCacheStore.put()`, `getIfPresent()`, or `get()`
+2. Note: Caffeine uses global TTL from `spring.cache.caffeine.spec`, not per-entry
+3. Strong-consistency methods delegate directly to regular methods (in-JVM cache is inherently consistent)
+
+**Blob Store (SaaS - S3/LocalStack):**
+1. Set breakpoints in `S3BlobStore.put()`, `get()`, or `presignGet()`
+2. Check LocalStack logs: `PoC: Docker Logs (LocalStack)` task
+3. For conditional writes, debug `putIfAbsent()` and `putIfMatch()` for precondition logic
+
+**Blob Store (Desktop - FileSystem):**
+1. Set breakpoints in `FileSystemBlobStore.put()`, `get()`, or `presignGet()`
+2. Check storage root: `~/.catnib-poc/blobs/`
+3. Presigned URLs return `file://` URLs for Electron
+
+**Desktop Bundle Initialization:**
+To debug startup issues in the desktop bundle:
+1. **Data directory creation:** Set breakpoint in `DesktopDataDirInitializer.ensureDataDir()` to verify `~/.catnib-poc/` creation
+2. **Flyway migrations:** Set breakpoint in `DesktopFlywayInitializer.initialize()` to trace per-service migration execution
+3. **SQLite regex extension:** Set breakpoint in `SqleanRegexLoader.getExtensionPath()` to verify native library extraction
+4. **FTS filtering:** Set breakpoint in `FtsFilteringDataSource.invoke()` to trace Hibernate metadata filtering
+5. **Persistence config:** Set breakpoints in `DesktopPersistenceConfig.buildEmf()` to trace dual EMF creation
+6. **Transaction routing:** Set breakpoints in `PackageAwareTransactionAttributeSource.getTransactionAttribute()` to see transaction manager resolution
+
 ---
 
 ## Orval Client Generation
@@ -369,6 +401,7 @@ You can run and debug specific tests directly from VS Code.
 | **Common** | `KafkaEventBusIntegrationTest` | Integration | Tests Kafka pub/sub using Testcontainers |
 | **Common** | `RedisCacheStoreIntegrationTest` | Integration | Tests Redis cache using Testcontainers (`redis:8.4.0`) |
 | **Common** | `S3BlobStoreIntegrationTest` | Integration | Tests S3 blob store using Testcontainers (LocalStack) |
+| **Common** | `BlobStoreContractTest` | TestFixture | Abstract contract test extended by S3 and FileSystem implementations |
 | **Common** | `GlobalExceptionHandlerTest` | WebMvc | Tests error response structure (validation, 404s) |
 | **Common** | `GlobalErrorResponseOpenApiCustomizerTest` | Unit | Ensures all exceptions with ERROR_CODE have OpenAPI examples |
 | **Common** | `ProfileConditionsTest` | Unit | Verifies `@Conditional` logic for profile selection |
@@ -379,13 +412,20 @@ You can run and debug specific tests directly from VS Code.
 | **Editor** | `RelayGreetingTest` | Unit | Tests the Relay Pattern logic |
 | **Editor** | `OpenApiIntegrationTest` | Integration | Verifies OpenAPI spec generation |
 | **Editor** | `PostgresFlywayIntegrationTest` | Integration | Verifies strict separation of Flyway and JPA |
+| **Editor** | `PostgresJpaAuditTest` | Integration | Verifies JPA auditing fields with PostgreSQL (Testcontainers) |
+| **Editor** | `PostgresMultiTenancyTest` | Integration | Verifies Hibernate `@TenantId` filtering with PostgreSQL |
+| **Editor** | `PostgresOptimisticLockingTest` | Integration | Verifies `@Version` optimistic locking with PostgreSQL |
 | **TM** | `HelloGrpcHandlerTest` | Unit | Verifies gRPC server implementation |
 | **TM** | `TranslationUnitRepositoryIntegrationTest` | Integration | PostgreSQL repository with search modes (Testcontainers) |
 | **TM** | `TranslationUnitControllerIntegrationTest` | Integration | Full CRUD HTTP tests |
 | **Desktop** | `DesktopGrpcIntegrationTest` | Integration | **Critical:** Verifies in-process gRPC + dual SQLite DBs |
-| **Desktop** | `CaffeineCacheStoreTest` | Unit | Tests Caffeine cache with loop-based bulk operations |
-| **Desktop** | `FileSystemBlobStoreTest` | Unit | Tests local filesystem blob storage |
-| **Desktop** | `SqliteTranslationUnitRepositoryTest` | Integration | SQLite repository with FTS5 and regex |
+| **Desktop** | `CaffeineCacheStoreTest` | Unit | Tests Caffeine cache with YAML config binding and all cache operations |
+| **Desktop** | `InMemoryEventBusTest` | Unit | Tests synchronous event pub/sub |
+| **Desktop** | `FileSystemBlobStoreTest` | Unit | Tests local filesystem blob storage extending `BlobStoreContractTest` |
+| **Desktop** | `SqliteJpaAuditTest` | Integration | Verifies JPA auditing fields (`createdAt`, `updatedAt`) with SQLite |
+| **Desktop** | `SqliteMultiTenancyTest` | Integration | Verifies Hibernate `@TenantId` filtering with SQLite |
+| **Desktop** | `SqliteOptimisticLockingTest` | Integration | Verifies `@Version` optimistic locking with SQLite |
+| **Desktop** | `SqliteTranslationUnitRepositoryTest` | Integration | Comprehensive FTS5 + regex search mode tests |
 | **Desktop** | `ModuleDependencyRulesTest` | ArchUnit | Enforces strict module boundaries |
 | **Desktop** | `NullSafetyConfigurationTest` | ArchUnit | Verifies JSpecify null-safety annotation usage |
 

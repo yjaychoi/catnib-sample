@@ -151,6 +151,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations (PostgreSQL `~`/`pg_trgm`, SQLite FTS5/`sqlean`)
 21. **Search Query Validation** — `@ValidSearchQuery` validates regex patterns at the controller layer before database execution
 22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, file:// URLs) implementations
+23. **Singleton Container Pattern** — Testcontainers PostgreSQL containers are started once static and shared across test classes (via `AbstractEditorPostgresTest`) for faster integration tests
 
 ---
 
@@ -168,21 +169,52 @@ proof-of-concept/
 │   │   │   ├── ProfileNames.java                    # Constants: DESKTOP, SAAS
 │   │   │   ├── DesktopCondition.java                # @Conditional for desktop profile
 │   │   │   ├── SaasCondition.java                   # @Conditional for saas profile
+│   │   │   ├── TenantIds.java                       # Well-known tenant UUID constants
+│   │   │   ├── UserIds.java                         # Well-known user UUID constants
+│   │   │   ├── cache/
+│   │   │   │   ├── CacheStore.java                  # Cache interface (single/bulk/loader/strong ops)
+│   │   │   │   ├── exception/
+│   │   │   │   │   ├── CacheException.java          # Base cache exception
+│   │   │   │   │   ├── CacheConnectionException.java # Connection failures
+│   │   │   │   │   ├── CacheReplicationException.java # WAIT failed (replicas not reached)
+│   │   │   │   │   └── CacheSerializationException.java # JSON ser/deser errors
+│   │   │   │   ├── model/
+│   │   │   │   │   └── CacheWriteOptions.java       # TTL, cacheNulls options
+│   │   │   │   └── redis/
+│   │   │   │       ├── RedisCacheStore.java         # @Conditional(SaasCondition.class)
+│   │   │   │       └── RedisCacheProperties.java    # defaultTtl, strongWrite* config
 │   │   │   ├── config/
 │   │   │   │   └── CommonInfrastructureAutoConfiguration.java
 │   │   │   ├── event/
 │   │   │   │   ├── DomainEvent.java                 # Event record
 │   │   │   │   ├── EventBus.java                    # Interface
-│   │   │   │   ├── InMemoryEventBus.java            # @Conditional(DesktopCondition.class)
 │   │   │   │   └── KafkaEventBus.java               # @Conditional(SaasCondition.class)
+│   │   │   ├── grpc/
+│   │   │   │   └── GrpcServerNames.java             # In-process server names
+│   │   │   ├── exception/
+│   │   │   │   ├── ResourceNotFoundException.java   # Generic 404 exception
+│   │   │   │   └── InvalidLanguageCodeException.java # BCP 47 validation error
+│   │   │   ├── jdbc/
+│   │   │   │   └── RowValueExtractor.java           # Typed value extraction from row maps
+│   │   │   ├── jpa/
+│   │   │   │   ├── BaseEntity.java                  # Audit + TenantId + Version fields
+│   │   │   │   ├── JpaAuditConfig.java              # @EnableJpaAuditing
+│   │   │   │   ├── MockAuditorAware.java            # Default user for audit fields
+│   │   │   │   └── TenantIdentifierResolver.java    # ThreadLocal tenant resolution
+│   │   │   ├── pagination/
+│   │   │   │   ├── PageOf.java                      # Offset pagination wrapper
+│   │   │   │   ├── MatchedIndices.java              # Search hit indices
+│   │   │   │   └── SortDirection.java               # ASC/DESC enum
+│   │   │   ├── search/
+│   │   │   │   └── SearchMode.java                  # SUBSTRING_IC, SUBSTRING, REGEX
 │   │   │   ├── storage/
 │   │   │   │   ├── BlobStore.java                   # Storage interface
-│   │   │   │   ├── model/                            # Data types
+│   │   │   │   ├── model/                           # Data types
 │   │   │   │   │   ├── BlobKey.java, BlobMetadata.java
 │   │   │   │   │   ├── WriteSource.java, ReadHandle.java
 │   │   │   │   │   ├── MultipartUpload.java, PartETag.java
-│   │   │   │   │   ├── PresignedPart.java, ListResult.java
-│   │   │   │   ├── exception/                        # Exception hierarchy
+│   │   │   │   │   └── PresignedPart.java, ListResult.java
+│   │   │   │   ├── exception/                       # Exception hierarchy
 │   │   │   │   │   ├── StorageException.java
 │   │   │   │   │   ├── BlobNotFoundException.java
 │   │   │   │   │   ├── BlobAlreadyExistsException.java
@@ -193,15 +225,6 @@ proof-of-concept/
 │   │   │   │       ├── S3BlobStore.java             # @Conditional(SaasCondition.class)
 │   │   │   │       ├── S3StorageProperties.java
 │   │   │   │       └── S3ClientConfig.java
-│   │   │   ├── grpc/
-│   │   │   │   └── GrpcServerNames.java             # In-process server names
-│   │   │   ├── exception/
-│   │   │   │   ├── ResourceNotFoundException.java   # Generic 404 exception
-│   │   │   │   └── InvalidLanguageCodeException.java # BCP 47 validation error
-│   │   │   ├── pagination/
-│   │   │   │   ├── PageOf.java                      # Offset pagination wrapper
-│   │   │   │   ├── MatchedIndices.java              # Search hit indices
-│   │   │   │   └── SortDirection.java               # ASC/DESC enum
 │   │   │   ├── validation/
 │   │   │   │   ├── Bcp47LanguageCode.java           # BCP 47 constraint annotation
 │   │   │   │   ├── Bcp47LanguageCodeValidator.java  # Regex + Locale validation
@@ -211,8 +234,10 @@ proof-of-concept/
 │   │   │       ├── ErrorResponse.java               # Standard error format
 │   │   │       ├── GlobalExceptionHandler.java      # Exception→HTTP mapping
 │   │   │       └── GlobalErrorResponseOpenApiCustomizer.java  # OpenAPI error examples
-│   │   └── src/main/resources/META-INF/spring/
-│   │       └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
+│   │   ├── src/main/resources/META-INF/spring/
+│   │   │   └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
+│   │   └── src/testFixtures/java/com/catnib/poc/common/storage/
+│   │       └── BlobStoreContractTest.java           # Abstract contract test for BlobStore
 │   │
 │   ├── contracts/                    # gRPC proto definitions
 │   │   ├── src/main/proto/
@@ -286,6 +311,18 @@ proof-of-concept/
 │   │               ├── V3__add_update_fields.sql
 │   │               ├── V4__add_tenant_id.sql
 │   │               └── V5__add_version_to_projects.sql
+│   │   ├── src/test/java/com/catnib/poc/editor/
+│   │   │   ├── AbstractEditorPostgresTest.java           # Singleton container base class
+│   │   │   ├── OpenApiIntegrationTest.java               # H2 in-memory OpenAPI test
+│   │   │   ├── PostgresFlywayIntegrationTest.java        # Flyway + REST workflow
+│   │   │   ├── PostgresJpaAuditTest.java                 # Audit fields verification
+│   │   │   ├── PostgresMultiTenancyTest.java             # Tenant isolation tests
+│   │   │   ├── PostgresOptimisticLockingTest.java        # @Version locking tests
+│   │   │   ├── SaasGrpcIntegrationTest.java              # Network gRPC with mock server
+│   │   │   ├── infrastructure/grpc/
+│   │   │   │   └── TmGrpcClientTest.java                 # Unit test for gRPC client
+│   │   │   └── usecase/relaygreeting/
+│   │   │       └── RelayGreetingTest.java                # Unit test for relay pattern
 │   │
 │   ├── tm-service/                   # Translation memory service
 │   │   ├── src/main/java/com/catnib/poc/tm/
@@ -317,8 +354,8 @@ proof-of-concept/
 │   │   │   │   └── tu/
 │   │   │   │       ├── TranslationUnit.java
 │   │   │   │       ├── TranslationUnitRepository.java   # Has listByTm/matchesByTm methods
-│   │   │   │       ├── TranslationUnitVariant.java      # @Embeddable
-│   │   │   │       └── SearchMode.java                  # SUBSTRING_IC, SUBSTRING, REGEX
+│   │   │   │       ├── TranslationUnitSpecifications.java
+│   │   │   │       └── TranslationUnitVariant.java      # @Embeddable
 │   │   │   ├── dto/
 │   │   │   │   ├── hello/
 │   │   │   │   │   ├── HelloQuery.java
@@ -387,21 +424,33 @@ proof-of-concept/
 │   └── desktop-bundle/               # Combined desktop build
 │       ├── src/main/java/com/catnib/poc/desktop/
 │       │   ├── DesktopBundleApplication.java        # @ComponentScan all modules
-│       │   └── config/
-│       │       ├── DesktopFlywayInitializer.java    # Pre-JPA SQLite migrations
-│       │       ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/
-│       │       ├── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
-│       │       ├── DesktopPersistenceConfig.java    # Dual EMF setup
-│       │       ├── DesktopTransactionAttributeSourceConfig.java  # Multi-TM resolution
-│       │       └── SqleanRegexLoader.java           # SQLite regex extension
-│       ├── src/main/java/.../storage/
-│       │   ├── FileSystemBlobStore.java             # @Conditional(DesktopCondition.class)
-│       │   └── FileSystemStorageProperties.java
+│       │   ├── cache/
+│       │   │   └── CaffeineCacheStore.java          # @Conditional(DesktopCondition.class)
+│       │   ├── config/
+│       │   │   ├── DesktopFlywayInitializer.java    # Pre-JPA SQLite migrations
+│       │   │   ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/ directory
+│       │   │   ├── DesktopPersistenceConfig.java    # Dual EMF setup (editor + tm)
+│       │   │   ├── DesktopTransactionAttributeSourceConfig.java  # Multi-TM resolution
+│       │   │   ├── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
+│       │   │   ├── FtsFilteringDataSource.java      # Hides FTS tables from Hibernate
+│       │   │   └── SqleanRegexLoader.java           # SQLite regex extension loader
+│       │   ├── event/
+│       │   │   └── InMemoryEventBus.java             # @Conditional(DesktopCondition.class)
+│       │   └── storage/
+│       │       ├── FileSystemBlobStore.java          # @Conditional(DesktopCondition.class)
+│       │       └── FileSystemStorageProperties.java
 │       ├── src/test/java/.../architecture/
-│       │   ├── ModuleDependencyRulesTest.java       # ArchUnit dependency tests
-│       │   └── NullSafetyConfigurationTest.java    # JSpecify validation
+│       │   ├── ModuleDependencyRulesTest.java        # ArchUnit dependency enforcement
+│       │   └── NullSafetyConfigurationTest.java     # JSpecify null-safety validation
+│       ├── src/test/java/.../cache/
+│       │   └── CaffeineCacheStoreTest.java           # Unit tests with YAML config binding
+│       ├── src/test/java/.../integration/
+│       │   ├── SqliteJpaAuditTest.java               # Audit fields with SQLite
+│       │   ├── SqliteMultiTenancyTest.java           # Tenant isolation with SQLite
+│       │   ├── SqliteOptimisticLockingTest.java      # @Version with SQLite
+│       │   └── SqliteTranslationUnitRepositoryTest.java  # FTS5 + regex search tests
 │       └── src/main/resources/
-│           └── application.yml                      # Desktop config
+│           └── application.yml                       # Desktop config
 │
 ├── frontend/
 │   ├── web-client/                   # React SPA
@@ -891,6 +940,7 @@ spring:
 | Exception | Cause |
 |-----------|-------|
 | `CacheException` | Base class for all cache errors |
+| `CacheConnectionException` | Redis connection failed |
 | `CacheReplicationException` | Redis WAIT command failed to reach required replicas |
 | `CacheSerializationException` | JSON serialization/deserialization failed |
 
@@ -1000,16 +1050,25 @@ The `RelayGreeting` use case depends on a functional interface, decoupling from 
 ```java
 @Service
 public class RelayGreeting {
-    private final Function<HelloRequest, HelloResponse> helloRelay;
+    private final Function<HelloRequest, HelloResponse> tmClient;
     
-    public RelayGreeting(Function<HelloRequest, HelloResponse> helloRelay) {
-        this.helloRelay = helloRelay;
+    public RelayGreeting(Function<HelloRequest, HelloResponse> tmClient) {
+        this.tmClient = tmClient;
     }
     
     public GreetingInfo execute(String name) {
+        // Special handling for "error" and "local" names (testing)
+        if ("error".equalsIgnoreCase(name)) {
+            throw new IllegalArgumentException("Simulated error in RelayGreeting");
+        }
+        if ("local".equalsIgnoreCase(name)) {
+            return new GreetingInfo("Hello from Editor (Local)");
+        }
+        
         HelloRequest request = HelloRequest.newBuilder().setName(name).build();
-        HelloResponse response = helloRelay.apply(request);
-        return new GreetingInfo(response.getMessage());
+        HelloResponse response = tmClient.apply(request);
+        // Post-processing: enhance response from TM
+        return new GreetingInfo(response.getMessage() + " [Relayed via Editor]");
     }
 }
 ```
@@ -1028,6 +1087,54 @@ public class TmGrpcClient {
     }
 }
 ```
+
+#### Event Bus Demo
+
+The editor-service includes event bus endpoints for testing the `EventBus` abstraction:
+
+```java
+// PublishEvent use case - publishes to "poc.eventbus.echo" topic
+public void execute(PublishEventCommand command) {
+    String message = command.message() != null ? command.message() : "";
+    DomainEvent event = DomainEvent.of("EchoEvent", "test", Map.of("message", message));
+    eventBus.publish(TOPIC, event);
+}
+
+// GetLastEvent use case - subscribes and tracks last received event
+@PostConstruct
+void subscribe() {
+    eventBus.subscribe(TOPIC, lastEvent::set);
+}
+
+public LastEventInfo execute() {
+    DomainEvent event = lastEvent.get();
+    return event != null ? LastEventInfo.from(event) : LastEventInfo.empty();
+}
+```
+
+This demonstrates:
+- **SaaS mode**: Events flow through Kafka (async delivery) 
+- **Desktop mode**: Events use `InMemoryEventBus` (synchronous on publishing thread)
+
+#### gRPC Client Configuration
+
+The `GrpcClientConfig` creates profile-aware gRPC channels:
+
+```java
+@Bean("tmChannel")
+ManagedChannel tmChannel(Environment environment, ...) {
+    if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
+        return InProcessChannelBuilder.forName(GrpcServerNames.TM_SERVICE).directExecutor().build();
+    } else {
+        return ManagedChannelBuilder.forAddress(host, port).usePlaintext().build();
+    }
+}
+```
+
+| Profile | Channel Type | Target |
+|---------|--------------|--------|
+| `desktop` | In-Process | `tm-service` (same JVM) |
+| `saas` | Network | `localhost:50051` (configurable via `tm.grpc.host`/`tm.grpc.port`) |
 
 ### TM Service (`tm-service`)
 
@@ -1103,6 +1210,43 @@ public class HelloGrpcHandler extends TmHelloServiceGrpc.TmHelloServiceImplBase 
 }
 ```
 
+#### gRPC Server Runners
+
+The TM service uses profile-aware gRPC server runners:
+
+| Profile | Runner | Transport |
+|---------|--------|-----------|
+| `saas` | `GrpcServerRunner` | Network-bound server on configured port (default: 50051) |
+| `desktop` | `InProcessGrpcServerRunner` | In-process transport via `GrpcServerNames.TM_SERVICE` |
+
+```java
+// SaaS: Network gRPC server
+@Component
+@Conditional(SaasCondition.class)
+public class GrpcServerRunner implements ApplicationRunner {
+    @Override
+    public void run(ApplicationArguments args) throws Exception {
+        ServerBuilder<?> builder = ServerBuilder.forPort(port);
+        grpcServices.forEach(builder::addService);
+        server = builder.build().start();
+    }
+}
+
+// Desktop: In-process gRPC server (no network port)
+@Component
+@Conditional(DesktopCondition.class)
+public class InProcessGrpcServerRunner implements ApplicationRunner {
+    @Override
+    public void run(ApplicationArguments args) throws Exception {
+        InProcessServerBuilder builder = InProcessServerBuilder
+            .forName(GrpcServerNames.TM_SERVICE)
+            .directExecutor();
+        grpcServices.forEach(builder::addService);
+        server = builder.build().start();
+    }
+}
+```
+
 #### Optimized Pagination with JdbcTemplate
 
 For high-volume translation units, repositories use native SQL with offset pagination:
@@ -1133,7 +1277,7 @@ public class PostgresTranslationUnitRepository
 
 ### Desktop Bundle (`desktop-bundle`)
 
-Combines editor and TM service into a single Spring Boot application for desktop deployment.
+Combines editor and TM services into a single Spring Boot application for desktop deployment. Provides SQLite databases, in-memory event bus, filesystem blob storage, and Caffeine cache.
 
 #### Component Scanning
 
@@ -1150,6 +1294,16 @@ Combines editor and TM service into a single Spring Boot application for desktop
 ))
 public class DesktopBundleApplication { ... }
 ```
+
+#### Startup Initialization Order
+
+The desktop bundle has a specific startup sequence to ensure components initialize correctly:
+
+1. **DesktopDataDirInitializer** — `BeanFactoryPostProcessor` ensuring `~/.catnib-poc/` exists before any beans
+2. **DesktopFlywayInitializer** — `ApplicationContextInitializer` running per-service Flyway migrations before Spring context refresh
+3. **FlywayJpaDependencyConfig** — `BeanDefinitionRegistryPostProcessor` adding `DependsOn` from EMF beans to Flyway beans
+4. **SqleanRegexLoader** — Extracts native sqlean regex extension from classpath to temp file
+5. **DesktopPersistenceConfig** — Creates dual `EntityManagerFactory` and `PlatformTransactionManager` beans
 
 #### Dual Persistence Configuration
 
@@ -1182,6 +1336,87 @@ class DesktopPersistenceConfig {
 > **ONLY** SQLite repository implementations (e.g., `SqliteProjectRepository`) **must** be annotated with `@Transactional("someTransactionManager")` at the class level. This is required **only** because they run in the desktop bundle, where multiple transaction managers coexist. PostgreSQL repositories used in the SaaS profile do not need this.
 >
 > Additionally, `EntityManager` beans are created using `SharedEntityManagerCreator` to ensure they participate in these managed transactions.
+
+#### SQLite FTS Integration
+
+Several components provide SQLite-specific functionality:
+
+**FtsFilteringDataSource** — A proxy DataSource that hides FTS virtual tables from Hibernate's schema validator:
+
+```java
+// Prevents Hibernate from crashing when parsing FTS5 table metadata
+DataSource wrapped = FtsFilteringDataSource.wrap(originalDataSource);
+```
+
+Tables containing `_fts` in their name are filtered from `DatabaseMetaData.getTables()` results.
+
+**SqleanRegexLoader** — Extracts the bundled sqlean `regexp` extension for the current platform:
+
+| Platform | Extension |
+|----------|----------|
+| Windows x64 | `native/sqlean/win-x64/regexp.dll` |
+| macOS x64 | `native/sqlean/macos-x64/regexp.dylib` |
+| macOS ARM64 | `native/sqlean/macos-arm64/regexp.dylib` |
+
+The extension is loaded via SQLite's `load_extension()` function in the connection init SQL.
+
+#### In-Memory Event Bus
+
+The `InMemoryEventBus` is activated by `@Conditional(DesktopCondition.class)` and provides synchronous event delivery:
+
+```java
+@Service
+@Conditional(DesktopCondition.class)
+public class InMemoryEventBus implements EventBus {
+    // ConcurrentHashMap + CopyOnWriteArrayList for thread-safe pub/sub
+    // Events delivered synchronously on publishing thread
+}
+```
+
+This replaces Kafka (used in SaaS mode) for single-JVM desktop deployment.
+
+#### Caffeine Cache
+
+The `CaffeineCacheStore` is activated by `@Conditional(DesktopCondition.class)` and provides in-process caching:
+
+```java
+@Service
+@Conditional(DesktopCondition.class)
+public class CaffeineCacheStore implements CacheStore<Object> {
+    // Parses spring.cache.caffeine.spec format
+    // maximumSize, expireAfterWrite, expireAfterAccess
+}
+```
+
+**Configuration (`application.yml`):**
+```yaml
+spring:
+  cache:
+    type: caffeine
+    cache-names: default
+    caffeine:
+      spec: maximumSize=10000,expireAfterWrite=3600s
+```
+
+> [!WARNING]
+> **TTL Limitation:** Per-entry TTL via `CacheWriteOptions.ttl()` is NOT supported by Caffeine. All entries expire according to the global `spec` configuration.
+
+**Strong-Consistency:** The `putStrong`, `getStrong`, and `putAllStrong` methods delegate directly to regular methods since in-process caching is inherently consistent.
+
+#### Architecture Tests
+
+The `desktop-bundle` module contains ArchUnit tests that verify codebase quality:
+
+**ModuleDependencyRulesTest** — Enforces module boundaries:
+- `common-infrastructure` cannot depend on other modules
+- `editor-service` cannot depend on `tm-service` (and vice versa)
+- Only `desktop-bundle` can import `desktop` package classes
+- API classes (`..api.rest..`, `..api.grpc..`) are outer layers
+- Infrastructure classes (`..infrastructure..`) are outer layers
+
+**NullSafetyConfigurationTest** — Validates JSpecify null-safety infrastructure:
+- Verifies `@Nullable`, `@NullMarked`, `@NullUnmarked` are on classpath
+- Tests runtime behavior of nullable fields
 
 ### Blob Storage (`common-infrastructure` + `desktop-bundle`)
 
@@ -1719,7 +1954,7 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 
 ```bash
 ./gradlew :common-infrastructure:test  # EventBus, GlobalExceptionHandler, Bcp47LanguageCodeValidator
-./gradlew :editor-service:test          # gRPC client, in-memory event bus
+./gradlew :editor-service:test          # gRPC client, Relay Pattern, JPA audit, multi-tenancy, optimistic locking
 ./gradlew :tm-service:test              # gRPC service, repositories, search modes
 ./gradlew :desktop-bundle:test          # Architecture tests, null-safety, SQLite repositories
 ```
@@ -1730,9 +1965,15 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 # Kafka integration test (uses Testcontainers)
 ./gradlew :common-infrastructure:test --tests "KafkaEventBusIntegrationTest"
 
-# gRPC integration tests
+# gRPC integration tests (use io.grpc:grpc-testing for InProcessServer)
 ./gradlew :editor-service:test --tests "SaasGrpcIntegrationTest"
+./gradlew :tm-service:test --tests "HelloGrpcHandlerTest"
 ./gradlew :desktop-bundle:test --tests "DesktopGrpcIntegrationTest"
+
+# PostgreSQL JPA audit, multi-tenancy, optimistic locking tests (editor-service)
+./gradlew :editor-service:test --tests "PostgresJpaAuditTest"
+./gradlew :editor-service:test --tests "PostgresMultiTenancyTest"
+./gradlew :editor-service:test --tests "PostgresOptimisticLockingTest"
 
 # TranslationUnit repository tests (PostgreSQL with Testcontainers)
 ./gradlew :tm-service:test --tests "TranslationUnitRepositoryIntegrationTest"
@@ -1746,6 +1987,49 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 # OpenAPI test
 ./gradlew :editor-service:test --tests "OpenApiIntegrationTest"
 ```
+
+### Singleton Container Pattern (Testcontainers)
+
+PostgreSQL integration tests use the **Singleton Container** pattern via abstract base classes:
+
+- **`AbstractEditorPostgresTest`** (`editor-service`) — Editor service PostgreSQL base class
+- **`AbstractTmPostgresTest`** (`tm-service`) — TM service PostgreSQL base class
+
+```java
+public abstract class AbstractEditorPostgresTest {
+    
+    @SuppressWarnings("resource") // Started statically
+    static final PostgreSQLContainer<?> postgres =
+        new PostgreSQLContainer<>("postgres:18.1")
+            .withDatabaseName("catnib_test")
+            .withUsername("test")
+            .withPassword("test");
+    
+    static {
+        postgres.start();  // Started once for all test classes
+    }
+    
+    @DynamicPropertySource
+    static void configureProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+        // Service-specific config: Flyway schemas, search_path, etc.
+    }
+}
+```
+
+**Benefits:**
+- Container starts once per test run, shared across test classes
+- Flyway migrations run once, subsequent tests reuse schema
+- Tests clean up via `@AfterEach` (delete data, not recreate container)
+- Significantly faster than `@Testcontainers` per-class startup
+
+**Test classes using this pattern:**
+- `PostgresFlywayIntegrationTest` — Flyway + REST API workflow
+- `PostgresJpaAuditTest` — Audit field verification
+- `PostgresMultiTenancyTest` — Tenant isolation verification  
+- `PostgresOptimisticLockingTest` — `@Version` locking verification
 
 ### Smoke Tests (Manual)
 

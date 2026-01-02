@@ -31,11 +31,11 @@ proof-of-concept/backend/
 
 | Module | Purpose | Key Components |
 |--------|---------|----------------|
-| **common-infrastructure** | Shared library | `EventBus` (InMemory/Kafka), `PageOf`, `MatchedIndices`, `@Bcp47LanguageCode`, `@ValidSearchQuery`, `GlobalExceptionHandler`, `GlobalErrorResponseOpenApiCustomizer` |
+| **common-infrastructure** | Shared library | `CacheStore` (Redis), `BlobStore` (S3), `EventBus` (Kafka), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, `@ValidSearchQuery`, `GlobalExceptionHandler`, `TenantIds`, `UserIds`, `RowValueExtractor` |
 | **contracts** | gRPC definitions | `tm_hello.proto`, generated Java stubs |
 | **editor-service** | User-facing service | REST API (Projects, gRPC relay, Events), gRPC client to TM |
 | **tm-service** | TM engine | REST API (Translation Memories, Translation Units), gRPC server, FTS/regex search |
-| **desktop-bundle** | Single-JVM deployment | Dual SQLite databases, in-process gRPC, in-memory EventBus |
+| **desktop-bundle** | Single-JVM deployment | Dual SQLite databases, `CaffeineCacheStore`, `InMemoryEventBus`, `FileSystemBlobStore`, in-process gRPC |
 
 ### Centralized Dependency Versions
 
@@ -72,7 +72,7 @@ cd proof-of-concept/backend
 
 # Run tests for a specific module
 ./gradlew :common-infrastructure:test        # Validation, EventBus, GlobalExceptionHandler
-./gradlew :editor-service:test               # gRPC client, Flyway integration
+./gradlew :editor-service:test               # gRPC client, Flyway, JPA audit, multi-tenancy, optimistic locking
 ./gradlew :tm-service:test                   # Repositories, controllers (Testcontainers)
 ./gradlew :desktop-bundle:test               # In-process gRPC, ArchUnit, SQLite repos
 
@@ -106,14 +106,19 @@ cd proof-of-concept/backend
 | **FTS** | SQLite FTS5 with trigram tokenizer |
 
 **What happens on startup:**
-1. `DesktopDataDirInitializer` ensures `~/.catnib-poc/` exists
-2. `DesktopFlywayInitializer` runs Flyway migrations before Spring context
-3. `SqleanRegexLoader` loads the sqlean regex extension for SQLite
-4. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` beans
-5. `DesktopTransactionAttributeSourceConfig` routes transactions to correct manager
-6. `InProcessGrpcServerRunner` starts gRPC server with name `"tm-service"`
-7. `GrpcClientConfig` creates in-process channel to `"tm-service"`
-8. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
+1. `DesktopDataDirInitializer` ensures `~/.catnib-poc/` exists (`BeanFactoryPostProcessor`)
+2. `DesktopFlywayInitializer` runs Flyway migrations before Spring context (`ApplicationContextInitializer`)
+3. `FlywayJpaDependencyConfig` adds Flyway→EMF dependency ordering (`BeanDefinitionRegistryPostProcessor`)
+4. `SqleanRegexLoader` extracts native sqlean regex extension from classpath
+5. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` and `PlatformTransactionManager` beans
+6. `DesktopTransactionAttributeSourceConfig` routes transactions to correct manager based on package
+7. `FtsFilteringDataSource` wraps TM DataSource to hide FTS tables from Hibernate validator
+8. `InProcessGrpcServerRunner` starts gRPC server with name `"tm-service"`
+9. `GrpcClientConfig` creates in-process channel to `"tm-service"`
+10. `CaffeineCacheStore` initializes in-process cache from `spring.cache.caffeine.spec`
+11. `InMemoryEventBus` provides synchronous pub/sub event delivery
+12. `FileSystemBlobStore` initializes at `~/.catnib-poc/blobs/`
+13. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
 
 #### SaaS Mode (PostgreSQL + Kafka, Separate Processes)
 
@@ -484,6 +489,7 @@ Output: `dist/` contains platform-specific installers.
 | Frontend Build | `frontend/web-client/dist/` |
 | Electron Build | `frontend/desktop/dist/` |
 | SQLite Databases | `~/.catnib-poc/editor.db`, `~/.catnib-poc/tm.db` |
+| Blob Storage (Desktop) | `~/.catnib-poc/blobs/` |
 
 ---
 
@@ -520,6 +526,21 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 **In SaaS mode**, ensure TM service is running first (gRPC server on port 50051).
 
 **In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for `In-process gRPC server started with name: tm-service`.
+
+### "Hibernate schema validation failed" (SQLite FTS tables)
+
+If Hibernate fails to validate FTS virtual tables, ensure `FtsFilteringDataSource` is wrapping the TM DataSource. Check that the TM DataSource bean in `DesktopPersistenceConfig` includes:
+```java
+return FtsFilteringDataSource.wrap(dataSource);
+```
+
+### "SQLean extension not found" or "Failed to load regex extension"
+
+The sqlean regex extension is bundled in resources. If loading fails:
+1. Check that `native/sqlean/` resources exist in the classpath
+2. Verify the platform is supported (Windows x64, macOS x64, macOS ARM64)
+3. Check temp directory permissions (`/tmp` or system temp)
+4. Linux support is not bundled — you must compile sqlean manually
 
 ### "Invalid regex pattern" (HTTP 400)
 
