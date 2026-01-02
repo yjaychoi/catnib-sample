@@ -3,6 +3,7 @@ package com.catnib.poc.desktop.cache;
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.cache.CacheStore;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
@@ -18,8 +19,11 @@ import org.springframework.stereotype.Service;
 /**
  * Caffeine implementation of CacheStore for desktop deployment.
  *
- * <p>Uses in-process Caffeine cache with configurable TTL and size. Bulk operations use simple
- * loops since there are no network round trips or consistency concerns with in-process caching.
+ * <p>Uses in-process Caffeine cache with configurable size and expiration. Bulk operations use
+ * Caffeine's native bulk methods for efficiency.
+ *
+ * <p><b>TTL Note:</b> Per-entry TTL via {@link CacheWriteOptions#ttl()} is NOT supported. All
+ * entries expire according to the global {@code spring.cache.caffeine.spec} configuration.
  *
  * <p>Strong-consistency methods delegate to regular methods since in-process caching is inherently
  * consistent. Thread-safe for concurrent operations.
@@ -30,9 +34,7 @@ public class CaffeineCacheStore implements CacheStore<Object> {
 
   private final Cache<String, Object> cache;
 
-  public CaffeineCacheStore(
-      @Value("${spring.cache.caffeine.spec:maximumSize=10000,expireAfterWrite=3600s}")
-          String spec) {
+  public CaffeineCacheStore(@Value("${spring.cache.caffeine.spec}") String spec) {
     // Parse the Caffeine spec and build cache
     this.cache = parseCaffeineSpec(spec);
   }
@@ -80,6 +82,14 @@ public class CaffeineCacheStore implements CacheStore<Object> {
   }
 
   @Override
+  @SuppressWarnings("unchecked")
+  public <T> Optional<T> getIfPresent(String key, TypeReference<T> typeRef) {
+    // Caffeine stores objects in-memory, no deserialization needed
+    // TypeReference is ignored since objects retain their type
+    return (Optional<T>) Optional.ofNullable(cache.getIfPresent(key));
+  }
+
+  @Override
   public void put(String key, Object value, CacheWriteOptions options) {
     if (value != null || options.cacheNulls()) {
       cache.put(key, value);
@@ -93,33 +103,28 @@ public class CaffeineCacheStore implements CacheStore<Object> {
 
   @Override
   public Map<String, Object> getAllPresent(Collection<String> keys) {
-    // Simple loop - no network overhead in in-process cache
-    Map<String, Object> result = new HashMap<>();
-    for (String key : keys) {
-      Object value = cache.getIfPresent(key);
-      if (value != null) {
-        result.put(key, value);
-      }
-    }
-    return result;
+    return cache.getAllPresent(keys);
   }
 
   @Override
   public void putAll(Map<String, Object> entries, CacheWriteOptions options) {
-    // Simple loop - no network overhead in in-process cache
-    for (Map.Entry<String, Object> entry : entries.entrySet()) {
-      if (entry.getValue() != null || options.cacheNulls()) {
-        cache.put(entry.getKey(), entry.getValue());
+    // Filter out nulls if not caching them
+    if (options.cacheNulls()) {
+      cache.putAll(entries);
+    } else {
+      Map<String, Object> nonNulls = new HashMap<>();
+      for (Map.Entry<String, Object> entry : entries.entrySet()) {
+        if (entry.getValue() != null) {
+          nonNulls.put(entry.getKey(), entry.getValue());
+        }
       }
+      cache.putAll(nonNulls);
     }
   }
 
   @Override
   public void invalidateAll(Collection<String> keys) {
-    // Simple loop - no network overhead in in-process cache
-    for (String key : keys) {
-      cache.invalidate(key);
-    }
+    cache.invalidateAll(keys);
   }
 
   @Override
@@ -165,5 +170,17 @@ public class CaffeineCacheStore implements CacheStore<Object> {
   @Override
   public Optional<Object> getStrong(String key) {
     return getIfPresent(key);
+  }
+
+  @Override
+  public <T> Optional<T> getStrong(String key, TypeReference<T> typeRef) {
+    return getIfPresent(key, typeRef);
+  }
+
+  @Override
+  @SuppressWarnings("unchecked")
+  public <T> Map<String, T> getAllPresent(Collection<String> keys, TypeReference<T> typeRef) {
+    // Caffeine stores objects in-memory, no deserialization needed
+    return (Map<String, T>) cache.getAllPresent(keys);
   }
 }

@@ -23,4 +23,23 @@ public record CacheWriteOptions(@Nullable Duration ttl, boolean cacheNulls) {
   public static CacheWriteOptions withTtl(Duration ttl) {
     return new CacheWriteOptions(ttl, false);
   }
+
+  /**
+   * Create options that cache null values.
+   *
+   * @return New options instance with cacheNulls=true
+   */
+  public static CacheWriteOptions cachingNulls() {
+    return new CacheWriteOptions(null, true);
+  }
+
+  /**
+   * Create options with both TTL and null caching.
+   *
+   * @param ttl Time-to-live for the cached entry
+   * @return New options instance with specified TTL and cacheNulls=true
+   */
+  public static CacheWriteOptions withTtlCachingNulls(Duration ttl) {
+    return new CacheWriteOptions(ttl, true);
+  }
 }

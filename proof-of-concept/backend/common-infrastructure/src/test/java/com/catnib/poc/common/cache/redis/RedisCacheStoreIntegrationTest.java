@@ -392,4 +392,197 @@ class RedisCacheStoreIntegrationTest {
 
     assertThat(store.getStrong("key")).contains("value");
   }
+
+  // === Critical Issue #1: Connection Lifecycle Tests ===
+
+  @Nested
+  @DisplayName("Critical: Connection Lifecycle Management")
+  class ConnectionLifecycleTests {
+
+    @Test
+    @DisplayName("destroy() closes Redis connection")
+    void destroy_closesConnection() throws Exception {
+      // Create a dedicated store instance
+      var properties = new RedisCacheProperties(Duration.ofHours(1), 0, Duration.ofSeconds(5));
+      var testStore = new RedisCacheStore(connectionFactory, objectMapper, properties);
+
+      // Verify store works before destroy
+      testStore.put("test-key", "test-value", CacheWriteOptions.DEFAULT);
+      assertThat(testStore.getIfPresent("test-key")).contains("test-value");
+
+      // Call destroy
+      testStore.destroy();
+
+      // After destroy, operations should fail with connection closed error
+      assertThatThrownBy(() -> testStore.put("new-key", "value", CacheWriteOptions.DEFAULT))
+          .isInstanceOf(Exception.class);
+    }
+  }
+
+  // === Critical Issue #2: Type-Safe Deserialization Tests ===
+
+  @Nested
+  @DisplayName("Critical: Type-Safe Deserialization")
+  class TypeSafeDeserializationTests {
+
+    @Test
+    @DisplayName("getIfPresent with TypeReference correctly deserializes Map<String, String>")
+    void getIfPresent_withTypeReference_deserializesMapCorrectly() {
+      Map<String, String> original = Map.of("key1", "value1", "key2", "value2");
+      store.put("typed-map", original, CacheWriteOptions.DEFAULT);
+
+      // Use TypeReference for type-safe retrieval
+      var result =
+          store.getIfPresent(
+              "typed-map",
+              new com.fasterxml.jackson.core.type.TypeReference<Map<String, String>>() {});
+
+      assertThat(result).isPresent();
+      Map<String, String> retrieved = result.get();
+      assertThat(retrieved).containsEntry("key1", "value1");
+      assertThat(retrieved).containsEntry("key2", "value2");
+    }
+
+    @Test
+    @DisplayName("getIfPresent with TypeReference returns empty for missing key")
+    void getIfPresent_withTypeReference_returnsEmptyForMissingKey() {
+      var result =
+          store.getIfPresent(
+              "nonexistent", new com.fasterxml.jackson.core.type.TypeReference<String>() {});
+
+      assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("getIfPresent with TypeReference deserializes List correctly")
+    void getIfPresent_withTypeReference_deserializesListCorrectly() {
+      List<String> original = List.of("a", "b", "c");
+      store.put("typed-list", original, CacheWriteOptions.DEFAULT);
+
+      var result =
+          store.getIfPresent(
+              "typed-list", new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
+
+      assertThat(result).isPresent();
+      assertThat(result.get()).containsExactly("a", "b", "c");
+    }
+
+    @Test
+    @DisplayName("getStrong with TypeReference correctly deserializes complex type")
+    void getStrong_withTypeReference_deserializesCorrectly() {
+      Map<String, Integer> original = Map.of("count", 42, "total", 100);
+      store.put("strong-typed", original, CacheWriteOptions.DEFAULT);
+
+      var result =
+          store.getStrong(
+              "strong-typed",
+              new com.fasterxml.jackson.core.type.TypeReference<Map<String, Integer>>() {});
+
+      assertThat(result).isPresent();
+      Map<String, Integer> retrieved = result.get();
+      assertThat(retrieved.get("count")).isEqualTo(42);
+      assertThat(retrieved.get("total")).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("getStrong with TypeReference returns empty for missing key")
+    void getStrong_withTypeReference_returnsEmptyForMissingKey() {
+      var result =
+          store.getStrong(
+              "nonexistent-strong", new com.fasterxml.jackson.core.type.TypeReference<String>() {});
+
+      assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("getAllPresent with TypeReference deserializes multiple values correctly")
+    void getAllPresent_withTypeReference_deserializesMultipleValuesCorrectly() {
+      store.put("multi-1", List.of("a", "b"), CacheWriteOptions.DEFAULT);
+      store.put("multi-2", List.of("c", "d", "e"), CacheWriteOptions.DEFAULT);
+
+      Map<String, List<String>> result =
+          store.getAllPresent(
+              List.of("multi-1", "multi-2", "missing"),
+              new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
+
+      assertThat(result).hasSize(2);
+      assertThat(result.get("multi-1")).containsExactly("a", "b");
+      assertThat(result.get("multi-2")).containsExactly("c", "d", "e");
+      assertThat(result).doesNotContainKey("missing");
+    }
+
+    @Test
+    @DisplayName("getAllPresent with TypeReference returns empty map for empty keys")
+    void getAllPresent_withTypeReference_returnsEmptyForEmptyKeys() {
+      Map<String, String> result =
+          store.getAllPresent(
+              List.of(), new com.fasterxml.jackson.core.type.TypeReference<String>() {});
+
+      assertThat(result).isEmpty();
+    }
+  }
+
+  // === Significant Issue #4: Stampede Protection Tests ===
+
+  @Nested
+  @DisplayName("Significant: Stampede Protection")
+  class StampedeProtectionTests {
+
+    @Test
+    @DisplayName("get() with loader prevents duplicate loads for same key")
+    void get_withLoader_preventsDuplicateLoads() throws InterruptedException {
+      var properties = new RedisCacheProperties(Duration.ofHours(1), 0, Duration.ofSeconds(5));
+      var testStore = new RedisCacheStore(connectionFactory, objectMapper, properties);
+
+      java.util.concurrent.atomic.AtomicInteger loaderCallCount =
+          new java.util.concurrent.atomic.AtomicInteger(0);
+      java.util.concurrent.CountDownLatch startLatch = new java.util.concurrent.CountDownLatch(1);
+      java.util.concurrent.CountDownLatch completeLatch =
+          new java.util.concurrent.CountDownLatch(5);
+
+      // Launch 5 concurrent threads all requesting the same key
+      for (int i = 0; i < 5; i++) {
+        new Thread(
+                () -> {
+                  try {
+                    startLatch.await();
+                    testStore.get(
+                        "stampede-key",
+                        key -> {
+                          loaderCallCount.incrementAndGet();
+                          // Simulate slow load
+                          try {
+                            Thread.sleep(100);
+                          } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                          }
+                          return "loaded-value";
+                        },
+                        CacheWriteOptions.DEFAULT);
+                  } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                  } finally {
+                    completeLatch.countDown();
+                  }
+                })
+            .start();
+      }
+
+      // Release all threads simultaneously
+      startLatch.countDown();
+
+      // Wait for completion
+      completeLatch.await(5, java.util.concurrent.TimeUnit.SECONDS);
+
+      // Loader should have been called exactly once (stampede protection)
+      assertThat(loaderCallCount.get())
+          .as("Loader should be called exactly once due to stampede protection")
+          .isEqualTo(1);
+
+      // All threads should get the cached value
+      assertThat(testStore.getIfPresent("stampede-key")).contains("loaded-value");
+
+      testStore.destroy();
+    }
+  }
 }

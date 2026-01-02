@@ -1,5 +1,5 @@
 # Test configuration for CaffeineCacheStore config binding verification
-# These specific values are used by CaffeineCacheStoreConfigIntegrationTest
+# These specific values are used by CaffeineCacheStoreTest.PropertyBindingTests
 
 spring:
   main:

@@ -2,6 +2,7 @@ package com.catnib.poc.common.cache;
 
 import com.catnib.poc.common.cache.exception.CacheReplicationException;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
+import com.fasterxml.jackson.core.type.TypeReference;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +17,10 @@ import java.util.function.Function;
  * <p>Strong-consistency methods ({@link #putStrong}, {@link #putAllStrong}, {@link #getStrong}) use
  * Redis WAIT command with replica count and timeout configured globally via application.yml. For
  * Caffeine, these delegate to regular methods (in-process is inherently consistent).
+ *
+ * <p><b>TTL Behavior:</b> Per-entry TTL via {@link CacheWriteOptions#ttl()} is supported in Redis
+ * (SaaS). In Caffeine (Desktop), only global expiration is supported - the TTL option is ignored
+ * and entries expire according to the configured {@code spring.cache.caffeine.spec}.
  *
  * <p>Thread safety: Implementations must be thread-safe for concurrent operations.
  *
@@ -32,6 +37,19 @@ public interface CacheStore<V> {
    * @return The cached value, or empty if not present or expired
    */
   Optional<V> getIfPresent(String key);
+
+  /**
+   * Get a cached value with type-safe deserialization.
+   *
+   * <p>Use this method when retrieving complex types (e.g., {@code Map<String, User>}) from Redis
+   * to ensure proper type reconstruction.
+   *
+   * @param key Cache key
+   * @param typeRef Type reference for deserialization
+   * @param <T> Target type
+   * @return The cached value properly typed, or empty if not present
+   */
+  <T> Optional<T> getIfPresent(String key, TypeReference<T> typeRef);
 
   /**
    * Store a value in the cache.
@@ -131,4 +149,24 @@ public interface CacheStore<V> {
    * @return The cached value, or empty if not present
    */
   Optional<V> getStrong(String key);
+
+  /**
+   * Get a value with read-from-primary guarantee and type-safe deserialization.
+   *
+   * @param key Cache key
+   * @param typeRef Type reference for deserialization
+   * @param <T> Target type
+   * @return The cached value properly typed, or empty if not present
+   */
+  <T> Optional<T> getStrong(String key, TypeReference<T> typeRef);
+
+  /**
+   * Get multiple cached values with type-safe deserialization.
+   *
+   * @param keys Collection of cache keys
+   * @param typeRef Type reference for deserialization
+   * @param <T> Target type
+   * @return Map of key→value for present entries (missing keys omitted)
+   */
+  <T> Map<String, T> getAllPresent(Collection<String> keys, TypeReference<T> typeRef);
 }

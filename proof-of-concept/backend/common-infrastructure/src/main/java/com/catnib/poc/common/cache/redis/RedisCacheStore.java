@@ -18,8 +18,11 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Conditional;
@@ -45,11 +48,18 @@ import org.springframework.stereotype.Service;
 @Conditional(SaasCondition.class)
 @ConditionalOnBean(LettuceConnectionFactory.class)
 @EnableConfigurationProperties(RedisCacheProperties.class)
-public class RedisCacheStore implements CacheStore<Object> {
+public class RedisCacheStore implements CacheStore<Object>, DisposableBean {
 
   private final ObjectMapper objectMapper;
   private final RedisCacheProperties properties;
   private final StatefulRedisConnection<String, String> connection;
+
+  /**
+   * In-flight request cache for stampede protection. Maps key to CompletableFuture of the pending
+   * load operation. Entries are removed immediately after completion.
+   */
+  private final ConcurrentMap<String, CompletableFuture<Object>> inFlight =
+      new java.util.concurrent.ConcurrentHashMap<>();
 
   public RedisCacheStore(
       LettuceConnectionFactory connectionFactory,
@@ -74,6 +84,19 @@ public class RedisCacheStore implements CacheStore<Object> {
   public Optional<Object> getIfPresent(String key) {
     String json = sync().get(key);
     return json == null ? Optional.empty() : Optional.of(deserialize(json));
+  }
+
+  @Override
+  public <T> Optional<T> getIfPresent(String key, TypeReference<T> typeRef) {
+    String json = sync().get(key);
+    if (json == null) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(objectMapper.readValue(json, typeRef));
+    } catch (JsonProcessingException e) {
+      throw new CacheSerializationException("Failed to deserialize value", e);
+    }
   }
 
   @Override
@@ -128,15 +151,46 @@ public class RedisCacheStore implements CacheStore<Object> {
 
   @Override
   public Object get(String key, Function<String, Object> loader, CacheWriteOptions options) {
+    // Check cache first
     Optional<Object> cached = getIfPresent(key);
     if (cached.isPresent()) {
       return cached.get();
     }
-    Object value = loader.apply(key);
-    if (value != null || options.cacheNulls()) {
-      put(key, value, options);
+
+    // Stampede protection: use in-flight map to deduplicate concurrent loads
+    CompletableFuture<Object> future =
+        inFlight.computeIfAbsent(
+            key,
+            k -> {
+              CompletableFuture<Object> f = new CompletableFuture<>();
+              // Execute loader asynchronously to avoid blocking in computeIfAbsent
+              CompletableFuture.runAsync(
+                  () -> {
+                    try {
+                      Object value = loader.apply(k);
+                      if (value != null || options.cacheNulls()) {
+                        put(k, value, options);
+                      }
+                      f.complete(value);
+                    } catch (Exception e) {
+                      f.completeExceptionally(e);
+                    }
+                  });
+              return f;
+            });
+
+    try {
+      Object result = future.join();
+      // Remove after completion (outside computeIfAbsent to avoid recursive update)
+      inFlight.remove(key, future);
+      return result;
+    } catch (java.util.concurrent.CompletionException e) {
+      inFlight.remove(key, future);
+      if (e.getCause() instanceof RuntimeException re) {
+        throw re;
+      }
+      throw new RuntimeException(e.getCause());
     }
-    return value;
   }
 
   @Override
@@ -185,6 +239,30 @@ public class RedisCacheStore implements CacheStore<Object> {
     return getIfPresent(key);
   }
 
+  @Override
+  public <T> Optional<T> getStrong(String key, TypeReference<T> typeRef) {
+    return getIfPresent(key, typeRef);
+  }
+
+  @Override
+  public <T> Map<String, T> getAllPresent(Collection<String> keys, TypeReference<T> typeRef) {
+    if (keys.isEmpty()) {
+      return Map.of();
+    }
+    var results = sync().mget(keys.toArray(String[]::new));
+    Map<String, T> map = new HashMap<>();
+    for (KeyValue<String, String> kv : results) {
+      if (kv.hasValue()) {
+        try {
+          map.put(kv.getKey(), objectMapper.readValue(kv.getValue(), typeRef));
+        } catch (JsonProcessingException e) {
+          throw new CacheSerializationException("Failed to deserialize value", e);
+        }
+      }
+    }
+    return map;
+  }
+
   private void waitForReplication() {
     Long replicasReached =
         sync()
@@ -214,6 +292,13 @@ public class RedisCacheStore implements CacheStore<Object> {
       return objectMapper.readValue(json, new TypeReference<Object>() {});
     } catch (JsonProcessingException e) {
       throw new CacheSerializationException("Failed to deserialize value", e);
+    }
+  }
+
+  @Override
+  public void destroy() {
+    if (connection != null && connection.isOpen()) {
+      connection.close();
     }
   }
 }
