@@ -15,6 +15,11 @@
     <!-- Hide body until fonts load to prevent FOUT (styles in shared/styles.css) -->
 
     <link rel="stylesheet" href="../shared/styles.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/overlayscrollbars@2.10.1/styles/overlayscrollbars.min.css"
+    />
+    <link rel="stylesheet" href="../shared/scrollbars.css" />
     <script src="../shared/tailwind-config.js"></script>
     <script src="../shared/font-loading.js" defer></script>
   </head>
@@ -275,7 +280,7 @@
           <!-- COMPO: EditorLayout -->
           <main class="flex-1 flex flex-col bg-sidebar min-w-0">
             <!-- COMPO: EditorTabs -->
-            <div class="editor-tabs">
+            <div class="editor-tabs overflow-x-auto">
               <div class="editor-tab active">
                 <span class="material-symbols-outlined text-base text-cat-brown">description</span>
                 <span>landing_page.xliff</span>
@@ -843,51 +848,53 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
                   <span class="material-symbols-outlined icon-btn">more_horiz</span>
                 </div>
               </div>
-              <div class="flex-1 overflow-y-auto term-grid" data-component="term-list">
-                <div
-                  class="term-grid-item term-clickable term-approved"
-                  data-term-id="term-1"
-                  data-term-status="approved"
-                  data-action="insert-term"
-                  data-term-target="Développeur"
-                >
-                  <div class="term-header">
-                    <div class="term-content">
-                      <div class="text-xs font-medium text-fg" data-bind="term.source">
-                        Developer
+              <div class="flex-1 overflow-y-auto" data-component="term-list">
+                <div class="term-grid">
+                  <div
+                    class="term-grid-item term-clickable term-approved"
+                    data-term-id="term-1"
+                    data-term-status="approved"
+                    data-action="insert-term"
+                    data-term-target="Développeur"
+                  >
+                    <div class="term-header">
+                      <div class="term-content">
+                        <div class="text-xs font-medium text-fg" data-bind="term.source">
+                          Developer
+                        </div>
+                        <div class="text-xs text-primary" data-bind="term.target">Développeur</div>
                       </div>
-                      <div class="text-xs text-primary" data-bind="term.target">Développeur</div>
-                    </div>
-                    <span
-                      class="text-[10px] text-secondary font-medium shrink-0"
-                      data-bind="term.status"
-                      >Approved</span
-                    >
-                  </div>
-                </div>
-                <div
-                  class="term-grid-item term-clickable term-draft"
-                  data-term-id="term-2"
-                  data-term-status="draft"
-                  data-action="insert-term"
-                  data-term-target="Outil"
-                >
-                  <div class="term-header">
-                    <div class="term-content">
-                      <div class="text-xs font-medium text-fg" data-bind="term.source">Tool</div>
-                      <div class="text-xs text-primary" data-bind="term.target">Outil</div>
-                      <div
-                        class="text-[10px] text-fg-dim italic font-display"
-                        data-bind="term.notes"
+                      <span
+                        class="text-[10px] text-secondary font-medium shrink-0"
+                        data-bind="term.status"
+                        >Approved</span
                       >
-                        Noun
-                      </div>
                     </div>
-                    <span
-                      class="text-[10px] text-orange font-medium shrink-0"
-                      data-bind="term.status"
-                      >Draft</span
-                    >
+                  </div>
+                  <div
+                    class="term-grid-item term-clickable term-draft"
+                    data-term-id="term-2"
+                    data-term-status="draft"
+                    data-action="insert-term"
+                    data-term-target="Outil"
+                  >
+                    <div class="term-header">
+                      <div class="term-content">
+                        <div class="text-xs font-medium text-fg" data-bind="term.source">Tool</div>
+                        <div class="text-xs text-primary" data-bind="term.target">Outil</div>
+                        <div
+                          class="text-[10px] text-fg-dim italic font-display"
+                          data-bind="term.notes"
+                        >
+                          Noun
+                        </div>
+                      </div>
+                      <span
+                        class="text-[10px] text-orange font-medium shrink-0"
+                        data-bind="term.status"
+                        >Draft</span
+                      >
+                    </div>
                   </div>
                 </div>
               </div>
@@ -941,5 +948,7 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
     </footer>
     <script src="../shared/theme-toggle.js"></script>
     <script src="../shared/layout.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/overlayscrollbars@2.10.1/browser/overlayscrollbars.browser.es5.min.js"></script>
+    <script src="../shared/scrollbars.js"></script>
   </body>
 </html>

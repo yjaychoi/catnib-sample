@@ -114,20 +114,7 @@
   color: var(--c-selection-text);
 }
 
-::-webkit-scrollbar {
-  width: 10px; /* match dark layout */
-  height: 10px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--c-scrollbar-thumb);
-  border-radius: 5px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--c-scrollbar-thumb-hover);
-}
+/* Custom scrollbar styles are in scrollbars.css */
 
 /* 
    Active Segment: VS Code Style 
@@ -423,6 +410,8 @@
   border-top: 1px solid var(--c-border);
   /* No border-bottom - reduces Excel-like appearance */
 }
+
+/* OverlayScrollbars flex-layout fixes moved to scrollbars.css */
 
 /* Individual tab */
 .editor-tab {

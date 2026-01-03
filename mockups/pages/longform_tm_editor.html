@@ -15,6 +15,11 @@
     <!-- Hide body until fonts load to prevent FOUT (styles in shared/styles.css) -->
 
     <link rel="stylesheet" href="../shared/styles.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/overlayscrollbars@2.10.1/styles/overlayscrollbars.min.css"
+    />
+    <link rel="stylesheet" href="../shared/scrollbars.css" />
     <script src="../shared/tailwind-config.js"></script>
     <script src="../shared/font-loading.js" defer></script>
   </head>
@@ -283,7 +288,7 @@
           <!-- COMPO: EditorLayout -->
           <main class="flex-1 flex flex-col bg-sidebar min-w-0">
             <!-- COMPO: EditorTabs -->
-            <div class="editor-tabs">
+            <div class="editor-tabs overflow-x-auto">
               <div class="editor-tab active">
                 <span class="material-symbols-outlined text-base text-cat-brown">dataset</span>
                 <span>Medical_Terms_2024</span>
@@ -783,5 +788,7 @@
     </footer>
     <script src="../shared/theme-toggle.js"></script>
     <script src="../shared/layout.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/overlayscrollbars@2.10.1/browser/overlayscrollbars.browser.es5.min.js"></script>
+    <script src="../shared/scrollbars.js"></script>
   </body>
 </html>

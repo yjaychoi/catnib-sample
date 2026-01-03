@@ -1,0 +1,85 @@
+/**
+ * OverlayScrollbars Custom Theme
+ * MUST load AFTER overlayscrollbars.min.css
+ * 
+ * Requirements:
+ * - SQUARE thumbs (not rounded)
+ * - GREY colors (not white)
+ * - OVERLAY (no gutter)
+ * - HIDDEN by default, visible on hover only
+ */
+
+/* ============================================
+   THEME: os-theme-custom
+   ============================================ */
+
+/* Hide by default */
+.os-theme-custom.os-scrollbar {
+  opacity: 0;
+  transition: opacity 200ms ease;
+  pointer-events: none;
+}
+
+/* Show on container hover */
+[data-overlayscrollbars]:hover > .os-theme-custom.os-scrollbar,
+.os-theme-custom.os-scrollbar:hover {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Transparent track */
+.os-theme-custom .os-scrollbar-track {
+  background: transparent;
+}
+
+/* SQUARE thumb with GREY color */
+.os-theme-custom .os-scrollbar-handle {
+  border-radius: 0;
+  background: rgba(120, 120, 120, 0.35);
+}
+.os-theme-custom .os-scrollbar-handle:hover {
+  background: rgba(120, 120, 120, 0.55);
+}
+
+/* Dark mode colors */
+.dark .os-theme-custom .os-scrollbar-handle {
+  background: rgba(200, 200, 200, 0.2);
+}
+.dark .os-theme-custom .os-scrollbar-handle:hover {
+  background: rgba(200, 200, 200, 0.4);
+}
+
+/* Scrollbar sizing */
+.os-theme-custom.os-scrollbar-vertical {
+  width: 10px;
+  padding: 2px;
+}
+.os-theme-custom.os-scrollbar-horizontal {
+  height: 10px;
+  padding: 2px;
+}
+
+/* ============================================
+   FLEX CONTAINER FIXES
+   ============================================ */
+
+/*
+ * Editor tabs use flexbox for horizontal tab layout.
+ * OverlayScrollbars injects viewport/content wrappers that break flex.
+ * These rules restore flex behavior on the injected elements.
+ *
+ * REACT MIGRATION: Move to EditorTabs component CSS module.
+ */
+.editor-tabs [data-overlayscrollbars-viewport] {
+  display: flex !important;
+  height: 100%;
+  align-items: center;
+  overflow-y: hidden;
+}
+
+.editor-tabs [data-overlayscrollbars-content] {
+  display: flex !important;
+  align-items: center;
+  height: 100%;
+  width: auto !important;
+}
