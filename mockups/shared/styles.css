@@ -258,16 +258,53 @@
 }
 /* Hover shared with .hover-surface via selector list above */
 
-/* Toolbar button */
+/* Toolbar button - small text matching sidebar headers */
 .toolbar-btn {
   display: flex;
   align-items: center;
   gap: 0.25rem;
   cursor: pointer;
   color: var(--c-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
   /* transition: color 0.15s ease; */
 }
 .toolbar-btn:hover {
+  color: var(--c-text);
+}
+
+/* Icon group - consistent container for action icons in headers/toolbars
+   Usage: wrap toolbar-btn, icon-btn, and divider-v elements
+   Examples: Breadcrumb toolbar actions, panel header actions
+   Gap: 1rem (16px) matches breadcrumb bar spacing between separated groups
+*/
+.icon-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem; /* 12px - spacing between separated groups */
+}
+
+/* Icon group tight - for multiple icons that belong together without dividers
+   Usage: 2+ icon buttons that form a logical unit (e.g., add + more_horiz)
+   Examples: Terminology header actions, sidebar header icon pairs
+   Gap: 0.25rem (4px) for tight icon clustering
+*/
+.icon-group-tight {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem; /* 4px - tight spacing for related icons */
+}
+
+/* Icon button - standalone clickable icon (no text label) */
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--c-text-secondary);
+  font-size: 14px; /* icon-sm equivalent */
+}
+.icon-btn:hover {
   color: var(--c-text);
 }
 
@@ -332,6 +369,40 @@
   letter-spacing: 0.05em;
   color: var(--c-text-secondary);
   /* No border-bottom - reduces Excel-like appearance */
+}
+
+/* Panel header row (bottom panel tabs + actions) - must match sidebar-header height */
+.panel-header {
+  display: flex;
+  align-items: center;
+  height: var(--header-height);
+  background-color: var(--c-chrome);
+}
+
+/* Panel tab - fills full height, focus strip at dead bottom */
+.panel-tab {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 1rem;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--c-text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.panel-tab:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+.dark .panel-tab:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+.panel-tab[data-selected="true"] {
+  color: var(--c-text);
+  box-shadow: inset 0 -2px 0 var(--c-primary);
 }
 
 /* -----------------------

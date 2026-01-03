@@ -203,7 +203,7 @@
           >
             <div class="sidebar-header">
               <span>Strings List</span>
-              <span class="material-symbols-outlined text-sm">more_horiz</span>
+              <span class="material-symbols-outlined icon-btn">more_horiz</span>
             </div>
             <div class="px-2 pt-2 pb-1.5">
               <div class="relative flex items-center">
@@ -305,20 +305,20 @@
               class="flex items-center justify-end px-4 py-2 text-xs text-fg-muted bg-sidebar"
               data-component="toolbar"
             >
-              <div class="flex items-center gap-4" data-component="toolbar-actions">
+              <div class="icon-group" data-component="toolbar-actions">
                 <div class="toolbar-btn" data-action="filter">
-                  <span class="material-symbols-outlined icon-md">filter_list</span>
-                  <span class="font-medium">Filter rows</span>
+                  <span class="material-symbols-outlined icon-sm">filter_list</span>
+                  <span>Filter rows</span>
                 </div>
                 <div class="divider-v"></div>
                 <div class="toolbar-btn" data-action="sort">
-                  <span class="material-symbols-outlined icon-md">sort</span>
-                  <span class="font-medium">Sort by ID</span>
+                  <span class="material-symbols-outlined icon-sm">sort</span>
+                  <span>Sort by ID</span>
                 </div>
                 <div class="divider-v"></div>
                 <div class="toolbar-btn" data-action="search">
-                  <span class="material-symbols-outlined icon-md">search</span>
-                  <span class="font-medium">Search</span>
+                  <span class="material-symbols-outlined icon-sm">search</span>
+                  <span>Search</span>
                 </div>
               </div>
             </div>
@@ -444,24 +444,30 @@
               class="h-48 border-t border-border bg-chrome flex flex-col"
               data-component="bottom-panel"
             >
-              <div class="flex">
-                <button
-                  class="px-4 py-1 text-xs uppercase text-fg border-b border-primary hover-surface"
-                  data-panel-tab="comments"
-                  data-selected="true"
-                >
-                  Comments (1)
+              <div class="panel-header">
+                <button class="panel-tab" data-panel-tab="comments" data-selected="true">
+                  Comments
                 </button>
-                <button
-                  class="px-4 py-1 text-xs uppercase text-fg-muted hover-surface"
-                  data-panel-tab="metadata"
-                >
-                  Metadata
-                </button>
-                <div class="flex-1 flex justify-end px-2 py-1">
-                  <button class="hover:text-fg text-fg-muted" data-action="close-panel">
-                    <span class="material-symbols-outlined text-base">close</span>
-                  </button>
+                <button class="panel-tab" data-panel-tab="metadata">Metadata</button>
+                <div class="flex-1 flex justify-end items-center px-2 py-1">
+                  <div class="icon-group">
+                    <div class="toolbar-btn" data-action="filter-comments">
+                      <span class="material-symbols-outlined icon-sm">filter_list</span>
+                      <span>TM</span>
+                    </div>
+                    <div class="divider-v"></div>
+                    <div class="icon-group-tight">
+                      <span class="material-symbols-outlined icon-btn" data-action="add-comment"
+                        >add</span
+                      >
+                      <span class="material-symbols-outlined icon-btn" data-action="more-options"
+                        >more_horiz</span
+                      >
+                      <span class="material-symbols-outlined icon-btn" data-action="close-panel"
+                        >close</span
+                      >
+                    </div>
+                  </div>
                 </div>
               </div>
               <!-- Comments tab content (active) -->
@@ -480,9 +486,14 @@
                   </div>
                   <div class="flex-1">
                     <div class="flex justify-between items-baseline">
-                      <span class="text-xs font-bold text-fg" data-bind="comment.author"
-                        >Tanaka Yuki</span
-                      >
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                          >Tanaka Yuki</span
+                        >
+                        <span class="text-[10px] text-fg-muted font-mono" data-bind="comment.entry"
+                          >tm_med_physician_consult</span
+                        >
+                      </div>
                       <span class="text-[10px] text-fg-muted" data-bind="comment.time"
                         >Mar 15, 2024 09:22 AM</span
                       >
@@ -490,6 +501,118 @@
                     <p class="text-xs text-fg mt-1" data-bind="comment.text">
                       Verified against JISZ8301 medical terminology guidelines. The term "physician"
                       should consistently map to "医師" in clinical contexts.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-2">
+                  <div
+                    class="avatar avatar-md bg-info text-canvas"
+                    data-user-id="user-ks"
+                    data-user-initials="KS"
+                  >
+                    KS
+                  </div>
+                  <div class="flex-1">
+                    <div class="flex justify-between items-baseline">
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                          >Kimura Sato</span
+                        >
+                        <span class="text-[10px] text-fg-muted font-mono" data-bind="comment.entry"
+                          >tm_med_diagnosis</span
+                        >
+                      </div>
+                      <span class="text-[10px] text-fg-muted" data-bind="comment.time"
+                        >Mar 14, 2024 03:45 PM</span
+                      >
+                    </div>
+                    <p class="text-xs text-fg mt-1" data-bind="comment.text">
+                      Updated translation to use formal register per hospital documentation
+                      standards.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-3">
+                  <div
+                    class="avatar avatar-md bg-secondary text-canvas"
+                    data-user-id="user-nm"
+                    data-user-initials="NM"
+                  >
+                    NM
+                  </div>
+                  <div class="flex-1">
+                    <div class="flex justify-between items-baseline">
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                          >Nakamura Mika</span
+                        >
+                        <span class="text-[10px] text-fg-muted font-mono" data-bind="comment.entry"
+                          >tm_med_treatment_plan</span
+                        >
+                      </div>
+                      <span class="text-[10px] text-fg-muted" data-bind="comment.time"
+                        >Mar 10, 2024 11:30 AM</span
+                      >
+                    </div>
+                    <p class="text-xs text-fg mt-1" data-bind="comment.text">
+                      Flagged for review: "treatment plan" has regional variations. Tokyo office
+                      prefers "治療計画" while Osaka uses "治療プラン".
+                    </p>
+                  </div>
+                </div>
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-4">
+                  <div
+                    class="avatar avatar-md bg-purple text-canvas"
+                    data-user-id="user-ho"
+                    data-user-initials="HO"
+                  >
+                    HO
+                  </div>
+                  <div class="flex-1">
+                    <div class="flex justify-between items-baseline">
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                          >Hasegawa Omi</span
+                        >
+                        <span class="text-[10px] text-fg-muted font-mono" data-bind="comment.entry"
+                          >tm_med_patient_consent</span
+                        >
+                      </div>
+                      <span class="text-[10px] text-fg-muted" data-bind="comment.time"
+                        >Mar 8, 2024 04:15 PM</span
+                      >
+                    </div>
+                    <p class="text-xs text-fg mt-1" data-bind="comment.text">
+                      Legal team confirmed this translation. Marked as approved for all clinical
+                      trial documents.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-5">
+                  <div
+                    class="avatar avatar-md bg-orange text-canvas"
+                    data-user-id="user-iw"
+                    data-user-initials="IW"
+                  >
+                    IW
+                  </div>
+                  <div class="flex-1">
+                    <div class="flex justify-between items-baseline">
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                          >Ishida Wataru</span
+                        >
+                        <span class="text-[10px] text-fg-muted font-mono" data-bind="comment.entry"
+                          >tm_med_dosage</span
+                        >
+                      </div>
+                      <span class="text-[10px] text-fg-muted" data-bind="comment.time"
+                        >Mar 5, 2024 10:00 AM</span
+                      >
+                    </div>
+                    <p class="text-xs text-fg mt-1" data-bind="comment.text">
+                      @Tanaka - Please verify unit conversions. FDA and PMDA have different standard
+                      formats.
                     </p>
                   </div>
                 </div>
@@ -542,9 +665,7 @@
           >
             <div class="sidebar-header">
               <span>Entry Metadata</span>
-              <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                >more_horiz</span
-              >
+              <span class="material-symbols-outlined icon-btn">more_horiz</span>
             </div>
             <div class="flex-1 overflow-y-auto px-2 py-2 space-y-3">
               <!-- Created By section -->

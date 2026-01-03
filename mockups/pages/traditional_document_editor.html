@@ -203,15 +203,11 @@
           >
             <div class="sidebar-header">
               <span>Explorer</span>
-              <div class="flex items-center gap-1">
-                <span
-                  class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                  data-action="upload-file"
+              <div class="icon-group-tight">
+                <span class="material-symbols-outlined icon-btn" data-action="upload-file"
                   >upload_file</span
                 >
-                <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                  >more_horiz</span
-                >
+                <span class="material-symbols-outlined icon-btn">more_horiz</span>
               </div>
             </div>
             <div class="px-2 pt-2 pb-1.5">
@@ -310,20 +306,20 @@
                 <span class="material-symbols-outlined icon-xs">chevron_right</span>
                 <span>landing_page.xliff</span>
               </div>
-              <div class="flex items-center gap-4" data-component="toolbar-actions">
+              <div class="icon-group" data-component="toolbar-actions">
                 <div class="toolbar-btn" data-action="filter">
-                  <span class="material-symbols-outlined icon-md">filter_list</span>
-                  <span class="font-medium">Filter rows</span>
+                  <span class="material-symbols-outlined icon-sm">filter_list</span>
+                  <span>Filter rows</span>
                 </div>
                 <div class="divider-v"></div>
                 <div class="toolbar-btn" data-action="sort">
-                  <span class="material-symbols-outlined icon-md">sort</span>
-                  <span class="font-medium">Sort by ID</span>
+                  <span class="material-symbols-outlined icon-sm">sort</span>
+                  <span>Sort by ID</span>
                 </div>
                 <div class="divider-v"></div>
                 <div class="toolbar-btn" data-action="search">
-                  <span class="material-symbols-outlined icon-md">search</span>
-                  <span class="font-medium">Search</span>
+                  <span class="material-symbols-outlined icon-sm">search</span>
+                  <span>Search</span>
                 </div>
               </div>
             </div>
@@ -517,30 +513,31 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
               class="h-48 border-t border-border bg-chrome flex flex-col"
               data-component="bottom-panel"
             >
-              <div class="flex">
-                <button
-                  class="px-4 py-1 text-xs uppercase text-fg-muted hover-surface"
-                  data-panel-tab="preview"
-                >
-                  Preview
+              <div class="panel-header">
+                <button class="panel-tab" data-panel-tab="preview">Preview</button>
+                <button class="panel-tab" data-panel-tab="comments" data-selected="true">
+                  Comments
                 </button>
-                <button
-                  class="px-4 py-1 text-xs uppercase text-fg border-b border-primary hover-surface"
-                  data-panel-tab="comments"
-                  data-selected="true"
-                >
-                  Comments (1)
-                </button>
-                <button
-                  class="px-4 py-1 text-xs uppercase text-fg-muted hover-surface"
-                  data-panel-tab="problems"
-                >
-                  Problems
-                </button>
-                <div class="flex-1 flex justify-end px-2 py-1">
-                  <button class="hover:text-fg text-fg-muted" data-action="close-panel">
-                    <span class="material-symbols-outlined text-base">close</span>
-                  </button>
+                <button class="panel-tab" data-panel-tab="problems">Problems</button>
+                <div class="flex-1 flex justify-end items-center px-2 py-1">
+                  <div class="icon-group">
+                    <div class="toolbar-btn" data-action="filter-comments">
+                      <span class="material-symbols-outlined icon-sm">filter_list</span>
+                      <span>Project</span>
+                    </div>
+                    <div class="divider-v"></div>
+                    <div class="icon-group-tight">
+                      <span class="material-symbols-outlined icon-btn" data-action="add-comment"
+                        >add</span
+                      >
+                      <span class="material-symbols-outlined icon-btn" data-action="more-options"
+                        >more_horiz</span
+                      >
+                      <span class="material-symbols-outlined icon-btn" data-action="close-panel"
+                        >close</span
+                      >
+                    </div>
+                  </div>
                 </div>
               </div>
               <div
@@ -558,9 +555,16 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
                   </div>
                   <div class="flex-1">
                     <div class="flex justify-between items-baseline">
-                      <span class="text-xs font-bold text-fg" data-bind="comment.author"
-                        >John Doe</span
-                      >
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                          >John Doe</span
+                        >
+                        <span
+                          class="text-[10px] text-fg-muted font-mono"
+                          data-bind="comment.location"
+                          >landing_page.xliff · #2</span
+                        >
+                      </div>
                       <span class="text-[10px] text-fg-muted" data-bind="comment.time"
                         >2 mins ago</span
                       >
@@ -568,6 +572,126 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
                     <p class="text-xs text-fg mt-1" data-bind="comment.text">
                       Please ensure "tool" is translated as "outil" throughout this section for
                       consistency.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-2">
+                  <div
+                    class="avatar avatar-md bg-accent text-canvas"
+                    data-user-id="user-mr"
+                    data-user-initials="MR"
+                  >
+                    MR
+                  </div>
+                  <div class="flex-1">
+                    <div class="flex justify-between items-baseline">
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                          >Marie Renault</span
+                        >
+                        <span
+                          class="text-[10px] text-fg-muted font-mono"
+                          data-bind="comment.location"
+                          >intro_en-fr.md · #45</span
+                        >
+                      </div>
+                      <span class="text-[10px] text-fg-muted" data-bind="comment.time"
+                        >15 mins ago</span
+                      >
+                    </div>
+                    <p class="text-xs text-fg mt-1" data-bind="comment.text">
+                      The client prefers formal tone in the introduction section. Changed "tu" to
+                      "vous" throughout.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-3">
+                  <div
+                    class="avatar avatar-md bg-secondary text-canvas"
+                    data-user-id="user-pk"
+                    data-user-initials="PK"
+                  >
+                    PK
+                  </div>
+                  <div class="flex-1">
+                    <div class="flex justify-between items-baseline">
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                          >Pierre Kowalski</span
+                        >
+                        <span
+                          class="text-[10px] text-fg-muted font-mono"
+                          data-bind="comment.location"
+                          >appendix_en-fr.md · #201</span
+                        >
+                      </div>
+                      <span class="text-[10px] text-fg-muted" data-bind="comment.time"
+                        >1 hour ago</span
+                      >
+                    </div>
+                    <p class="text-xs text-fg mt-1" data-bind="comment.text">
+                      Terminology issue flagged by QA. "Dashboard" should remain untranslated per
+                      brand guidelines.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-4">
+                  <div
+                    class="avatar avatar-md bg-purple text-canvas"
+                    data-user-id="user-sc"
+                    data-user-initials="SC"
+                  >
+                    SC
+                  </div>
+                  <div class="flex-1">
+                    <div class="flex justify-between items-baseline">
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                          >Sophie Chen</span
+                        >
+                        <span
+                          class="text-[10px] text-fg-muted font-mono"
+                          data-bind="comment.location"
+                          >manual_en-fr.md · #78</span
+                        >
+                      </div>
+                      <span class="text-[10px] text-fg-muted" data-bind="comment.time"
+                        >Yesterday</span
+                      >
+                    </div>
+                    <p class="text-xs text-fg mt-1" data-bind="comment.text">
+                      @John - I've updated the glossary with the new terminology. Please verify
+                      against client's style guide.
+                    </p>
+                  </div>
+                </div>
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-5">
+                  <div
+                    class="avatar avatar-md bg-orange text-canvas"
+                    data-user-id="user-ts"
+                    data-user-initials="TS"
+                  >
+                    TS
+                  </div>
+                  <div class="flex-1">
+                    <div class="flex justify-between items-baseline">
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-fg" data-bind="comment.author"
+                          >Thomas Schmidt</span
+                        >
+                        <span
+                          class="text-[10px] text-fg-muted font-mono"
+                          data-bind="comment.location"
+                          >legal_en-fr.md · #156</span
+                        >
+                      </div>
+                      <span class="text-[10px] text-fg-muted" data-bind="comment.time"
+                        >2 days ago</span
+                      >
+                    </div>
+                    <p class="text-xs text-fg mt-1" data-bind="comment.text">
+                      Legal disclaimer segment requires review by compliance team before final
+                      delivery.
                     </p>
                   </div>
                 </div>
@@ -583,9 +707,7 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
           >
             <div class="sidebar-header">
               <span>Translation Memory</span>
-              <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                >more_horiz</span
-              >
+              <span class="material-symbols-outlined icon-btn">more_horiz</span>
             </div>
             <div class="flex-1 overflow-y-auto" data-component="tm-matches">
               <!-- COMPO: TM Match (Flat List Item)
@@ -716,15 +838,9 @@ L'outil idéal pour les développeurs qui traduisent.</textarea
             >
               <div class="sidebar-header">
                 <span>Terminology</span>
-                <div class="flex items-center gap-1">
-                  <span
-                    class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                    data-action="add-term"
-                    >add</span
-                  >
-                  <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                    >more_horiz</span
-                  >
+                <div class="icon-group-tight">
+                  <span class="material-symbols-outlined icon-btn" data-action="add-term">add</span>
+                  <span class="material-symbols-outlined icon-btn">more_horiz</span>
                 </div>
               </div>
               <div class="flex-1 overflow-y-auto term-grid" data-component="term-list">

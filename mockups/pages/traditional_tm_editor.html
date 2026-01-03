@@ -204,15 +204,9 @@
           >
             <div class="sidebar-header">
               <span>TM Management</span>
-              <div class="flex items-center gap-1">
-                <span
-                  class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                  data-action="add-tm"
-                  >add</span
-                >
-                <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                  >more_horiz</span
-                >
+              <div class="icon-group-tight">
+                <span class="material-symbols-outlined icon-btn" data-action="add-tm">add</span>
+                <span class="material-symbols-outlined icon-btn">more_horiz</span>
               </div>
             </div>
             <div class="px-2 pt-2 pb-1.5">
@@ -304,20 +298,20 @@
               class="flex items-center justify-end px-4 py-2 text-xs text-fg-muted bg-sidebar"
               data-component="toolbar"
             >
-              <div class="flex items-center gap-4" data-component="toolbar-actions">
+              <div class="icon-group" data-component="toolbar-actions">
                 <div class="toolbar-btn" data-action="filter">
-                  <span class="material-symbols-outlined icon-md">filter_list</span>
-                  <span class="font-medium">Filter rows</span>
+                  <span class="material-symbols-outlined icon-sm">filter_list</span>
+                  <span>Filter rows</span>
                 </div>
                 <div class="divider-v"></div>
                 <div class="toolbar-btn" data-action="sort">
-                  <span class="material-symbols-outlined icon-md">sort</span>
-                  <span class="font-medium">Sort by ID</span>
+                  <span class="material-symbols-outlined icon-sm">sort</span>
+                  <span>Sort by ID</span>
                 </div>
                 <div class="divider-v"></div>
                 <div class="toolbar-btn" data-action="search">
-                  <span class="material-symbols-outlined icon-md">search</span>
-                  <span class="font-medium">Search</span>
+                  <span class="material-symbols-outlined icon-sm">search</span>
+                  <span>Search</span>
                 </div>
               </div>
             </div>
@@ -494,24 +488,30 @@ Bitte wenden Sie sich an den Support.</textarea
               class="h-48 border-t border-border bg-chrome flex flex-col"
               data-component="bottom-panel"
             >
-              <div class="flex">
-                <button
-                  class="px-4 py-1 text-xs uppercase text-fg border-b border-primary hover-surface"
-                  data-panel-tab="comments"
-                  data-selected="true"
-                >
-                  Comments (1)
+              <div class="panel-header">
+                <button class="panel-tab" data-panel-tab="comments" data-selected="true">
+                  Comments
                 </button>
-                <button
-                  class="px-4 py-1 text-xs uppercase text-fg-muted hover-surface"
-                  data-panel-tab="metadata"
-                >
-                  Metadata
-                </button>
-                <div class="flex-1 flex justify-end px-2 py-1">
-                  <button class="hover:text-fg text-fg-muted" data-action="close-panel">
-                    <span class="material-symbols-outlined text-base">close</span>
-                  </button>
+                <button class="panel-tab" data-panel-tab="metadata">Metadata</button>
+                <div class="flex-1 flex justify-end items-center px-2 py-1">
+                  <div class="icon-group">
+                    <div class="toolbar-btn" data-action="filter-comments">
+                      <span class="material-symbols-outlined icon-sm">filter_list</span>
+                      <span>Entry</span>
+                    </div>
+                    <div class="divider-v"></div>
+                    <div class="icon-group-tight">
+                      <span class="material-symbols-outlined icon-btn" data-action="add-comment"
+                        >add</span
+                      >
+                      <span class="material-symbols-outlined icon-btn" data-action="more-options"
+                        >more_horiz</span
+                      >
+                      <span class="material-symbols-outlined icon-btn" data-action="close-panel"
+                        >close</span
+                      >
+                    </div>
+                  </div>
                 </div>
               </div>
               <!-- Comments tab content (active) -->
@@ -586,9 +586,7 @@ Bitte wenden Sie sich an den Support.</textarea
           >
             <div class="sidebar-header">
               <span>Entry Metadata</span>
-              <span class="material-symbols-outlined text-sm cursor-pointer hover:text-fg"
-                >more_horiz</span
-              >
+              <span class="material-symbols-outlined icon-btn">more_horiz</span>
             </div>
             <div class="flex-1 overflow-y-auto px-2 py-2 space-y-3">
               <!-- Created By section -->
