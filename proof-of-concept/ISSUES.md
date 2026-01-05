@@ -330,6 +330,130 @@ public void publish(String topic, DomainEvent event) {
 
 ---
 
+### 24. **Regex Validation Dialect Mismatch**
+
+**Location:** `common-infrastructure/validation/SearchQueryValidator.java`, repository implementations
+
+**Issue:** Regex patterns are validated at the controller using **Java regex compilation**, but executed using:
+- **PostgreSQL:** POSIX-style `~` operator (different syntax)
+- **SQLite:** sqlean extension (may differ again)
+
+```java
+// Controller validates with Java Pattern
+Pattern.compile(value);
+
+// PostgreSQL executes with POSIX regex
+"tu.source_seg ~ ?"
+```
+
+**Impact:**
+- A regex passes Java validation but fails in Postgres/SQLite
+- A regex behaves differently across backends (breaks SaaS ↔ Desktop parity)
+- Unbounded regex can cause DoS if not timeout-protected
+
+**Fix:** Either:
+1. Constrain regex to a documented subset that's portable across all engines
+2. Implement backend-specific validation (compile using the same engine/dialect you'll execute)
+3. Add statement timeouts for regex-heavy queries (`SET statement_timeout = '5s'` in PostgreSQL)
+4. Expose dialect limitations in API docs (OpenAPI + error examples)
+
+---
+
+### 25. **gRPC: No Production Hardening (Internal-Only)**
+
+**Location:** `tm-service/infrastructure/grpc/GrpcServerRunner.java`, `editor-service/infrastructure/grpc/GrpcClientConfig.java`
+
+**Issue:** gRPC is used for **internal service-to-service communication only** (never client-facing), but lacks production hardening:
+
+```java
+// SaaS: plaintext transport, no deadlines
+ManagedChannelBuilder.forAddress(host, port).usePlaintext().build()
+
+// Desktop: directExecutor() runs inline on calling thread
+InProcessChannelBuilder.forName(...).directExecutor().build()
+```
+
+**Concerns:**
+- **No TLS/mTLS:** Plaintext transport is acceptable for local dev but not for untrusted networks
+- **No deadlines/timeouts:** Missing client-side and server-side timeouts
+- **`directExecutor()` warning:** In desktop mode, blocking work on the gRPC path will block the calling thread
+
+**Clarification:** gRPC was never intended for client communication in this project. It's purely internal (editor-service → tm-service). The gateway (Traefik) handles external traffic via REST.
+
+**Fix:**
+1. Add deadlines/timeouts now: `stub.withDeadlineAfter(5, TimeUnit.SECONDS)`
+2. Add TLS/mTLS before anything leaves a trusted network
+3. Document that `directExecutor()` is for tests/desktop only; don't introduce blocking ops
+
+---
+
+### 26. **Blob Storage: Gateway Bypass & Presigned URL Semantics**
+
+**Location:** `common-infrastructure/storage/s3/S3BlobStore.java`, `desktop-bundle/storage/FileSystemBlobStore.java`
+
+**Issue:** Blob storage has subtle semantic differences between SaaS and Desktop modes that need documentation:
+
+**SaaS (S3):**
+- Presigned URLs go **directly to S3/LocalStack**, bypassing Traefik entirely
+- This is correct for performance and cost, but must be documented
+
+**Desktop (`FileSystemBlobStore`):**
+- `presignGet()` / `presignPut()` return `file://` URLs
+- These only work inside Electron; exposing to a normal browser is a security risk
+- No TTL enforcement (file:// URLs don't expire)
+
+**Impact:** Developers may assume presigned URLs work identically across modes.
+
+**Fix:**
+1. Document that SaaS presigned URLs bypass the gateway (direct S3 access)
+2. Document that desktop `file://` URLs are Electron-only
+3. Consider throwing if `presignGet/presignPut` is called outside Electron context in desktop mode
+4. Add comments in `FileSystemBlobStore` about the `file://` URL limitations
+
+---
+
+### 27. **CacheStore: Missing Feature Parity (Per-Entry TTL)**
+
+**Location:** `common-infrastructure/cache/redis/RedisCacheStore.java`, `desktop-bundle/cache/CaffeineCacheStore.java`
+
+**Issue:** The `CacheStore` interface has feature parity issues between Redis and Caffeine implementations:
+
+**Redis (`RedisCacheStore`):**
+- Supports per-entry TTL via `CacheWriteOptions.ttl()`
+- Uses `SETEX` with custom duration
+
+**Caffeine (`CaffeineCacheStore`):**
+- **Does NOT support per-entry TTL** - ignores `CacheWriteOptions.ttl()`
+- Only supports global expiration from `spring.cache.caffeine.spec`
+
+```java
+// CaffeineCacheStore - ttl is IGNORED!
+public void put(String key, Object value, CacheWriteOptions options) {
+    cache.put(key, value);  // options.ttl() not used
+}
+```
+
+**Impact:** Code that relies on per-entry TTL will work in SaaS but silently fail in Desktop.
+
+**Fix:** Use Caffeine's `VarExpiration` policy for per-entry TTL:
+
+```java
+// Build cache with variable expiration
+Cache<String, Object> cache = Caffeine.newBuilder()
+    .expireAfter(new Expiry<String, Object>() {
+        @Override
+        public long expireAfterCreate(String key, Object value, long currentTime) {
+            return ... // return nanos based on stored TTL
+        }
+        // ... other methods
+    })
+    .build();
+```
+
+**Reference:** [Caffeine VarExpiration Javadoc](https://www.javadoc.io/static/com.github.ben-manes.caffeine/caffeine/2.6.1/com/github/benmanes/caffeine/cache/Policy.VarExpiration.html)
+
+---
+
 ## 🔧 Minor Issues (Nitpicks)
 
 ### 17. **Electron main.cjs Uses Fixed Timeout**
@@ -416,9 +540,9 @@ if (repository.count() == 0) {
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| Medium Priority | 14 | 🟠 |
+| Medium Priority | 18 | 🟠 |
 | Minor (Nitpicks) | 6 | 🟢 |
-| **Total** | **20** | — |
+| **Total** | **24** | — |
 
 ---
 
@@ -429,23 +553,27 @@ if (repository.count() == 0) {
 2. ✅ Add `@PreDestroy` to `KafkaEventBus` (Issue #10)
 3. ✅ Fix gRPC channel shutdown (Issue #8)
 4. Add bulk operation batch size limits (Issue #13)
+5. Fix regex validation dialect mismatch (Issue #24)
+6. Add gRPC deadlines/timeouts (Issue #25)
 
 ### Early Phase 1
 
-5. Add logging configuration with correlation IDs (Issue #2)
-6. Add gRPC Health Indicator (Issue #9)
-7. Add CORS configuration for SaaS (Issue #7)
-8. Implement proper `KafkaEventBus` lifecycle management (Issue #3)
-9. Add `updatedAt` timestamps to entities (Issue #12)
-10. Add rate limiting for SaaS deployment (Issue #14)
+7. Add logging configuration with correlation IDs (Issue #2)
+8. Add gRPC Health Indicator (Issue #9)
+9. Add CORS configuration for SaaS (Issue #7)
+10. Implement proper `KafkaEventBus` lifecycle management (Issue #3)
+11. Add `updatedAt` timestamps to entities (Issue #12)
+12. Add rate limiting for SaaS deployment (Issue #14)
+13. Implement per-entry TTL for CaffeineCacheStore using VarExpiration (Issue #27)
 
 ### Phase 1 Ongoing
 
-11. Replace hard-coded credentials with environment variables (Issue #6)
-12. Add request logging for dev profile (Issue #5)
-13. Log EventBus subscription errors (Issue #4)
-15. Document InMemoryEventBus sync behavior differences (Issue #16)
-16. Plan TranslationUnit data model refactoring for pivot workflow (Issue #11)
+14. Replace hard-coded credentials with environment variables (Issue #6)
+15. Add request logging for dev profile (Issue #5)
+16. Log EventBus subscription errors (Issue #4)
+17. Document InMemoryEventBus sync behavior differences (Issue #16)
+18. Plan TranslationUnit data model refactoring for pivot workflow (Issue #11)
+19. Document blob storage gateway bypass and presigned URL semantics (Issue #26)
 
 ### Nice-to-Have
 
