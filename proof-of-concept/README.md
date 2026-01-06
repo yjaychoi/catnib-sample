@@ -88,19 +88,14 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 │  │  REST API        │    │   gRPC :50051    │                   │
 │  └────────┬─────────┘    └────────┬─────────┘                   │
 │           │                       │                             │
-│           ├───────────────────────┤                             │
-│           ▼                       ▼                             │
-│  ┌──────────────────────────────────────────┐                   │
-│  │  PostgreSQL (localhost:5432)             │                   │
-│  │  ├── catnib_editor schema                │                   │
-│  │  └── catnib_tm schema                    │                   │
-│  └──────────────────────────────────────────┘                   │
-│           │                                                     │
-│           ▼                                                     │
-│  ┌──────────────────┐                                           │
-│  │  Kafka           │  KafkaEventBus                            │
-│  │  localhost:29092 │  (async pub/sub)                          │
-│  └──────────────────┘                                           │
+│           └───────────┬───────────┘                             │
+│                       │ (services connect to all below)         │
+│                       ▼                                         │
+│  ┌────────────┐ ┌────────────┐ ┌────────────┐ ┌──────────────┐  │
+│  │ PostgreSQL │ │   Kafka    │ │   Redis    │ │  LocalStack  │  │
+│  │   :5432    │ │   :29092   │ │   :6379    │ │  S3 :4566    │  │
+│  │  (schemas) │ │ EventBus   │ │ CacheStore │ │  BlobStore   │  │
+│  └────────────┘ └────────────┘ └────────────┘ └──────────────┘  │
 │                                                                 │
 │  Desktop Mode (single JVM):                                     │
 │  ┌──────────────────────────────────────────┐                   │
@@ -109,7 +104,9 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 │  │  │   └── In-Process gRPC client ────┐    │                   │
 │  │  ├── TM Service components          │    │                   │
 │  │  │   └── In-Process gRPC server ◄───┘    │                   │
-│  │  └── InMemoryEventBus (sync pub/sub)     │                   │
+│  │  ├── InMemoryEventBus (sync pub/sub)     │                   │
+│  │  ├── CaffeineCacheStore                  │                   │
+│  │  └── FileSystemBlobStore                 │                   │
 │  └────────┬─────────────────────┬───────────┘                   │
 │           ▼                     ▼                               │
 │  ┌──────────────────┐  ┌──────────────────┐                     │
@@ -122,22 +119,23 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 
 ### Deployment Profiles
 
-| Profile | Database | Event Bus | gRPC Transport | Use Case |
-|---------|----------|-----------|----------------|----------|
-| `desktop` | SQLite (per-service files) | InMemoryEventBus | In-Process | Electron desktop app |
-| `saas` | PostgreSQL (per-service schemas) | KafkaEventBus | Network (TCP) | Web SaaS deployment |
+| Profile | Database | Event Bus | Cache | BlobStore | gRPC Transport |
+|---------|----------|-----------|-------|-----------|----------------|
+| `desktop` | SQLite (per-service files) | InMemoryEventBus | Caffeine | FileSystem | In-Process |
+| `saas` | PostgreSQL (per-service schemas) | KafkaEventBus | Redis | S3 | Network (TCP) |
+
 
 ### Key Design Patterns
 
 1. **Use Case First Architecture** — "Screaming Architecture" where use cases are top-level citizens (one class per use case), keeping controllers thin and domain logic isolated
-2. **Relay Pattern** — Infrastructure adapters (like `TmGrpcClient`) expose functional interfaces (`Function<Request, Response>`) that use cases depend on, enabling testability 
+2. **Relay Pattern** — Infrastructure adapters (like `TmGrpcClient`) expose functional interfaces (`Function<Request, Response>`) that use cases depend on, enabling testability and providing a seam for cross-cutting concerns (auth propagation, tracing) 
 3. **Specifications Pattern** — Query logic is database-agnostic via Spring Data `JpaSpecificationExecutor`
-4. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants
+4. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants. Profile-switched components: EventBus, CacheStore, BlobStore, gRPC server runner
 5. **Event Bus Abstraction** — `EventBus` interface with `InMemoryEventBus` and `KafkaEventBus`
 6. **Structured Events** — `DomainEvent` record with `eventType`, `aggregateId`, `timestamp`, `payload`
 7. **Desktop Flyway Initialization** — `DesktopFlywayInitializer` runs multi-context SQLite migrations before JPA
 8. **Proto-First Contracts** — gRPC services defined in `.proto` files, Java stubs generated in `com.catnib.poc.contracts`
-9. **In-Process gRPC** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` for same-JVM calls
+9. **In-Process gRPC** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` with `directExecutor()` for same-JVM calls. Note: `directExecutor()` runs callbacks on the calling thread (great for tests, beware blocking work). gRPC is internal-only (service-to-service); external traffic uses REST. See [ISSUES.md #25](./ISSUES.md)
 10. **Global Exception Handling** — `GlobalExceptionHandler` provides consistent `ErrorResponse` format
 11. **Type-Safe API Clients** — Orval generates React Query hooks from OpenAPI specifications
 12. **Composed Annotations** — Reduce boilerplate with purpose-specific annotations like `@ProjectRestController` (combines `@RestController`, `@RequestMapping`, `@Tag`)
@@ -148,7 +146,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 17. **SQLite Repository Transaction Managers** — SQLite repositories use `@Transactional("qualifier")` at class level; use cases use plain `@Transactional` (desktop bundle auto-inherits qualifier)
 18. **BCP 47 Language Validation** — `@Bcp47LanguageCode` constraint validates `language` or `language-region` format using regex + `Locale.forLanguageTag()`
 19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities; single-entity endpoints delegate internally
-20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations (PostgreSQL `~`/`pg_trgm`, SQLite FTS5/`sqlean`)
+20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations (PostgreSQL `~`/`pg_trgm`, SQLite FTS5/`sqlean`). See [ISSUES.md #24](./ISSUES.md) for regex dialect mismatch
 21. **Search Query Validation** — `@ValidSearchQuery` validates regex patterns at the controller layer before database execution
 22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, file:// URLs) implementations
 23. **Singleton Container Pattern** — Testcontainers PostgreSQL containers are started once static and shared across test classes (via `AbstractEditorPostgresTest`) for faster integration tests
@@ -1399,7 +1397,7 @@ spring:
 ```
 
 > [!WARNING]
-> **TTL Limitation:** Per-entry TTL via `CacheWriteOptions.ttl()` is NOT supported by Caffeine. All entries expire according to the global `spec` configuration.
+> **TTL Limitation:** Per-entry TTL via `CacheWriteOptions.ttl()` is NOT supported by Caffeine. All entries expire according to the global `spec` configuration. See [ISSUES.md #27](./ISSUES.md) for VarExpiration fix.
 
 **Strong-Consistency:** The `putStrong`, `getStrong`, and `putAllStrong` methods delegate directly to regular methods since in-process caching is inherently consistent.
 
@@ -1411,6 +1409,7 @@ The `desktop-bundle` module contains ArchUnit tests that verify codebase quality
 - `common-infrastructure` cannot depend on other modules
 - `editor-service` cannot depend on `tm-service` (and vice versa)
 - Only `desktop-bundle` can import `desktop` package classes
+- Only `desktop-bundle` can aggregate both services
 - API classes (`..api.rest..`, `..api.grpc..`) are outer layers
 - Infrastructure classes (`..infrastructure..`) are outer layers
 
@@ -1593,6 +1592,8 @@ StorageException                    // Base exception
 > - **file locks** — Not supported by S3
 > - **append/random writes** — S3 is immutable; rewrite entire object
 
+> **Known Issue:** S3 presigned URLs bypass the API gateway; desktop `file://` URLs are Electron-only. See [ISSUES.md #26](./ISSUES.md) for full semantic differences.
+
 ---
 
 ## Frontend Applications
@@ -1665,6 +1666,13 @@ function App() {
 }
 ```
 
+#### Api-Version Header Injection
+
+Because the API uses header-based versioning, generated clients should always send `Api-Version: 1.0`. Options:
+1. Bake a default header in Orval's generated Axios client configuration
+2. Set globally via Axios interceptor
+3. Rely on Spring's server-side default (currently 1.0)
+
 #### Error Handling
 
 The `ErrorBoundary` component catches React errors:
@@ -1723,6 +1731,7 @@ docker compose -f proof-of-concept/docker-compose.yml down
 | PostgreSQL | `postgres:18.1` | 5432 | `catnib` / `secret` |
 | Kafka | `apache/kafka:4.1.1` | 29092 | — |
 | LocalStack | `localstack/localstack:4.6` | 4566 | — |
+| Redis | `redis:8.4.0` | 6379 | — |
 
 > [!NOTE]
 > **LocalStack** provides a local S3 service for SaaS mode testing. The `catnib-blobs` bucket is automatically created on startup via the `localstack-init` service defined in `docker-compose.yml`.
