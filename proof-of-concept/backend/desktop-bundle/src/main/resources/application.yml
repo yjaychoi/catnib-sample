@@ -37,6 +37,9 @@ server:
   port: 8085
 
 catnib:
+  grpc:
+    deadline-default: 5s
+    shutdown-timeout: 5s
   flyway:
     contexts:
       editor-service:
@@ -58,3 +61,4 @@ catnib:
   storage:
     fs:
       root: ${user.home}/.catnib-poc/blobs
+

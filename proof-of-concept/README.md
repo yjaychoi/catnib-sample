@@ -1071,17 +1071,21 @@ public class RelayGreeting {
 }
 ```
 
-The `TmGrpcClient` provides the implementation:
+The `TmGrpcClient` provides the implementation with configurable deadlines:
 
 ```java
 @Configuration
+@EnableConfigurationProperties(GrpcProperties.class)
 public class TmGrpcClient {
     private final ManagedChannel channel;
+    private final GrpcProperties properties;
     
     @Bean
     public Function<HelloRequest, HelloResponse> helloRelay() {
         var stub = TmHelloServiceGrpc.newBlockingStub(channel);
-        return stub::sayHello;
+        return request -> stub
+            .withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+            .sayHello(request);
     }
 }
 ```
@@ -1112,7 +1116,7 @@ public LastEventInfo execute() {
 
 This demonstrates:
 - **SaaS mode**: Events flow through Kafka (async delivery) 
-- **Desktop mode**: Events use `InMemoryEventBus` (synchronous on publishing thread)
+- **Desktop mode**: Events use `InMemoryEventBus` (async via thread pool)
 
 #### gRPC Client Configuration
 
@@ -1133,6 +1137,62 @@ ManagedChannel tmChannel(Environment environment, ...) {
 |---------|--------------|--------|
 | `desktop` | In-Process | `tm-service` (same JVM) |
 | `saas` | Network | `localhost:50051` (configurable via `tm.grpc.host`/`tm.grpc.port`) |
+
+#### gRPC Hardening
+
+All gRPC calls use configurable deadlines and graceful shutdown:
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `catnib.grpc.deadline-default` | `5s` | Timeout for blocking gRPC calls |
+| `catnib.grpc.shutdown-timeout` | `5s` | Max wait time for graceful shutdown |
+
+> [!NOTE]
+> **directExecutor() Warning:** In desktop mode, `InProcessServerBuilder.directExecutor()` runs gRPC callbacks on the calling thread. Do not perform blocking I/O in gRPC handlers.
+
+> [!TIP]
+> **TLS not required:** gRPC is internal-only (service-to-service). Traefik handles SSL offloading for external traffic via REST APIs.
+
+#### Adding New gRPC Services
+
+To add a new gRPC service (e.g., Termbase, QA, DocumentConverter):
+
+| Step | What to Create | Reference Implementation |
+|------|----------------|-------------------------|
+| 1. Proto definition | `contracts/src/main/proto/{service}.proto` | [`tm_hello.proto`](file:///REDACTED_PATH/proof-of-concept/backend/contracts/src/main/proto/tm_hello.proto) |
+| 2. Channel config | Profile-aware beans (SaaS=network, Desktop=in-process) | [`GrpcClientConfig.java`](file:///REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/GrpcClientConfig.java) |
+| 3. Client class | Inject `GrpcProperties`, apply deadline, implement shutdown | [`TmGrpcClient.java`](file:///REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java) |
+| 4. gRPC handler | Map proto→DTO→use case→DTO→proto | [`HelloGrpcHandler.java`](file:///REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/hello/HelloGrpcHandler.java) |
+| 5. Server runners | Create **both** SaaS (network) and Desktop (in-process) | [`GrpcServerRunner.java`](file:///REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/GrpcServerRunner.java), [`InProcessGrpcServerRunner.java`](file:///REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/InProcessGrpcServerRunner.java) |
+| 6. Server name | Add constant for in-process transport routing | [`GrpcServerNames.java`](file:///REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java) |
+
+**Key implementation patterns:**
+
+1. **Relay Pattern** — Client exposes `Function<Request, Response>` bean; use case injects the function, not the gRPC stub directly. This decouples domain logic from transport.
+
+2. **Profile-aware channels** — `@Conditional(SaasCondition.class)` creates network channel; `@Conditional(DesktopCondition.class)` creates in-process channel. Same client code works in both modes.
+
+3. **Deadline enforcement** — Every blocking call uses `stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)`.
+
+4. **Graceful shutdown** — `@PreDestroy` method calls `channel.shutdown()` then `awaitTermination()` with fallback to `shutdownNow()`.
+
+#### ArchUnit Guardrails
+
+ArchUnit tests enforce these patterns at build time. Violating classes will fail the build.
+
+| Rule | Why |
+|------|-----|
+| `*GrpcClient` must depend on `GrpcProperties` | Forces deadline configuration |
+| `*GrpcServerRunner` must depend on `GrpcProperties` | Forces shutdown timeout configuration |
+| Channel builders only in `infrastructure.grpc` | Prevents ad-hoc channel creation scattered across codebase |
+| Server builders only in `infrastructure.grpc` | Prevents ad-hoc server creation scattered across codebase |
+
+See [`GrpcHardeningRulesTest.java`](file:///REDACTED_PATH/proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/GrpcHardeningRulesTest.java) for implementation.
+
+#### Future Evolution
+
+When the codebase has 3+ gRPC clients, extract shared shutdown logic to `AbstractGrpcClient` in `common-infrastructure`. Until then, ArchUnit rules provide sufficient guardrails without adding inheritance.
+
 
 ### TM Service (`tm-service`)
 

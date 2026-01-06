@@ -351,33 +351,25 @@ Pattern.compile(value);
 
 ---
 
-### 25. **gRPC: No Production Hardening (Internal-Only)**
+### ~~25. **gRPC: No Production Hardening (Internal-Only)**~~ ✅ RESOLVED
 
-**Location:** `tm-service/infrastructure/grpc/GrpcServerRunner.java`, `editor-service/infrastructure/grpc/GrpcClientConfig.java`
+**Location:** `tm-service/infrastructure/grpc/GrpcServerRunner.java`, `editor-service/infrastructure/grpc/TmGrpcClient.java`
 
-**Issue:** gRPC is used for **internal service-to-service communication only** (never client-facing), but lacks production hardening:
+**Resolution:** Implemented production hardening for internal gRPC communication:
 
-```java
-// SaaS: plaintext transport, no deadlines
-ManagedChannelBuilder.forAddress(host, port).usePlaintext().build()
+- **Deadlines/Timeouts:** All gRPC calls now use configurable deadlines via `catnib.grpc.deadline-default` (default: 5s)
+- **Graceful Shutdown:** Both client channels and server runners now use `awaitTermination()` with configurable timeout via `catnib.grpc.shutdown-timeout` (default: 5s)
+- **directExecutor() Documentation:** Added Javadoc to `InProcessGrpcServerRunner` explaining that blocking operations will block the calling thread
 
-// Desktop: directExecutor() runs inline on calling thread
-InProcessChannelBuilder.forName(...).directExecutor().build()
-```
+**Changes:**
+- Added `GrpcProperties.java` in common-infrastructure
+- Updated `TmGrpcClient`, `GrpcServerRunner`, and `InProcessGrpcServerRunner` with configurable timeouts
+- Added `GrpcPropertiesTest.java` for config binding verification
 
-**Concerns:**
-- **No TLS/mTLS:** Plaintext transport is acceptable for local dev but not for untrusted networks
-- **No deadlines/timeouts:** Missing client-side and server-side timeouts
-- **`directExecutor()` warning:** In desktop mode, blocking work on the gRPC path will block the calling thread
-
-**Clarification:** gRPC was never intended for client communication in this project. It's purely internal (editor-service → tm-service). The gateway (Traefik) handles external traffic via REST.
-
-**Fix:**
-1. Add deadlines/timeouts now: `stub.withDeadlineAfter(5, TimeUnit.SECONDS)`
-2. Add TLS/mTLS before anything leaves a trusted network
-3. Document that `directExecutor()` is for tests/desktop only; don't introduce blocking ops
+**Note:** TLS is not required since Traefik handles SSL offloading and gRPC is internal-only.
 
 ---
+
 
 ### 26. **Blob Storage: Gateway Bypass & Presigned URL Semantics**
 
@@ -546,7 +538,7 @@ if (repository.count() == 0) {
 3. ✅ Fix gRPC channel shutdown (Issue #8)
 4. Add bulk operation batch size limits (Issue #13)
 5. Fix regex validation dialect mismatch (Issue #24)
-6. Add gRPC deadlines/timeouts (Issue #25)
+6. ~~Add gRPC deadlines/timeouts (Issue #25)~~ ✅ RESOLVED
 
 ### Early Phase 1
 

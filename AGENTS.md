@@ -21,6 +21,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [BaseEntity Features](#baseentity-features) | Multi-tenancy, auditing, optimistic locking |
 | [Flyway Migration Standards](#flyway-migration-standards) | Required columns, PostgreSQL/SQLite templates |
 | [DTO Naming Standard](#dto-naming-standard) | Command/Query/Ref/Summary/Details conventions |
+| [gRPC Infrastructure Patterns](#grpc-infrastructure-patterns) | Client/server patterns, ArchUnit enforcement |
 | [JSpecify Null-Safety](#jspecify-null-safety-spring-framework-7--boot-4) | Non-null by default, @Nullable usage |
 | [Quick Targets](#quick-targets) | Common file locations |
 | [Spring Boot 4.0 vs 3.x](#spring-boot-40-vs-3x) | API changes, migration notes |
@@ -691,8 +692,67 @@ dto/project/
 ├── UpdateProjectCommand.java    # Write operation input
 └── SearchProjectsQuery.java     # Read operation input
 ```
+---
+
+## gRPC Infrastructure Patterns
+
+gRPC is used exclusively for **internal service-to-service communication** (never client-facing). ArchUnit tests in `GrpcHardeningRulesTest` enforce required patterns; builds fail if violated.
+
+### Adding a New gRPC Client
+
+```java
+@Configuration
+@EnableConfigurationProperties(GrpcProperties.class)
+public class NewServiceGrpcClient {  // Must end with "GrpcClient"
+    private final ManagedChannel channel;
+    private final GrpcProperties properties;
+    
+    @Bean
+    public Function<SomeRequest, SomeResponse> someOperation() {
+        var stub = NewServiceGrpc.newBlockingStub(channel);
+        return request -> stub
+            .withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+            .someMethod(request);
+    }
+    
+    @PreDestroy
+    public void shutdown() {
+        if (channel != null) {
+            channel.shutdown();
+            try {
+                if (!channel.awaitTermination(properties.getShutdownTimeout().toSeconds(), TimeUnit.SECONDS)) {
+                    channel.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                channel.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+}
+```
+
+### Adding a New gRPC Server Runner
+
+Create **both** profile-conditional implementations (`SaasCondition`/`DesktopCondition`). See `GrpcServerRunner.java` and `InProcessGrpcServerRunner.java` for reference.
+
+### directExecutor() Warning
+
+> [!WARNING]
+> In desktop mode, `InProcessServerBuilder.directExecutor()` runs gRPC callbacks **on the calling thread**. Do NOT perform blocking I/O in gRPC handlers — blocking work will block the caller.
+
+### Configuration
+
+```yaml
+catnib:
+  grpc:
+    deadline-default: 5s    # Client-side deadline for blocking calls
+    shutdown-timeout: 5s    # Max wait for graceful shutdown
+```
 
 ---
+
+
 
 ## JSpecify Null-Safety (Spring Framework 7 / Boot 4)
 

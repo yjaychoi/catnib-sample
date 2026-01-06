@@ -48,6 +48,9 @@ grpc:
   port: 50051
 
 catnib:
+  grpc:
+    deadline-default: 5s
+    shutdown-timeout: 5s
   storage:
     s3:
       bucket-name: catnib-blobs

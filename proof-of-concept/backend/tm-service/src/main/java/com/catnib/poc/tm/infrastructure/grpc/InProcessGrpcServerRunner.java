@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.infrastructure.grpc;
 
 import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.grpc.GrpcProperties;
 import com.catnib.poc.common.grpc.GrpcServerNames;
 import io.grpc.BindableService;
 import io.grpc.Server;
@@ -13,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
@@ -25,19 +27,30 @@ import org.springframework.stereotype.Component;
  * <p>Automatically registers all {@link BindableService} beans from the application context,
  * allowing multiple gRPC API handlers to be served.
  *
+ * <p><b>Note on {@code directExecutor()}:</b> This runner uses {@link
+ * InProcessServerBuilder#directExecutor()}, which means gRPC callbacks run inline on the calling
+ * thread. This is appropriate for the desktop environment where all services run in the same JVM,
+ * but gRPC handlers <b>must not perform blocking I/O</b> or the calling thread will be blocked.
+ *
+ * <p>Uses {@link GrpcProperties#getShutdownTimeout()} for graceful shutdown.
+ *
  * @see GrpcServerNames#TM_SERVICE
+ * @see GrpcProperties
  */
 @Component
 @Conditional(DesktopCondition.class)
+@EnableConfigurationProperties(GrpcProperties.class)
 public class InProcessGrpcServerRunner implements ApplicationRunner {
 
   private static final Logger log = LoggerFactory.getLogger(InProcessGrpcServerRunner.class);
 
   private final List<BindableService> grpcServices;
+  private final GrpcProperties properties;
   private @Nullable Server server;
 
-  public InProcessGrpcServerRunner(List<BindableService> grpcServices) {
+  public InProcessGrpcServerRunner(List<BindableService> grpcServices, GrpcProperties properties) {
     this.grpcServices = grpcServices;
+    this.properties = properties;
   }
 
   @Override
@@ -55,11 +68,11 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
       log.info("Shutting down in-process gRPC server: {}", GrpcServerNames.TM_SERVICE);
       server.shutdown();
       try {
-        // Wait for graceful shutdown, then force if necessary
-        if (!server.awaitTermination(5, TimeUnit.SECONDS)) {
+        long timeoutSeconds = properties.getShutdownTimeout().toSeconds();
+        if (!server.awaitTermination(timeoutSeconds, TimeUnit.SECONDS)) {
           log.warn("gRPC server did not terminate gracefully, forcing shutdown");
           server.shutdownNow();
-          server.awaitTermination(5, TimeUnit.SECONDS);
+          server.awaitTermination(timeoutSeconds, TimeUnit.SECONDS);
         }
       } catch (InterruptedException e) {
         log.warn("Interrupted while waiting for gRPC server shutdown", e);

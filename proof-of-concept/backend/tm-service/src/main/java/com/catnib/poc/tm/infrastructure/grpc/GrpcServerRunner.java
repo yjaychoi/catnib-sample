@@ -1,15 +1,20 @@
 package com.catnib.poc.tm.infrastructure.grpc;
 
 import com.catnib.poc.common.SaasCondition;
+import com.catnib.poc.common.grpc.GrpcProperties;
 import io.grpc.BindableService;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
@@ -18,19 +23,28 @@ import org.springframework.stereotype.Component;
  *
  * <p>Automatically registers all {@link BindableService} beans from the application context,
  * allowing multiple gRPC API handlers to be served on a single port.
+ *
+ * <p>Uses {@link GrpcProperties#getShutdownTimeout()} for graceful shutdown.
  */
 @Component
 @Conditional(SaasCondition.class)
+@EnableConfigurationProperties(GrpcProperties.class)
 public class GrpcServerRunner implements ApplicationRunner {
+
+  private static final Logger log = LoggerFactory.getLogger(GrpcServerRunner.class);
 
   private final List<BindableService> grpcServices;
   private final int port;
+  private final GrpcProperties properties;
   private @Nullable Server server;
 
   public GrpcServerRunner(
-      List<BindableService> grpcServices, @Value("${grpc.port:50051}") int port) {
+      List<BindableService> grpcServices,
+      @Value("${grpc.port:50051}") int port,
+      GrpcProperties properties) {
     this.grpcServices = grpcServices;
     this.port = port;
+    this.properties = properties;
   }
 
   @Override
@@ -38,12 +52,26 @@ public class GrpcServerRunner implements ApplicationRunner {
     ServerBuilder<?> builder = ServerBuilder.forPort(port);
     grpcServices.forEach(builder::addService);
     server = builder.build().start();
+    log.info("gRPC server started on port {}", port);
   }
 
   @PreDestroy
   public void shutdown() {
     if (server != null) {
+      log.info("Shutting down gRPC server on port {}", port);
       server.shutdown();
+      try {
+        long timeoutSeconds = properties.getShutdownTimeout().toSeconds();
+        if (!server.awaitTermination(timeoutSeconds, TimeUnit.SECONDS)) {
+          log.warn("gRPC server did not terminate gracefully, forcing shutdown");
+          server.shutdownNow();
+          server.awaitTermination(timeoutSeconds, TimeUnit.SECONDS);
+        }
+      } catch (InterruptedException e) {
+        log.warn("Interrupted while waiting for gRPC server shutdown", e);
+        server.shutdownNow();
+        Thread.currentThread().interrupt();
+      }
     }
   }
 }
