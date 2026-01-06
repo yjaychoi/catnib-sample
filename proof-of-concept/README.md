@@ -104,7 +104,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 │  │  │   └── In-Process gRPC client ────┐    │                   │
 │  │  ├── TM Service components          │    │                   │
 │  │  │   └── In-Process gRPC server ◄───┘    │                   │
-│  │  ├── InMemoryEventBus (sync pub/sub)     │                   │
+│  │  ├── InMemoryEventBus (async pub/sub)    │                   │
 │  │  ├── CaffeineCacheStore                  │                   │
 │  │  └── FileSystemBlobStore                 │                   │
 │  └────────┬─────────────────────┬───────────┘                   │
@@ -635,7 +635,7 @@ eventBus.subscribe("projects.events", event -> {
 
 | Implementation | Profile | Behavior |
 |----------------|---------|----------|
-| `InMemoryEventBus` | desktop | Synchronous delivery on publishing thread |
+| `InMemoryEventBus` | desktop | Async delivery via fixed thread pool (4 threads) |
 | `KafkaEventBus` | saas | Async delivery via Kafka topics (JSON serialization) |
 
 #### DomainEvent Record

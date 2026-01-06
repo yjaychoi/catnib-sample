@@ -310,23 +310,15 @@ Or use an API gateway (Kong, AWS API Gateway) for production.
 
 ---
 
-### 16. **InMemoryEventBus Delivers Events Synchronously**
+### ~~16. **InMemoryEventBus Delivers Events Synchronously**~~ ✅ RESOLVED
 
-**Location:** `common-infrastructure/event/InMemoryEventBus.java`
+**Location:** `desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
 
-**Issue:** Events are delivered synchronously on the publishing thread:
+**Resolution:** Implemented async delivery via `CompletableFuture.runAsync()` with a fixed 4-thread daemon pool. Handler exceptions are now logged but do not affect the publisher or other handlers. Added `@PreDestroy` shutdown method for graceful executor termination.
 
-```java
-public void publish(String topic, DomainEvent event) {
-    subscribers.getOrDefault(topic, List.of()).forEach(handler -> handler.accept(event));
-}
-```
-
-**Impact:** If a handler throws or blocks, it affects the publisher. This is documented but differs from Kafka's async behavior.
-
-**Fix:** Document this difference prominently. For Phase 1, consider:
-- Async delivery via `CompletableFuture.runAsync()`
-- Or document that handlers must be non-blocking and exception-safe
+**Changes:**
+- `InMemoryEventBus` now delivers events asynchronously (aligns with `KafkaEventBus`)
+- Added comprehensive test cases for exception isolation and async behavior
 
 ---
 
@@ -571,7 +563,7 @@ if (repository.count() == 0) {
 14. Replace hard-coded credentials with environment variables (Issue #6)
 15. Add request logging for dev profile (Issue #5)
 16. Log EventBus subscription errors (Issue #4)
-17. Document InMemoryEventBus sync behavior differences (Issue #16)
+17. ~~Document InMemoryEventBus sync behavior differences (Issue #16)~~ ✅ RESOLVED
 18. Plan TranslationUnit data model refactoring for pivot workflow (Issue #11)
 19. Document blob storage gateway bypass and presigned URL semantics (Issue #26)
 
