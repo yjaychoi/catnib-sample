@@ -1456,8 +1456,8 @@ spring:
       spec: maximumSize=10000,expireAfterWrite=3600s
 ```
 
-> [!WARNING]
-> **TTL Limitation:** Per-entry TTL via `CacheWriteOptions.ttl()` is NOT supported by Caffeine. All entries expire according to the global `spec` configuration. See [ISSUES.md #27](./ISSUES.md) for VarExpiration fix.
+> [!NOTE]
+> **Per-Entry TTL Support:** Per-entry TTL via `CacheWriteOptions.ttl()` is fully supported using Caffeine's VarExpiration policy. Entries without a custom TTL expire according to the global `spec` configuration.
 
 **Strong-Consistency:** The `putStrong`, `getStrong`, and `putAllStrong` methods delegate directly to regular methods since in-process caching is inherently consistent.
 

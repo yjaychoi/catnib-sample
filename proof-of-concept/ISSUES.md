@@ -396,45 +396,19 @@ Pattern.compile(value);
 
 ---
 
-### 27. **CacheStore: Missing Feature Parity (Per-Entry TTL)**
+### ~~27. **CacheStore: Missing Feature Parity (Per-Entry TTL)**~~ ✅ RESOLVED
 
-**Location:** `common-infrastructure/cache/redis/RedisCacheStore.java`, `desktop-bundle/cache/CaffeineCacheStore.java`
+**Location:** `desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
 
-**Issue:** The `CacheStore` interface has feature parity issues between Redis and Caffeine implementations:
+**Resolution:** Implemented per-entry TTL support in `CaffeineCacheStore` using Caffeine's `VarExpiration.put(K, V, Duration)` method. This approach stores TTL internally as metadata (like Redis does), with zero memory overhead.
 
-**Redis (`RedisCacheStore`):**
-- Supports per-entry TTL via `CacheWriteOptions.ttl()`
-- Uses `SETEX` with custom duration
+**Implementation:**
+- Cache built with `Caffeine.expireAfter(Expiry)` to enable VarExpiration policy
+- `put()` and `putAll()` use `varExpiration.put(key, value, duration)` when TTL is specified
+- Falls back to global default TTL when `CacheWriteOptions.ttl()` is null
+- Backwards-compatible: supports both `expireAfterWrite` and `expireAfterAccess` spec configurations
 
-**Caffeine (`CaffeineCacheStore`):**
-- **Does NOT support per-entry TTL** - ignores `CacheWriteOptions.ttl()`
-- Only supports global expiration from `spring.cache.caffeine.spec`
-
-```java
-// CaffeineCacheStore - ttl is IGNORED!
-public void put(String key, Object value, CacheWriteOptions options) {
-    cache.put(key, value);  // options.ttl() not used
-}
-```
-
-**Impact:** Code that relies on per-entry TTL will work in SaaS but silently fail in Desktop.
-
-**Fix:** Use Caffeine's `VarExpiration` policy for per-entry TTL:
-
-```java
-// Build cache with variable expiration
-Cache<String, Object> cache = Caffeine.newBuilder()
-    .expireAfter(new Expiry<String, Object>() {
-        @Override
-        public long expireAfterCreate(String key, Object value, long currentTime) {
-            return ... // return nanos based on stored TTL
-        }
-        // ... other methods
-    })
-    .build();
-```
-
-**Reference:** [Caffeine VarExpiration Javadoc](https://www.javadoc.io/static/com.github.ben-manes.caffeine/caffeine/2.6.1/com/github/benmanes/caffeine/cache/Policy.VarExpiration.html)
+**Test Coverage:** 7 new tests added to `CaffeineCacheStoreTest` verifying per-entry TTL behavior.
 
 ---
 

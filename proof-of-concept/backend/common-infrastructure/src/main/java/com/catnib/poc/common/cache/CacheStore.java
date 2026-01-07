@@ -18,9 +18,9 @@ import java.util.function.Function;
  * Redis WAIT command with replica count and timeout configured globally via application.yml. For
  * Caffeine, these delegate to regular methods (in-process is inherently consistent).
  *
- * <p><b>TTL Behavior:</b> Per-entry TTL via {@link CacheWriteOptions#ttl()} is supported in Redis
- * (SaaS). In Caffeine (Desktop), only global expiration is supported - the TTL option is ignored
- * and entries expire according to the configured {@code spring.cache.caffeine.spec}.
+ * <p><b>TTL Behavior:</b> Per-entry TTL via {@link CacheWriteOptions#ttl()} is supported in both
+ * Redis (SaaS) and Caffeine (Desktop). If no TTL is specified, entries expire according to the
+ * default configuration.
  *
  * <p>Thread safety: Implementations must be thread-safe for concurrent operations.
  *

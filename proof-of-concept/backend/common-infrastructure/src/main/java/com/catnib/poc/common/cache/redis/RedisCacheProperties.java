@@ -1,10 +1,7 @@
 package com.catnib.poc.common.cache.redis;
 
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.validation.annotation.Validated;
 
 /**
  * Configuration properties for Redis cache.
@@ -12,20 +9,26 @@ import org.springframework.validation.annotation.Validated;
  * <p>Connection settings use spring.data.redis.* auto-configuration. This class contains
  * cache-specific settings not covered by Spring auto-config.
  *
- * @param defaultTtl Default time-to-live for cached entries (required)
+ * <p>Default values are provided to allow property binding to succeed even when Redis is not
+ * configured (desktop mode). The {@link RedisCacheStore} is conditionally enabled so these defaults
+ * are only used when SaaS profile is active.
+ *
+ * @param defaultTtl Default time-to-live for cached entries (default: 1 hour)
  * @param strongWriteMinReplicas Minimum number of replicas that must acknowledge for strong writes
- *     (must be >= 0)
- * @param strongWriteTimeout Maximum time to wait for replica acknowledgement (required)
+ *     (default: 0)
+ * @param strongWriteTimeout Maximum time to wait for replica acknowledgement (default: 5 seconds)
  */
 @ConfigurationProperties(prefix = "catnib.cache.redis")
-@Validated
 public record RedisCacheProperties(
-    @NotNull Duration defaultTtl,
-    @Min(0) int strongWriteMinReplicas,
-    @NotNull Duration strongWriteTimeout) {
+    Duration defaultTtl, int strongWriteMinReplicas, Duration strongWriteTimeout) {
 
-  /** Default properties for development (1 hour TTL, 0 replicas). */
-  public static RedisCacheProperties defaults() {
-    return new RedisCacheProperties(Duration.ofHours(1), 0, Duration.ofSeconds(5));
+  /** Constructor with defaults for optional properties. */
+  public RedisCacheProperties {
+    if (defaultTtl == null) {
+      defaultTtl = Duration.ofHours(1);
+    }
+    if (strongWriteTimeout == null) {
+      strongWriteTimeout = Duration.ofSeconds(5);
+    }
   }
 }

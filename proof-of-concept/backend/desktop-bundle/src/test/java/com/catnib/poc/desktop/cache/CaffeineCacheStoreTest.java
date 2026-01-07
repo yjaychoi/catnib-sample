@@ -234,6 +234,152 @@ class CaffeineCacheStoreTest {
   }
 
   @Nested
+  @DisplayName("Configuration: Per-Entry TTL via CacheWriteOptions")
+  class PerEntryTtlTests {
+
+    @Test
+    @DisplayName("put with custom TTL expires after specified duration")
+    void put_withCustomTtl_expiresAfterSpecifiedDuration() throws InterruptedException {
+      // Create store with long default expiry (1 hour)
+      var store = new CaffeineCacheStore("maximumSize=100,expireAfterWrite=3600s");
+
+      // Put entry with short custom TTL (200ms)
+      store.put("custom-ttl", "value", CacheWriteOptions.withTtl(java.time.Duration.ofMillis(200)));
+
+      // Should be present immediately
+      assertThat(store.getIfPresent("custom-ttl")).contains("value");
+
+      // Wait for custom TTL to expire
+      Thread.sleep(300);
+
+      // Should be expired (despite 1 hour default)
+      assertThat(store.getIfPresent("custom-ttl")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("put with shorter custom TTL expires before global default")
+    void put_withShorterCustomTtl_expiresBeforeGlobalDefault() throws InterruptedException {
+      // Create store with 500ms default
+      var store = new CaffeineCacheStore("maximumSize=100,expireAfterWrite=500ms");
+
+      // Put one entry with default TTL and one with shorter custom TTL
+      store.put("default-ttl", "value1", CacheWriteOptions.DEFAULT);
+      store.put("short-ttl", "value2", CacheWriteOptions.withTtl(java.time.Duration.ofMillis(100)));
+
+      // Both present initially
+      assertThat(store.getIfPresent("default-ttl")).contains("value1");
+      assertThat(store.getIfPresent("short-ttl")).contains("value2");
+
+      // Wait for short TTL to expire but not default
+      Thread.sleep(200);
+
+      // Short TTL should be expired, default should still exist
+      assertThat(store.getIfPresent("short-ttl")).isEmpty();
+      assertThat(store.getIfPresent("default-ttl")).contains("value1");
+    }
+
+    @Test
+    @DisplayName("put with longer custom TTL expires after global default")
+    void put_withLongerCustomTtl_expiresAfterGlobalDefault() throws InterruptedException {
+      // Create store with 100ms default
+      var store = new CaffeineCacheStore("maximumSize=100,expireAfterWrite=100ms");
+
+      // Put one entry with default TTL and one with longer custom TTL
+      store.put("default-ttl", "value1", CacheWriteOptions.DEFAULT);
+      store.put("long-ttl", "value2", CacheWriteOptions.withTtl(java.time.Duration.ofMillis(500)));
+
+      // Both present initially
+      assertThat(store.getIfPresent("default-ttl")).contains("value1");
+      assertThat(store.getIfPresent("long-ttl")).contains("value2");
+
+      // Wait for default TTL to expire
+      Thread.sleep(200);
+
+      // Default TTL should be expired, long TTL should still exist
+      assertThat(store.getIfPresent("default-ttl")).isEmpty();
+      assertThat(store.getIfPresent("long-ttl")).contains("value2");
+
+      // Wait for long TTL to expire
+      Thread.sleep(400);
+      assertThat(store.getIfPresent("long-ttl")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("put with null TTL uses global default expiration")
+    void put_withNullTtl_usesGlobalExpiration() throws InterruptedException {
+      // Create store with 200ms default
+      var store = new CaffeineCacheStore("maximumSize=100,expireAfterWrite=200ms");
+
+      // Put entry with null TTL (should use default)
+      store.put("null-ttl", "value", CacheWriteOptions.DEFAULT);
+
+      // Should be present initially
+      assertThat(store.getIfPresent("null-ttl")).contains("value");
+
+      // Wait for default TTL to expire
+      Thread.sleep(300);
+
+      // Should be expired according to default
+      assertThat(store.getIfPresent("null-ttl")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("putAll with custom TTL applies TTL to all entries")
+    void putAll_withCustomTtl_appliesTtlToAllEntries() throws InterruptedException {
+      // Create store with long default expiry
+      var store = new CaffeineCacheStore("maximumSize=100,expireAfterWrite=3600s");
+
+      // Put multiple entries with short custom TTL
+      store.putAll(
+          Map.of("bulk1", "value1", "bulk2", "value2", "bulk3", "value3"),
+          CacheWriteOptions.withTtl(java.time.Duration.ofMillis(200)));
+
+      // All should be present initially
+      assertThat(store.getIfPresent("bulk1")).contains("value1");
+      assertThat(store.getIfPresent("bulk2")).contains("value2");
+      assertThat(store.getIfPresent("bulk3")).contains("value3");
+
+      // Wait for custom TTL to expire
+      Thread.sleep(300);
+
+      // All should be expired
+      assertThat(store.getIfPresent("bulk1")).isEmpty();
+      assertThat(store.getIfPresent("bulk2")).isEmpty();
+      assertThat(store.getIfPresent("bulk3")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("get with loader respects custom TTL for loaded value")
+    void get_withLoader_respectsCustomTtl() throws InterruptedException {
+      // Create store with long default expiry
+      var store = new CaffeineCacheStore("maximumSize=100,expireAfterWrite=3600s");
+
+      // Load value with short custom TTL
+      Object result =
+          store.get(
+              "loaded-key",
+              key -> "loaded-value",
+              CacheWriteOptions.withTtl(java.time.Duration.ofMillis(200)));
+
+      assertThat(result).isEqualTo("loaded-value");
+      assertThat(store.getIfPresent("loaded-key")).contains("loaded-value");
+
+      // Wait for custom TTL to expire
+      Thread.sleep(300);
+
+      // Should be expired
+      assertThat(store.getIfPresent("loaded-key")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("getDefaultExpiry returns parsed expireAfterWrite value")
+    void getDefaultExpiry_returnsParsedValue() {
+      var store = new CaffeineCacheStore("maximumSize=100,expireAfterWrite=1800s");
+      assertThat(store.getDefaultExpiry()).isEqualTo(java.time.Duration.ofSeconds(1800));
+    }
+  }
+
+  @Nested
   @DisplayName("Configuration: combined settings")
   class CombinedConfigTests {
 

@@ -6,12 +6,15 @@ import com.catnib.poc.common.cache.model.CacheWriteOptions;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
+import com.github.benmanes.caffeine.cache.Policy;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
@@ -22,8 +25,9 @@ import org.springframework.stereotype.Service;
  * <p>Uses in-process Caffeine cache with configurable size and expiration. Bulk operations use
  * Caffeine's native bulk methods for efficiency.
  *
- * <p><b>TTL Note:</b> Per-entry TTL via {@link CacheWriteOptions#ttl()} is NOT supported. All
- * entries expire according to the global {@code spring.cache.caffeine.spec} configuration.
+ * <p><b>TTL Support:</b> Per-entry TTL via {@link CacheWriteOptions#ttl()} is fully supported using
+ * Caffeine's {@link Policy.VarExpiration} policy. If no TTL is specified, entries expire according
+ * to the global {@code spring.cache.caffeine.spec} configuration.
  *
  * <p>Strong-consistency methods delegate to regular methods since in-process caching is inherently
  * consistent. Thread-safe for concurrent operations.
@@ -33,14 +37,74 @@ import org.springframework.stereotype.Service;
 public class CaffeineCacheStore implements CacheStore<Object> {
 
   private final Cache<String, Object> cache;
+  private final Policy.VarExpiration<String, Object> varExpiration;
+  private final Duration defaultExpiry;
 
   public CaffeineCacheStore(@Value("${spring.cache.caffeine.spec}") String spec) {
-    // Parse the Caffeine spec and build cache
-    this.cache = parseCaffeineSpec(spec);
+    // Parse the Caffeine spec configuration
+    ParsedSpec parsedSpec = parseCaffeineSpec(spec);
+    this.defaultExpiry = parsedSpec.defaultExpiry();
+
+    // Build cache with variable expiration support
+    var builder = Caffeine.newBuilder();
+    if (parsedSpec.maximumSize() != null) {
+      builder.maximumSize(parsedSpec.maximumSize());
+    }
+
+    // Use expireAfter for variable expiration (enables VarExpiration policy)
+    builder.expireAfter(new DefaultExpiry(defaultExpiry, parsedSpec.useAccessExpiry()));
+
+    this.cache = builder.build();
+    this.varExpiration =
+        cache
+            .policy()
+            .expireVariably()
+            .orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "VarExpiration policy not available - cache must be built with expireAfter()"));
   }
 
-  private Cache<String, Object> parseCaffeineSpec(String spec) {
-    var builder = Caffeine.newBuilder();
+  /** Internal record to hold parsed spec values. */
+  private record ParsedSpec(
+      @Nullable Long maximumSize, Duration defaultExpiry, boolean useAccessExpiry) {}
+
+  /**
+   * Default expiry implementation that uses the global default TTL.
+   *
+   * <p>Supports both expireAfterWrite and expireAfterAccess semantics based on configuration.
+   */
+  private static class DefaultExpiry implements Expiry<String, Object> {
+    private final long defaultNanos;
+    private final boolean resetOnRead;
+
+    DefaultExpiry(Duration defaultExpiry, boolean resetOnRead) {
+      this.defaultNanos = defaultExpiry.toNanos();
+      this.resetOnRead = resetOnRead;
+    }
+
+    @Override
+    public long expireAfterCreate(String key, Object value, long currentTime) {
+      return defaultNanos;
+    }
+
+    @Override
+    public long expireAfterUpdate(
+        String key, Object value, long currentTime, long currentDuration) {
+      return defaultNanos;
+    }
+
+    @Override
+    public long expireAfterRead(String key, Object value, long currentTime, long currentDuration) {
+      // Reset expiration on read if using expireAfterAccess semantics
+      return resetOnRead ? defaultNanos : currentDuration;
+    }
+  }
+
+  private ParsedSpec parseCaffeineSpec(String spec) {
+    Long maximumSize = null;
+    Duration defaultExpiry = Duration.ofHours(1); // Sensible default
+    boolean useAccessExpiry = false;
 
     for (String part : spec.split(",")) {
       String[] kv = part.trim().split("=");
@@ -50,16 +114,19 @@ public class CaffeineCacheStore implements CacheStore<Object> {
       String value = kv[1].trim();
 
       switch (key) {
-        case "maximumSize" -> builder.maximumSize(Long.parseLong(value));
-        case "expireAfterWrite" -> builder.expireAfterWrite(parseDuration(value));
-        case "expireAfterAccess" -> builder.expireAfterAccess(parseDuration(value));
+        case "maximumSize" -> maximumSize = Long.parseLong(value);
+        case "expireAfterWrite" -> defaultExpiry = parseDuration(value);
+        case "expireAfterAccess" -> {
+          defaultExpiry = parseDuration(value);
+          useAccessExpiry = true;
+        }
         default -> {
           // Ignore unknown keys
         }
       }
     }
 
-    return builder.build();
+    return new ParsedSpec(maximumSize, defaultExpiry, useAccessExpiry);
   }
 
   private Duration parseDuration(String value) {
@@ -91,9 +158,11 @@ public class CaffeineCacheStore implements CacheStore<Object> {
 
   @Override
   public void put(String key, Object value, CacheWriteOptions options) {
-    if (value != null || options.cacheNulls()) {
-      cache.put(key, value);
+    if (value == null && !options.cacheNulls()) {
+      return;
     }
+    Duration ttl = options.ttl() != null ? options.ttl() : defaultExpiry;
+    var unused = varExpiration.put(key, value, ttl);
   }
 
   @Override
@@ -108,17 +177,11 @@ public class CaffeineCacheStore implements CacheStore<Object> {
 
   @Override
   public void putAll(Map<String, Object> entries, CacheWriteOptions options) {
-    // Filter out nulls if not caching them
-    if (options.cacheNulls()) {
-      cache.putAll(entries);
-    } else {
-      Map<String, Object> nonNulls = new HashMap<>();
-      for (Map.Entry<String, Object> entry : entries.entrySet()) {
-        if (entry.getValue() != null) {
-          nonNulls.put(entry.getKey(), entry.getValue());
-        }
+    Duration ttl = options.ttl() != null ? options.ttl() : defaultExpiry;
+    for (Map.Entry<String, Object> entry : entries.entrySet()) {
+      if (entry.getValue() != null || options.cacheNulls()) {
+        var unused = varExpiration.put(entry.getKey(), entry.getValue(), ttl);
       }
-      cache.putAll(nonNulls);
     }
   }
 
@@ -129,8 +192,18 @@ public class CaffeineCacheStore implements CacheStore<Object> {
 
   @Override
   public Object get(String key, Function<String, Object> loader, CacheWriteOptions options) {
-    // Caffeine handles stampede protection natively
-    return cache.get(key, loader);
+    // Check cache first
+    Object value = cache.getIfPresent(key);
+    if (value != null) {
+      return value;
+    }
+
+    // Load and cache with per-entry TTL
+    Object loaded = loader.apply(key);
+    if (loaded != null || options.cacheNulls()) {
+      put(key, loaded, options);
+    }
+    return loaded;
   }
 
   @Override
@@ -148,7 +221,7 @@ public class CaffeineCacheStore implements CacheStore<Object> {
       // Load missing values
       Map<String, Object> loaded = loader.apply(missingKeys);
       result.putAll(loaded);
-      // Cache loaded values
+      // Cache loaded values with per-entry TTL
       putAll(loaded, options);
     }
 
@@ -182,5 +255,10 @@ public class CaffeineCacheStore implements CacheStore<Object> {
   public <T> Map<String, T> getAllPresent(Collection<String> keys, TypeReference<T> typeRef) {
     // Caffeine stores objects in-memory, no deserialization needed
     return (Map<String, T>) cache.getAllPresent(keys);
+  }
+
+  /** Returns the default expiry duration for testing purposes. */
+  Duration getDefaultExpiry() {
+    return defaultExpiry;
   }
 }
