@@ -133,7 +133,11 @@ CommonsRequestLoggingFilter logFilter() {
 
 **Impact:** SaaS production may fail on cross-origin requests
 
-**Fix:** Add CORS configuration with profile-based settings:
+**Note:** With the Traefik gateway architecture documented in [`traefik-websockets.md`](../docs/journal/2026-01-06_traefik-websockets.md), CORS can be handled at either:
+1. **Traefik level** (recommended) — Add CORS headers middleware in Traefik for centralized control
+2. **Spring Boot level** — Profile-based `WebMvcConfigurer` if per-service CORS is needed
+
+**Fix (if Spring Boot approach is chosen):**
 ```java
 @Configuration
 @Profile("saas")
@@ -149,32 +153,14 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 8. **gRPC Channel Not Properly Shutdown on Error**
+### ~~8. **gRPC Channel Not Properly Shutdown on Error**~~ ✅ RESOLVED
 
 **Location:** `editor-service/infrastructure/grpc/TmGrpcClient.java`
 
-**Issue:** The `@PreDestroy` calls `channel.shutdown()` but doesn't wait for termination:
-
-```java
-@PreDestroy
-public void shutdown() {
-    channel.shutdown();
-    // Should await termination
-}
-```
-
-**Fix:** Use proper shutdown with await:
-```java
-@PreDestroy
-public void shutdown() {
-    try {
-        channel.shutdown().awaitTermination(5, TimeUnit.SECONDS);
-    } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        channel.shutdownNow();
-    }
-}
-```
+**Resolution:** Implemented proper graceful shutdown with `awaitTermination()` as part of the gRPC hardening work (Issue #25). The `@PreDestroy` method now:
+- Calls `shutdown()` then `awaitTermination()` with configurable timeout via `GrpcProperties.getShutdownTimeout()`
+- Falls back to `shutdownNow()` if graceful shutdown times out
+- Handles `InterruptedException` correctly by restoring interrupt status
 
 ---
 
@@ -246,23 +232,20 @@ public void shutdown() {
 
 ---
 
-### 12. **No `@PreUpdate` for `updatedAt` Timestamps**
+### ~~12. **No `@PreUpdate` for `updatedAt` Timestamps**~~ ✅ RESOLVED
 
-**Location:** Entity classes (`Project.java`, `TranslationMemory.java`, `TranslationUnit.java`)
+**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/jpa/BaseEntity.java`
 
-**Issue:** All entities have `createdAt` with `@PrePersist`, but there's no `updatedAt` timestamp to track modifications.
+**Resolution:** All entities extend `BaseEntity` which uses **Spring Data JPA Auditing** with `@LastModifiedDate` and `@LastModifiedBy`. This is superior to manual `@PreUpdate` — the `AuditingEntityListener` automatically populates both `updatedAt` and `updatedByUserId` on every JPA save operation.
 
-**Impact:** Audit trail is incomplete; can't determine when records were last modified.
-
-**Fix:** Add `updatedAt` field with `@PreUpdate`:
 ```java
-@Column(name = "updated_at")
-private @Nullable Instant updatedAt;
+@LastModifiedDate
+@Column(name = "updated_at", nullable = false)
+private Instant updatedAt;
 
-@PreUpdate
-void onUpdate() {
-    this.updatedAt = Instant.now();
-}
+@LastModifiedBy
+@Column(name = "updated_by_user_id", nullable = false)
+private UUID updatedByUserId;
 ```
 
 ---
@@ -498,9 +481,9 @@ if (repository.count() == 0) {
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| Medium Priority | 18 | 🟠 |
-| Minor (Nitpicks) | 6 | 🟢 |
-| **Total** | **24** | — |
+| Medium Priority | 13 | 🟠 |
+| Minor (Nitpicks) | 5 | 🟢 |
+| **Total** | **18** | — |
 
 ---
 
@@ -509,7 +492,7 @@ if (repository.count() == 0) {
 ### Immediate (Before Any Phase 1 Work)
 
 2. ✅ Add `@PreDestroy` to `KafkaEventBus` (Issue #10)
-3. ✅ Fix gRPC channel shutdown (Issue #8)
+3. ~~Fix gRPC channel shutdown (Issue #8)~~ ✅ RESOLVED
 4. Add bulk operation batch size limits (Issue #13)
 5. Fix regex validation dialect mismatch (Issue #24)
 6. ~~Add gRPC deadlines/timeouts (Issue #25)~~ ✅ RESOLVED
@@ -518,9 +501,9 @@ if (repository.count() == 0) {
 
 7. Add logging configuration with correlation IDs (Issue #2)
 8. Add gRPC Health Indicator (Issue #9)
-9. Add CORS configuration for SaaS (Issue #7)
+9. Add CORS configuration for SaaS — Traefik or Spring Boot (Issue #7)
 10. Implement proper `KafkaEventBus` lifecycle management (Issue #3)
-11. Add `updatedAt` timestamps to entities (Issue #12)
+11. ~~Add `updatedAt` timestamps to entities (Issue #12)~~ ✅ RESOLVED (using Spring Audit)
 12. Add rate limiting for SaaS deployment (Issue #14)
 13. Implement per-entry TTL for CaffeineCacheStore using VarExpiration (Issue #27)
 
