@@ -31,7 +31,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **Dual-frontend deployment works** — React app runs in both browser and Electron
 - ✅ **Orval code generation works** — Type-safe React Query clients generated from OpenAPI specs
 - ✅ **Offset-based pagination works** — Position-aware pagination with total count for virtualized table frameworks
-- ✅ **Blob storage abstraction works** — S3 for SaaS (presigned URLs, multipart), filesystem for desktop (atomic writes, file:// URLs)
+- ✅ **Blob storage abstraction works** — S3 for SaaS (presigned URLs, multipart), filesystem for desktop (atomic writes, HTTP URLs via BlobController)
 
 ### Production Roadmap
 
@@ -148,7 +148,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities; single-entity endpoints delegate internally
 20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations (PostgreSQL `~`/`pg_trgm`, SQLite FTS5/`sqlean`). See [ISSUES.md #24](./ISSUES.md) for regex dialect mismatch
 21. **Search Query Validation** — `@ValidSearchQuery` validates regex patterns at the controller layer before database execution
-22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, file:// URLs) implementations
+22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, HTTP URLs via BlobController) implementations
 23. **Singleton Container Pattern** — Testcontainers PostgreSQL containers are started once static and shared across test classes (via `AbstractEditorPostgresTest`) for faster integration tests
 
 ---
@@ -1481,7 +1481,7 @@ The `desktop-bundle` module contains ArchUnit tests that verify codebase quality
 
 The storage abstraction provides profile-specific blob/object storage:
 - **S3BlobStore** for SaaS mode (AWS SDK v2 + LocalStack)
-- **FileSystemBlobStore** for Desktop mode (atomic writes + file:// URLs)
+- **FileSystemBlobStore** for Desktop mode (atomic writes + HTTP URLs via BlobController)
 
 #### BlobStore Interface
 
@@ -1603,9 +1603,27 @@ URL uploadUrl = storage.presignPut(key, Duration.ofMinutes(15),
 **Features:**
 - Atomic writes (temp file → fsync → atomic move)
 - Storage root: `~/.catnib-poc/blobs/`
-- Presigned URLs return `file://` URLs for Electron
-- In-memory multipart tracking with file concatenation
+- HTTP-based presigned URLs via `BlobController` (same behavior as S3)
 - ETags via streaming MD5 for `head()`/conditional writes; fast size-mtime for `get()` to avoid double-read
+- **Multipart uploads: NOT SUPPORTED** — Use direct upload via `presignPut()` instead (faster for local filesystem)
+
+**Presigned URL Semantics:**
+
+Unlike S3BlobStore which returns actual S3 presigned URLs, FileSystemBlobStore returns HTTP URLs pointing to the local `BlobController` endpoint:
+
+```java
+// Returns http://localhost:8085/blobs/tenants/123/imports/uuid
+URL url = blobStore.presignGet(key, Duration.ofMinutes(15));
+```
+
+| Feature | S3BlobStore | FileSystemBlobStore |
+|---------|-------------|---------------------|
+| URL Format | `https://bucket.s3.region.amazonaws.com/...` | `http://localhost:{port}/blobs/{key}` |
+| TTL Enforcement | ✅ URLs expire | ❌ Skipped (desktop is single-user) |
+| HEAD Support | ✅ | ✅ Via BlobController |
+| Conditional GET | ✅ | ✅ (If-None-Match → 304) |
+| Range GET | ✅ | ❌ Skipped (not needed for CAT tool blobs) |
+| Multipart Upload | ✅ | ❌ Not supported (use direct upload) |
 
 **Configuration (`application.yml`):**
 ```yaml
@@ -1623,8 +1641,7 @@ catnib:
 │   │   └── {tenantId}/
 │   │       └── imports/
 │   │           └── {uuid}
-│   ├── .tmp/          # Temporary files during writes
-│   └── .multipart/    # Multipart upload staging
+│   └── .tmp/          # Temporary files during writes
 ├── editor.db
 └── tm.db
 ```
@@ -1652,7 +1669,109 @@ StorageException                    // Base exception
 > - **file locks** — Not supported by S3
 > - **append/random writes** — S3 is immutable; rewrite entire object
 
-> **Known Issue:** S3 presigned URLs bypass the API gateway; desktop `file://` URLs are Electron-only. See [ISSUES.md #26](./ISSUES.md) for full semantic differences.
+> **Note:** Issue #26 (Blob Storage: Gateway Bypass & Presigned URL Semantics) has been resolved. Desktop now uses HTTP-based presigned URLs via `BlobController` for S3 parity. See [ISSUES.md #26](./ISSUES.md) for details.
+
+#### Cross-Deployment Development Guidelines
+
+> [!CAUTION]
+> Changes to storage code can silently break the other deployment mode. Always test both SaaS (LocalStack) and Desktop (Electron) paths.
+
+**Implementation Differences:**
+
+| Aspect | S3BlobStore (SaaS) | FileSystemBlobStore (Desktop) |
+|--------|-------------------|------------------------------|
+| Presigned URLs | HTTPS with S3 signatures | HTTP via BlobController |
+| TTL enforcement | ✅ URLs expire | ❌ Skipped |
+| Multipart upload | ✅ Required for large files | ❌ Throws `UnsupportedOperationException` |
+| Range GET | ✅ HTTP Range headers | ❌ Skipped |
+| State management | S3 server-side | N/A |
+
+**Common Mistakes:**
+
+```java
+// ❌ WRONG: Unconditionally using multipart fails on desktop
+MultipartUpload upload = blobStore.initiateMultipartUpload(key, metadata);
+
+// ✅ CORRECT: Branch based on deployment mode
+@Value("${spring.profiles.active:}") String activeProfile;
+
+if (activeProfile.contains("desktop")) {
+  // Desktop: Direct upload only (multipart not supported)
+  URL uploadUrl = blobStore.presignPut(key, ttl, contentType, size);
+} else {
+  // SaaS: Use multipart for large files (>100MB recommended, required >5GB)
+  if (size > 100 * 1024 * 1024) {
+    MultipartUpload upload = blobStore.initiateMultipartUpload(key, metadata);
+    // ... multipart logic
+  }
+}
+```
+
+```java
+// ❌ WRONG: Desktop doesn't have S3 headers
+String checksum = response.getHeader("x-amz-checksum-sha256");
+
+// ✅ CORRECT: Use standard headers
+String etag = response.getHeader("ETag");
+```
+
+**Frontend Integration:**
+
+The React SPA must detect deployment mode for upload strategy:
+
+```typescript
+// Mode detection
+const isDesktop = typeof window !== 'undefined' && 'electronAPI' in window;
+// Or via Vite env: import.meta.env.VITE_DEPLOYMENT_MODE === 'desktop'
+
+async function uploadFile(file: File, key: string) {
+  if (isDesktop) {
+    // Desktop: Direct upload only
+    const { url } = await api.getPresignedUploadUrl(key, file.size);
+    await fetch(url, { method: 'PUT', body: file });
+  } else {
+    // SaaS: Use multipart for large files
+    if (file.size > 100 * 1024 * 1024) {
+      await multipartUpload(file, key);  // Custom chunked upload via presignUploadPart
+    } else {
+      const { url } = await api.getPresignedUploadUrl(key, file.size);
+      await fetch(url, { method: 'PUT', body: file });
+    }
+  }
+}
+```
+
+**URL Format (transparent to upload logic):**
+- **SaaS:** `presignedUrl` → `https://bucket.s3.region.amazonaws.com/...`
+- **Desktop:** `presignedUrl` → `http://localhost:8085/blobs/...`
+
+**Testing Strategy:**
+
+| Test Class | Purpose | Runs Against |
+|------------|---------|--------------|
+| `BlobStoreContractTest` | Interface behaviors (18 tests) | Both implementations |
+| `S3BlobStoreIntegrationTest` | S3-specific features | LocalStack |
+| `FileSystemBlobStoreTest` | Desktop behaviors | Local filesystem |
+| `BlobControllerTest` | HTTP endpoint (8 tests) | MockMvc |
+| `BlobStorageIntegrationTest` | E2E presigned URLs (4 tests) | WebTestClient |
+
+**Run all storage tests:**
+```bash
+# Desktop
+./gradlew :desktop-bundle:test --tests "*BlobStore*" --tests "*BlobController*"
+
+# SaaS (requires LocalStack)
+docker-compose up -d localstack
+./gradlew :editor-service:test --tests "*BlobStore*"
+```
+
+**Checklist for Storage Changes:**
+
+- [ ] Does the change affect `BlobStore` interface? → Add tests to `BlobStoreContractTest`
+- [ ] Uses multipart APIs? → Check deployment mode; Desktop throws `UnsupportedOperationException`
+- [ ] Depends on TTL? → Desktop ignores TTL
+- [ ] Adds HTTP headers? → Add to `BlobController` too
+- [ ] Changes URL format? → Update frontend if needed
 
 ---
 

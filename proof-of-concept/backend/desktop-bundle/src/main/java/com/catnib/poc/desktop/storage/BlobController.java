@@ -1,0 +1,183 @@
+package com.catnib.poc.desktop.storage;
+
+import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.storage.BlobStore;
+import com.catnib.poc.common.storage.exception.BlobNotFoundException;
+import com.catnib.poc.common.storage.model.BlobKey;
+import com.catnib.poc.common.storage.model.BlobMetadata;
+import com.catnib.poc.common.storage.model.ReadHandle;
+import com.catnib.poc.common.storage.model.WriteSource;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.io.InputStream;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * REST controller for serving blob content via HTTP in desktop mode.
+ *
+ * <p>This controller provides HTTP endpoints that mimic the behavior of S3 presigned URLs, allowing
+ * the Electron frontend to use the same HTTP-based patterns as the SaaS build.
+ *
+ * <p><b>Supported HTTP methods:</b>
+ *
+ * <ul>
+ *   <li>{@code GET /blobs/{key}} — Download blob content with Content-Type, Content-Length, ETag
+ *       headers
+ *   <li>{@code HEAD /blobs/{key}} — Get metadata without downloading content
+ *   <li>{@code PUT /blobs/{key}} — Upload blob content
+ * </ul>
+ *
+ * <p><b>Conditional GET support:</b> The GET endpoint supports the {@code If-None-Match} header.
+ * When the provided ETag matches the current blob's ETag, a {@code 304 Not Modified} response is
+ * returned, allowing efficient browser caching.
+ *
+ * <p><b>Desktop-only:</b> This controller is only active when running with the desktop profile.
+ */
+@RestController
+@RequestMapping("/blobs")
+@Conditional(DesktopCondition.class)
+public class BlobController {
+
+  private final BlobStore blobStore;
+
+  public BlobController(BlobStore blobStore) {
+    this.blobStore = blobStore;
+  }
+
+  /**
+   * Download a blob.
+   *
+   * <p>Supports conditional GET via {@code If-None-Match} header. If the ETag matches, returns 304
+   * Not Modified.
+   *
+   * @param ifNoneMatch optional ETag for conditional GET
+   * @param request the HTTP request (used to extract blob key from path)
+   * @return the blob content with appropriate headers, or 304 if ETag matches
+   */
+  @GetMapping("/**")
+  public ResponseEntity<Resource> getBlob(
+      @RequestHeader(value = "If-None-Match", required = false) @Nullable String ifNoneMatch,
+      HttpServletRequest request) {
+
+    String key = extractKey(request);
+    BlobKey blobKey = BlobKey.of(key);
+
+    try {
+      BlobMetadata metadata = blobStore.head(blobKey);
+
+      // Conditional GET: return 304 if ETag matches
+      if (ifNoneMatch != null && ifNoneMatch.equals(metadata.etag())) {
+        return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(metadata.etag()).build();
+      }
+
+      // Return full content with headers
+      ReadHandle handle = blobStore.get(blobKey);
+      MediaType contentType = parseContentType(metadata.contentType());
+
+      return ResponseEntity.ok()
+          .contentType(contentType)
+          .contentLength(metadata.size())
+          .eTag(metadata.etag())
+          .body(new InputStreamResource(handle.asInputStream()));
+
+    } catch (BlobNotFoundException e) {
+      return ResponseEntity.notFound().build();
+    }
+  }
+
+  /**
+   * Get blob metadata without downloading content.
+   *
+   * @param request the HTTP request (used to extract blob key from path)
+   * @return headers only (Content-Type, Content-Length, ETag)
+   */
+  @RequestMapping(value = "/**", method = RequestMethod.HEAD)
+  public ResponseEntity<Void> headBlob(HttpServletRequest request) {
+    String key = extractKey(request);
+
+    try {
+      BlobMetadata metadata = blobStore.head(BlobKey.of(key));
+      MediaType contentType = parseContentType(metadata.contentType());
+
+      return ResponseEntity.ok()
+          .contentType(contentType)
+          .contentLength(metadata.size())
+          .eTag(metadata.etag())
+          .build();
+
+    } catch (BlobNotFoundException e) {
+      return ResponseEntity.notFound().build();
+    }
+  }
+
+  /**
+   * Upload a blob.
+   *
+   * @param contentType the MIME type of the content
+   * @param contentLength the size of the content in bytes
+   * @param request the HTTP request (used to extract blob key and body)
+   * @return 201 Created on success
+   */
+  @PutMapping("/**")
+  public ResponseEntity<Void> putBlob(
+      @RequestHeader("Content-Type") String contentType,
+      @RequestHeader("Content-Length") long contentLength,
+      HttpServletRequest request) {
+
+    String key = extractKey(request);
+    BlobKey blobKey = BlobKey.of(key);
+
+    try {
+      InputStream body = request.getInputStream();
+      WriteSource source = new WriteSource.FromStream(() -> body, contentLength);
+      BlobMetadata metadata = BlobMetadata.of(contentLength, contentType);
+
+      blobStore.put(blobKey, source, metadata);
+
+      return ResponseEntity.status(HttpStatus.CREATED).build();
+
+    } catch (IOException e) {
+      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+    }
+  }
+
+  /**
+   * Extract the blob key from the request path.
+   *
+   * <p>The key is everything after "/blobs/". For example, for path "/blobs/tenants/123/file.txt",
+   * returns "tenants/123/file.txt".
+   */
+  private String extractKey(HttpServletRequest request) {
+    String path = request.getRequestURI();
+    // Remove "/blobs/" prefix
+    int prefixLength = "/blobs/".length();
+    if (path.length() <= prefixLength) {
+      return "";
+    }
+    return path.substring(prefixLength);
+  }
+
+  /** Parse content type, defaulting to application/octet-stream if null or invalid. */
+  private MediaType parseContentType(@Nullable String contentType) {
+    if (contentType == null || contentType.isBlank()) {
+      return MediaType.APPLICATION_OCTET_STREAM;
+    }
+    try {
+      return MediaType.parseMediaType(contentType);
+    } catch (Exception e) {
+      return MediaType.APPLICATION_OCTET_STREAM;
+    }
+  }
+}

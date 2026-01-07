@@ -16,6 +16,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [Javadoc Standards](#javadoc-standards) | What to document, templates, OpenAPI annotations |
 | [Gradle Dependencies](#gradle-dependencies) | Module hierarchy, transitive deps, what NOT to add |
 | [Database-Agnostic Repository Pattern](#database-agnostic-repository-pattern) | PostgreSQL/SQLite dual implementations |
+| [Blob Storage Development Guidelines](#blob-storage-development-guidelines) | S3/FileSystem cross-deployment safety |
 | [JDBC Security Guidelines](#jdbc-security-guidelines) | Parameterized queries, SearchClause pattern |
 | [Transaction Guidelines](#transaction-guidelines) | Use case transactions, desktop bundle resolution |
 | [BaseEntity Features](#baseentity-features) | Multi-tenancy, auditing, optimistic locking |
@@ -374,6 +375,186 @@ This applies to **all extension operators**, not just pg_trgm. Common examples:
 - `pg_trgm`: `%`, `<->` (similarity/distance)
 - `citext`: `=`, `<>` (case-insensitive comparison)
 - `ltree`: `@>`, `<@`, `~` (hierarchy operators)
+
+---
+
+## Blob Storage Development Guidelines
+
+The codebase uses a unified `BlobStore` interface with two implementations:
+- **S3BlobStore** (SaaS) — Real S3/LocalStack with presigned HTTPS URLs
+- **FileSystemBlobStore** (Desktop) — Local filesystem with HTTP URLs via `BlobController`
+
+> [!CAUTION]
+> Changes to one implementation can silently break the other. **Always run both test suites** and consider the cross-deployment impact of any storage-related change.
+
+### Implementation Differences
+
+| Feature | S3BlobStore (SaaS) | FileSystemBlobStore (Desktop) |
+|---------|-------------------|------------------------------|
+| **Presigned URLs** | `https://bucket.s3.region.amazonaws.com/...` | `http://localhost:{port}/blobs/{key}` |
+| **TTL enforcement** | ✅ URLs expire | ❌ Skipped (single-user, URLs die with app) |
+| **Multipart upload** | ✅ Required for >5GB files | ❌ **Not supported** — throws `UnsupportedOperationException` |
+| **Range GET** | ✅ HTTP Range headers | ❌ Skipped (not needed for CAT tool blobs) |
+| **Conditional GET** | ✅ If-None-Match → 304 | ✅ Via BlobController |
+| **State management** | Server-side (S3 tracks uploads) | N/A (no multipart) |
+
+### Common Mistakes to Avoid
+
+#### ❌ Using Multipart APIs Without Profile Check
+
+```java
+// WRONG: Fails on desktop
+MultipartUpload upload = blobStore.initiateMultipartUpload(key, metadata);
+```
+
+**Fix:** Branch based on deployment mode:
+```java
+// CORRECT: Check profile before using multipart
+@Value("${spring.profiles.active:}") String activeProfile;
+
+public void uploadLargeFile(BlobKey key, WriteSource source, BlobMetadata metadata) {
+  if (activeProfile.contains("desktop")) {
+    // Desktop: Direct upload (multipart not supported)
+    URL uploadUrl = blobStore.presignPut(key, Duration.ofHours(1), contentType, size);
+    // Frontend fetches this URL and uploads directly
+  } else {
+    // SaaS: Use multipart for large files (>100MB recommended)
+    if (source.contentLength() > 100 * 1024 * 1024) {
+      MultipartUpload upload = blobStore.initiateMultipartUpload(key, metadata);
+      // ... multipart logic
+    } else {
+      URL uploadUrl = blobStore.presignPut(key, Duration.ofHours(1), contentType, size);
+    }
+  }
+}
+```
+```
+
+#### ❌ Assuming S3-Specific Headers
+
+```java
+// WRONG: Desktop BlobController doesn't return x-amz-* headers
+String s3Checksum = response.getHeader("x-amz-checksum-sha256");
+```
+
+**Fix:** Use standard headers that both implementations provide:
+```java
+// CORRECT: Use standard ETag (available on both)
+String etag = response.getHeader("ETag");
+```
+
+#### ❌ Hardcoding URL Patterns
+
+```java
+// WRONG: Breaks if URL format changes
+if (url.toString().contains("s3.amazonaws.com")) { ... }
+```
+
+**Fix:** Use URL properties, not string matching:
+```java
+// CORRECT: Protocol-agnostic check
+if (url.getProtocol().equals("https")) { ... }
+```
+
+#### ❌ Depending on TTL Behavior
+
+```java
+// WRONG: Desktop URLs don't expire, so this "cleanup" never happens
+// and URLs remain valid indefinitely while app runs
+scheduleUrlExpiration(url, ttl);
+```
+
+**Fix:** Desktop is single-user — URL lifetime matches app session. Don't write code that assumes TTL is enforced.
+
+### Frontend Integration (Vite/Electron)
+
+The React SPA must detect deployment mode to choose the correct upload strategy:
+
+**Mode Detection:**
+```typescript
+// Electron exposes its API on window
+const isDesktop = typeof window !== 'undefined' && 'electronAPI' in window;
+// Or use Vite env variable set during build
+const isDesktop = import.meta.env.VITE_DEPLOYMENT_MODE === 'desktop';
+```
+
+**Upload Strategy:**
+```typescript
+async function uploadFile(file: File, key: string) {
+  if (isDesktop) {
+    // Desktop: Direct upload (multipart not supported)
+    const { url } = await api.getPresignedUploadUrl(key, file.size);
+    await fetch(url, { method: 'PUT', body: file });
+  } else {
+    // SaaS: Use multipart for large files
+    if (file.size > 100 * 1024 * 1024) {
+      await multipartUpload(file, key);  // Custom chunked upload
+    } else {
+      const { url } = await api.getPresignedUploadUrl(key, file.size);
+      await fetch(url, { method: 'PUT', body: file });
+    }
+  }
+}
+```
+
+**URL Format (transparent to frontend):**
+- SaaS: `presignedUrl` → `https://bucket.s3.region.amazonaws.com/...`
+- Desktop: `presignedUrl` → `http://localhost:8085/blobs/...`
+
+> [!IMPORTANT]
+> If you're adding new storage endpoints or changing presigned URL behavior:
+> 1. Test in SaaS mode with LocalStack (`docker-compose up localstack`)
+> 2. Test in Desktop mode with Electron app launch
+> 3. Verify both paths in `BlobStoreContractTest` (18 shared tests)
+
+### Backend Implementation Checklist
+
+When modifying storage code:
+
+- [ ] **Does the change affect the `BlobStore` interface?**
+  - Add corresponding tests to `BlobStoreContractTest` (runs against both implementations)
+  
+- [ ] **Does the change use multipart APIs?**
+  - Desktop throws `UnsupportedOperationException` — use `presignPut()` instead
+  
+- [ ] **Does the change depend on TTL enforcement?**
+  - Desktop ignores TTL — don't write logic that assumes URLs expire
+  
+- [ ] **Does the change add new HTTP headers?**
+  - Add them to `BlobController` as well as S3 configuration
+  
+- [ ] **Does the change affect presigned URL format?**
+  - Update frontend code if needed (both Vite dev server and Electron)
+
+### Testing Strategy
+
+| Test Class | What It Tests | Runs Against |
+|------------|---------------|--------------|
+| `BlobStoreContractTest` | All `BlobStore` interface behaviors | Both implementations |
+| `S3BlobStoreIntegrationTest` | S3-specific behaviors | LocalStack (SaaS) |
+| `FileSystemBlobStoreTest` | Desktop-specific behaviors | Local filesystem |
+| `BlobControllerTest` | HTTP endpoint unit tests | MockMvc |
+| `BlobStorageIntegrationTest` | Full HTTP presigned URL flow | WebTestClient (Desktop) |
+
+**Run all storage tests:**
+```bash
+# Desktop tests
+./gradlew :desktop-bundle:test --tests "*BlobStore*" --tests "*BlobController*"
+
+# SaaS tests (requires LocalStack)
+docker-compose up -d localstack
+./gradlew :editor-service:test --tests "*BlobStore*"
+```
+
+### Key Files
+
+| Purpose | File |
+|---------|------|
+| Interface | `common-infrastructure/.../storage/BlobStore.java` |
+| S3 Implementation | `common-infrastructure/.../storage/s3/S3BlobStore.java` |
+| Desktop Implementation | `desktop-bundle/.../storage/FileSystemBlobStore.java` |
+| Desktop HTTP Controller | `desktop-bundle/.../storage/BlobController.java` |
+| Contract Tests | `common-infrastructure/testFixtures/.../BlobStoreContractTest.java` |
 
 ---
 

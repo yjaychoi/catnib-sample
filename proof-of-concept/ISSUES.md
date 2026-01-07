@@ -354,28 +354,24 @@ Pattern.compile(value);
 ---
 
 
-### 26. **Blob Storage: Gateway Bypass & Presigned URL Semantics**
+### ~~26. **Blob Storage: Gateway Bypass & Presigned URL Semantics**~~ ✅ RESOLVED
 
-**Location:** `common-infrastructure/storage/s3/S3BlobStore.java`, `desktop-bundle/storage/FileSystemBlobStore.java`
+**Location:** `common-infrastructure/storage/s3/S3BlobStore.java`, `desktop-bundle/storage/FileSystemBlobStore.java`, `desktop-bundle/storage/BlobController.java`
 
-**Issue:** Blob storage has subtle semantic differences between SaaS and Desktop modes that need documentation:
+**Resolution:** `FileSystemBlobStore` now returns HTTP URLs (`http://localhost:{port}/blobs/{key}`) instead of `file://` URLs. A new `BlobController` serves blob content via HTTP, giving the Electron frontend the same HTTP-based experience as the SaaS build.
 
-**SaaS (S3):**
-- Presigned URLs go **directly to S3/LocalStack**, bypassing Traefik entirely
-- This is correct for performance and cost, but must be documented
+**Implementation:**
+- `BlobController.java` — New REST controller with GET, HEAD, PUT endpoints
+- `presignGet()` / `presignPut()` — Return HTTP URLs instead of file:// URLs
+- **Conditional GET** — Supports `If-None-Match` header, returns `304 Not Modified` when ETag matches
+- **HEAD support** — Returns metadata headers (Content-Type, Content-Length, ETag) without body
 
-**Desktop (`FileSystemBlobStore`):**
-- `presignGet()` / `presignPut()` return `file://` URLs
-- These only work inside Electron; exposing to a normal browser is a security risk
-- No TTL enforcement (file:// URLs don't expire)
+**Explicitly Skipped (by design):**
+- **TTL enforcement** — Desktop is single-user; URLs only valid while app runs anyway
+- **Range GET** — No real-world scenario in Catnib desktop (blobs are small, no streaming media)
+- **x-amz-* headers** — S3-specific, would be brittle and purposeless
 
-**Impact:** Developers may assume presigned URLs work identically across modes.
-
-**Fix:**
-1. Document that SaaS presigned URLs bypass the gateway (direct S3 access)
-2. Document that desktop `file://` URLs are Electron-only
-3. Consider throwing if `presignGet/presignPut` is called outside Electron context in desktop mode
-4. Add comments in `FileSystemBlobStore` about the `file://` URL limitations
+**Test Coverage:** `BlobControllerTest.java` with 8 test cases covering GET, HEAD, PUT, conditional GET, and URL format verification.
 
 ---
 
@@ -481,9 +477,9 @@ if (repository.count() == 0) {
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| Medium Priority | 13 | 🟠 |
+| Medium Priority | 12 | 🟠 |
 | Minor (Nitpicks) | 5 | 🟢 |
-| **Total** | **18** | — |
+| **Total** | **17** | — |
 
 ---
 
@@ -505,7 +501,7 @@ if (repository.count() == 0) {
 10. Implement proper `KafkaEventBus` lifecycle management (Issue #3)
 11. ~~Add `updatedAt` timestamps to entities (Issue #12)~~ ✅ RESOLVED (using Spring Audit)
 12. Add rate limiting for SaaS deployment (Issue #14)
-13. Implement per-entry TTL for CaffeineCacheStore using VarExpiration (Issue #27)
+13. ~~Implement per-entry TTL for CaffeineCacheStore using VarExpiration (Issue #27)~~ ✅ RESOLVED
 
 ### Phase 1 Ongoing
 
@@ -514,7 +510,7 @@ if (repository.count() == 0) {
 16. Log EventBus subscription errors (Issue #4)
 17. ~~Document InMemoryEventBus sync behavior differences (Issue #16)~~ ✅ RESOLVED
 18. Plan TranslationUnit data model refactoring for pivot workflow (Issue #11)
-19. Document blob storage gateway bypass and presigned URL semantics (Issue #26)
+19. ~~Document blob storage gateway bypass and presigned URL semantics (Issue #26)~~ ✅ RESOLVED
 
 ### Nice-to-Have
 

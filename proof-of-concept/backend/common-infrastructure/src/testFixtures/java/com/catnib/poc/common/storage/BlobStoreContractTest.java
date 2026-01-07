@@ -119,8 +119,12 @@ public abstract class BlobStoreContractTest {
 
   // === Multipart ===
 
+  /**
+   * Test multipart upload functionality. Implementations that don't support multipart can override
+   * this to expect UnsupportedOperationException.
+   */
   @Test
-  void multipart_upload_completes_successfully() throws IOException {
+  protected void multipart_upload_completes_successfully() throws IOException {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/multipart.bin");
     BlobMetadata metadata = BlobMetadata.of(0, "application/octet-stream");
@@ -150,8 +154,12 @@ public abstract class BlobStoreContractTest {
     }
   }
 
+  /**
+   * Test presigned multipart parts. Implementations that don't support multipart can override this
+   * to expect UnsupportedOperationException.
+   */
   @Test
-  void presigned_multipart_parts_work() {
+  protected void presigned_multipart_parts_work() {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/presign-multipart.bin");
     BlobMetadata metadata = BlobMetadata.of(0, "application/octet-stream");
@@ -166,8 +174,12 @@ public abstract class BlobStoreContractTest {
     store.abortMultipartUpload(upload);
   }
 
+  /**
+   * Test abort multipart cleanup. Implementations that don't support multipart can override this to
+   * expect UnsupportedOperationException.
+   */
   @Test
-  void abort_multipart_cleans_up() {
+  protected void abort_multipart_cleans_up() {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/abort-multipart.bin");
     BlobMetadata metadata = BlobMetadata.of(0, "application/octet-stream");

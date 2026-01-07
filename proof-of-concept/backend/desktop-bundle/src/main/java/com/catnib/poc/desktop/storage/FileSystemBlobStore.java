@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URL;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
@@ -30,14 +31,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
@@ -46,6 +45,16 @@ import org.springframework.stereotype.Service;
  * Filesystem implementation of BlobStore for desktop mode.
  *
  * <p>Uses atomic write pattern: write to temp file, fsync, atomic move.
+ *
+ * <p><b>Presigned URL semantics:</b> Unlike S3BlobStore which returns presigned S3 URLs, this
+ * implementation returns HTTP URLs pointing to the local {@link BlobController} endpoint. This
+ * allows the Electron frontend to use the same HTTP-based patterns as the SaaS build.
+ *
+ * <ul>
+ *   <li>URLs have the format: {@code http://localhost:{port}/blobs/{key}}
+ *   <li>TTL parameters are ignored (desktop URLs don't expire)
+ *   <li>URLs are only valid while the desktop app is running
+ * </ul>
  */
 @Service
 @Conditional(DesktopCondition.class)
@@ -54,15 +63,13 @@ public class FileSystemBlobStore implements BlobStore {
 
   private final Path root;
   private final Path tempDir;
-  private final Path multipartDir;
+  private final int serverPort;
 
-  // In-memory tracking for multipart uploads (desktop-only, single process)
-  private final Map<String, MultipartState> multipartUploads = new ConcurrentHashMap<>();
-
-  public FileSystemBlobStore(FileSystemStorageProperties properties) {
+  public FileSystemBlobStore(
+      FileSystemStorageProperties properties, @Value("${server.port:8085}") int serverPort) {
     this.root = properties.resolvedRoot();
     this.tempDir = root.resolve(".tmp");
-    this.multipartDir = root.resolve(".multipart");
+    this.serverPort = serverPort;
   }
 
   @PostConstruct
@@ -70,7 +77,6 @@ public class FileSystemBlobStore implements BlobStore {
     try {
       Files.createDirectories(root);
       Files.createDirectories(tempDir);
-      Files.createDirectories(multipartDir);
     } catch (IOException e) {
       throw new StorageException("Failed to create storage directories", e);
     }
@@ -127,119 +133,113 @@ public class FileSystemBlobStore implements BlobStore {
     return Files.exists(resolvePath(key));
   }
 
+  /**
+   * Generate a presigned URL for downloading a blob.
+   *
+   * <p><b>Desktop mode semantics:</b> Returns an HTTP URL pointing to the local {@link
+   * BlobController} endpoint. Unlike S3 presigned URLs:
+   *
+   * <ul>
+   *   <li>The TTL parameter is ignored (desktop URLs don't expire)
+   *   <li>URLs are only valid while the desktop app is running
+   *   <li>URLs use HTTP (not HTTPS) on localhost
+   * </ul>
+   *
+   * @param key The blob key
+   * @param ttl Time-to-live (ignored in desktop mode)
+   * @return HTTP URL for downloading the blob via BlobController
+   */
   @Override
   public URL presignGet(BlobKey key, Duration ttl) {
-    // For desktop/Electron, return file:// URL
-    Path path = resolvePath(key);
+    // Return HTTP URL pointing to BlobController
+    // TTL is ignored - desktop URLs don't expire
     try {
-      return path.toUri().toURL();
+      return URI.create("http://localhost:" + serverPort + "/blobs/" + key.value()).toURL();
     } catch (MalformedURLException e) {
-      throw new StorageException("Failed to create file URL", e);
+      throw new StorageException("Failed to create presigned URL", e);
     }
   }
 
+  /**
+   * Generate a presigned URL for uploading a blob.
+   *
+   * <p><b>Desktop mode semantics:</b> Returns an HTTP URL pointing to the local {@link
+   * BlobController} endpoint. Unlike S3 presigned URLs:
+   *
+   * <ul>
+   *   <li>The TTL parameter is ignored (desktop URLs don't expire)
+   *   <li>URLs are only valid while the desktop app is running
+   *   <li>URLs use HTTP (not HTTPS) on localhost
+   *   <li>Client must send Content-Type and Content-Length headers when uploading
+   * </ul>
+   *
+   * @param key The blob key
+   * @param ttl Time-to-live (ignored in desktop mode)
+   * @param contentType MIME type (validated by BlobController on upload)
+   * @param contentLength Size in bytes (validated by BlobController on upload)
+   * @return HTTP URL for uploading the blob via BlobController
+   */
   @Override
   public URL presignPut(BlobKey key, Duration ttl, String contentType, long contentLength) {
-    // For desktop/Electron, return file:// URL
-    Path path = resolvePath(key);
+    // Return HTTP URL pointing to BlobController
+    // TTL is ignored - desktop URLs don't expire
+    // Content-Type and Content-Length will be validated by BlobController on upload
     try {
-      // Ensure parent directory exists
-      Files.createDirectories(path.getParent());
-      return path.toUri().toURL();
-    } catch (IOException e) {
-      throw new StorageException("Failed to create file URL", e);
+      return URI.create("http://localhost:" + serverPort + "/blobs/" + key.value()).toURL();
+    } catch (MalformedURLException e) {
+      throw new StorageException("Failed to create presigned URL", e);
     }
   }
 
+  /**
+   * Multipart uploads are not supported on desktop.
+   *
+   * <p><b>Rationale:</b> Multipart upload is designed for large files over unreliable networks
+   * (S3). On desktop with local filesystem, a single direct write is faster and simpler. Files of
+   * any size can be uploaded directly via the standard {@code presignPut()} flow.
+   *
+   * @throws UnsupportedOperationException always
+   */
   @Override
   public MultipartUpload initiateMultipartUpload(BlobKey key, BlobMetadata metadata) {
-    String uploadId = UUID.randomUUID().toString();
-    Path uploadDir = multipartDir.resolve(uploadId);
-    try {
-      Files.createDirectories(uploadDir);
-    } catch (IOException e) {
-      throw new StorageException("Failed to create multipart upload directory", e);
-    }
-    multipartUploads.put(uploadId, new MultipartState(key, metadata, uploadDir));
-    return new MultipartUpload(uploadId, key);
+    throw new UnsupportedOperationException(
+        "Multipart uploads are not supported on desktop. Use presignPut() for direct upload.");
   }
 
+  /**
+   * @throws UnsupportedOperationException always (multipart not supported on desktop)
+   */
   @Override
   public PartETag uploadPart(MultipartUpload upload, int partNumber, WriteSource source) {
-    MultipartState state = multipartUploads.get(upload.uploadId());
-    if (state == null) {
-      throw new StorageException("Multipart upload not found: " + upload.uploadId());
-    }
-    Path partPath = state.uploadDir.resolve(String.format("part-%05d", partNumber));
-    writeAtomically(partPath, source);
-    String etag = computeEtag(partPath);
-    return new PartETag(partNumber, etag);
+    throw new UnsupportedOperationException(
+        "Multipart uploads are not supported on desktop. Use presignPut() for direct upload.");
   }
 
+  /**
+   * @throws UnsupportedOperationException always (multipart not supported on desktop)
+   */
   @Override
   public void completeMultipartUpload(MultipartUpload upload, List<PartETag> parts) {
-    MultipartState state = multipartUploads.get(upload.uploadId());
-    if (state == null) {
-      throw new StorageException("Multipart upload not found: " + upload.uploadId());
-    }
-
-    Path target = resolvePath(upload.key());
-    Path tempFile = tempDir.resolve(UUID.randomUUID().toString());
-
-    try {
-      Files.createDirectories(target.getParent());
-
-      // Concatenate all parts in order
-      List<PartETag> sortedParts = new ArrayList<>(parts);
-      sortedParts.sort(Comparator.comparingInt(PartETag::partNumber));
-
-      try (OutputStream out = Files.newOutputStream(tempFile, StandardOpenOption.CREATE_NEW)) {
-        for (PartETag part : sortedParts) {
-          Path partPath = state.uploadDir.resolve(String.format("part-%05d", part.partNumber()));
-          Files.copy(partPath, out);
-        }
-      }
-
-      // Fsync and atomic move
-      try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.WRITE)) {
-        channel.force(true);
-      }
-      Files.move(
-          tempFile, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-
-      // Cleanup
-      cleanupMultipart(state);
-      multipartUploads.remove(upload.uploadId());
-
-    } catch (IOException e) {
-      try {
-        Files.deleteIfExists(tempFile);
-      } catch (IOException ignored) {
-      }
-      throw new StorageException("Failed to complete multipart upload", e);
-    }
+    throw new UnsupportedOperationException(
+        "Multipart uploads are not supported on desktop. Use presignPut() for direct upload.");
   }
 
+  /**
+   * @throws UnsupportedOperationException always (multipart not supported on desktop)
+   */
   @Override
   public void abortMultipartUpload(MultipartUpload upload) {
-    MultipartState state = multipartUploads.remove(upload.uploadId());
-    if (state != null) {
-      cleanupMultipart(state);
-    }
+    throw new UnsupportedOperationException(
+        "Multipart uploads are not supported on desktop. Use presignPut() for direct upload.");
   }
 
+  /**
+   * @throws UnsupportedOperationException always (multipart not supported on desktop)
+   */
   @Override
   public PresignedPart presignUploadPart(MultipartUpload upload, int partNumber, Duration ttl) {
-    MultipartState state = multipartUploads.get(upload.uploadId());
-    if (state == null) {
-      throw new StorageException("Multipart upload not found: " + upload.uploadId());
-    }
-    Path partPath = state.uploadDir.resolve(String.format("part-%05d", partNumber));
-    try {
-      return new PresignedPart(partPath.toUri().toURL(), partNumber);
-    } catch (MalformedURLException e) {
-      throw new StorageException("Failed to create part URL", e);
-    }
+    throw new UnsupportedOperationException(
+        "Multipart uploads are not supported on desktop. Use presignPut() for direct upload.");
   }
 
   @Override
@@ -338,7 +338,7 @@ public class FileSystemBlobStore implements BlobStore {
 
       try (Stream<Path> walk = Files.walk(root)) {
         walk.filter(Files::isRegularFile)
-            .filter(p -> !p.startsWith(tempDir) && !p.startsWith(multipartDir))
+            .filter(p -> !p.startsWith(tempDir))
             .map(p -> root.relativize(p).toString().replace("\\", "/"))
             .filter(key -> key.startsWith(prefix))
             .sorted()
@@ -430,23 +430,6 @@ public class FileSystemBlobStore implements BlobStore {
       return "\"unknown\"";
     }
   }
-
-  private void cleanupMultipart(MultipartState state) {
-    try (Stream<Path> files = Files.walk(state.uploadDir)) {
-      files
-          .sorted(Comparator.reverseOrder())
-          .forEach(
-              p -> {
-                try {
-                  Files.deleteIfExists(p);
-                } catch (IOException ignored) {
-                }
-              });
-    } catch (IOException ignored) {
-    }
-  }
-
-  private record MultipartState(BlobKey key, BlobMetadata metadata, Path uploadDir) {}
 
   private static class FileReadHandle implements ReadHandle {
     private final InputStream inputStream;

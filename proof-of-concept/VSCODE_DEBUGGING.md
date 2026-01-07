@@ -246,7 +246,7 @@ Browser → Editor:8080/api/grpc/hello → RelayGreetingController → TmGrpcCli
 **Blob Store (Desktop - FileSystem):**
 1. Set breakpoints in `FileSystemBlobStore.put()`, `get()`, or `presignGet()`
 2. Check storage root: `~/.catnib-poc/blobs/`
-3. Presigned URLs return `file://` URLs for Electron
+3. Presigned URLs return HTTP URLs (via BlobController) for Electron — same HTTP patterns as SaaS
 
 **Desktop Bundle Initialization:**
 To debug startup issues in the desktop bundle:
