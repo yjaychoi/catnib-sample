@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.infrastructure.persistence.sqlite;
 
 import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.jdbc.RowValueExtractor;
 import com.catnib.poc.common.jpa.TenantIdentifierResolver;
 import com.catnib.poc.common.pagination.MatchedIndices;
@@ -26,8 +27,11 @@ import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -39,6 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Extends {@link SimpleJpaRepository} to inherit all standard JPA operations. Implements custom
  * optimized methods using JdbcTemplate for offset-based pagination with SQLite-compatible queries.
  *
+ * <p>Uses sqlean's REGEXP extension (PCRE2) for regex matching to ensure consistency with
+ * PostgreSQL's omni_regex extension.
+ *
  * <p>Annotated with {@code @Transactional("tmTransactionManager")} to ensure all inherited {@link
  * SimpleJpaRepository} methods use the correct transaction manager.
  */
@@ -47,6 +54,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional("tmTransactionManager")
 public class SqliteTranslationUnitRepository extends SimpleJpaRepository<TranslationUnit, UUID>
     implements TranslationUnitRepository {
+
+  private static final Logger log = LoggerFactory.getLogger(SqliteTranslationUnitRepository.class);
 
   private final JdbcTemplate jdbc;
   private final TenantIdentifierResolver tenantResolver;
@@ -93,7 +102,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
                 offset);
 
     List<Map<String, @Nullable Object>> rows =
-        jdbc.queryForList(itemsSql, searchClause.params().toArray());
+        executeQueryWithRegexErrorHandling(itemsSql, searchClause.params());
     List<TranslationUnitSummary> items = buildSummaries(rows);
 
     // Separate count query - MUST include tenant_id filter
@@ -104,10 +113,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
             + tenantIdHex
             + "'"
             + searchClause.sql();
-    long total =
-        Objects.requireNonNull(
-            jdbc.queryForObject(countSql, Long.class, searchClause.params().toArray()),
-            "COUNT(*) must return a value");
+    long total = executeCountWithRegexErrorHandling(countSql, searchClause.params());
 
     return PageOf.from(offset, limit, total, items);
   }
@@ -136,7 +142,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
             + tenantIdHex
             + "'"
             + filterClause.sql();
-    Long total = jdbc.queryForObject(countSql, Long.class, filterClause.params().toArray());
+    Long total = executeCountWithRegexErrorHandling(countSql, filterClause.params());
 
     if (total == null || total == 0) {
       return new MatchedIndices(List.of(), 0);
@@ -185,12 +191,120 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     allParams.addAll(filterClause.params());
     allParams.addAll(searchClause.params());
 
-    List<Long> indices =
-        jdbc.queryForList(sql, Long.class, allParams.toArray()).stream()
-            .filter(Objects::nonNull)
-            .toList();
+    List<Long> indices = executeIndicesQueryWithRegexErrorHandling(sql, allParams);
 
     return new MatchedIndices(indices != null ? indices : List.of(), total);
+  }
+
+  // --- Query execution with regex error handling ---
+
+  /**
+   * Executes a query and handles PCRE2 regex errors from sqlean.
+   *
+   * @throws InvalidRegexException if the query fails due to an invalid regex pattern
+   */
+  private List<Map<String, @Nullable Object>> executeQueryWithRegexErrorHandling(
+      String sql, List<Object> params) {
+    try {
+      return jdbc.queryForList(sql, params.toArray());
+    } catch (DataAccessException e) {
+      if (isRegexError(e)) {
+        throw new InvalidRegexException(
+            "Invalid regular expression: " + extractRegexErrorMessage(e), e);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Executes a count query and handles PCRE2 regex errors from sqlean.
+   *
+   * @throws InvalidRegexException if the query fails due to an invalid regex pattern
+   */
+  private long executeCountWithRegexErrorHandling(String sql, List<Object> params) {
+    try {
+      return Objects.requireNonNull(
+          jdbc.queryForObject(sql, Long.class, params.toArray()), "COUNT(*) must return a value");
+    } catch (DataAccessException e) {
+      if (isRegexError(e)) {
+        throw new InvalidRegexException(
+            "Invalid regular expression: " + extractRegexErrorMessage(e), e);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Executes an indices query and handles PCRE2 regex errors from sqlean.
+   *
+   * @throws InvalidRegexException if the query fails due to an invalid regex pattern
+   */
+  private List<Long> executeIndicesQueryWithRegexErrorHandling(String sql, List<Object> params) {
+    try {
+      return jdbc.queryForList(sql, Long.class, params.toArray()).stream()
+          .filter(Objects::nonNull)
+          .toList();
+    } catch (DataAccessException e) {
+      if (isRegexError(e)) {
+        throw new InvalidRegexException(
+            "Invalid regular expression: " + extractRegexErrorMessage(e), e);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Checks if a DataAccessException is caused by an invalid regex pattern.
+   *
+   * <p>Looks for common PCRE2/sqlean error messages in the exception chain.
+   */
+  private boolean isRegexError(DataAccessException e) {
+    String message = e.getMessage();
+    if (message == null) {
+      Throwable cause = e.getCause();
+      message = cause != null ? cause.getMessage() : null;
+    }
+    if (message == null) {
+      return false;
+    }
+    // PCRE2 / sqlean error patterns
+    return message.contains("REGEXP")
+        || message.contains("regular expression")
+        || message.contains("regexp")
+        || message.contains("PCRE")
+        || message.contains("pattern");
+  }
+
+  /** Extracts a user-friendly error message from a regex-related exception. */
+  private String extractRegexErrorMessage(DataAccessException e) {
+    // Log full error for debugging (includes SQL)
+    log.warn("Invalid regex pattern in query", e);
+
+    // Extract only the PCRE2 error message, not the SQL
+    // Example: "[SQLITE_ERROR] SQL error or missing database (missing terminating ] for character
+    // class (offset 5))"
+    String message = e.getMessage();
+    if (message == null) {
+      Throwable cause = e.getCause();
+      message = cause != null ? cause.getMessage() : null;
+    }
+    if (message != null) {
+      // Look for SQLite error pattern: "SQL error or missing database (actual error message)"
+      int sqlErrorIdx = message.indexOf("SQL error or missing database");
+      if (sqlErrorIdx >= 0) {
+        int parenStart = message.indexOf('(', sqlErrorIdx);
+        if (parenStart > 0 && message.endsWith(")")) {
+          // Extract everything between the first '(' after the marker and the final ')'
+          return message.substring(parenStart + 1, message.length() - 1);
+        }
+      }
+      // Fallback: look for "regular expression:" pattern
+      int regexIdx = message.indexOf("regular expression:");
+      if (regexIdx >= 0) {
+        return message.substring(regexIdx);
+      }
+    }
+    return "Invalid regular expression pattern";
   }
 
   // --- Helper methods ---

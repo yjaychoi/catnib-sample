@@ -305,34 +305,29 @@ Or use an API gateway (Kong, AWS API Gateway) for production.
 
 ---
 
-### 24. **Regex Validation Dialect Mismatch**
+### ~~24. **Regex Validation Dialect Mismatch**~~ ✅ RESOLVED
 
 **Location:** `common-infrastructure/validation/SearchQueryValidator.java`, repository implementations
 
-**Issue:** Regex patterns are validated at the controller using **Java regex compilation**, but executed using:
-- **PostgreSQL:** POSIX-style `~` operator (different syntax)
-- **SQLite:** sqlean extension (may differ again)
+**Resolution:** Standardized on PCRE2 regex across both PostgreSQL and SQLite by:
 
-```java
-// Controller validates with Java Pattern
-Pattern.compile(value);
+1. **PostgreSQL:** Installed `omni_regex` extension (PCRE2-based) via custom Docker image. Regex queries now use `regexp_like()` instead of the POSIX `~` operator.
 
-// PostgreSQL executes with POSIX regex
-"tu.source_seg ~ ?"
-```
+2. **SQLite:** Already uses PCRE2 via `sqlean` extension - no changes needed.
 
-**Impact:**
-- A regex passes Java validation but fails in Postgres/SQLite
-- A regex behaves differently across backends (breaks SaaS ↔ Desktop parity)
-- Unbounded regex can cause DoS if not timeout-protected
+3. **Error Handling:** Removed Java-side regex validation (`@ValidSearchQuery`) since PCRE2 can't be reliably validated in Java. Instead, both repository implementations catch database regex errors and translate them to `InvalidRegexException`, which `GlobalExceptionHandler` maps to HTTP 400 with `INVALID_REGEX` error code.
 
-**Fix:** Either:
-1. Constrain regex to a documented subset that's portable across all engines
-2. Implement backend-specific validation (compile using the same engine/dialect you'll execute)
-3. Add statement timeouts for regex-heavy queries (`SET statement_timeout = '5s'` in PostgreSQL)
-4. Expose dialect limitations in API docs (OpenAPI + error examples)
+**Changes:**
+- Added `Dockerfile.postgres` with `omni_regex` extension
+- Added Flyway migrations `V7/V9__enable_omni_regex.sql`
+- Created `InvalidRegexException` and handler in `GlobalExceptionHandler`
+- Updated `PostgresTranslationUnitRepository` to use `regexp_like()`
+- Updated both repositories with regex error handling
+- Removed `SearchQueryValidator.java`, `ValidSearchQuery.java`, and `@ValidSearchQuery` annotations
 
 ---
+
+
 
 ### ~~25. **gRPC: No Production Hardening (Internal-Only)**~~ ✅ RESOLVED
 
@@ -477,9 +472,9 @@ if (repository.count() == 0) {
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| Medium Priority | 12 | 🟠 |
+| Medium Priority | 11 | 🟠 |
 | Minor (Nitpicks) | 5 | 🟢 |
-| **Total** | **17** | — |
+| **Total** | **16** | — |
 
 ---
 
@@ -490,7 +485,7 @@ if (repository.count() == 0) {
 2. ✅ Add `@PreDestroy` to `KafkaEventBus` (Issue #10)
 3. ~~Fix gRPC channel shutdown (Issue #8)~~ ✅ RESOLVED
 4. Add bulk operation batch size limits (Issue #13)
-5. Fix regex validation dialect mismatch (Issue #24)
+5. ~~Fix regex validation dialect mismatch (Issue #24)~~ ✅ RESOLVED
 6. ~~Add gRPC deadlines/timeouts (Issue #25)~~ ✅ RESOLVED
 
 ### Early Phase 1

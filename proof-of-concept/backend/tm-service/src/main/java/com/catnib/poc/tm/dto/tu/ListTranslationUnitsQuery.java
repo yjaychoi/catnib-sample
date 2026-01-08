@@ -2,7 +2,6 @@ package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.common.pagination.SortDirection;
 import com.catnib.poc.common.search.SearchMode;
-import com.catnib.poc.common.validation.ValidSearchQuery;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -18,7 +17,6 @@ import org.jspecify.annotations.Nullable;
  * @param searchTargets which fields to search (SOURCE_SEG, target language codes)
  */
 @Schema(description = "Query parameters for listing translation units")
-@ValidSearchQuery
 public record ListTranslationUnitsQuery(
     @Schema(description = "Starting index (0-based)", example = "0") @Nullable Integer offset,
     @Schema(description = "Maximum items to return (1-200)", example = "50")

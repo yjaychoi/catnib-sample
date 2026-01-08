@@ -31,7 +31,7 @@ proof-of-concept/backend/
 
 | Module | Purpose | Key Components |
 |--------|---------|----------------|
-| **common-infrastructure** | Shared library | `CacheStore` (Redis), `BlobStore` (S3), `EventBus` (Kafka), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, `@ValidSearchQuery`, `GlobalExceptionHandler`, `TenantIds`, `UserIds`, `RowValueExtractor` |
+| **common-infrastructure** | Shared library | `CacheStore` (Redis), `BlobStore` (S3), `EventBus` (Kafka), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, `InvalidRegexException`, `GlobalExceptionHandler`, `TenantIds`, `UserIds`, `RowValueExtractor` |
 | **contracts** | gRPC definitions | `tm_hello.proto`, generated Java stubs |
 | **editor-service** | User-facing service | REST API (Projects, gRPC relay, Events), gRPC client to TM |
 | **tm-service** | TM engine | REST API (Translation Memories, Translation Units), gRPC server, FTS/regex search |
@@ -544,15 +544,15 @@ The sqlean regex extension is bundled in resources. If loading fails:
 
 ### "Invalid regex pattern" (HTTP 400)
 
-When using `searchMode=REGEX`, the pattern must be valid Java regex:
+Regex patterns are validated at the database layer using PCRE2. Invalid patterns return:
 ```json
 {
-  "code": "VALIDATION_ERROR",
-  "message": "Invalid regex pattern",
-  "fieldErrors": {"search": "Dangling meta character '*' near index 0"}
+  "code": "INVALID_REGEX",
+  "message": "Invalid regular expression: braces {} not balanced",
+  "timestamp": "..."
 }
 ```
-Use `SUBSTRING_IC` mode for literal text search or escape special regex characters.
+Use `SUBSTRING_IC` mode for literal text search or ensure the pattern is valid PCRE2 regex.
 
 ### "Invalid language code" (HTTP 400)
 

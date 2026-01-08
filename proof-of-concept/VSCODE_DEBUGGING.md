@@ -406,7 +406,6 @@ You can run and debug specific tests directly from VS Code.
 | **Common** | `GlobalErrorResponseOpenApiCustomizerTest` | Unit | Ensures all exceptions with ERROR_CODE have OpenAPI examples |
 | **Common** | `ProfileConditionsTest` | Unit | Verifies `@Conditional` logic for profile selection |
 | **Common** | `Bcp47LanguageCodeValidatorTest` | Unit | BCP 47 language code validation |
-| **Common** | `SearchQueryValidatorTest` | Unit | Regex pattern validation |
 | **Editor** | `SaasGrpcIntegrationTest` | Integration | Tests network gRPC using in-memory H2 + mock gRPC server |
 | **Editor** | `TmGrpcClientTest` | Unit | Mock test for the gRPC client adapter |
 | **Editor** | `RelayGreetingTest` | Unit | Tests the Relay Pattern logic |
@@ -524,8 +523,8 @@ docker compose -f proof-of-concept/docker-compose.yml logs
 
 ### "Invalid regex pattern" error (HTTP 400)
 
-The `@ValidSearchQuery` annotation validates regex patterns before database execution. If using `searchMode=REGEX`, ensure the pattern is valid Java regex:
-- Escape special characters: `\.`, `\*`, `\?`
+Regex patterns are validated at the database layer (PCRE2 via `omni_regex` for PostgreSQL and `sqlean` for SQLite). If using `searchMode=REGEX`, ensure the pattern is valid PCRE2 regex:
+- Invalid patterns return `INVALID_REGEX` error code
 - Use `SUBSTRING_IC` for literal text search
 
 ### "Transaction required" or "No unique bean" errors (Desktop)

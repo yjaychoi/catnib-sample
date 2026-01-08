@@ -146,8 +146,8 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 17. **SQLite Repository Transaction Managers** — SQLite repositories use `@Transactional("qualifier")` at class level; use cases use plain `@Transactional` (desktop bundle auto-inherits qualifier)
 18. **BCP 47 Language Validation** — `@Bcp47LanguageCode` constraint validates `language` or `language-region` format using regex + `Locale.forLanguageTag()`
 19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities; single-entity endpoints delegate internally
-20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations (PostgreSQL `~`/`pg_trgm`, SQLite FTS5/`sqlean`). See [ISSUES.md #24](./ISSUES.md) for regex dialect mismatch
-21. **Search Query Validation** — `@ValidSearchQuery` validates regex patterns at the controller layer before database execution
+20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations. Both PostgreSQL (`omni_regex`) and SQLite (`sqlean`) use PCRE2 for consistent regex behavior.
+21. **Database-Side Regex Validation** — Invalid regex patterns are caught at the database layer and returned as HTTP 400 with `INVALID_REGEX` error code via `InvalidRegexException`
 22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, HTTP URLs via BlobController) implementations
 23. **Singleton Container Pattern** — Testcontainers PostgreSQL containers are started once static and shared across test classes (via `AbstractEditorPostgresTest`) for faster integration tests
 
@@ -191,7 +191,8 @@ proof-of-concept/
 │   │   │   │   └── GrpcServerNames.java             # In-process server names
 │   │   │   ├── exception/
 │   │   │   │   ├── ResourceNotFoundException.java   # Generic 404 exception
-│   │   │   │   └── InvalidLanguageCodeException.java # BCP 47 validation error
+│   │   │   │   ├── InvalidLanguageCodeException.java # BCP 47 validation error
+│   │   │   │   └── InvalidRegexException.java       # Database regex validation error
 │   │   │   ├── jdbc/
 │   │   │   │   └── RowValueExtractor.java           # Typed value extraction from row maps
 │   │   │   ├── jpa/
@@ -225,9 +226,7 @@ proof-of-concept/
 │   │   │   │       └── S3ClientConfig.java
 │   │   │   ├── validation/
 │   │   │   │   ├── Bcp47LanguageCode.java           # BCP 47 constraint annotation
-│   │   │   │   ├── Bcp47LanguageCodeValidator.java  # Regex + Locale validation
-│   │   │   │   ├── ValidSearchQuery.java            # Regex pattern validation
-│   │   │   │   └── SearchQueryValidator.java        # Validates regex before DB
+│   │   │   │   └── Bcp47LanguageCodeValidator.java  # Regex + Locale validation
 │   │   │   └── web/
 │   │   │       ├── ErrorResponse.java               # Standard error format
 │   │   │       ├── GlobalExceptionHandler.java      # Exception→HTTP mapping
@@ -302,7 +301,8 @@ proof-of-concept/
 │   │           │   ├── V3__add_created_by_user_id.sql
 │   │           │   ├── V4__add_update_fields.sql
 │   │           │   ├── V5__add_tenant_id.sql
-│   │           │   └── V6__add_version_to_projects.sql
+│   │           │   ├── V6__add_version_to_projects.sql
+│   │           │   └── V7__enable_omni_regex.sql
 │   │           └── sqlite/editor/
 │   │               ├── V1__create_projects.sql
 │   │               ├── V2__add_created_by_user_id.sql
@@ -363,7 +363,7 @@ proof-of-concept/
 │   │   │   │   │   ├── ListTranslationMemoriesQuery.java
 │   │   │   │   │   └── TranslationMemorySummary.java
 │   │   │   │   └── tu/
-│   │   │   │       ├── ListTranslationUnitsQuery.java   # @ValidSearchQuery for regex validation
+│   │   │   │       ├── ListTranslationUnitsQuery.java   # Paginated TU list parameters
 │   │   │   │       ├── SearchMatchIndicesQuery.java     # Two-stage filter+search
 │   │   │   │       ├── CreateTranslationUnitsCommand.java
 │   │   │   │       ├── UpdateTranslationUnitsCommand.java
@@ -408,7 +408,8 @@ proof-of-concept/
 │   │           │   ├── V5__add_created_by_user_id.sql
 │   │           │   ├── V6__add_update_fields.sql
 │   │           │   ├── V7__add_tenant_id.sql
-│   │           │   └── V8__add_version_to_tm_and_tu.sql
+│   │           │   ├── V8__add_version_to_tm_and_tu.sql
+│   │           │   └── V9__enable_omni_regex.sql
 │   │           └── sqlite/tm/
 │   │               ├── V1__create_translation_memories.sql
 │   │               ├── V2__create_translation_units.sql
@@ -1159,12 +1160,12 @@ To add a new gRPC service (e.g., Termbase, QA, DocumentConverter):
 
 | Step | What to Create | Reference Implementation |
 |------|----------------|-------------------------|
-| 1. Proto definition | `contracts/src/main/proto/{service}.proto` | [`tm_hello.proto`](file:///REDACTED_PATH/proof-of-concept/backend/contracts/src/main/proto/tm_hello.proto) |
-| 2. Channel config | Profile-aware beans (SaaS=network, Desktop=in-process) | [`GrpcClientConfig.java`](file:///REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/GrpcClientConfig.java) |
-| 3. Client class | Inject `GrpcProperties`, apply deadline, implement shutdown | [`TmGrpcClient.java`](file:///REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java) |
-| 4. gRPC handler | Map proto→DTO→use case→DTO→proto | [`HelloGrpcHandler.java`](file:///REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/hello/HelloGrpcHandler.java) |
-| 5. Server runners | Create **both** SaaS (network) and Desktop (in-process) | [`GrpcServerRunner.java`](file:///REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/GrpcServerRunner.java), [`InProcessGrpcServerRunner.java`](file:///REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/InProcessGrpcServerRunner.java) |
-| 6. Server name | Add constant for in-process transport routing | [`GrpcServerNames.java`](file:///REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java) |
+| 1. Proto definition | `contracts/src/main/proto/{service}.proto` | [tm_hello.proto](backend/contracts/src/main/proto/tm_hello.proto) |
+| 2. Channel config | Profile-aware beans (SaaS=network, Desktop=in-process) | [GrpcClientConfig.java](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/GrpcClientConfig.java) |
+| 3. Client class | Inject `GrpcProperties`, apply deadline, implement shutdown | [TmGrpcClient.java](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java) |
+| 4. gRPC handler | Map proto→DTO→use case→DTO→proto | [HelloGrpcHandler.java](backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/hello/HelloGrpcHandler.java) |
+| 5. Server runners | Create **both** SaaS (network) and Desktop (in-process) | [GrpcServerRunner.java](backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/GrpcServerRunner.java), [InProcessGrpcServerRunner.java](backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/InProcessGrpcServerRunner.java) |
+| 6. Server name | Add constant for in-process transport routing | [GrpcServerNames.java](backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java) |
 
 **Key implementation patterns:**
 
@@ -1187,7 +1188,7 @@ ArchUnit tests enforce these patterns at build time. Violating classes will fail
 | Channel builders only in `infrastructure.grpc` | Prevents ad-hoc channel creation scattered across codebase |
 | Server builders only in `infrastructure.grpc` | Prevents ad-hoc server creation scattered across codebase |
 
-See [`GrpcHardeningRulesTest.java`](file:///REDACTED_PATH/proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/GrpcHardeningRulesTest.java) for implementation.
+See [GrpcHardeningRulesTest.java](backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/GrpcHardeningRulesTest.java) for implementation.
 
 #### Future Evolution
 
@@ -2014,8 +2015,7 @@ The TranslationUnit list and search-matches endpoints support advanced search:
 | `REGEX` | Regular expression (case-sensitive) | `^Hello.*world$` matches "Hello cruel world" |
 
 > [!NOTE]
-> PostgreSQL uses native `~` for regex and `pg_trgm` GIN indexes for acceleration.
-> SQLite uses the `sqlean` `re` extension for regex and FTS5 trigram tokenizer for substring searches.
+> Both PostgreSQL and SQLite use **PCRE2** for regex. PostgreSQL uses the `omni_regex` extension's `regexp_like()` function; SQLite uses the `sqlean` `re` extension. This ensures identical regex behavior across deployments. Invalid regex patterns return HTTP 400 with `INVALID_REGEX` error code.
 
 ### BCP 47 Language Code Validation
 
@@ -2293,16 +2293,16 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 
 #### "Invalid regex pattern" (HTTP 400)
 
-When using `searchMode=REGEX`, the search pattern must be valid Java regex:
+Regex patterns are validated at the database layer using PCRE2 (via `omni_regex` for PostgreSQL, `sqlean` for SQLite):
 ```json
 {
-  "code": "VALIDATION_ERROR",
-  "message": "Invalid regex pattern",
-  "fieldErrors": {"search": "Dangling meta character '*' near index 0"}
+  "code": "INVALID_REGEX",
+  "message": "Invalid regular expression: braces {} not balanced",
+  "timestamp": "..."
 }
 ```
 
-Fix: Escape special regex characters or use `SUBSTRING_IC` mode for literal text search.
+Fix: Ensure the pattern is valid PCRE2 regex or use `SUBSTRING_IC` mode for literal text search.
 
 #### "Invalid language code" (HTTP 400)
 

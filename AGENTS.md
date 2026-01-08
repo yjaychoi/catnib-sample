@@ -378,6 +378,63 @@ This applies to **all extension operators**, not just pg_trgm. Common examples:
 
 ---
 
+### PostgreSQL Regex: Use omni_regex, NOT Native `~`
+
+> [!CAUTION]
+> **NEVER use PostgreSQL's native `~` / `~*` regex operators.** They use the Henry Spencer "ARE" (POSIX-style) regex engine, which has different syntax and semantics than SQLite's PCRE2-based `sqlean` extension. This causes regex patterns to behave differently between SaaS (PostgreSQL) and Desktop (SQLite) deployments.
+
+**Always use `omni_regex`'s `regexp_like()` function for regex operations:**
+
+```sql
+-- ✅ CORRECT: Uses PCRE2 via omni_regex (matches SQLite behavior)
+SELECT * FROM translation_units WHERE regexp_like(source_seg, '\bword\b');
+SELECT * FROM translation_units WHERE regexp_like(source_seg, '(?i)pattern');
+
+-- ❌ WRONG: Uses PostgreSQL's native POSIX regex (different from SQLite)
+SELECT * FROM translation_units WHERE source_seg ~ '\bword\b';
+SELECT * FROM translation_units WHERE source_seg ~* 'pattern';
+```
+
+**Why This Matters:**
+
+| Feature | Native `~` (POSIX) | `omni_regex` (PCRE2) | SQLite `sqlean` |
+|---------|-------------------|---------------------|-----------------|
+| Lookahead `(?=...)` | ❌ Not supported | ✅ Supported | ✅ Supported |
+| Lookbehind `(?<=...)` | ❌ Not supported | ✅ Supported | ✅ Supported |
+| Word boundaries `\b` | POSIX `\y` | ✅ `\b` | ✅ `\b` |
+| Lazy quantifiers `.*?` | ✅ Supported | ✅ Supported | ✅ Supported |
+| Unicode properties `\p{L}` | ❌ Not supported | ✅ Supported | ✅ Supported |
+
+**Extension Installation:**
+
+The `omni_regex` extension is installed via a custom Docker image (`Dockerfile.postgres`) and enabled via Flyway migration:
+
+```sql
+-- V9__enable_omni_regex.sql (tm-service) / V7__enable_omni_regex.sql (editor-service)
+CREATE EXTENSION IF NOT EXISTS omni_regex;
+```
+
+**In Repository Code:**
+
+```java
+// PostgresTranslationUnitRepository.java
+private String buildRegexClause(String column)  {
+  // ✅ CORRECT: Use regexp_like() from omni_regex
+  return "(regexp_like(" + column + ", ?))";
+  
+  // ❌ WRONG: Never use native ~ operator
+  // return "(" + column + " ~ ?)";
+}
+```
+
+**Error Handling:**
+
+Invalid regex patterns are caught at the database layer and translated to `InvalidRegexException` (HTTP 400 with `INVALID_REGEX` error code). See `extractRegexErrorMessage()` in repository implementations.
+
+**Reference:** See [POSTGRES_PCRE2.md](proof-of-concept/POSTGRES_PCRE2.md) for detailed research and [2026-01-08_pcre2_regex_standardization.md](docs/journal/2026-01-08_pcre2_regex_standardization.md) for implementation details.
+
+---
+
 ## Blob Storage Development Guidelines
 
 The codebase uses a unified `BlobStore` interface with two implementations:

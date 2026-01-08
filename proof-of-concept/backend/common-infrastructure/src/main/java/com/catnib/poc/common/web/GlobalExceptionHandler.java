@@ -1,6 +1,7 @@
 package com.catnib.poc.common.web;
 
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
+import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -75,6 +76,17 @@ public class GlobalExceptionHandler {
         ErrorResponse.of(
             InvalidLanguageCodeException.ERROR_CODE,
             ex.getMessage() != null ? ex.getMessage() : "Invalid language code");
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+  }
+
+  /** Handles InvalidRegexException as 400. */
+  @ExceptionHandler(com.catnib.poc.common.exception.InvalidRegexException.class)
+  public ResponseEntity<ErrorResponse> handleInvalidRegex(
+      com.catnib.poc.common.exception.InvalidRegexException ex) {
+    ErrorResponse response =
+        ErrorResponse.of(
+            InvalidRegexException.ERROR_CODE,
+            ex.getMessage() != null ? ex.getMessage() : "Invalid regular expression");
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
   }
 }

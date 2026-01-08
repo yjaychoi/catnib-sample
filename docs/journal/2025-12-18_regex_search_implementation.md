@@ -103,6 +103,9 @@ WHERE [SEARCH_CLAUSE]
 
 ### PostgreSQL
 
+> [!NOTE]
+> **Updated 2026-01-08:** PostgreSQL now uses `omni_regex` extension (`regexp_like()` function) for PCRE2 compatibility with SQLite.
+
 | Feature | Implementation |
 |---------|----------------|
 | Regex | Native `~` operator (case-sensitive) |
@@ -124,23 +127,12 @@ WHERE [SEARCH_CLAUSE]
 
 ## Validation
 
-### `@ValidSearchQuery` Annotation
+> [!WARNING]
+> **Superseded 2026-01-08:** The `@ValidSearchQuery` annotation described below was removed. Regex validation now happens at the database layer using PCRE2 (via `omni_regex` for PostgreSQL and `sqlean` for SQLite). Invalid patterns throw `InvalidRegexException`, returning HTTP 400 with `INVALID_REGEX` error code. See [2026-01-08_pcre2_regex_standardization.md](./2026-01-08_pcre2_regex_standardization.md).
 
-Applied to DTOs to validate regex patterns before they reach the database:
+~~### `@ValidSearchQuery` Annotation~~
 
-```java
-@ValidSearchQuery
-public record ListTranslationUnitsQuery(
-    @Nullable String search,
-    @Nullable SearchMode searchMode,
-    // ...
-) {}
-```
-
-**Behavior:**
-- If `searchMode` is `REGEX`, validates that `search` is a valid Java regex
-- Also validates `filterSearch` when `filterSearchMode` is `REGEX`
-- Returns HTTP 400 with field-specific error on invalid pattern
+~~Applied to DTOs to validate regex patterns before they reach the database.~~
 
 ---
 
@@ -160,8 +152,9 @@ public record ListTranslationUnitsQuery(
 - [`SqliteTranslationUnitRepository.java`](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java)
 
 ### Validation
-- [`ValidSearchQuery.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/ValidSearchQuery.java)
-- [`SearchQueryValidator.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/SearchQueryValidator.java)
+
+> [!IMPORTANT]
+> **Updated 2026-01-08:** Java-side regex validation (`@ValidSearchQuery`, `SearchQueryValidator.java`) was removed in favor of database-side validation. See [2026-01-08_pcre2_regex_standardization.md](./2026-01-08_pcre2_regex_standardization.md) for details. Both PostgreSQL and SQLite now use PCRE2, and invalid patterns return `InvalidRegexException` (HTTP 400 with `INVALID_REGEX` code).
 
 ### SQLite Extensions
 - [`SqleanRegexLoader.java`](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java)

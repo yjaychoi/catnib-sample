@@ -1,0 +1,22 @@
+FROM postgres:18.1
+
+# Install prerequisites for adding an apt repo
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      ca-certificates curl gnupg; \
+    rm -rf /var/lib/apt/lists/*
+
+# Add Pigsty apt repo (pgsql channel)
+RUN set -eux; \
+    mkdir -p /etc/apt/keyrings; \
+    curl -fsSL https://repo.pigsty.io/key | gpg --dearmor -o /etc/apt/keyrings/pigsty.gpg; \
+    . /etc/os-release; \
+    echo "deb [signed-by=/etc/apt/keyrings/pigsty.gpg] https://repo.pigsty.io/apt/pgsql/${VERSION_CODENAME} ${VERSION_CODENAME} main" \
+      > /etc/apt/sources.list.d/pigsty-io.list
+
+# Install omnigres package for PG18 (contains omni_regex for PCRE2 regex support)
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends postgresql-18-omnigres; \
+    rm -rf /var/lib/apt/lists/*

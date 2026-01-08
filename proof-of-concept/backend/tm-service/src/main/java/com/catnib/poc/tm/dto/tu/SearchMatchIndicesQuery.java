@@ -2,7 +2,6 @@ package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.common.pagination.SortDirection;
 import com.catnib.poc.common.search.SearchMode;
-import com.catnib.poc.common.validation.ValidSearchQuery;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortField;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -25,7 +24,6 @@ import org.jspecify.annotations.Nullable;
  * @param dir sort direction (null defaults to DESC)
  */
 @Schema(description = "Query parameters for finding translation unit match indices")
-@ValidSearchQuery
 public record SearchMatchIndicesQuery(
     @Schema(
             description = "Search pattern (regex checks applied if searchMode=REGEX)",
