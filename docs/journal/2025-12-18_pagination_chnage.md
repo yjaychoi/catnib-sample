@@ -1,7 +1,8 @@
 # Implementation: Offset-Based Pagination
 
 **Updated:** 2025-12-18  
-**Decision:** Switched from keyset/cursor to **offset-based pagination** for simplicity and better integration with virtualized table frameworks.
+**Decision:** Switched from keyset/cursor to **offset-based pagination** for simplicity and better integration with virtualized table frameworks.  
+**Status:** Implemented
 
 ## Why Offset Over Keyset
 
