@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catnib.poc.common.ProfileNames;
+import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.desktop.DesktopBundleApplication;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
@@ -24,7 +25,8 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(classes = DesktopBundleApplication.class)
 @ActiveProfiles(ProfileNames.DESKTOP)
 @DisplayName("Optimistic Locking - SQLite")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@WithDefaultSecurityContext
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class SqliteOptimisticLockingTest {
 
   @TempDir static Path tempDir;

@@ -2,11 +2,13 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -16,6 +18,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * PostgreSQL/Docker dependencies.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@WithDefaultSecurityContext
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class OpenApiIntegrationTest {
 
   @LocalServerPort private int port;

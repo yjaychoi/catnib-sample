@@ -1,30 +1,39 @@
 package com.catnib.poc.common.event;
 
+import com.google.protobuf.Message;
 import java.util.function.Consumer;
 
 /**
  * Event bus abstraction for publishing and subscribing to domain events.
  *
- * <p>Desktop deployment uses {@link InMemoryEventBus}, while SaaS uses {@link KafkaEventBus}. Both
- * implementations are interchangeable at runtime based on the active Spring profile.
+ * <p>Desktop deployment uses {@link com.catnib.poc.desktop.event.InMemoryEventBus}, while SaaS uses
+ * {@link KafkaEventBus}. Both implementations are interchangeable at runtime based on the active
+ * Spring profile.
+ *
+ * <p>Events are protobuf messages defined in the contracts module. Topic names are derived
+ * automatically from message class names using {@link EventTopics#topicFor(Class)}.
  *
  * <p>Thread safety: Implementations must be thread-safe for concurrent publish/subscribe calls.
+ *
+ * @see EventTopics
  */
 public interface EventBus {
 
   /**
-   * Publishes a domain event to the specified topic.
+   * Publishes a protobuf event to its derived topic.
    *
-   * @param topic the topic/channel to publish to
-   * @param event the domain event to publish
+   * <p>Topic is derived from the event class name: {@code TranslationUnitCreatedEvent} → {@code
+   * catnib.events.translation-unit-created}
+   *
+   * @param event the protobuf event to publish
    */
-  void publish(String topic, DomainEvent event);
+  <E extends Message> void publish(E event);
 
   /**
-   * Subscribes a handler to receive events from the specified topic.
+   * Subscribes a handler to receive events of a specific protobuf type.
    *
-   * @param topic the topic/channel to subscribe to
+   * @param eventClass the protobuf message class to subscribe to
    * @param handler the consumer that will process received events
    */
-  void subscribe(String topic, Consumer<DomainEvent> handler);
+  <E extends Message> void subscribe(Class<E> eventClass, Consumer<E> handler);
 }

@@ -6,6 +6,8 @@ import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import com.catnib.poc.tm.usecase.tm.ListTranslationMemories;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.validation.Valid;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /** Controller for listing translation memories with offset pagination. */
@@ -26,8 +28,7 @@ public class ListTranslationMemoriesController {
   @ApiResponse(responseCode = "200", description = "Successfully retrieved translation memories")
   @GetMapping
   PageOf<TranslationMemorySummary> list(
-      @org.springdoc.core.annotations.ParameterObject @jakarta.validation.Valid
-          ListTranslationMemoriesQuery query) {
+      @ParameterObject @Valid ListTranslationMemoriesQuery query) {
     return listTranslationMemories.execute(query);
   }
 }

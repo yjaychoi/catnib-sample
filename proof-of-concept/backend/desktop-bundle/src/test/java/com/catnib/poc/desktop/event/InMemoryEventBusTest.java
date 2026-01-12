@@ -2,8 +2,7 @@ package com.catnib.poc.desktop.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.event.DomainEvent;
-import java.util.Map;
+import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -15,23 +14,29 @@ class InMemoryEventBusTest {
   @Test
   void publishAndReceive() throws Exception {
     InMemoryEventBus bus = new InMemoryEventBus();
-    AtomicReference<DomainEvent> received = new AtomicReference<>();
+    AtomicReference<TranslationUnitCreatedEvent> received = new AtomicReference<>();
     CountDownLatch latch = new CountDownLatch(1);
 
     bus.subscribe(
-        "topic",
+        TranslationUnitCreatedEvent.class,
         event -> {
           received.set(event);
           latch.countDown();
         });
 
-    DomainEvent event = DomainEvent.of("TestEvent", "123", Map.of("message", "hello-memory"));
-    bus.publish("topic", event);
+    TranslationUnitCreatedEvent event =
+        TranslationUnitCreatedEvent.newBuilder()
+            .setTmId("tm-123")
+            .setTuId("tu-456")
+            .setSourceLang("en")
+            .setSourceSeg("Hello world")
+            .build();
+    bus.publish(event);
 
     assertThat(latch.await(2, TimeUnit.SECONDS)).isTrue();
     assertThat(received.get()).isNotNull();
-    assertThat(received.get().eventType()).isEqualTo("TestEvent");
-    assertThat(received.get().payload().get("message")).isEqualTo("hello-memory");
+    assertThat(received.get().getTmId()).isEqualTo("tm-123");
+    assertThat(received.get().getSourceSeg()).isEqualTo("Hello world");
   }
 
   @Test
@@ -40,14 +45,20 @@ class InMemoryEventBusTest {
     AtomicBoolean publisherContinued = new AtomicBoolean(false);
 
     bus.subscribe(
-        "topic",
+        TranslationUnitCreatedEvent.class,
         event -> {
           throw new RuntimeException("Handler failure");
         });
 
     // Should not throw - handler runs async
-    DomainEvent event = DomainEvent.of("TestEvent", "123", Map.of());
-    bus.publish("topic", event);
+    TranslationUnitCreatedEvent event =
+        TranslationUnitCreatedEvent.newBuilder()
+            .setTmId("tm-123")
+            .setTuId("tu-456")
+            .setSourceLang("en")
+            .setSourceSeg("Test")
+            .build();
+    bus.publish(event);
     publisherContinued.set(true);
 
     assertThat(publisherContinued.get()).isTrue();
@@ -57,60 +68,35 @@ class InMemoryEventBusTest {
   void handlerExceptionDoesNotAffectOtherHandlers() throws Exception {
     InMemoryEventBus bus = new InMemoryEventBus();
     CountDownLatch latch = new CountDownLatch(1);
-    AtomicReference<DomainEvent> received = new AtomicReference<>();
+    AtomicReference<TranslationUnitCreatedEvent> received = new AtomicReference<>();
 
     // First handler throws
     bus.subscribe(
-        "topic",
+        TranslationUnitCreatedEvent.class,
         event -> {
           throw new RuntimeException("Handler 1 failure");
         });
 
     // Second handler should still receive event
     bus.subscribe(
-        "topic",
+        TranslationUnitCreatedEvent.class,
         event -> {
           received.set(event);
           latch.countDown();
         });
 
-    DomainEvent event = DomainEvent.of("TestEvent", "456", Map.of("msg", "hello"));
-    bus.publish("topic", event);
+    TranslationUnitCreatedEvent event =
+        TranslationUnitCreatedEvent.newBuilder()
+            .setTmId("tm-456")
+            .setTuId("tu-789")
+            .setSourceLang("en")
+            .setSourceSeg("hello")
+            .build();
+    bus.publish(event);
 
     assertThat(latch.await(2, TimeUnit.SECONDS)).isTrue();
     assertThat(received.get()).isNotNull();
-    assertThat(received.get().aggregateId()).isEqualTo("456");
-  }
-
-  @Test
-  void multipleTopicsDeliverIndependently() throws Exception {
-    InMemoryEventBus bus = new InMemoryEventBus();
-    CountDownLatch latchA = new CountDownLatch(1);
-    CountDownLatch latchB = new CountDownLatch(1);
-    AtomicReference<String> receivedA = new AtomicReference<>();
-    AtomicReference<String> receivedB = new AtomicReference<>();
-
-    bus.subscribe(
-        "topicA",
-        event -> {
-          receivedA.set(event.eventType());
-          latchA.countDown();
-        });
-
-    bus.subscribe(
-        "topicB",
-        event -> {
-          receivedB.set(event.eventType());
-          latchB.countDown();
-        });
-
-    bus.publish("topicA", DomainEvent.of("EventA", "1", Map.of()));
-    bus.publish("topicB", DomainEvent.of("EventB", "2", Map.of()));
-
-    assertThat(latchA.await(2, TimeUnit.SECONDS)).isTrue();
-    assertThat(latchB.await(2, TimeUnit.SECONDS)).isTrue();
-    assertThat(receivedA.get()).isEqualTo("EventA");
-    assertThat(receivedB.get()).isEqualTo("EventB");
+    assertThat(received.get().getTmId()).isEqualTo("tm-456");
   }
 
   @Test
@@ -120,7 +106,7 @@ class InMemoryEventBusTest {
     CountDownLatch handlerFinished = new CountDownLatch(1);
 
     bus.subscribe(
-        "topic",
+        TranslationUnitCreatedEvent.class,
         event -> {
           handlerStarted.countDown();
           try {
@@ -131,10 +117,16 @@ class InMemoryEventBusTest {
           handlerFinished.countDown();
         });
 
-    DomainEvent event = DomainEvent.of("TestEvent", "123", Map.of());
+    TranslationUnitCreatedEvent event =
+        TranslationUnitCreatedEvent.newBuilder()
+            .setTmId("tm-123")
+            .setTuId("tu-456")
+            .setSourceLang("en")
+            .setSourceSeg("Test")
+            .build();
 
     long startTime = System.currentTimeMillis();
-    bus.publish("topic", event);
+    bus.publish(event);
     long publishDuration = System.currentTimeMillis() - startTime;
 
     // Publish should return immediately (well under 500ms)

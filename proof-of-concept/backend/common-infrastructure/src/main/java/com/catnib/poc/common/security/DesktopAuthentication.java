@@ -1,0 +1,64 @@
+package com.catnib.poc.common.security;
+
+import com.catnib.poc.common.TenantIds;
+import com.catnib.poc.common.UserIds;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+
+/**
+ * Authentication token for desktop mode that represents the implicit local user.
+ *
+ * <p>In desktop mode, there is no external authentication—the local user has full access to all
+ * resources. This authentication provides the default tenant and user IDs.
+ */
+public class DesktopAuthentication implements Authentication {
+
+  private boolean authenticated = true;
+
+  public UUID getUserId() {
+    return UserIds.DEFAULT_USER;
+  }
+
+  public UUID getTenantId() {
+    return TenantIds.DEFAULT_TENANT;
+  }
+
+  @Override
+  public Collection<? extends GrantedAuthority> getAuthorities() {
+    return Collections.emptyList();
+  }
+
+  @Override
+  public @Nullable Object getCredentials() {
+    return null;
+  }
+
+  @Override
+  public @Nullable Object getDetails() {
+    return null;
+  }
+
+  @Override
+  public Object getPrincipal() {
+    return "desktop-user";
+  }
+
+  @Override
+  public boolean isAuthenticated() {
+    return authenticated;
+  }
+
+  @Override
+  public void setAuthenticated(boolean isAuthenticated) {
+    this.authenticated = isAuthenticated;
+  }
+
+  @Override
+  public String getName() {
+    return "desktop-user";
+  }
+}

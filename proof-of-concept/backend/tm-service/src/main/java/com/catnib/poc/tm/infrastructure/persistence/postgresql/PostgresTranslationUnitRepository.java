@@ -3,7 +3,7 @@ package com.catnib.poc.tm.infrastructure.persistence.postgresql;
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.jdbc.RowValueExtractor;
-import com.catnib.poc.common.jpa.TenantIdentifierResolver;
+import com.catnib.poc.common.jpa.SecurityTenantResolver;
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.pagination.SortDirection;
@@ -53,10 +53,10 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
       LoggerFactory.getLogger(PostgresTranslationUnitRepository.class);
 
   private final JdbcTemplate jdbc;
-  private final TenantIdentifierResolver tenantResolver;
+  private final SecurityTenantResolver tenantResolver;
 
   public PostgresTranslationUnitRepository(
-      EntityManager em, DataSource dataSource, TenantIdentifierResolver tenantResolver) {
+      EntityManager em, DataSource dataSource, SecurityTenantResolver tenantResolver) {
     super(TranslationUnit.class, em);
     this.jdbc = new JdbcTemplate(dataSource);
     this.tenantResolver = tenantResolver;

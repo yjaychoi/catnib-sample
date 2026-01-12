@@ -9,7 +9,7 @@ import java.util.UUID;
  * available or for system-initiated operations.
  *
  * <p>User IDs are stored in each entity's {@code createdByUserId} field. The actual user ID is
- * obtained from the authentication context (JWT from Keycloak in SaaS deployments).
+ * obtained from the authentication context (JWT from auth backend in SaaS deployments).
  */
 public final class UserIds {
 

@@ -3,7 +3,8 @@ package com.catnib.poc.desktop.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.common.jpa.TenantIdentifierResolver;
+import com.catnib.poc.common.test.SecurityTestUtils;
+import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.desktop.DesktopBundleApplication;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
@@ -44,7 +45,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest(classes = DesktopBundleApplication.class)
 @ActiveProfiles(ProfileNames.DESKTOP)
 @DisplayName("Multi-Tenancy - SQLite")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@WithDefaultSecurityContext
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class SqliteMultiTenancyTest {
 
   private static final UUID TENANT_A = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -84,8 +86,6 @@ class SqliteMultiTenancyTest {
 
   @Autowired ProjectRepository repository;
 
-  @Autowired TenantIdentifierResolver tenantResolver;
-
   @Autowired
   @Qualifier("editorTransactionManager")
   PlatformTransactionManager transactionManager;
@@ -103,13 +103,13 @@ class SqliteMultiTenancyTest {
     txTemplate = new TransactionTemplate(transactionManager);
 
     // Clean up any existing data
-    tenantResolver.setCurrentTenant(TENANT_A);
+    SecurityTestUtils.setTenant(TENANT_A);
     txTemplate.executeWithoutResult(tx -> repository.deleteAll());
-    tenantResolver.setCurrentTenant(TENANT_B);
+    SecurityTestUtils.setTenant(TENANT_B);
     txTemplate.executeWithoutResult(tx -> repository.deleteAll());
 
     // Create a project in Tenant A
-    tenantResolver.setCurrentTenant(TENANT_A);
+    SecurityTestUtils.setTenant(TENANT_A);
     projectTenantA =
         txTemplate.execute(
             tx -> {
@@ -118,7 +118,7 @@ class SqliteMultiTenancyTest {
             });
 
     // Create a project in Tenant B
-    tenantResolver.setCurrentTenant(TENANT_B);
+    SecurityTestUtils.setTenant(TENANT_B);
     projectTenantB =
         txTemplate.execute(
             tx -> {
@@ -130,11 +130,11 @@ class SqliteMultiTenancyTest {
   @AfterEach
   void tearDown() {
     // Clean up in each tenant's context
-    tenantResolver.setCurrentTenant(TENANT_A);
+    SecurityTestUtils.setTenant(TENANT_A);
     txTemplate.executeWithoutResult(tx -> repository.deleteAll());
-    tenantResolver.setCurrentTenant(TENANT_B);
+    SecurityTestUtils.setTenant(TENANT_B);
     txTemplate.executeWithoutResult(tx -> repository.deleteAll());
-    tenantResolver.clearCurrentTenant();
+    SecurityTestUtils.clearContext();
   }
 
   @Nested
@@ -144,14 +144,14 @@ class SqliteMultiTenancyTest {
     @Test
     @DisplayName("findAll returns only current tenant's projects")
     void findAllFiltersByTenant() {
-      tenantResolver.setCurrentTenant(TENANT_A);
+      SecurityTestUtils.setTenant(TENANT_A);
       List<Project> projectsA = repository.findAll();
 
       assertThat(projectsA).hasSize(1);
       assertThat(projectsA.get(0).getName()).isEqualTo("Project A");
       assertThat(projectsA.get(0).getTenantId()).isEqualTo(TENANT_A);
 
-      tenantResolver.setCurrentTenant(TENANT_B);
+      SecurityTestUtils.setTenant(TENANT_B);
       List<Project> projectsB = repository.findAll();
 
       assertThat(projectsB).hasSize(1);
@@ -168,21 +168,21 @@ class SqliteMultiTenancyTest {
     @DisplayName("findById with cross-tenant ID returns empty")
     void findByIdCrossTenantReturnsEmpty() {
       // Tenant A tries to access Tenant B's project
-      tenantResolver.setCurrentTenant(TENANT_A);
+      SecurityTestUtils.setTenant(TENANT_A);
       assertThat(repository.findById(projectTenantB)).isEmpty();
 
       // Tenant B tries to access Tenant A's project
-      tenantResolver.setCurrentTenant(TENANT_B);
+      SecurityTestUtils.setTenant(TENANT_B);
       assertThat(repository.findById(projectTenantA)).isEmpty();
     }
 
     @Test
     @DisplayName("findById with same-tenant ID returns project")
     void findByIdSameTenantReturnsProject() {
-      tenantResolver.setCurrentTenant(TENANT_A);
+      SecurityTestUtils.setTenant(TENANT_A);
       assertThat(repository.findById(projectTenantA)).isPresent();
 
-      tenantResolver.setCurrentTenant(TENANT_B);
+      SecurityTestUtils.setTenant(TENANT_B);
       assertThat(repository.findById(projectTenantB)).isPresent();
     }
   }
@@ -194,7 +194,7 @@ class SqliteMultiTenancyTest {
     @Test
     @DisplayName("Save automatically sets current tenant ID")
     void saveSetsTenantId() {
-      tenantResolver.setCurrentTenant(TENANT_A);
+      SecurityTestUtils.setTenant(TENANT_A);
       UUID savedId =
           txTemplate.execute(
               tx -> {

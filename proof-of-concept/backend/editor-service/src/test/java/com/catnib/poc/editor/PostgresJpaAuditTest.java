@@ -3,41 +3,43 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
+import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.jpa.TenantIdentifierResolver;
+import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.time.Instant;
-import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * Integration test for JPA auditing on PostgreSQL.
+ *
+ * <p>Verifies that audit fields (createdAt, createdByUserId, updatedAt, updatedByUserId) are
+ * properly populated on create and update operations.
+ *
+ * <p>Security context is automatically set up by SecurityContextTestExecutionListener with
+ * DEFAULT_TENANT and DEFAULT_USER.
+ */
 @SpringBootTest
 @ActiveProfiles(ProfileNames.SAAS)
 @DisplayName("JPA Auditing - PostgreSQL")
+@WithDefaultSecurityContext
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class PostgresJpaAuditTest extends AbstractEditorPostgresTest {
 
-  private static final UUID TENANT_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
-
   @Autowired ProjectRepository repository;
-  @Autowired TenantIdentifierResolver tenantResolver;
   @Autowired TransactionTemplate txTemplate;
-
-  @BeforeEach
-  void setUp() {
-    tenantResolver.setCurrentTenant(TENANT_ID);
-  }
 
   @AfterEach
   void tearDown() {
     txTemplate.executeWithoutResult(tx -> repository.deleteAll());
-    tenantResolver.clearCurrentTenant();
   }
 
   @Test
@@ -53,12 +55,12 @@ class PostgresJpaAuditTest extends AbstractEditorPostgresTest {
     assertThat(saved).isNotNull();
     assertThat(saved.getId()).isNotNull();
 
-    // Verify Tenant ID
-    assertThat(saved.getTenantId()).isEqualTo(TENANT_ID);
+    // Verify Tenant ID (set by SecurityContextTestExecutionListener)
+    assertThat(saved.getTenantId()).isEqualTo(TenantIds.DEFAULT_TENANT);
 
     // Verify Created Fields
     assertThat(saved.getCreatedAt()).isNotNull();
-    assertThat(saved.getCreatedByUserId()).isEqualTo(UserIds.DEFAULT_USER); // MockAuditorAware
+    assertThat(saved.getCreatedByUserId()).isEqualTo(UserIds.DEFAULT_USER);
 
     // Verify Updated Fields (initially same as created)
     assertThat(saved.getUpdatedAt()).isNotNull();

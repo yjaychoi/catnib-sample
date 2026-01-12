@@ -1,8 +1,9 @@
 package com.catnib.poc.desktop.event;
 
 import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.event.DomainEvent;
 import com.catnib.poc.common.event.EventBus;
+import com.catnib.poc.common.event.EventTopics;
+import com.google.protobuf.Message;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
 import java.util.Map;
@@ -22,8 +23,8 @@ import org.springframework.stereotype.Service;
  * In-memory implementation of {@link EventBus} for desktop deployment.
  *
  * <p>Events are delivered asynchronously to all subscribers via a fixed thread pool. This aligns
- * with the asynchronous behavior of {@link com.catnib.poc.common.event.KafkaEventBus} used in SaaS
- * mode. Handler exceptions are logged but do not affect the publisher or other handlers.
+ * with the asynchronous behavior of the Kafka-backed implementation used in SaaS mode. Handler
+ * exceptions are logged but do not affect the publisher or other handlers.
  *
  * <p>This implementation is thread-safe for concurrent publish/subscribe operations.
  */
@@ -33,7 +34,7 @@ public class InMemoryEventBus implements EventBus {
 
   private static final Logger log = LoggerFactory.getLogger(InMemoryEventBus.class);
 
-  private final Map<String, List<Consumer<DomainEvent>>> subscribers = new ConcurrentHashMap<>();
+  private final Map<Class<?>, List<Consumer<?>>> subscribers = new ConcurrentHashMap<>();
 
   // Fixed pool: 4 threads should suffice for single-user desktop;
   // prevents runaway thread creation
@@ -47,28 +48,37 @@ public class InMemoryEventBus implements EventBus {
           });
 
   @Override
-  public void publish(String topic, DomainEvent event) {
-    for (Consumer<DomainEvent> handler : subscribers.getOrDefault(topic, List.of())) {
+  public <E extends Message> void publish(E event) {
+    String topic = EventTopics.topicFor(event.getClass());
+    List<Consumer<?>> handlers = subscribers.get(event.getClass());
+    if (handlers == null || handlers.isEmpty()) {
+      log.debug("No subscribers for {} (topic: {})", event.getClass().getSimpleName(), topic);
+      return;
+    }
+    for (Consumer<?> handler : handlers) {
+      @SuppressWarnings("unchecked")
+      Consumer<E> typed = (Consumer<E>) handler;
       CompletableFuture.runAsync(
           () -> {
             try {
-              handler.accept(event);
+              typed.accept(event);
             } catch (Exception e) {
               log.error(
-                  "Event handler failed for topic '{}', event '{}': {}",
-                  topic,
-                  event.eventType(),
+                  "Event handler failed for '{}': {}",
+                  event.getClass().getSimpleName(),
                   e.getMessage(),
                   e);
             }
           },
           executor);
     }
+    log.debug("Published {} to {} handler(s)", event.getClass().getSimpleName(), handlers.size());
   }
 
   @Override
-  public void subscribe(String topic, Consumer<DomainEvent> handler) {
-    subscribers.computeIfAbsent(topic, key -> new CopyOnWriteArrayList<>()).add(handler);
+  public <E extends Message> void subscribe(Class<E> eventClass, Consumer<E> handler) {
+    subscribers.computeIfAbsent(eventClass, key -> new CopyOnWriteArrayList<>()).add(handler);
+    log.info("Subscribed to {}", eventClass.getSimpleName());
   }
 
   @PreDestroy

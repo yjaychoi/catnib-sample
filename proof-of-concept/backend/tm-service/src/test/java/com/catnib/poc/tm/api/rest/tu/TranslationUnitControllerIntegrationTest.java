@@ -3,6 +3,8 @@ package com.catnib.poc.tm.api.rest.tu;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
+import com.catnib.poc.common.test.TestSecurityConfig;
+import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -21,12 +23,12 @@ import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
@@ -37,7 +39,10 @@ import org.springframework.test.context.ActiveProfiles;
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
 @ActiveProfiles(ProfileNames.SAAS)
+@Import(TestSecurityConfig.class)
 @DisplayName("TranslationUnit Controllers - PostgreSQL")
+@WithDefaultSecurityContext
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.AbstractTmPostgresTest {
 
   @Autowired TestRestTemplate restTemplate;
@@ -76,9 +81,8 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpHeaders headers = new HttpHeaders();
-    headers.setContentType(MediaType.APPLICATION_JSON);
-    HttpEntity<String> request = new HttpEntity<>(json, headers);
+    HttpEntity<String> request =
+        new HttpEntity<>(json, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
 
     ResponseEntity<TranslationUnitSummary[]> response =
         restTemplate.postForEntity(
@@ -107,9 +111,8 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpHeaders headers = new HttpHeaders();
-    headers.setContentType(MediaType.APPLICATION_JSON);
-    HttpEntity<String> request = new HttpEntity<>(json, headers);
+    HttpEntity<String> request =
+        new HttpEntity<>(json, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
 
     ResponseEntity<ErrorResponse> response =
         restTemplate.postForEntity(
@@ -136,9 +139,8 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpHeaders headers = new HttpHeaders();
-    headers.setContentType(MediaType.APPLICATION_JSON);
-    HttpEntity<String> request = new HttpEntity<>(json, headers);
+    HttpEntity<String> request =
+        new HttpEntity<>(json, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
 
     ResponseEntity<TranslationUnitSummary> response =
         restTemplate.postForEntity(
@@ -165,9 +167,8 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         {"sourceSeg": "Updated"}
         """;
 
-    HttpHeaders headers = new HttpHeaders();
-    headers.setContentType(MediaType.APPLICATION_JSON);
-    HttpEntity<String> request = new HttpEntity<>(json, headers);
+    HttpEntity<String> request =
+        new HttpEntity<>(json, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
 
     ResponseEntity<TranslationUnitSummary> response =
         restTemplate.exchange(
@@ -191,8 +192,16 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
             new TranslationUnit(
                 testTm, "en-US", "ToDelete", Set.of(new TranslationUnitVariant("ko-KR", "삭제"))));
 
-    restTemplate.delete(
-        "/api/translation-memories/{tmId}/translation-units/{tuId}", testTm.getId(), tu.getId());
+    HttpEntity<Void> request =
+        new HttpEntity<>(com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+
+    restTemplate.exchange(
+        "/api/translation-memories/{tmId}/translation-units/{tuId}",
+        HttpMethod.DELETE,
+        request,
+        Void.class,
+        testTm.getId(),
+        tu.getId());
 
     assertThat(tuRepository.findById(tu.getId())).isEmpty();
   }
@@ -214,9 +223,8 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpHeaders headers = new HttpHeaders();
-    headers.setContentType(MediaType.APPLICATION_JSON);
-    HttpEntity<String> request = new HttpEntity<>(json, headers);
+    HttpEntity<String> request =
+        new HttpEntity<>(json, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
 
     ResponseEntity<ErrorResponse> response =
         restTemplate.postForEntity(

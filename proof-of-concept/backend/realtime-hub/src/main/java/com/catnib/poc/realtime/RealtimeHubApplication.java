@@ -1,0 +1,19 @@
+package com.catnib.poc.realtime;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.ComponentScan;
+
+/**
+ * Main application for the Realtime Hub service.
+ *
+ * <p>Provides WebSocket/STOMP endpoints for real-time event distribution. Authorizes subscriptions
+ * via gRPC calls to tm-service.
+ */
+@SpringBootApplication
+@ComponentScan(basePackages = {"com.catnib.poc.realtime", "com.catnib.poc.common"})
+public class RealtimeHubApplication {
+  public static void main(String[] args) {
+    SpringApplication.run(RealtimeHubApplication.class, args);
+  }
+}

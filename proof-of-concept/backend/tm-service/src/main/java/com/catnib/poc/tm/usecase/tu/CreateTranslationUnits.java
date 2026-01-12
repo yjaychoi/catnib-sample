@@ -1,7 +1,9 @@
 package com.catnib.poc.tm.usecase.tu;
 
+import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
+import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -29,6 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>Source language matches the TM's source language
  *   <li>All variant target languages are configured in the TM
  * </ul>
+ *
+ * <p>After successful creation, publishes {@link TranslationUnitCreatedEvent} protobuf events to
+ * the EventBus for real-time subscribers.
  */
 @Service
 @Transactional
@@ -36,11 +41,15 @@ public class CreateTranslationUnits {
 
   private final TranslationMemoryRepository tmRepository;
   private final TranslationUnitRepository tuRepository;
+  private final EventBus eventBus;
 
   public CreateTranslationUnits(
-      TranslationMemoryRepository tmRepository, TranslationUnitRepository tuRepository) {
+      TranslationMemoryRepository tmRepository,
+      TranslationUnitRepository tuRepository,
+      EventBus eventBus) {
     this.tmRepository = tmRepository;
     this.tuRepository = tuRepository;
+    this.eventBus = eventBus;
   }
 
   /**
@@ -73,6 +82,10 @@ public class CreateTranslationUnits {
     }
 
     List<TranslationUnit> saved = tuRepository.saveAll(units);
+
+    // Publish events for each created translation unit
+    publishCreatedEvents(tmId, saved);
+
     return saved.stream().map(TranslationUnitSummary::from).toList();
   }
 
@@ -104,5 +117,29 @@ public class CreateTranslationUnits {
             .collect(Collectors.toSet());
     // TODO: Replace with authenticated user ID from security context
     return new TranslationUnit(tm, input.sourceLang(), input.sourceSeg(), variants);
+  }
+
+  private void publishCreatedEvents(UUID tmId, List<TranslationUnit> savedUnits) {
+    String tmIdString = tmId.toString();
+
+    for (TranslationUnit tu : savedUnits) {
+      TranslationUnitCreatedEvent event =
+          TranslationUnitCreatedEvent.newBuilder()
+              .setTmId(tmIdString)
+              .setTuId(tu.getId().toString())
+              .setSourceLang(tu.getSourceLang())
+              .setSourceSeg(tu.getSourceSeg())
+              .addAllVariants(
+                  tu.getVariants().stream()
+                      .map(
+                          v ->
+                              TranslationUnitCreatedEvent.Variant.newBuilder()
+                                  .setTargetLang(v.getTargetLang())
+                                  .setTargetSeg(v.getTargetSeg())
+                                  .build())
+                      .toList())
+              .build();
+      eventBus.publish(event);
+    }
   }
 }

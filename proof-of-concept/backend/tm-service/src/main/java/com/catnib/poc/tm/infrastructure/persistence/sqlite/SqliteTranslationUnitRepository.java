@@ -3,7 +3,7 @@ package com.catnib.poc.tm.infrastructure.persistence.sqlite;
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.jdbc.RowValueExtractor;
-import com.catnib.poc.common.jpa.TenantIdentifierResolver;
+import com.catnib.poc.common.jpa.SecurityTenantResolver;
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.pagination.SortDirection;
@@ -58,12 +58,12 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
   private static final Logger log = LoggerFactory.getLogger(SqliteTranslationUnitRepository.class);
 
   private final JdbcTemplate jdbc;
-  private final TenantIdentifierResolver tenantResolver;
+  private final SecurityTenantResolver tenantResolver;
 
   public SqliteTranslationUnitRepository(
       @Qualifier("tmEntityManager") EntityManager em,
       @Qualifier("tmDataSource") DataSource dataSource,
-      TenantIdentifierResolver tenantResolver) {
+      SecurityTenantResolver tenantResolver) {
     super(TranslationUnit.class, em);
     this.jdbc = new JdbcTemplate(dataSource);
     this.tenantResolver = tenantResolver;

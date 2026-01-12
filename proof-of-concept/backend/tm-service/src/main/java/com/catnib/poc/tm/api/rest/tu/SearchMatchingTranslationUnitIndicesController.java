@@ -5,7 +5,9 @@ import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.usecase.tu.SearchMatchingTranslationUnitIndices;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.validation.Valid;
 import java.util.UUID;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
@@ -34,9 +36,7 @@ public class SearchMatchingTranslationUnitIndicesController {
   @ApiResponse(responseCode = "200", description = "Successfully retrieved match indices")
   @GetMapping("/search-matches")
   MatchedIndices matches(
-      @PathVariable UUID tmId,
-      @org.springdoc.core.annotations.ParameterObject @jakarta.validation.Valid
-          SearchMatchIndicesQuery query) {
+      @PathVariable UUID tmId, @ParameterObject @Valid SearchMatchIndicesQuery query) {
     return searchIndices.execute(tmId, query);
   }
 }

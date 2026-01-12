@@ -1,39 +1,40 @@
 package com.catnib.poc.editor.infrastructure.grpc;
 
+import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.grpc.GrpcProperties;
-import com.catnib.poc.contracts.HelloRequest;
-import com.catnib.poc.contracts.HelloResponse;
-import com.catnib.poc.contracts.TmHelloServiceGrpc;
-import com.catnib.poc.contracts.TmHelloServiceGrpc.TmHelloServiceBlockingStub;
+import com.catnib.poc.common.grpc.InProcessServerNameProvider;
 import io.grpc.ManagedChannel;
+import io.grpc.ManagedChannelBuilder;
+import io.grpc.inprocess.InProcessChannelBuilder;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 /**
  * gRPC client configuration for communicating with the TM service.
  *
- * <p>Provides functional beans/adapters that implement standard Java Functional interfaces (like
- * {@link Function}) to relay requests to the TM service via gRPC.
- *
- * <p>Uses a {@link ManagedChannel} that is injected based on the active profile:
+ * <p>Manages the lifecycle of the gRPC channel used to communicate with the TM service. Creates the
+ * appropriate channel based on the active profile:
  *
  * <ul>
  *   <li>{@code saas} - Network channel to remote TM service
  *   <li>{@code desktop} - In-process channel for same-JVM communication
  * </ul>
  *
+ * <p>When gRPC service calls are needed, add {@code @Bean Function<Request, Response>} methods
+ * here. Use cases should inject only the Function, not this class directly.
+ *
  * <p>Deadlines are applied to all gRPC calls via {@link GrpcProperties#getDeadlineDefault()}.
  *
- * @see GrpcClientConfig
  * @see GrpcProperties
+ * @see InProcessServerNameProvider
  */
 @Configuration
 @EnableConfigurationProperties(GrpcProperties.class)
@@ -45,29 +46,51 @@ public class TmGrpcClient {
   private final GrpcProperties properties;
 
   /**
-   * Creates a new TM gRPC client configuration.
+   * Creates a new TM gRPC client with appropriate channel for the active profile.
    *
-   * @param channel the gRPC channel to use (injected by {@link GrpcClientConfig})
+   * @param environment Spring environment for profile detection
    * @param properties gRPC configuration properties for deadlines and timeouts
+   * @param nameProvider provider for in-process server name (desktop mode only, may be null)
+   * @param host TM service host (SaaS mode only)
+   * @param port TM service port (SaaS mode only)
    */
-  @Autowired
-  public TmGrpcClient(@Qualifier("tmChannel") ManagedChannel channel, GrpcProperties properties) {
-    this.channel = channel;
+  public TmGrpcClient(
+      Environment environment,
+      GrpcProperties properties,
+      @Autowired(required = false) @Nullable InProcessServerNameProvider nameProvider,
+      @Value("${tm.grpc.host:localhost}") String host,
+      @Value("${tm.grpc.port:50051}") int port) {
     this.properties = properties;
+    this.channel = createChannel(environment, nameProvider, host, port);
   }
 
-  /**
-   * Provides the function to relay hello requests to the TM service.
-   *
-   * <p>Each call has a deadline applied via {@link GrpcProperties#getDeadlineDefault()}.
-   */
-  @Bean
-  public Function<HelloRequest, HelloResponse> helloRelay() {
-    TmHelloServiceBlockingStub stub = TmHelloServiceGrpc.newBlockingStub(channel);
-    return request ->
-        stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
-            .sayHello(request);
+  private ManagedChannel createChannel(
+      Environment environment,
+      @Nullable InProcessServerNameProvider nameProvider,
+      String host,
+      int port) {
+    if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
+      if (nameProvider == null) {
+        throw new IllegalStateException(
+            "InProcessServerNameProvider is required in desktop profile");
+      }
+      log.info("Creating in-process gRPC channel to TM service");
+      return InProcessChannelBuilder.forName(nameProvider.getServerName()).directExecutor().build();
+    } else {
+      log.info("Creating network gRPC channel to TM service at {}:{}", host, port);
+      return ManagedChannelBuilder.forAddress(host, port).usePlaintext().build();
+    }
   }
+
+  // NOTE: Add @Bean Function<Request, Response> methods here when gRPC calls are needed.
+  // Example:
+  // @Bean
+  // public Function<SomeRequest, SomeResponse> someServiceCall() {
+  //   SomeServiceBlockingStub stub = SomeServiceGrpc.newBlockingStub(channel);
+  //   return request ->
+  //       stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+  //           .someMethod(request);
+  // }
 
   /**
    * Gracefully shuts down the gRPC channel, waiting for in-flight requests to complete.

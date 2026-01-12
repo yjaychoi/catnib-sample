@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package catnib.authz.v1;
+
+option java_multiple_files = true;
+option java_package = "com.catnib.poc.contracts.authz";
+
+// Generic authorization service for resource access checks.
+// Used by realtime-hub to verify subscription permissions before
+// allowing STOMP subscriptions to resource-specific topics.
+service AuthorizationService {
+  // Check if user can access a specific resource.
+  rpc CanAccessResource(ResourceAccessRequest) returns (AccessResponse);
+}
+
+message ResourceAccessRequest {
+  // Tenant ID from the authenticated user's JWT claims
+  string tenant_id = 1;
+  
+  // User ID from the authenticated user's JWT claims
+  string user_id = 2;
+  
+  // Type of resource being accessed: "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  string resource_type = 3;
+  
+  // UUID of the specific resource
+  string resource_id = 4;
+}
+
+message AccessResponse {
+  // Whether access is allowed
+  bool allowed = 1;
+  
+  // Optional reason for denial (for debugging/logging)
+  string reason = 2;
+}

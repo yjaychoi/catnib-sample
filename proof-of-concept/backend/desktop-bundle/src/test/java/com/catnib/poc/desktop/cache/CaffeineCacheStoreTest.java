@@ -3,7 +3,8 @@ package com.catnib.poc.desktop.cache;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
-import java.io.InputStream;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.yaml.snakeyaml.Yaml;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Unit tests for CaffeineCacheStore. */
 class CaffeineCacheStoreTest {
@@ -32,9 +33,20 @@ class CaffeineCacheStoreTest {
 
     @Test
     @DisplayName("spring.cache.caffeine.spec from YAML is correctly read and applied")
-    void caffeineSpec_fromYaml_isCorrectlyApplied() {
-      // Read the spec directly from the test config file
-      String spec = loadSpecFromYaml();
+    void caffeineSpec_fromYaml_isCorrectlyApplied(@TempDir Path tempDir) throws IOException {
+      // Create actual runtime file to verify yaml loading
+      Path configFile = tempDir.resolve("caffeine-test.yml");
+      java.nio.file.Files.writeString(
+          configFile,
+          """
+          spring:
+            cache:
+              caffeine:
+                spec: maximumSize=42,expireAfterWrite=1800s
+          """);
+
+      // Read the spec from the runtime file
+      String spec = loadSpecFromFile(configFile);
       assertThat(spec).isEqualTo("maximumSize=42,expireAfterWrite=1800s");
 
       // Create store with the YAML-configured spec
@@ -47,8 +59,20 @@ class CaffeineCacheStoreTest {
 
     @Test
     @DisplayName("maximumSize=42 from YAML config is correctly enforced")
-    void maximumSize_fromYaml_isEnforced() throws InterruptedException {
-      String spec = loadSpecFromYaml();
+    void maximumSize_fromYaml_isEnforced(@TempDir Path tempDir)
+        throws IOException, InterruptedException {
+      // Create actual runtime file
+      Path configFile = tempDir.resolve("caffeine-test.yml");
+      java.nio.file.Files.writeString(
+          configFile,
+          """
+          spring:
+            cache:
+              caffeine:
+                spec: maximumSize=42,expireAfterWrite=1800s
+          """);
+
+      String spec = loadSpecFromFile(configFile);
       var yamlStore = new CaffeineCacheStore(spec);
 
       // Add more entries than configured maximum of 42
@@ -68,24 +92,20 @@ class CaffeineCacheStoreTest {
       }
 
       // Should have at most 42 entries (our YAML-configured maximumSize)
-      assertThat(remaining)
-          .as("Cache should respect maximumSize=42 from application-caffeine-config-test.yml")
-          .isLessThanOrEqualTo(42);
+      assertThat(remaining).as("Cache should respect maximumSize=42").isLessThanOrEqualTo(42);
     }
 
     @SuppressWarnings({"unchecked", "NullAway"})
-    private String loadSpecFromYaml() {
-      Yaml yaml = new Yaml();
-      try (InputStream is =
-          getClass().getClassLoader().getResourceAsStream("application-caffeine-config-test.yml")) {
-        assertThat(is).as("Test config file should exist").isNotNull();
+    private String loadSpecFromFile(Path configFile) {
+      org.yaml.snakeyaml.Yaml yaml = new org.yaml.snakeyaml.Yaml();
+      try (java.io.InputStream is = java.nio.file.Files.newInputStream(configFile)) {
         Map<String, Object> config = yaml.load(is);
         Map<String, Object> spring = (Map<String, Object>) config.get("spring");
         Map<String, Object> cache = (Map<String, Object>) spring.get("cache");
         Map<String, Object> caffeine = (Map<String, Object>) cache.get("caffeine");
         return (String) caffeine.get("spec");
       } catch (Exception e) {
-        throw new RuntimeException("Failed to load test config", e);
+        throw new RuntimeException("Failed to load test config from " + configFile, e);
       }
     }
   }

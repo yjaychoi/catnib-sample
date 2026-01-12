@@ -18,9 +18,10 @@ dependencies {
     testImplementation 'io.grpc:grpc-testing'
     testImplementation 'org.testcontainers:junit-jupiter'
     testImplementation 'org.testcontainers:postgresql'
+    testImplementation 'org.springframework.security:spring-security-test'
+    testImplementation testFixtures(project(':common-infrastructure'))
 }
 
 bootJar {
     archiveBaseName = 'tm-service'
 }
-

@@ -61,4 +61,11 @@ catnib:
   storage:
     fs:
       root: ${user.home}/.catnib-poc/blobs
+  desktop:
+    # TODO(electron): Enable secret negotiation when Electron wrapper is ready.
+    # Electron will write "SECRET:{hex}" to JVM stdin, JVM responds with "READY" on stdout.
+    # All HTTP requests must then include X-Catnib-Desktop-Auth header with the secret.
+    secret-negotiation:
+      enabled: false
+    secret-timeout-seconds: 5
 

@@ -1,5 +1,6 @@
 package com.catnib.poc.editor;
 
+import com.catnib.poc.common.test.SharedPostgresContainer;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -9,19 +10,14 @@ import org.testcontainers.containers.PostgreSQLContainer;
  *
  * <p>Implements the Singleton Container pattern to avoid restarting the database between test
  * classes.
+ *
+ * <p>Uses a custom PostgreSQL image with omni_regex extension for PCRE2 regex support, ensuring
+ * consistent behavior with SQLite's sqlean extension.
  */
 public abstract class AbstractEditorPostgresTest {
 
-  @SuppressWarnings("resource") // Started statically
-  static final PostgreSQLContainer<?> postgres =
-      new PostgreSQLContainer<>("postgres:18.1")
-          .withDatabaseName("catnib_test")
-          .withUsername("test")
-          .withPassword("test");
-
-  static {
-    postgres.start();
-  }
+  @SuppressWarnings("resource") // Container lifecycle managed by SharedPostgresContainer
+  static final PostgreSQLContainer<?> postgres = SharedPostgresContainer.getInstance();
 
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {

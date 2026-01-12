@@ -1,6 +1,7 @@
 package com.catnib.poc.common.web;
 
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
+import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -53,6 +54,14 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
           null,
           EXAMPLE_TIMESTAMP);
 
+  /** Example for invalid regex pattern errors (400 Bad Request). */
+  public static final ErrorResponse INVALID_REGEX_ERROR_EXAMPLE =
+      new ErrorResponse(
+          InvalidRegexException.ERROR_CODE,
+          "Invalid regex pattern in field 'filter': unbalanced parenthesis",
+          null,
+          EXAMPLE_TIMESTAMP);
+
   @Override
   public void customise(OpenAPI openApi) {
     // Add reusable response components
@@ -76,6 +85,12 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
         .addResponses(
             "InvalidLanguageCodeError",
             createErrorResponse("Invalid language code", INVALID_LANGUAGE_CODE_ERROR_EXAMPLE));
+
+    openApi
+        .getComponents()
+        .addResponses(
+            "InvalidRegexError",
+            createErrorResponse("Invalid regex pattern", INVALID_REGEX_ERROR_EXAMPLE));
 
     // Inject examples into all operation responses
     if (openApi.getPaths() != null) {

@@ -2,6 +2,7 @@ package com.catnib.poc.common.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -56,22 +57,28 @@ class KafkaEventBusIntegrationTest {
   void publishAndReceive() throws Exception {
     KafkaEventBus bus = new KafkaEventBus(kafkaTemplate, consumerFactory, "test-group");
     CountDownLatch latch = new CountDownLatch(1);
-    AtomicReference<DomainEvent> received = new AtomicReference<>();
+    AtomicReference<TranslationUnitCreatedEvent> received = new AtomicReference<>();
 
     bus.subscribe(
-        "eventbus-test",
+        TranslationUnitCreatedEvent.class,
         event -> {
           received.set(event);
           latch.countDown();
         });
 
-    DomainEvent event =
-        DomainEvent.of("TestEvent", "456", Map.of("message", "hello-testcontainers"));
-    bus.publish("eventbus-test", event);
+    TranslationUnitCreatedEvent event =
+        TranslationUnitCreatedEvent.newBuilder()
+            .setTmId("tm-123")
+            .setTuId("tu-456")
+            .setSourceLang("en")
+            .setSourceSeg("Hello world")
+            .build();
+    bus.publish(event);
 
     assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
     assertThat(received.get()).isNotNull();
-    assertThat(received.get().eventType()).isEqualTo("TestEvent");
-    assertThat(received.get().payload().get("message")).isEqualTo("hello-testcontainers");
+    assertThat(received.get().getTmId()).isEqualTo("tm-123");
+    assertThat(received.get().getTuId()).isEqualTo("tu-456");
+    assertThat(received.get().getSourceLang()).isEqualTo("en");
   }
 }

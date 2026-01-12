@@ -25,6 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Annotated with {@code @Transactional("tmTransactionManager")} to ensure all inherited {@link
  * SimpleJpaRepository} methods use the correct transaction manager.
+ *
+ * <p><strong>Note:</strong> All queries are automatically filtered by @TenantId. Use inherited
+ * {@code existsById()} for authorization checks.
  */
 @Repository
 @Conditional(DesktopCondition.class)

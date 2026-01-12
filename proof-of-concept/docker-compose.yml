@@ -76,6 +76,21 @@ services:
       ["awslocal", "s3", "mb", "s3://catnib-blobs", "--endpoint-url", "http://localstack:4566"]
     restart: "no"
 
+  traefik:
+    image: traefik:3.6
+    container_name: catnib-traefik
+    command:
+      - "--api.insecure=true"
+      - "--providers.file.directory=/etc/traefik"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8090:8080" # Traefik Dashboard
+    volumes:
+      - ./traefik:/etc/traefik:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
 volumes:
   catnib_pg_data:
   catnib_kafka_data:

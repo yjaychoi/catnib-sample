@@ -1,0 +1,64 @@
+package com.catnib.poc.realtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
+import com.catnib.poc.realtime.security.TopicType;
+import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Basic tests for realtime-hub components that don't require Spring context.
+ *
+ * <p>The full WebSocket integration tests require the desktop-bundle context due to database and
+ * event bus dependencies. See EventFanOutIntegrationTest in desktop-bundle for end-to-end tests.
+ */
+class RealtimeHubComponentsTest {
+
+  @Test
+  void handshakeInterceptorInstantiates() {
+    WebSocketHandshakeInterceptor interceptor = new WebSocketHandshakeInterceptor();
+    assertThat(interceptor).isNotNull();
+  }
+
+  @Test
+  void translationUnitCreatedMessageCreation() {
+    var message =
+        new TranslationUnitCreatedMessage(
+            Instant.now(),
+            "tm-123",
+            "tu-456",
+            "en",
+            "Hello world",
+            List.of(new TranslationUnitCreatedMessage.Variant("de", "Hallo Welt")));
+
+    assertThat(message.tmId()).isEqualTo("tm-123");
+    assertThat(message.tuId()).isEqualTo("tu-456");
+    assertThat(message.sourceLang()).isEqualTo("en");
+    assertThat(message.sourceSeg()).isEqualTo("Hello world");
+    assertThat(message.variants()).hasSize(1);
+    assertThat(message.variants().get(0).targetLang()).isEqualTo("de");
+  }
+
+  @Test
+  void topicTypeParsesValidTopics() {
+    var tmTopic = TopicType.parse("/topic/tm/abc-123");
+    assertThat(tmTopic).isPresent();
+    assertThat(tmTopic.get().type()).isEqualTo(TopicType.TRANSLATION_MEMORY);
+    assertThat(tmTopic.get().resourceId()).isEqualTo("abc-123");
+
+    var docTopic = TopicType.parse("/topic/document/xyz-789");
+    assertThat(docTopic).isPresent();
+    assertThat(docTopic.get().type()).isEqualTo(TopicType.DOCUMENT);
+    assertThat(docTopic.get().resourceId()).isEqualTo("xyz-789");
+  }
+
+  @Test
+  void topicTypeReturnsEmptyForInvalidTopics() {
+    assertThat(TopicType.parse("/unknown/path")).isEmpty();
+    assertThat(TopicType.parse("/topic/invalid/123")).isEmpty();
+    assertThat(TopicType.parse("/topic/tm/")).isEmpty(); // Empty resource ID
+  }
+}

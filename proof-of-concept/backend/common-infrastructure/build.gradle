@@ -26,8 +26,17 @@ dependencies {
     api "org.springdoc:springdoc-openapi-starter-webmvc-ui:${rootProject.versions.springdoc}"
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
 
+    // Security (for JWT validation and OAuth2 resource server)
+    api 'org.springframework.boot:spring-boot-starter-security'
+    api 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
+
     // Messaging (SaaS only)
     implementation 'org.springframework.boot:spring-boot-starter-kafka'
+
+    // Protobuf for type-safe EventBus messages (version from root build.gradle)
+    api project(':contracts')
+    implementation "com.google.protobuf:protobuf-java-util:${rootProject.versions.protobuf}"
+    implementation 'com.google.guava:guava'  // Version managed by Spring Boot BOM
 
     // Storage (S3 for SaaS) - versions managed by AWS SDK BOM in root build.gradle
     implementation 'software.amazon.awssdk:s3'
@@ -42,8 +51,13 @@ dependencies {
     testImplementation 'org.testcontainers:junit-jupiter'
     testImplementation 'org.testcontainers:kafka'
     testImplementation 'org.testcontainers:localstack'
+    testImplementation 'org.springframework.security:spring-security-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-    // TestFixtures need test dependencies
+    // TestFixtures dependencies
     testFixturesImplementation 'org.junit.jupiter:junit-jupiter-api'
+    testFixturesImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testFixturesImplementation 'org.springframework.security:spring-security-oauth2-jose'
+    testFixturesApi 'org.testcontainers:testcontainers'
+    testFixturesApi 'org.testcontainers:postgresql'
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.search.SearchMode;
+import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +46,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles(ProfileNames.SAAS)
 @Transactional
 @DisplayName("TranslationUnitRepository - PostgreSQL")
+@WithDefaultSecurityContext
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.AbstractTmPostgresTest {
 
   @Autowired TranslationUnitRepository repository;

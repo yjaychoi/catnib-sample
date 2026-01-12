@@ -10,6 +10,7 @@ import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -19,14 +20,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.PropertySource;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.Resource;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -108,39 +108,54 @@ class RedisCacheStoreIntegrationTest {
   class PropertyBindingTests {
 
     private final ApplicationContextRunner contextRunner =
-        new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(Config.class))
-            .withInitializer(
-                context -> {
-                  try {
-                    Resource resource = new ClassPathResource("application-redis-config-test.yml");
-                    List<PropertySource<?>> sources =
-                        new YamlPropertySourceLoader().load("test-yaml", resource);
-                    for (PropertySource<?> source : sources) {
-                      context.getEnvironment().getPropertySources().addFirst(source);
-                    }
-                  } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                  }
-                });
+        new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(Config.class));
 
     @Configuration
     @EnableConfigurationProperties(RedisCacheProperties.class)
     static class Config {}
 
     @Test
-    @DisplayName("binds properties correctly from application-redis-config-test.yml")
-    void bindsPropertiesFromYaml() {
-      contextRunner.run(
-          context -> {
-            assertThat(context).hasSingleBean(RedisCacheProperties.class);
-            RedisCacheProperties props = context.getBean(RedisCacheProperties.class);
+    @DisplayName("binds properties correctly from yaml")
+    void bindsPropertiesFromYaml(@TempDir Path tempDir) throws IOException {
+      // Create temp yaml file to avoid classpath issues in IDE
+      Path configFile = tempDir.resolve("redis-test.yml");
+      java.nio.file.Files.writeString(
+          configFile,
+          """
+          catnib:
+            cache:
+              redis:
+                default-ttl: 45m
+                strong-write-min-replicas: 3
+                strong-write-timeout: 7s
+          """);
 
-            // Verify values from yaml
-            assertThat(props.defaultTtl()).isEqualTo(Duration.ofMinutes(45));
-            assertThat(props.strongWriteMinReplicas()).isEqualTo(3);
-            assertThat(props.strongWriteTimeout()).isEqualTo(Duration.ofSeconds(7));
-          });
+      contextRunner
+          .withInitializer(
+              context -> {
+                try {
+                  List<PropertySource<?>> sources =
+                      new YamlPropertySourceLoader()
+                          .load(
+                              "test-yaml",
+                              new org.springframework.core.io.FileSystemResource(configFile));
+                  for (PropertySource<?> source : sources) {
+                    context.getEnvironment().getPropertySources().addFirst(source);
+                  }
+                } catch (IOException e) {
+                  throw new UncheckedIOException(e);
+                }
+              })
+          .run(
+              context -> {
+                assertThat(context).hasSingleBean(RedisCacheProperties.class);
+                RedisCacheProperties props = context.getBean(RedisCacheProperties.class);
+
+                // Verify values from yaml
+                assertThat(props.defaultTtl()).isEqualTo(Duration.ofMinutes(45));
+                assertThat(props.strongWriteMinReplicas()).isEqualTo(3);
+                assertThat(props.strongWriteTimeout()).isEqualTo(Duration.ofSeconds(7));
+              });
     }
   }
 

@@ -2,7 +2,7 @@ package com.catnib.poc.tm.infrastructure.grpc;
 
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.grpc.GrpcProperties;
-import com.catnib.poc.common.grpc.GrpcServerNames;
+import com.catnib.poc.common.grpc.InProcessServerNameProvider;
 import io.grpc.BindableService;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessServerBuilder;
@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>Uses {@link GrpcProperties#getShutdownTimeout()} for graceful shutdown.
  *
- * @see GrpcServerNames#TM_SERVICE
+ * @see InProcessServerNameProvider
  * @see GrpcProperties
  */
 @Component
@@ -46,26 +46,32 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
 
   private final List<BindableService> grpcServices;
   private final GrpcProperties properties;
+  private final InProcessServerNameProvider nameProvider;
   private @Nullable Server server;
 
-  public InProcessGrpcServerRunner(List<BindableService> grpcServices, GrpcProperties properties) {
+  public InProcessGrpcServerRunner(
+      List<BindableService> grpcServices,
+      GrpcProperties properties,
+      InProcessServerNameProvider nameProvider) {
     this.grpcServices = grpcServices;
     this.properties = properties;
+    this.nameProvider = nameProvider;
   }
 
   @Override
   public void run(ApplicationArguments args) throws Exception {
-    InProcessServerBuilder builder =
-        InProcessServerBuilder.forName(GrpcServerNames.TM_SERVICE).directExecutor();
+    String serverName = nameProvider.getServerName();
+    InProcessServerBuilder builder = InProcessServerBuilder.forName(serverName).directExecutor();
     grpcServices.forEach(builder::addService);
     server = builder.build().start();
-    log.info("In-process gRPC server started with name: {}", GrpcServerNames.TM_SERVICE);
+    log.info("In-process gRPC server started with name: {}", serverName);
   }
 
   @PreDestroy
   public void shutdown() {
     if (server != null) {
-      log.info("Shutting down in-process gRPC server: {}", GrpcServerNames.TM_SERVICE);
+      String serverName = nameProvider.getServerName();
+      log.info("Shutting down in-process gRPC server: {}", serverName);
       server.shutdown();
       try {
         long timeoutSeconds = properties.getShutdownTimeout().toSeconds();

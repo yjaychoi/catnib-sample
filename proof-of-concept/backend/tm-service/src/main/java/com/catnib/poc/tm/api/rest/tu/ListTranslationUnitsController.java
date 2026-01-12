@@ -6,7 +6,9 @@ import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.usecase.tu.ListTranslationUnits;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.validation.Valid;
 import java.util.UUID;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
@@ -29,9 +31,7 @@ public class ListTranslationUnitsController {
   @ApiResponse(responseCode = "200", description = "Successfully retrieved translation units")
   @GetMapping
   PageOf<TranslationUnitSummary> list(
-      @PathVariable UUID tmId,
-      @org.springdoc.core.annotations.ParameterObject @jakarta.validation.Valid
-          ListTranslationUnitsQuery query) {
+      @PathVariable UUID tmId, @ParameterObject @Valid ListTranslationUnitsQuery query) {
     return listTranslationUnits.execute(tmId, query);
   }
 }

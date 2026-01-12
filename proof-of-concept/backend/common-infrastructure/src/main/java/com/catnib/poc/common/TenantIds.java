@@ -9,10 +9,10 @@ import java.util.UUID;
  * discriminator-column pattern. Tenants are isolated at the row level within a shared database.
  *
  * <p>Tenant IDs are stored in each entity's {@code tenantId} field. The actual tenant ID is
- * obtained from the authentication context (JWT from Keycloak in SaaS deployments). Desktop
+ * obtained from the authentication context (JWT from auth backend in SaaS deployments). Desktop
  * deployments always use {@link #DEFAULT_TENANT}.
  *
- * @see TenantIdentifierResolver
+ * @see com.catnib.poc.common.jpa.SecurityTenantResolver
  */
 public final class TenantIds {
 

@@ -1,0 +1,29 @@
+syntax = "proto3";
+package catnib.events.v1;
+
+option java_multiple_files = true;
+option java_package = "com.catnib.poc.contracts.events";
+
+// Event published when a translation unit is created.
+// Published to topic: catnib.events.translation-unit-created
+message TranslationUnitCreatedEvent {
+  // ID of the parent Translation Memory
+  string tm_id = 1;
+
+  // ID of the newly created Translation Unit
+  string tu_id = 2;
+
+  // BCP-47 source language code
+  string source_lang = 3;
+
+  // Source segment text
+  string source_seg = 4;
+
+  // Target language variants
+  repeated Variant variants = 5;
+
+  message Variant {
+    string target_lang = 1;
+    string target_seg = 2;
+  }
+}

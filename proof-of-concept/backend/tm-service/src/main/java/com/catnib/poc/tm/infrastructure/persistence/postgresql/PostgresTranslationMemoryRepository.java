@@ -17,6 +17,9 @@ import org.springframework.stereotype.Repository;
  * <p>Extends {@link SimpleJpaRepository} to inherit all standard JPA operations. Currently does not
  * add custom optimized methods, but provides the extension point for future PostgreSQL-specific
  * queries using JdbcTemplate.
+ *
+ * <p><strong>Note:</strong> All queries are automatically filtered by @TenantId. Use inherited
+ * {@code existsById()} for authorization checks.
  */
 @Repository
 @Conditional(SaasCondition.class)

@@ -1,2 +1,2 @@
 rootProject.name = 'backend-poc'
-include 'common-infrastructure', 'contracts', 'editor-service', 'tm-service', 'desktop-bundle'
+include 'common-infrastructure', 'contracts', 'editor-service', 'tm-service', 'realtime-hub', 'desktop-bundle'

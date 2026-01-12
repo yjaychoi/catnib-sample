@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.search.SearchMode;
+import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.desktop.DesktopBundleApplication;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -51,7 +52,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest(classes = DesktopBundleApplication.class)
 @ActiveProfiles(ProfileNames.DESKTOP)
 @DisplayName("SQLite TranslationUnitRepository (Desktop profile)")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@WithDefaultSecurityContext
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class SqliteTranslationUnitRepositoryTest {
 
   @TempDir
@@ -113,6 +115,11 @@ class SqliteTranslationUnitRepositoryTest {
           // Clean up
           repository.deleteAll();
           tmRepository.deleteAll();
+
+          // Ensure security context is set (redundant with @WithDefaultSecurityContext but ensures
+          // test stability)
+          com.catnib.poc.common.test.SecurityTestUtils.setTenant(
+              com.catnib.poc.common.TenantIds.DEFAULT_TENANT);
 
           // Create a test TM
           TranslationMemory testTm = new TranslationMemory("Test TM", "en", Set.of("es", "fr"));

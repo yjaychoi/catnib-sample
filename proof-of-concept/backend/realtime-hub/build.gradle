@@ -1,0 +1,28 @@
+plugins {
+    id 'org.springframework.boot'
+}
+
+springBoot {
+    mainClass = 'com.catnib.poc.realtime.RealtimeHubApplication'
+}
+
+dependencies {
+    implementation project(':common-infrastructure')
+    implementation project(':contracts')
+
+    // WebSocket with STOMP for real-time client communication
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
+
+    // gRPC is provided transitively via contracts module (io.grpc:grpc-*)
+
+    // Testing
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.security:spring-security-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webflux'  // For WebSocket test client
+    testImplementation 'io.grpc:grpc-testing'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+bootJar {
+    archiveBaseName = 'realtime-hub'
+}

@@ -1,6 +1,6 @@
 package com.catnib.poc.desktop.config;
 
-import com.catnib.poc.common.jpa.TenantIdentifierResolver;
+import com.catnib.poc.common.jpa.SecurityTenantResolver;
 import jakarta.persistence.EntityManager;
 import java.util.HashMap;
 import java.util.List;
@@ -93,7 +93,7 @@ class DesktopPersistenceConfig {
     LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(
         @Qualifier("editorDataSource") DataSource dataSource,
         Environment environment,
-        TenantIdentifierResolver tenantResolver) {
+        SecurityTenantResolver tenantResolver) {
       return buildEmf(
           "editor", dataSource, environment, List.of("com.catnib.poc.editor"), tenantResolver);
     }
@@ -123,7 +123,7 @@ class DesktopPersistenceConfig {
     LocalContainerEntityManagerFactoryBean tmEntityManagerFactory(
         @Qualifier("tmDataSource") DataSource dataSource,
         Environment environment,
-        TenantIdentifierResolver tenantResolver) {
+        SecurityTenantResolver tenantResolver) {
       return buildEmf("tm", dataSource, environment, List.of("com.catnib.poc.tm"), tenantResolver);
     }
 
@@ -146,7 +146,7 @@ class DesktopPersistenceConfig {
       DataSource dataSource,
       Environment environment,
       List<String> packages,
-      TenantIdentifierResolver tenantResolver) {
+      SecurityTenantResolver tenantResolver) {
     HibernateJpaVendorAdapter vendorAdapter = new HibernateJpaVendorAdapter();
     LocalContainerEntityManagerFactoryBean factoryBean =
         new LocalContainerEntityManagerFactoryBean();
@@ -159,7 +159,7 @@ class DesktopPersistenceConfig {
   }
 
   private static Map<String, Object> determineJpaProperties(
-      Environment environment, TenantIdentifierResolver tenantResolver) {
+      Environment environment, SecurityTenantResolver tenantResolver) {
     Map<String, Object> props = new HashMap<>();
     String dialect = environment.getProperty("spring.jpa.database-platform");
     if (StringUtils.hasText(dialect)) {

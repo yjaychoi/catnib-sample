@@ -6,14 +6,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** Helper to extract and load SQLean regex extension. */
 @Component
 public class SqleanRegexLoader {
 
-  @org.springframework.lang.Nullable
-  public String getExtensionPath() {
+  public @Nullable String getExtensionPath() {
     String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
     String arch = System.getProperty("os.arch").toLowerCase(Locale.ROOT);
 

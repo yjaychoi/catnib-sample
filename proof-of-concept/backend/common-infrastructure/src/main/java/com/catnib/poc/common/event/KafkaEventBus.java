@@ -1,12 +1,15 @@
 package com.catnib.poc.common.event;
 
 import com.catnib.poc.common.SaasCondition;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.google.protobuf.Message;
+import com.google.protobuf.util.JsonFormat;
+import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.kafka.core.ConsumerFactory;
@@ -19,19 +22,24 @@ import org.springframework.stereotype.Service;
 /**
  * Kafka-backed implementation of {@link EventBus} for SaaS deployment.
  *
- * <p>Events are serialized to JSON and published to Kafka topics. Subscribers receive events
- * asynchronously via Kafka consumer containers.
+ * <p>Events are serialized to JSON using Protobuf's {@link JsonFormat} and published to Kafka
+ * topics. Topic names are derived from event class names via {@link EventTopics}.
+ *
+ * <p>This implementation uses JSON serialization for debugging convenience. To integrate a schema
+ * registry later, replace {@link JsonFormat} with binary protobuf serialization.
  */
 @Service
 @Conditional(SaasCondition.class)
 public class KafkaEventBus implements EventBus {
+
+  private static final Logger log = LoggerFactory.getLogger(KafkaEventBus.class);
 
   private final KafkaTemplate<String, String> kafkaTemplate;
   private final ConsumerFactory<String, String> consumerFactory;
   private final String consumerGroupId;
   private final Map<String, KafkaMessageListenerContainer<String, String>> containers =
       new ConcurrentHashMap<>();
-  private final ObjectMapper objectMapper;
+  private final JsonFormat.Printer jsonPrinter;
 
   public KafkaEventBus(
       KafkaTemplate<String, String> kafkaTemplate,
@@ -40,44 +48,59 @@ public class KafkaEventBus implements EventBus {
     this.kafkaTemplate = kafkaTemplate;
     this.consumerFactory = consumerFactory;
     this.consumerGroupId = consumerGroupId;
-    this.objectMapper = new ObjectMapper();
-    this.objectMapper.registerModule(new JavaTimeModule());
+    this.jsonPrinter = JsonFormat.printer().omittingInsignificantWhitespace();
   }
 
   @Override
-  public void publish(String topic, DomainEvent event) {
+  public <E extends Message> void publish(E event) {
+    String topic = EventTopics.topicFor(event.getClass());
     try {
-      String json = objectMapper.writeValueAsString(event);
+      String json = jsonPrinter.print(event);
       kafkaTemplate.send(topic, json);
+      log.debug("Published {} to {}", event.getClass().getSimpleName(), topic);
     } catch (Exception e) {
-      throw new RuntimeException("Failed to serialize DomainEvent", e);
+      throw new RuntimeException("Failed to serialize protobuf event", e);
     }
   }
 
   @Override
-  public void subscribe(String topic, Consumer<DomainEvent> handler) {
-    containers.computeIfAbsent(topic, key -> startListener(key, handler));
+  public <E extends Message> void subscribe(Class<E> eventClass, Consumer<E> handler) {
+    String topic = EventTopics.topicFor(eventClass);
+    containers.computeIfAbsent(topic, key -> startListener(key, eventClass, handler));
+    log.info("Subscribed to {} for {}", topic, eventClass.getSimpleName());
   }
 
-  private KafkaMessageListenerContainer<String, String> startListener(
-      String topic, Consumer<DomainEvent> handler) {
+  private <E extends Message> KafkaMessageListenerContainer<String, String> startListener(
+      String topic, Class<E> eventClass, Consumer<E> handler) {
     ContainerProperties properties = new ContainerProperties(topic);
     // Use injected group ID with topic suffix for independent consumption per topic
     properties.setGroupId(consumerGroupId + "-" + topic.replace(".", "-"));
     properties.setMessageListener(
-        (MessageListener<String, String>) record -> handleRecord(record, handler));
+        (MessageListener<String, String>) record -> handleRecord(record, eventClass, handler));
     KafkaMessageListenerContainer<String, String> container =
         new KafkaMessageListenerContainer<>(consumerFactory, properties);
     container.start();
     return container;
   }
 
-  private void handleRecord(ConsumerRecord<String, String> record, Consumer<DomainEvent> handler) {
+  private <E extends Message> void handleRecord(
+      ConsumerRecord<String, String> record, Class<E> eventClass, Consumer<E> handler) {
     try {
-      DomainEvent event = objectMapper.readValue(record.value(), DomainEvent.class);
+      E event = parseJson(record.value(), eventClass);
       handler.accept(event);
     } catch (Exception e) {
-      throw new RuntimeException("Failed to deserialize DomainEvent", e);
+      log.error(
+          "Failed to deserialize {} from topic {}", eventClass.getSimpleName(), record.topic(), e);
+      throw new RuntimeException("Failed to deserialize protobuf event from " + record.topic(), e);
     }
+  }
+
+  @SuppressWarnings("unchecked")
+  private <E extends Message> E parseJson(String json, Class<E> eventClass) throws Exception {
+    // Get the builder for this message type via reflection
+    Method newBuilderMethod = eventClass.getMethod("newBuilder");
+    Message.Builder builder = (Message.Builder) newBuilderMethod.invoke(null);
+    JsonFormat.parser().merge(json, builder);
+    return (E) builder.build();
   }
 }

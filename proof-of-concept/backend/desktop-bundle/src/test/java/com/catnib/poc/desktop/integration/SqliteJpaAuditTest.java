@@ -3,14 +3,14 @@ package com.catnib.poc.desktop.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.ProfileNames;
+import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.jpa.TenantIdentifierResolver;
+import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.desktop.DesktopBundleApplication;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -28,13 +28,21 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * Integration test for JPA auditing on SQLite.
+ *
+ * <p>Verifies that audit fields (createdAt, createdByUserId, updatedAt, updatedByUserId) are
+ * properly populated on create and update operations.
+ *
+ * <p>Security context is automatically set up by SecurityContextTestExecutionListener with
+ * DEFAULT_TENANT and DEFAULT_USER.
+ */
 @SpringBootTest(classes = DesktopBundleApplication.class)
 @ActiveProfiles(ProfileNames.DESKTOP)
 @DisplayName("JPA Auditing - SQLite")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@WithDefaultSecurityContext
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class SqliteJpaAuditTest {
-
-  private static final UUID TENANT_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
 
   @TempDir
   @SuppressWarnings("NullAway.Init")
@@ -67,7 +75,6 @@ class SqliteJpaAuditTest {
   }
 
   @Autowired ProjectRepository repository;
-  @Autowired TenantIdentifierResolver tenantResolver;
 
   @Autowired
   @Qualifier("editorTransactionManager")
@@ -78,14 +85,12 @@ class SqliteJpaAuditTest {
   @BeforeEach
   void setUp() {
     txTemplate = new TransactionTemplate(transactionManager);
-    tenantResolver.setCurrentTenant(TENANT_ID);
     txTemplate.executeWithoutResult(tx -> repository.deleteAll());
   }
 
   @AfterEach
   void tearDown() {
     txTemplate.executeWithoutResult(tx -> repository.deleteAll());
-    tenantResolver.clearCurrentTenant();
   }
 
   @Test
@@ -101,8 +106,8 @@ class SqliteJpaAuditTest {
     assertThat(saved).isNotNull();
     assertThat(saved.getId()).isNotNull();
 
-    // Verify Tenant ID
-    assertThat(saved.getTenantId()).isEqualTo(TENANT_ID);
+    // Verify Tenant ID (set by SecurityContextTestExecutionListener)
+    assertThat(saved.getTenantId()).isEqualTo(TenantIds.DEFAULT_TENANT);
 
     // Verify Created Fields
     assertThat(saved.getCreatedAt()).isNotNull();
