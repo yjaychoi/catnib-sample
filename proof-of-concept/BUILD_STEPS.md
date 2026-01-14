@@ -31,11 +31,12 @@ proof-of-concept/backend/
 
 | Module | Purpose | Key Components |
 |--------|---------|----------------|
-| **common-infrastructure** | Shared library | `CacheStore` (Redis), `BlobStore` (S3), `EventBus` (Kafka), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, `InvalidRegexException`, `GlobalExceptionHandler`, `TenantIds`, `UserIds`, `RowValueExtractor` |
-| **contracts** | gRPC definitions | `tm_hello.proto`, generated Java stubs |
-| **editor-service** | User-facing service | REST API (Projects, gRPC relay, Events), gRPC client to TM |
-| **tm-service** | TM engine | REST API (Translation Memories, Translation Units), gRPC server, FTS/regex search |
-| **desktop-bundle** | Single-JVM deployment | Dual SQLite databases, `CaffeineCacheStore`, `InMemoryEventBus`, `FileSystemBlobStore`, in-process gRPC |
+| **common-infrastructure** | Shared library | `CacheStore` (Redis/Caffeine), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceTypes`, `EventTopics` |
+| **contracts** | gRPC + Event definitions | `authorization.proto`, `tm_events.proto`, generated Java stubs |
+| **editor-service** | User-facing service | REST API (Projects), (demo features removed) |
+| **tm-service** | TM engine | REST API (TMs, TUs), gRPC authorization server, protobuf event publishing, FTS/regex search |
+| **realtime-hub** | WebSocket gateway | STOMP endpoint, EventBus subscriber, gRPC authz client, sealed WebSocket messages |
+| **desktop-bundle** | Single-JVM deployment | Dual SQLite databases, all three services bundled, `ModulePrefixedBeanNameGenerator`, desktop secret negotiation |
 
 ### Centralized Dependency Versions
 
@@ -65,20 +66,23 @@ cd proof-of-concept/backend
 # Compile specific module
 ./gradlew :editor-service:classes
 ./gradlew :tm-service:classes
+./gradlew :realtime-hub:classes
 ./gradlew :desktop-bundle:classes
 
 # Run tests
 ./gradlew test
 
 # Run tests for a specific module
-./gradlew :common-infrastructure:test        # Validation, EventBus, GlobalExceptionHandler
-./gradlew :editor-service:test               # gRPC client, Flyway, JPA audit, multi-tenancy, optimistic locking
-./gradlew :tm-service:test                   # Repositories, controllers (Testcontainers)
-./gradlew :desktop-bundle:test               # In-process gRPC, ArchUnit, SQLite repos
+./gradlew :common-infrastructure:test        # EventBus (protobuf), Security, Cache, Storage
+./gradlew :editor-service:test               # Security integration, Flyway, JPA audit, multi-tenancy
+./gradlew :tm-service:test                   # Repositories, controllers, authorization (Testcontainers)
+./gradlew :realtime-hub:test                 # WebSocket, STOMP authorization, topic parsing
+./gradlew :desktop-bundle:test               # In-process gRPC, WebSocket flow, ArchUnit, SQLite repos
 
 # Build executable JARs
 ./gradlew :editor-service:bootJar
 ./gradlew :tm-service:bootJar
+./gradlew :realtime-hub:bootJar
 ./gradlew :desktop-bundle:bootJar
 ```
 
@@ -113,12 +117,17 @@ cd proof-of-concept/backend
 5. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` and `PlatformTransactionManager` beans
 6. `DesktopTransactionAttributeSourceConfig` routes transactions to correct manager based on package
 7. `FtsFilteringDataSource` wraps TM DataSource to hide FTS tables from Hibernate validator
-8. `InProcessGrpcServerRunner` starts gRPC server with name `"tm-service"`
-9. `GrpcClientConfig` creates in-process channel to `"tm-service"`
-10. `CaffeineCacheStore` initializes in-process cache from `spring.cache.caffeine.spec`
-11. `InMemoryEventBus` provides synchronous pub/sub event delivery
-12. `FileSystemBlobStore` initializes at `~/.catnib-poc/blobs/`
-13. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
+8. `ModulePrefixedBeanNameGenerator` registers beans with module-prefixed names to prevent collisions
+9. `DesktopSecurityFilter` initializes (secret negotiation disabled by default)
+10. `InProcessServerNameProvider` generates unique gRPC server name (e.g., `tm-service-a1b2c3d4`)
+11. `InProcessGrpcServerRunner` starts gRPC server with unique name
+12. gRPC clients create in-process channels to unique server name
+13. `CaffeineCacheStore` initializes in-process cache from `spring.cache.caffeine.spec`
+14. `InMemoryEventBus` provides async pub/sub event delivery with protobuf messages
+15. `FileSystemBlobStore` initializes at `~/.catnib-poc/blobs/`
+16. `WebSocketConfig` registers STOMP endpoint at `/ws`
+17. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out
+18. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
 
 #### SaaS Mode (PostgreSQL + Kafka, Separate Processes)
 
@@ -130,16 +139,23 @@ cd proof-of-concept/backend
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 ```
 
-**Terminal 2 - Editor Service:**
+**Terminal 2 - Realtime Hub:**
+```bash
+cd proof-of-concept/backend
+./gradlew :realtime-hub:bootRun --args='--spring.profiles.active=saas'
+```
+
+**Terminal 3 - Editor Service:**
 ```bash
 cd proof-of-concept/backend
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 ```
 
-| Service | HTTP Port | gRPC Port | Database Schema |
-|---------|-----------|-----------|-----------------|
-| Editor Service | 8080 | — | `catnib_editor` |
-| TM Service | 8081 | 50051 | `catnib_tm` |
+| Service | HTTP Port | gRPC Port | WebSocket | Database Schema |
+|---------|-----------|-----------|-----------|-----------------|
+| Editor Service | 8080 | — | — | `catnib_editor` |
+| TM Service | 8081 | 50051 | — | `catnib_tm` |
+| Realtime Hub | 8082 | — | /ws | None (stateless) |
 
 **SaaS mode configuration:**
 - PostgreSQL database: `catnib_poc` with per-service schemas
@@ -161,12 +177,13 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 ### Connection Details
 
-| Service | Host | Port | Credentials |
-|---------|------|------|-------------|
+| Service | Host | Port(s) | Credentials |
+|---------|------|---------|-------------|
 | PostgreSQL | localhost | 5432 | `catnib` / `secret` |
 | Kafka | localhost | 29092 | — |
 | LocalStack (S3) | localhost | 4566 | — |
 | Redis | localhost | 6379 | — |
+| Traefik | localhost | 80 (gateway), 8090 (dashboard) | — |
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
 
@@ -175,12 +192,15 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 **Redis Connection:** `localhost:6379` (no password by default)
 
 **Docker Images:**
-- PostgreSQL: `postgres:18.1`
+- PostgreSQL: `postgres:18.1` (custom image with `omni_regex` extension via `Dockerfile.postgres`)
 - Kafka: `apache/kafka:4.1.1` (KRaft mode, no Zookeeper)
 - LocalStack: `localstack/localstack:4.6`
 - Redis: `redis:8.4.0` (with persistence enabled)
+- Traefik: `traefik:3.6` (API gateway with temporary JWT injection)
 
 > **Note:** The `catnib-blobs` S3 bucket is automatically created on startup via the `localstack-init` service in `docker-compose.yml`.
+
+> **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/jwt-injection.yml`.
 
 ### View Logs
 
@@ -380,20 +400,47 @@ curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?se
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=world"
 # → {"indices":[2,7,15],"total":100}
 
-# gRPC probe (editor → TM via gRPC)
-curl "http://localhost:8085/api/grpc/hello?name=test"
-# → {"message":"Hello from TM: test"}
-
-# Event bus publish/consume
-curl -X POST http://localhost:8085/api/events/publish \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"hello"}'
-curl http://localhost:8085/api/events/last
-# → {"eventType":"EchoEvent","aggregateId":"test","payload":{"message":"hello"},...}
-
 # OpenAPI spec
 curl http://localhost:8085/v3/api-docs
 # → {"openapi":"3.0.1",...}
+```
+
+**SaaS Mode - Via Traefik Gateway:**
+
+```bash
+# Note: Traefik injects Authorization header automatically via inject-default-jwt middleware
+# Services receive requests with JWT containing tenant_id and user_id claims
+
+# Projects via gateway
+curl http://localhost/api/projects
+# → Traefik routes to editor-service:8080
+
+# Translation Memories via gateway
+curl http://localhost/api/translation-memories
+# → Traefik routes to tm-service:8081
+
+# Health check via gateway (traverse path)
+curl http://localhost/api/projects/../actuator/health
+# → Works because Traefik passes original path to service
+
+# Traefik dashboard
+open http://localhost:8090
+# → View routers, middlewares, services
+```
+
+**WebSocket Connection Test:**
+
+```bash
+# Install wscat for CLI WebSocket testing
+npm install -g wscat
+
+# Connect to desktop bundle
+wscat -c ws://localhost:8085/ws --headers="X-Catnib-Desktop-Auth: dev-mode"
+# Or SaaS via Traefik
+wscat -c ws://localhost/ws
+
+# Send CONNECT frame, then SUBSCRIBE frame
+# See realtime events when TranslationUnits are created
 ```
 
 ---
@@ -523,9 +570,36 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 ### "gRPC unavailable"
 
-**In SaaS mode**, ensure TM service is running first (gRPC server on port 50051).
+**In SaaS mode**, ensure TM service is running first (gRPC server on port 50051). Realtime Hub and Editor Service both connect to it.
 
-**In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for `In-process gRPC server started with name: tm-service`.
+**In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for `In-process gRPC server started with name: tm-service-<uuid>`.
+
+### "Traefik not routing requests"
+
+Ensure Traefik container is running:
+```bash
+docker compose ps traefik
+docker compose logs traefik
+```
+
+Check routing configuration:
+1. Verify `traefik/jwt-injection.yml` exists and is mounted
+2. Check Traefik dashboard: http://localhost:8090
+3. Ensure services are running on expected ports (8080, 8081, 8082)
+4. Test direct service access first: `curl http://localhost:8080/api/projects`
+
+### "WebSocket connection fails"
+
+**Desktop mode:**
+- Ensure desktop bundle is running: `curl http://localhost:8085/actuator/health`
+- WebSocket endpoint: `ws://localhost:8085/ws`
+- Auth optional in dev mode (secret negotiation disabled by default)
+
+**SaaS mode:**
+- Ensure realtime-hub is running: `curl http://localhost:8082/actuator/health`
+- WebSocket via Traefik: `ws://localhost/ws`
+- WebSocket direct to hub: `ws://localhost:8082/ws`
+- Check Traefik logs for WebSocket upgrade handling
 
 ### "Hibernate schema validation failed" (SQLite FTS tables)
 

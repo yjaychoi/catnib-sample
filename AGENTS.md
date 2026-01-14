@@ -22,6 +22,9 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [BaseEntity Features](#baseentity-features) | Multi-tenancy, auditing, optimistic locking |
 | [Flyway Migration Standards](#flyway-migration-standards) | Required columns, PostgreSQL/SQLite templates |
 | [DTO Naming Standard](#dto-naming-standard) | Command/Query/Ref/Summary/Details conventions |
+| [Security-Context-Driven Identity](#security-context-driven-identity) | Tenant/user from SecurityContext, JWT/Desktop auth |
+| [Protobuf Event Architecture](#protobuf-event-architecture) | Type-safe EventBus, topic derivation, schema evolution |
+| [WebSocket Realtime Hub](#websocket-realtime-hub) | STOMP protocol, gRPC authorization, sealed messages |
 | [gRPC Infrastructure Patterns](#grpc-infrastructure-patterns) | Client/server patterns, ArchUnit enforcement |
 | [JSpecify Null-Safety](#jspecify-null-safety-spring-framework-7--boot-4) | Non-null by default, @Nullable usage |
 | [Quick Targets](#quick-targets) | Common file locations |
@@ -716,11 +719,13 @@ All entities extend `BaseEntity` to inherit auditing, multi-tenancy, and optimis
 
 ### Multi-Tenancy (@TenantId)
 
-Hibernate's `@TenantId` automatically filters all JPA/JPQL queries by `tenant_id`. Native SQL repositories must inject `TenantIdentifierResolver` and add explicit `AND tenant_id = ?` clauses.
+Hibernate's `@TenantId` automatically filters all JPA/JPQL queries by `tenant_id`. `SecurityTenantResolver` extracts tenant from `SecurityContextHolder` (no manual setup needed).
+
+Native SQL repositories must inject `SecurityTenantResolver` and add explicit `AND tenant_id = ?` clauses:
 
 ```java
 public PostgresEntityRepository(
-    EntityManager em, DataSource dataSource, TenantIdentifierResolver tenantResolver) {
+    EntityManager em, DataSource dataSource, SecurityTenantResolver tenantResolver) {
   super(Entity.class, em);
   this.jdbc = new JdbcTemplate(dataSource);
   this.tenantResolver = tenantResolver;
@@ -730,7 +735,7 @@ public PostgresEntityRepository(
 For comprehensive documentation, see [README.md](proof-of-concept/README.md#multi-tenancy-with-tenantid).
 
 > [!CAUTION]
-> **Desktop Bundle Only**: `DesktopPersistenceConfig` creates `LocalContainerEntityManagerFactoryBean` manually for multi-datasource support. It **MUST** register `TenantIdentifierResolver`:
+> **Desktop Bundle Only**: `DesktopPersistenceConfig` creates `LocalContainerEntityManagerFactoryBean` manually for multi-datasource support. It **MUST** register `SecurityTenantResolver`:
 > ```java
 > props.put(AvailableSettings.MULTI_TENANT_IDENTIFIER_RESOLVER, tenantResolver);
 > ```
@@ -739,8 +744,10 @@ For comprehensive documentation, see [README.md](proof-of-concept/README.md#mult
 
 Spring Data JPA Auditing populates `createdAt`, `updatedAt`, `createdByUserId`, `updatedByUserId` automatically via `@CreatedDate`, `@LastModifiedDate`, `@CreatedBy`, `@LastModifiedBy`.
 
-> [!NOTE]
-> Currently, `MockAuditorAware` provides hardcoded `UserIds.DEFAULT_USER`. Phase 1 will integrate Spring Security.
+`SecurityAuditorAware` extracts the current user from `SecurityContextHolder`:
+- **SaaS mode**: Reads `user_id` claim from JWT
+- **Desktop mode**: Returns `UserIds.DEFAULT_USER` from `DesktopAuthentication`
+- **Schema validation/seeding**: Returns `UserIds.DEFAULT_USER` (safe default when no auth context exists)
 
 **SQLite Gotcha**: Timestamps have second-level precision. Reload entity from DB before asserting equality, or use 1-second tolerance.
 
@@ -842,17 +849,22 @@ This codebase uses a consistent naming scheme for DTOs that distinguishes betwee
 gRPC handlers must map proto types to service DTOs before calling use cases—just like REST controllers. This enables consistent validation and keeps use cases protocol-agnostic:
 
 ```java
-// HelloGrpcHandler.java (tm-service)
-public void sayHello(HelloRequest request, StreamObserver<HelloResponse> responseObserver) {
+// AuthorizationGrpcHandler.java (tm-service)
+public void canAccessResource(ResourceAccessRequest request, StreamObserver<AccessResponse> observer) {
   // Map proto → DTO
-  HelloQuery query = new HelloQuery(request.getName());
+  ResourceAccessQuery query = new ResourceAccessQuery(
+      request.getUserId(), request.getTenantId(), 
+      request.getResourceType(), request.getResourceId());
 
   // Delegate to use case (receives DTO, returns DTO)
-  HelloInfo result = respondToHello.execute(query);
+  ResourceAccessInfo result = checkResourceAccess.execute(query);
 
   // Map DTO → proto
-  responseObserver.onNext(HelloResponse.newBuilder().setMessage(result.message()).build());
-  responseObserver.onCompleted();
+  observer.onNext(AccessResponse.newBuilder()
+      .setAllowed(result.isAllowed())
+      .setReason(result.denyReason())
+      .build());
+  observer.onCompleted();
 }
 ```
 
@@ -863,10 +875,13 @@ public void sayHello(HelloRequest request, StreamObserver<HelloResponse> respons
 Infrastructure clients (e.g., gRPC clients) use the **external service's** terminology, not the consuming service's internal domain language:
 
 ```java
-// TmGrpcClient.java (editor-service infrastructure)
+// TmGrpcClient.java (realtime-hub infrastructure)
 @Bean
-public Function<HelloRequest, HelloResponse> helloRelay() {  // Uses "hello" (TM's term)
-  return stub::sayHello;                                     // Not "greetingRelay"
+public Function<ResourceAccessRequest, AccessResponse> authorizationCheck() {
+  AuthorizationServiceBlockingStub stub = AuthorizationServiceGrpc.newBlockingStub(channel);
+  return request -> stub
+      .withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+      .canAccessResource(request);
 }
 ```
 
@@ -930,6 +945,258 @@ dto/project/
 ├── UpdateProjectCommand.java    # Write operation input
 └── SearchProjectsQuery.java     # Read operation input
 ```
+---
+
+## Security-Context-Driven Identity
+
+>  [!IMPORTANT]
+> **NEVER manually manage tenant/user state via ThreadLocal.** All tenant and user identity must be extracted from `SecurityContextHolder`.
+
+### The Pattern
+
+Both tenant resolution (`SecurityTenantResolver`) and user auditing (`SecurityAuditorAware`) extract identity from Spring Security's `SecurityContext`:
+
+```java
+@Component
+public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<UUID> {
+    @Override
+    public UUID resolveCurrentTenantIdentifier() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            return TenantIds.DEFAULT_TENANT;  // Safe default for schema validation
+        }
+        return extractTenantId(auth);
+    }
+    
+    private UUID extractTenantId(Authentication auth) {
+        if (auth instanceof DesktopAuthentication desktopAuth) {
+            return desktopAuth.getTenantId();
+        }
+        if (auth.getPrincipal() instanceof Jwt jwt) {
+            return UUID.fromString(jwt.getClaimAsString("tenant_id"));
+        }
+        throw new IllegalStateException("Unsupported authentication type");
+    }
+}
+```
+
+### Profile-Conditional Security
+
+| Profile | Authentication Type | Filter | Claims Source |
+|---------|-------------------|--------|---------------|
+| `desktop` | `DesktopAuthentication` | `DesktopSecurityFilter` | Fixed: `DEFAULT_TENANT`, `DEFAULT_USER` |
+| `saas` | `JwtAuthenticationToken` | OAuth2 Resource Server | JWT claims: `tenant_id`, `user_id` |
+
+### Critical Rules
+
+1. **Never call `setCurrentTenant()`** — This method no longer exists. Security context is the single source of truth.
+
+2. **Tests must set up SecurityContext** — Use `SecurityTestUtils.setTenant()` or `@WithDefaultSecurityContext`:
+   ```java
+   @SpringBootTest
+   @WithDefaultSecurityContext  // Automatic setup/teardown
+   class MyTest {
+       @Test
+       void testSomething() {
+           // Security context already configured with DEFAULT_TENANT and DEFAULT_USER
+       }
+   }
+   ```
+
+3. **gRPC handlers must create synthetic SecurityContext** — When authz checks need JPA tenant filtering:
+   ```java
+   public ResourceAccessInfo execute(ResourceAccessQuery query) {
+       setSecurityContext(query.tenantId(), query.userId());
+       try {
+           boolean exists = repository.existsById(resourceId);  // @TenantId filters automatically
+           return exists ? allowed() : denied();
+       } finally {
+           SecurityContextHolder.clearContext();  // Always clear in finally
+       }
+   }
+   ```
+
+4. **Fallback for schema validation** — `resolveCurrentTenantIdentifier()` must return a safe default when no auth exists (Hibernate schema validation, connection pool init). Use `getCurrentTenant()` method when strict auth is required.
+
+---
+
+## Protobuf Event Architecture
+
+> [!IMPORTANT]
+> **ALL EventBus messages must be protobuf `Message` types.** Do NOT use `Map<String, Object>` or untyped records.
+
+### Event Definition Pattern
+
+Define all events in `contracts/src/main/proto/`:
+
+```protobuf
+syntax = "proto3";
+package catnib.events.v1;
+
+option java_multiple_files = true;
+option java_package = "com.catnib.poc.contracts.events";
+
+message TranslationUnitCreatedEvent {
+  string tm_id = 1;
+  string tu_id = 2;
+  string source_lang = 3;
+  string source_seg = 4;
+  repeated Variant variants = 5;
+  
+  message Variant {
+    string target_lang = 1;
+    string target_seg = 2;
+  }
+}
+```
+
+### Publishing Events
+
+```java
+// Type-safe event construction
+TranslationUnitCreatedEvent event = TranslationUnitCreatedEvent.newBuilder()
+    .setTmId(tmId.toString())
+    .setTuId(tu.getId().toString())
+    .setSourceLang(tu.getSourceLang())
+    .setSourceSeg(tu.getSourceSeg())
+    .build();
+
+// Publish - topic derived automatically from class name
+eventBus.publish(event);  // → topic: catnib.events.translation-unit-created
+```
+
+### Subscribing to Events
+
+```java
+@PostConstruct
+public void subscribeToEvents() {
+    eventBus.subscribe(TranslationUnitCreatedEvent.class, this::handleTuCreated);
+}
+
+private void handleTuCreated(TranslationUnitCreatedEvent event) {
+    // Type-safe access to all fields
+    String tmId = event.getTmId();
+    String sourceSeg = event.getSourceSeg();
+}
+```
+
+### Topic Naming Convention
+
+Topics are derived automatically via `EventTopics.topicFor(Class)`:
+
+| Event Class | Topic Name |
+|-------------|------------|
+| `TranslationUnitCreatedEvent` | `catnib.events.translation-unit-created` |
+| `DocumentUpdatedEvent` | `catnib.events.document-updated` |
+
+**Rules:**
+1. Event classes must end with `Event` suffix
+2. Use `CamelCase` for class names
+3. Topic uses `kebab-case` with `catnib.events.` prefix
+
+### Schema Evolution
+
+**Adding fields:** Use next available field number; old consumers ignore new fields.
+
+**Removing fields:** Mark as `reserved` to prevent number reuse.
+
+**Breaking changes:** Create new package version (`catnib.events.v2`) and new topic.
+
+### Serialization Strategy
+
+**Current:** Protobuf → JSON (via `JsonFormat.printer()`)
+
+**Future:** Protobuf → Binary with schema registry
+
+**Migration path:** Change only `KafkaEventBus` implementation; no API changes needed.
+
+---
+
+## WebSocket Realtime Hub
+
+> [!IMPORTANT]
+> **The realtime hub is stateless and owns NO business logic.** It only terminates WebSocket connections, authorizes subscriptions, and fans out events.
+
+### Architecture Responsibilities
+
+| Component | Responsibility |
+|-----------|----------------|
+| **Domain Services** (editor, tm) | Publish protobuf events to EventBus; implement authorization gRPC handlers |
+| **Realtime Hub** | WebSocket endpoint, STOMP broker, EventBus → WebSocket conversion, gRPC authz client |
+| **Clients** (React, Electron) | Subscribe to STOMP topics, receive sealed `RealtimeMessage` subtypes |
+
+### Subscription Authorization Flow
+
+When a client subscribes to `/topic/tm/{tmId}`:
+
+1. `AuthorizationChannelInterceptor` intercepts `STOMP SUBSCRIBE` frame
+2. Parse destination using `TopicType.parse()` → extract resource type + ID
+3. Call `CheckResourceAccess` use case (cached for 5 minutes)
+4. Use case calls owning service via gRPC: `CanAccessResource(tenant, user, type, id)`
+5. Owning service checks `repository.existsById()` with `@TenantId` filtering
+6. Subscription allowed or rejected
+
+**Why not implement authz in hub?** Domain services own authorization rules. Hub only orchestrates.
+
+### WebSocket Message Types
+
+**EventBus uses protobuf** (Kafka-compatible, schema-registry-ready):
+```java
+TranslationUnitCreatedEvent  // Protobuf Message
+```
+
+**WebSocket uses sealed types** (Jackson JSON, TypeScript-friendly):
+```java
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
+    Instant timestamp();
+}
+```
+
+**Why two type systems?**
+- Protobuf in browser requires large JS libraries
+- Sealed types provide compile-time exhaustiveness
+- `EventBusSubscriber` bridges the two (thin mapping layer)
+
+### Adding New Event Types
+
+1. **Define protobuf message** in `contracts/src/main/proto/`
+2. **Publish from domain service:**
+   ```java
+   MyEvent event = MyEvent.newBuilder()...build();
+   eventBus.publish(event);
+   ```
+3. **Add subscription in hub's `EventBusSubscriber`:**
+   ```java
+   eventBus.subscribe(MyEvent.class, this::handleMyEvent);
+   ```
+4. **Create sealed WebSocket message:**
+   ```java
+   public record MyEventMessage(...) implements RealtimeMessage {}
+   ```
+5. **Add to `@JsonSubTypes` on `RealtimeMessage` interface**
+
+### Adding New Resource Types
+
+1. **Add constant** to `ResourceTypes.java`
+2. **Add enum value** to `TopicType` (realtime-hub)
+3. **Implement authz handler** in owning service (gRPC)
+4. **Update subscription pattern** (e.g., `/topic/document/{id}`)
+
+### Critical Constraints
+
+**Hub MUST NOT:**
+- Store domain data or have database dependencies
+- Implement business logic
+- Call REST APIs
+- Define its own repositories/entities
+
+**Hub MUST:**
+- Authorize subscriptions via gRPC (never local logic)
+- Cache authz results (avoid per-subscription gRPC calls)
+- Convert protobuf events to sealed WebSocket messages
+- Be stateless (horizontally scalable)
+
 ---
 
 ## gRPC Infrastructure Patterns

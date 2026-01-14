@@ -1,6 +1,6 @@
-# Proof-of-Concept VS Code / Cursor Debugging (Phase 0)
+# Proof-of-Concept VS Code / Cursor Debugging (Phase 0 Extended)
 
-Complete guide for debugging the Phase 0 proof-of-concept in VS Code or Cursor.
+Complete guide for debugging the Phase 0 proof-of-concept (with Traefik, WebSocket Hub, JWT Auth, and Protobuf Events) in VS Code or Cursor.
 
 ## Prerequisites
 
@@ -41,7 +41,8 @@ All launch configurations are in `.vscode/launch.json`.
 |---------------|------|-------------|
 | `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (port 8080) |
 | `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (port 8081, gRPC 50051) |
-| `PoC: Backend Desktop Bundle` | Java | Debug desktop-bundle with `desktop` profile (port 8085) |
+| `PoC: Realtime Hub (SaaS)` | Java | Debug realtime-hub with `saas` profile (port 8082, WebSocket /ws) |
+| `PoC: Backend Desktop Bundle` | Java | Debug desktop-bundle with `desktop` profile (port 8085, includes all services) |
 | `PoC: Web Client (Vite)` | Chrome | Debug React app via Chrome DevTools |
 | `PoC: Electron Main` | Node | Debug Electron main process |
 
@@ -49,8 +50,8 @@ All launch configurations are in `.vscode/launch.json`.
 
 | Configuration | Components | Use Case |
 |---------------|------------|----------|
-| `PoC: Full Stack (Desktop)` | Desktop Bundle + Electron | Full desktop app debugging |
-| `PoC: Full Stack (SaaS)` | TM Service + Editor Service + Web Client | Full SaaS stack debugging |
+| `PoC: Full Stack (Desktop)` | Desktop Bundle + Electron | Full desktop app debugging (includes realtime hub) |
+| `PoC: Full Stack (SaaS)` | TM Service + Realtime Hub + Editor Service + Web Client | Full SaaS stack debugging |
 
 ---
 
@@ -62,11 +63,12 @@ All tasks are defined in `.vscode/tasks.json`.
 
 | Task | Description |
 |------|-------------|
-| `PoC: Start Infrastructure` | Start PostgreSQL, Kafka, LocalStack, and Redis containers (SaaS mode only) |
+| `PoC: Start Infrastructure` | Start PostgreSQL, Kafka, LocalStack, Redis, and Traefik containers (SaaS mode only) |
 | `PoC: Docker Logs (Postgres)` | Tail PostgreSQL container logs |
 | `PoC: Docker Logs (Kafka)` | Tail Kafka container logs |
 | `PoC: Docker Logs (LocalStack)` | Tail LocalStack container logs (S3 service) |
 | `PoC: Docker Logs (Redis)` | Tail Redis container logs (cache service) |
+| `PoC: Docker Logs (Traefik)` | Tail Traefik container logs (gateway routing and access logs) |
 
 > **Note:** Desktop mode uses embedded SQLite, in-memory event bus, filesystem storage, and Caffeine cache — no Docker infrastructure required.
 
@@ -76,6 +78,7 @@ All tasks are defined in `.vscode/tasks.json`.
 |------|-------------|
 | `PoC: Build Editor Service` | Compile editor-service classes |
 | `PoC: Build TM Service` | Compile tm-service classes |
+| `PoC: Build Realtime Hub` | Compile realtime-hub classes |
 | `PoC: Build Desktop Bundle` | Compile desktop-bundle classes |
 
 ### Backend Prep Tasks (Pre-Launch Dependencies)
@@ -125,20 +128,25 @@ The simplest setup for local development with a single JVM.
 
 4. **Set breakpoints in:**
    - Java controllers (e.g., `CreateProjectController.java`, `CreateTranslationUnitsController.java`)
-   - Java use cases (e.g., `CreateTranslationUnits.java`, `ListTranslationUnits.java`)
-   - Java gRPC client (e.g., `TmGrpcClient.java`)
-   - Java gRPC server (e.g., `HelloGrpcHandler.java`)
+   - Java use cases (e.g., `CreateTranslationUnits.java`, `ListTranslationUnits.java`, `CheckResourceAccess.java`)
+   - Java gRPC server (e.g., `AuthorizationGrpcHandler.java` in tm-service)
+   - WebSocket interceptors (e.g., `WebSocketHandshakeInterceptor.java`, `AuthorizationChannelInterceptor.java`)
+   - Event subscribers (e.g., `EventBusSubscriber.java`)
    - React components (e.g., `App.tsx` via Chrome DevTools)
 
-**Debugging the in-process gRPC flow:**
+**Debugging the authorization flow (WebSocket subscription):**
 ```
-Browser → /api/grpc/hello → RelayGreetingController → TmGrpcClient → [in-process] → HelloGrpcHandler
+Browser SUBSCRIBE → AuthorizationChannelInterceptor → CheckResourceAccess (realtime-hub) 
+  → TmGrpcClient → [in-process/network] → AuthorizationGrpcHandler (tm-service) 
+  → CheckResourceAccess (tm-service) → tmRepository.existsById()
 ```
 
 Set breakpoints at:
-1. `RelayGreetingController.hello()` - HTTP entry point
-2. `TmGrpcClient.helloRelay()` - gRPC client call
-3. `HelloGrpcHandler.sayHello()` - gRPC server implementation
+1. `AuthorizationChannelInterceptor.preSend()` - STOMP SUBSCRIBE interception
+2. `CheckResourceAccess.canAccessResource()` (realtime-hub) - Cache check
+3. `TmGrpcClient.authorizationCheck()` - gRPC client call
+4. `AuthorizationGrpcHandler.canAccessResource()` - gRPC server handler
+5. `CheckResourceAccess.execute()` (tm-service) - Authorization logic with @TenantId filtering
 
 #### Option B: Full Stack with Electron
 
@@ -156,32 +164,42 @@ For testing the distributed microservices architecture.
 1. **Start infrastructure:**
    - Run task: `PoC: Start Infrastructure`
    - Wait for containers to be healthy (check with `docker compose ps`)
+   - Traefik dashboard available at http://localhost:8090
 
 2. **Start TM Service first (gRPC server):**
    - Press `F5` → Select **`PoC: TM Service (SaaS)`**
    - Wait for "Started TmServiceApplication"
    - gRPC server starts on port 50051
 
-3. **Start Editor Service:**
+3. **Start Realtime Hub:**
+   - Press `F5` → Select **`PoC: Realtime Hub (SaaS)`**
+   - Wait for "Started RealtimeHubApplication"
+   - Connects to TM Service gRPC on port 50051
+   - WebSocket endpoint available at ws://localhost:8082/ws
+
+4. **Start Editor Service:**
    - Press `F5` → Select **`PoC: Editor Service (SaaS)`**
    - Wait for "Started EditorServiceApplication"
    - Connects to TM Service gRPC on port 50051
 
-4. **Start frontend:**
+5. **Start frontend:**
    - Run task: `PoC: Vite (web-client)`
-   - The task will wait for both services, generate Orval clients, then start Vite
-   - No `VITE_API_URL` needed (default proxy routes to both services)
+   - The task will wait for all three services, generate Orval clients, then start Vite
+   - No `VITE_API_URL` needed (default proxy routes to all services)
 
-5. **Open browser:** http://localhost:5173
+6. **Open browser:** http://localhost:5173
+   - Or test via Traefik gateway: http://localhost/api/projects
 
 **Set breakpoints for cross-service debugging:**
-- Editor service: `CreateProjectController`, `TmGrpcClient`
-- TM service: `CreateTranslationMemoryController`, `HelloGrpcHandler`
-- gRPC calls: `TmGrpcClient.helloRelay()` ↔ `HelloGrpcHandler.sayHello()`
+- Editor service: `CreateProjectController`
+- TM service: `CreateTranslationMemoryController`, `AuthorizationGrpcHandler`, `CreateTranslationUnits`
+- Realtime hub: `WebSocketHandshakeInterceptor`, `AuthorizationChannelInterceptor`, `EventBusSubscriber`
+- Authorization flow: `TmGrpcClient.authorizationCheck()` ↔ `AuthorizationGrpcHandler.canAccessResource()`
 
-**Debugging network gRPC:**
+**Debugging network gRPC (authorization check):**
 ```
-Browser → Editor:8080/api/grpc/hello → RelayGreetingController → TmGrpcClient → [network:50051] → HelloGrpcHandler
+Browser SUBSCRIBE /topic/tm/123 → Realtime Hub:8082 → AuthorizationChannelInterceptor 
+  → CheckResourceAccess → TmGrpcClient → [network:50051] → AuthorizationGrpcHandler (TM Service)
 ```
 
 #### Or Use Compound Configuration
@@ -192,25 +210,33 @@ Browser → Editor:8080/api/grpc/hello → RelayGreetingController → TmGrpcCli
 
 ### Debugging Specific Scenarios
 
-**Event Bus (Desktop):**
-1. Set breakpoint in `InMemoryEventBus.publish()` (uses `@Conditional(DesktopCondition.class)`)
-2. POST to http://localhost:8085/api/events/publish
-3. Step through synchronous delivery to `GetLastEvent.subscribe()` callback
+**Protobuf Event Bus (Desktop):**
+1. Set breakpoint in `InMemoryEventBus.publish()` and `subscribe()`
+2. Create a TranslationUnit via REST API
+3. Step through:
+   - `CreateTranslationUnits.execute()` publishes `TranslationUnitCreatedEvent`
+   - `InMemoryEventBus.publish()` dispatches by event class
+   - `EventBusSubscriber.handleTuCreated()` receives event
+   - `SimpMessagingTemplate.convertAndSend()` broadcasts to WebSocket clients
 
-**Event Bus (SaaS):**
-1. Set breakpoint in `KafkaEventBus.publish()` and `handleRecord()`
-2. POST to http://localhost:8080/api/events/publish
-3. Observe async delivery via Kafka (check `PoC: Docker Logs (Kafka)` task)
+**Protobuf Event Bus (SaaS):**
+1. Set breakpoints in `KafkaEventBus.publish()`, `parseJson()`, and `handleRecord()`
+2. Create a TranslationUnit via REST API
+3. Observe:
+   - Protobuf → JSON serialization via `JsonFormat.printer()`
+   - Kafka topic derived from class name: `catnib.events.translation-unit-created`
+   - Async delivery via Kafka (check `PoC: Docker Logs (Kafka)` task)
+   - JSON → Protobuf deserialization in consumer
 
-**gRPC Flow (Desktop):**
-1. Set breakpoints in `RelayGreetingController`, `TmGrpcClient`, `HelloGrpcHandler`
-2. GET http://localhost:8085/api/grpc/hello?name=debug
-3. Step through in-process call chain
+**Authorization gRPC Flow (Desktop):**
+1. Set breakpoints in `CheckResourceAccess` (realtime-hub and tm-service), `AuthorizationGrpcHandler`
+2. Connect WebSocket client and subscribe to `/topic/tm/{tmId}`
+3. Step through in-process authz call chain with synthetic SecurityContext
 
-**gRPC Flow (SaaS):**
-1. Set breakpoints in Editor's `TmGrpcClient` and TM's `HelloGrpcHandler`
-2. GET http://localhost:8080/api/grpc/hello?name=debug
-3. Observe network boundary between services
+**Authorization gRPC Flow (SaaS):**
+1. Set breakpoints in Realtime Hub's `TmGrpcClient.authorizationCheck()` and TM's `AuthorizationGrpcHandler.canAccessResource()`
+2. Connect WebSocket client and subscribe to `/topic/tm/{tmId}`
+3. Observe network gRPC call with deadline enforcement
 
 **TranslationUnit CRUD:**
 1. Set breakpoints in `CreateTranslationUnitsController`, `CreateTranslationUnits` use case
@@ -248,6 +274,39 @@ Browser → Editor:8080/api/grpc/hello → RelayGreetingController → TmGrpcCli
 2. Check storage root: `~/.catnib-poc/blobs/`
 3. Presigned URLs return HTTP URLs (via BlobController) for Electron — same HTTP patterns as SaaS
 
+**WebSocket Connection & STOMP:**
+1. Set breakpoints in `WebSocketHandshakeInterceptor.beforeHandshake()` - Auth validation
+2. Set breakpoint in `AuthorizationChannelInterceptor.preSend()` - SUBSCRIBE authorization
+3. Connect WebSocket client from browser:
+   ```javascript
+   const client = new Client({ brokerURL: 'ws://localhost:8085/ws' });
+   client.onConnect = () => client.subscribe('/topic/tm/abc-123', msg => console.log(msg));
+   client.activate();
+   ```
+4. Observe handshake → CONNECT → SUBSCRIBE → authorization check → subscription established
+
+**Security Context Resolution:**
+1. Set breakpoints in `SecurityTenantResolver.extractTenantId()` and `SecurityAuditorAware.extractUserId()`
+2. Make any REST request or create an entity
+3. Step through:
+   - SaaS: JWT claims extraction from `JwtAuthenticationToken`
+   - Desktop: Fixed tenant/user from `DesktopAuthentication`
+4. Verify audit fields populated correctly
+
+**Desktop Secret Negotiation (when enabled):**
+1. Enable in `application.yml`: `catnib.desktop.secret-negotiation.enabled: true`
+2. Set breakpoints in `DesktopSecretNegotiator.readSecretFromStdin()`
+3. Run Electron wrapper (which sends `SECRET:<hex>` to stdin)
+4. Observe secret storage and `READY` response
+5. Set breakpoint in `DesktopSecurityFilter.doFilterInternal()` to verify header validation
+
+**Traefik Gateway Routing (SaaS):**
+1. Start Traefik: `docker compose up -d traefik`
+2. Make request via gateway: `curl http://localhost/api/projects`
+3. Check Traefik logs: `PoC: Docker Logs (Traefik)` task
+4. Observe routing decision and JWT injection
+5. Verify backend receives request with `Authorization: Bearer ...` header
+
 **Desktop Bundle Initialization:**
 To debug startup issues in the desktop bundle:
 1. **Data directory creation:** Set breakpoint in `DesktopDataDirInitializer.ensureDataDir()` to verify `~/.catnib-poc/` creation
@@ -256,6 +315,7 @@ To debug startup issues in the desktop bundle:
 4. **FTS filtering:** Set breakpoint in `FtsFilteringDataSource.invoke()` to trace Hibernate metadata filtering
 5. **Persistence config:** Set breakpoints in `DesktopPersistenceConfig.buildEmf()` to trace dual EMF creation
 6. **Transaction routing:** Set breakpoints in `PackageAwareTransactionAttributeSource.getTransactionAttribute()` to see transaction manager resolution
+7. **Bean name generation:** Set breakpoint in `ModulePrefixedBeanNameGenerator.generateBeanName()` to observe module prefix addition
 
 ---
 
@@ -486,15 +546,15 @@ kill -9 <PID>
 ### "gRPC call fails"
 
 **In SaaS mode:**
-- TM service must be running before Editor service
+- TM service must be running before Realtime Hub and Editor service
 - Check TM service logs for "gRPC server started on port 50051"
 - Verify no port conflicts on 50051
 
 **In Desktop mode:**
 - gRPC uses in-process transport (no network ports)
-- Check logs for "In-process gRPC server started with name: tm-service"
+- Check logs for "In-process gRPC server started with name: tm-service-<uuid>"
 - Ensure `desktop` profile is active (components use `@Conditional(DesktopCondition.class)`)
-- Verify `InProcessGrpcServerRunner` and `GrpcClientConfig` are both loaded
+- Verify `InProcessGrpcServerRunner` and `InProcessServerNameProvider` are loaded
 
 ### "Docker containers not starting"
 

@@ -26,12 +26,15 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 
 - ✅ **Dual-database architecture works** — Same application logic runs on SQLite (desktop) and PostgreSQL (SaaS)
 - ✅ **Per-service storage works** — Each service has its own database file/schema with separate Flyway migration streams
-- ✅ **Event bus abstraction works** — In-memory for desktop, Kafka for SaaS, using structured `DomainEvent` records
+- ✅ **Type-safe event bus works** — In-memory for desktop, Kafka for SaaS, using protobuf messages instead of untyped maps
 - ✅ **gRPC inter-service communication works** — In-process transport for desktop, network transport for SaaS
 - ✅ **Dual-frontend deployment works** — React app runs in both browser and Electron
 - ✅ **Orval code generation works** — Type-safe React Query clients generated from OpenAPI specs
 - ✅ **Offset-based pagination works** — Position-aware pagination with total count for virtualized table frameworks
 - ✅ **Blob storage abstraction works** — S3 for SaaS (presigned URLs, multipart), filesystem for desktop (atomic writes, HTTP URLs via BlobController)
+- ✅ **WebSocket realtime communication works** — STOMP protocol with gRPC-based authorization for subscriptions
+- ✅ **Traefik API gateway works** — Path-based routing without service prefixes, preserving OpenAPI/client parity
+- ✅ **Security-context-driven multi-tenancy works** — Tenant/user extracted from authentication, eliminating manual ThreadLocal management
 
 ### Production Roadmap
 
@@ -56,7 +59,11 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 | **Database (Desktop)** | SQLite | — |
 | **Database (SaaS)** | PostgreSQL | 18.1 |
 | **Messaging (SaaS)** | Apache Kafka | 4.1.1 |
+| **Cache (Desktop)** | Caffeine | — |
+| **Cache (SaaS)** | Redis | 8.4.0 |
 | **Inter-service** | gRPC | 1.74.0 |
+| **WebSocket** | STOMP over WebSocket | — |
+| **API Gateway (SaaS)** | Traefik | 3.6 |
 | **API Contracts** | Protocol Buffers | 4.26.0 |
 | **API Clients** | Orval + React Query | 6.31.x / 5.x |
 
@@ -67,62 +74,73 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 ### High-Level Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                         FRONTEND                                │
-│  ┌─────────────────┐   ┌────────────────┐                       │
-│  │  React SPA      │   │  Electron      │                       │
-│  │  (Browser)      │   │  Wrapper       │                       │
-│  │  Port 5173      │   │  (Embeds JAR)  │                       │
-│  └────────┬────────┘   └───────┬────────┘                       │
-└───────────┼────────────────────┼────────────────────────────────┘
-            │ REST (via Vite     │ REST (Electron loads Vite
-            │ proxy)             │ dev server or dist/)
+┌──────────────────────────────────────────────────────────────────────┐
+│                         FRONTEND                                     │
+│  ┌─────────────────┐   ┌────────────────┐                            │
+│  │  React SPA      │   │  Electron      │                            │
+│  │  (Browser)      │   │  Wrapper       │                            │
+│  │  Port 5173      │   │  (Embeds JAR)  │                            │
+│  └────────┬────────┘   └───────┬────────┘                            │
+└───────────┼────────────────────┼─────────────────────────────────────┘
+            │ HTTP/WS           │ HTTP/WS (Electron loads Vite
+            │ (via Traefik      │ dev server or dist/)
+            │  in SaaS)         │
             ▼                    ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                   BACKEND SERVICES                              │
-│                                                                 │
-│  SaaS Mode (separate JVMs):                                     │
-│  ┌──────────────────┐    ┌──────────────────┐                   │
-│  │  Editor Service  │───▶│   TM Service     │                   │
-│  │  Port 8080       │gRPC│   Port 8081      │                   │
-│  │  REST API        │    │   gRPC :50051    │                   │
-│  └────────┬─────────┘    └────────┬─────────┘                   │
-│           │                       │                             │
-│           └───────────┬───────────┘                             │
-│                       │ (services connect to all below)         │
-│                       ▼                                         │
-│  ┌────────────┐ ┌────────────┐ ┌────────────┐ ┌──────────────┐  │
-│  │ PostgreSQL │ │   Kafka    │ │   Redis    │ │  LocalStack  │  │
-│  │   :5432    │ │   :29092   │ │   :6379    │ │  S3 :4566    │  │
-│  │  (schemas) │ │ EventBus   │ │ CacheStore │ │  BlobStore   │  │
-│  └────────────┘ └────────────┘ └────────────┘ └──────────────┘  │
-│                                                                 │
-│  Desktop Mode (single JVM):                                     │
-│  ┌──────────────────────────────────────────┐                   │
-│  │  Desktop Bundle (Port 8085)              │                   │
-│  │  ├── Editor Service components           │                   │
-│  │  │   └── In-Process gRPC client ────┐    │                   │
-│  │  ├── TM Service components          │    │                   │
-│  │  │   └── In-Process gRPC server ◄───┘    │                   │
-│  │  ├── InMemoryEventBus (async pub/sub)    │                   │
-│  │  ├── CaffeineCacheStore                  │                   │
-│  │  └── FileSystemBlobStore                 │                   │
-│  └────────┬─────────────────────┬───────────┘                   │
-│           ▼                     ▼                               │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │  ~/.catnib-poc/  │  │  ~/.catnib-poc/  │                     │
-│  │  editor.db       │  │  tm.db           │                     │
-│  │  (SQLite)        │  │  (SQLite)        │                     │
-│  └──────────────────┘  └──────────────────┘                     │
-└─────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│                   BACKEND SERVICES                                   │
+│                                                                      │
+│  SaaS Mode (separate JVMs):                                          │
+│  ┌────────────┐   ┌──────────────────┐    ┌──────────────────┐      │
+│  │  Traefik   │──▶│  Editor Service  │───▶│   TM Service     │      │
+│  │  :80       │   │  Port 8080       │gRPC│   Port 8081      │      │
+│  │  (Gateway) │   │  REST API        │    │   gRPC :50051    │      │
+│  └──────┬─────┘   └────────┬─────────┘    └────────┬─────────┘      │
+│         │                  │                       │                │
+│         │         ┌────────┴───────────────────────┘                │
+│         │         │  (services connect to all below)                │
+│         │         ▼                                                 │
+│         │    ┌────────────┐ ┌────────────┐ ┌────────────┐          │
+│         │    │ PostgreSQL │ │   Kafka    │ │   Redis    │          │
+│         │    │   :5432    │ │   :29092   │ │   :6379    │          │
+│         │    │  (schemas) │ │ EventBus   │ │ CacheStore │          │
+│         │    └────────────┘ └──────┬─────┘ └────────────┘          │
+│         │                          │                                │
+│         │                  ┌───────▼───────┐                        │
+│         └─────────────────▶│ Realtime Hub  │                        │
+│                            │  Port 8082    │                        │
+│                            │  WebSocket/   │                        │
+│                            │  STOMP        │                        │
+│                            └───────────────┘                        │
+│                                                                     │
+│  Desktop Mode (single JVM):                                         │
+│  ┌──────────────────────────────────────────────────┐               │
+│  │  Desktop Bundle (Port 8085)                      │               │
+│  │  ├── Editor Service components                   │               │
+│  │  │   └── In-Process gRPC client ────┐            │               │
+│  │  ├── TM Service components          │            │               │
+│  │  │   └── In-Process gRPC server ◄───┼────┐       │               │
+│  │  ├── Realtime Hub components         │    │       │               │
+│  │  │   ├── WebSocket/STOMP endpoint    │    │       │               │
+│  │  │   └── In-Process gRPC client ─────┘    │       │               │
+│  │  ├── InMemoryEventBus (async pub/sub)     │       │               │
+│  │  ├── CaffeineCacheStore                   │       │               │
+│  │  └── FileSystemBlobStore                  │       │               │
+│  └────────┬─────────────────────┬─────────────┘       │               │
+│           ▼                     ▼                     │               │
+│  ┌──────────────────┐  ┌──────────────────┐          │               │
+│  │  ~/.catnib-poc/  │  │  ~/.catnib-poc/  │          │               │
+│  │  editor.db       │  │  tm.db           │          │               │
+│  │  (SQLite)        │  │  (SQLite)        │          │               │
+│  └──────────────────┘  └──────────────────┘          │               │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Deployment Profiles
 
-| Profile | Database | Event Bus | Cache | BlobStore | gRPC Transport |
-|---------|----------|-----------|-------|-----------|----------------|
-| `desktop` | SQLite (per-service files) | InMemoryEventBus | Caffeine | FileSystem | In-Process |
-| `saas` | PostgreSQL (per-service schemas) | KafkaEventBus | Redis | S3 | Network (TCP) |
+| Profile | Database | Event Bus | Cache | BlobStore | gRPC Transport | Realtime | Gateway | Security |
+|---------|----------|-----------|-------|-----------|----------------|----------|---------|----------|
+| `desktop` | SQLite (per-service files) | InMemoryEventBus (protobuf) | Caffeine | FileSystem | In-Process | STOMP (bundled) | None | Shared secret (stdin) |
+| `saas` | PostgreSQL (per-service schemas) | KafkaEventBus (protobuf) | Redis | S3 | Network (TCP) | STOMP (8082) | Traefik (80) | JWT (via gateway) |
 
 
 ### Key Design Patterns
@@ -130,12 +148,12 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 1. **Use Case First Architecture** — "Screaming Architecture" where use cases are top-level citizens (one class per use case), keeping controllers thin and domain logic isolated
 2. **Relay Pattern** — Infrastructure adapters (like `TmGrpcClient`) expose functional interfaces (`Function<Request, Response>`) that use cases depend on, enabling testability and providing a seam for cross-cutting concerns (auth propagation, tracing) 
 3. **Specifications Pattern** — Query logic is database-agnostic via Spring Data `JpaSpecificationExecutor`
-4. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants. Profile-switched components: EventBus, CacheStore, BlobStore, gRPC server runner
-5. **Event Bus Abstraction** — `EventBus` interface with `InMemoryEventBus` and `KafkaEventBus`
-6. **Structured Events** — `DomainEvent` record with `eventType`, `aggregateId`, `timestamp`, `payload`
+4. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants. Profile-switched components: EventBus, CacheStore, BlobStore, gRPC server runner, Security config
+5. **Protobuf Event Bus** — Type-safe events using Protocol Buffers instead of `Map<String, Object>`; topics derived from event class names; JSON serialization (now), binary with schema registry (future)
+6. **Security-Context-Driven Multi-Tenancy** — Tenant/user extracted from `SecurityContextHolder` instead of manual ThreadLocal; `SecurityTenantResolver` and `SecurityAuditorAware` read from JWT or `DesktopAuthentication`
 7. **Desktop Flyway Initialization** — `DesktopFlywayInitializer` runs multi-context SQLite migrations before JPA
-8. **Proto-First Contracts** — gRPC services defined in `.proto` files, Java stubs generated in `com.catnib.poc.contracts`
-9. **In-Process gRPC** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` with `directExecutor()` for same-JVM calls. Note: `directExecutor()` runs callbacks on the calling thread (great for tests, beware blocking work). gRPC is internal-only (service-to-service); external traffic uses REST. See [ISSUES.md #25](./ISSUES.md)
+8. **Proto-First Contracts** — gRPC services and events defined in `.proto` files, Java stubs generated in `com.catnib.poc.contracts.{authz,events}`
+9. **In-Process gRPC with Unique Names** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` with `InProcessServerNameProvider` (UUID-suffixed names prevent test context collisions). Note: `directExecutor()` runs callbacks on the calling thread (great for tests, beware blocking work). gRPC is internal-only (service-to-service); external traffic uses REST.
 10. **Global Exception Handling** — `GlobalExceptionHandler` provides consistent `ErrorResponse` format
 11. **Type-Safe API Clients** — Orval generates React Query hooks from OpenAPI specifications
 12. **Composed Annotations** — Reduce boilerplate with purpose-specific annotations like `@ProjectRestController` (combines `@RestController`, `@RequestMapping`, `@Tag`)
@@ -149,7 +167,11 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations. Both PostgreSQL (`omni_regex`) and SQLite (`sqlean`) use PCRE2 for consistent regex behavior.
 21. **Database-Side Regex Validation** — Invalid regex patterns are caught at the database layer and returned as HTTP 400 with `INVALID_REGEX` error code via `InvalidRegexException`
 22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, HTTP URLs via BlobController) implementations
-23. **Singleton Container Pattern** — Testcontainers PostgreSQL containers are started once static and shared across test classes (via `AbstractEditorPostgresTest`) for faster integration tests
+23. **Singleton Container Pattern** — Testcontainers PostgreSQL containers are started once static and shared across test classes (via `SharedPostgresContainer`) for faster integration tests
+24. **WebSocket Hub Architecture** — Dedicated `realtime-hub` service terminates WebSocket connections, authorizes subscriptions via gRPC, and fans out Kafka/InMemory events to subscribed clients
+25. **Module-Prefixed Bean Names** — `ModulePrefixedBeanNameGenerator` automatically prevents bean name collisions when desktop bundle aggregates multiple modules
+26. **Sealed WebSocket Messages** — `RealtimeMessage` interface with sealed subtypes provides type-safe WebSocket messaging; Jackson `@JsonTypeInfo` enables discriminated unions in TypeScript
+27. **Desktop Secret Negotiation** — Electron/JVM negotiate shared secret via stdin/stdout protocol; prevents environment variable exposure to local processes
 
 ---
 
@@ -184,11 +206,14 @@ proof-of-concept/
 │   │   │   ├── config/
 │   │   │   │   └── CommonInfrastructureAutoConfiguration.java
 │   │   │   ├── event/
-│   │   │   │   ├── DomainEvent.java                 # Event record
-│   │   │   │   ├── EventBus.java                    # Interface
+│   │   │   │   ├── EventBus.java                    # Interface (protobuf Message generic)
+│   │   │   │   ├── EventTopics.java                 # Topic derivation from class names
+│   │   │   │   ├── ResourceTypes.java               # Authorization resource type constants
 │   │   │   │   └── KafkaEventBus.java               # @Conditional(SaasCondition.class)
 │   │   │   ├── grpc/
-│   │   │   │   └── GrpcServerNames.java             # In-process server names
+│   │   │   │   ├── GrpcServerNames.java             # In-process server name constants
+│   │   │   │   ├── GrpcProperties.java              # deadline-default, shutdown-timeout
+│   │   │   │   └── InProcessServerNameProvider.java # UUID-suffixed unique server names
 │   │   │   ├── exception/
 │   │   │   │   ├── ResourceNotFoundException.java   # Generic 404 exception
 │   │   │   │   ├── InvalidLanguageCodeException.java # BCP 47 validation error
@@ -198,14 +223,19 @@ proof-of-concept/
 │   │   │   ├── jpa/
 │   │   │   │   ├── BaseEntity.java                  # Audit + TenantId + Version fields
 │   │   │   │   ├── JpaAuditConfig.java              # @EnableJpaAuditing
-│   │   │   │   ├── MockAuditorAware.java            # Default user for audit fields
-│   │   │   │   └── TenantIdentifierResolver.java    # ThreadLocal tenant resolution
+│   │   │   │   ├── SecurityAuditorAware.java        # Extracts user from SecurityContext
+│   │   │   │   └── SecurityTenantResolver.java      # Extracts tenant from SecurityContext
 │   │   │   ├── pagination/
 │   │   │   │   ├── PageOf.java                      # Offset pagination wrapper
 │   │   │   │   ├── MatchedIndices.java              # Search hit indices
 │   │   │   │   └── SortDirection.java               # ASC/DESC enum
 │   │   │   ├── search/
 │   │   │   │   └── SearchMode.java                  # SUBSTRING_IC, SUBSTRING, REGEX
+│   │   │   ├── security/
+│   │   │   │   ├── DesktopAuthentication.java       # Desktop mode auth token (default tenant/user)
+│   │   │   │   ├── DesktopSecurityFilter.java       # Validates X-Catnib-Desktop-Auth header
+│   │   │   │   ├── DesktopSecurityConfig.java       # @Conditional(DesktopCondition.class)
+│   │   │   │   └── JwtSecurityConfig.java           # @Conditional(SaasCondition.class)
 │   │   │   ├── storage/
 │   │   │   │   ├── BlobStore.java                   # Storage interface
 │   │   │   │   ├── model/                           # Data types
@@ -233,25 +263,26 @@ proof-of-concept/
 │   │   │       └── GlobalErrorResponseOpenApiCustomizer.java  # OpenAPI error examples
 │   │   ├── src/main/resources/META-INF/spring/
 │   │   │   └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
-│   │   └── src/testFixtures/java/com/catnib/poc/common/storage/
-│   │       └── BlobStoreContractTest.java           # Abstract contract test for BlobStore
+│   │   ├── src/testFixtures/java/com/catnib/poc/common/
+│   │   │   ├── storage/
+│   │   │   │   └── BlobStoreContractTest.java       # Abstract contract test for BlobStore
+│   │   │   └── test/
+│   │   │       ├── SecurityTestUtils.java           # Test security context setup utilities
+│   │   │       ├── TestSecurityConfig.java          # Mock JwtDecoder for integration tests
+│   │   │       ├── WithDefaultSecurityContext.java  # Annotation for automatic security setup
+│   │   │       ├── SecurityContextTestExecutionListener.java  # Auto setup/teardown
+│   │   │       └── SharedPostgresContainer.java     # Singleton Testcontainers with custom image
 │   │
 │   ├── contracts/                    # gRPC proto definitions
 │   │   ├── src/main/proto/
-│   │   │   └── tm_hello.proto        # TmHelloService definition
+│   │   │   ├── authorization.proto   # AuthorizationService (generic resource access)
+│   │   │   └── tm_events.proto       # TranslationUnitCreatedEvent and other domain events
 │   │   └── build.gradle              # Protobuf plugin config
 │   │
 │   ├── editor-service/               # Editor service
 │   │   ├── src/main/java/com/catnib/poc/editor/
 │   │   │   ├── EditorServiceApplication.java
 │   │   │   ├── api/rest/
-│   │   │   │   ├── event/
-│   │   │   │   │   ├── EventRestController.java         # Composed annotation
-│   │   │   │   │   ├── GetLastEventController.java
-│   │   │   │   │   └── PublishEventController.java
-│   │   │   │   ├── relaygreeting/
-│   │   │   │   │   ├── RelayGreetingRestController.java # Composed annotation
-│   │   │   │   │   └── RelayGreetingController.java     # /api/grpc/hello
 │   │   │   │   └── project/
 │   │   │   │       ├── ProjectRestController.java       # Composed annotation
 │   │   │   │       ├── CreateProjectController.java
@@ -262,19 +293,13 @@ proof-of-concept/
 │   │   │   │   ├── ProjectRepository.java               # @NoRepositoryBean
 │   │   │   │   └── ProjectSpecifications.java           # Query logic
 │   │   │   ├── dto/
-│   │   │   │   ├── event/
-│   │   │   │   │   ├── LastEventInfo.java
-│   │   │   │   │   └── PublishEventCommand.java
-│   │   │   │   ├── relaygreeting/
-│   │   │   │   │   └── GreetingInfo.java
 │   │   │   │   └── project/
 │   │   │   │       ├── CreateProjectCommand.java
 │   │   │   │       ├── ListProjectsQuery.java
 │   │   │   │       └── ProjectSummary.java
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── grpc/
-│   │   │   │   │   ├── GrpcClientConfig.java            # Profile-aware channel
-│   │   │   │   │   └── TmGrpcClient.java                # Function<HelloRequest, HelloResponse> bean
+│   │   │   │   │   └── TmGrpcClient.java                # Profile-aware channel + shutdown
 │   │   │   │   ├── persistence/
 │   │   │   │   │   ├── postgresql/
 │   │   │   │   │   │   └── PostgresProjectRepository.java
@@ -283,11 +308,6 @@ proof-of-concept/
 │   │   │   │   └── seed/
 │   │   │   │       └── ProjectDataInitializer.java
 │   │   │   └── usecase/
-│   │   │       ├── event/
-│   │   │       │   ├── GetLastEvent.java
-│   │   │       │   └── PublishEvent.java
-│   │   │       ├── relaygreeting/
-│   │   │       │   └── RelayGreeting.java               # Uses Function<HelloRequest, HelloResponse>
 │   │   │       └── project/
 │   │   │           ├── CreateProject.java               # @Transactional use case
 │   │   │           ├── GetProject.java
@@ -326,8 +346,8 @@ proof-of-concept/
 │   │   ├── src/main/java/com/catnib/poc/tm/
 │   │   │   ├── TmServiceApplication.java
 │   │   │   ├── api/
-│   │   │   │   ├── grpc/hello/
-│   │   │   │   │   └── HelloGrpcHandler.java            # gRPC handler
+│   │   │   │   ├── grpc/authz/
+│   │   │   │   │   └── AuthorizationGrpcHandler.java    # gRPC authorization service
 │   │   │   │   └── rest/
 │   │   │   │       ├── tm/
 │   │   │   │       │   ├── TranslationMemoryRestController.java  # Composed annotation
@@ -355,9 +375,9 @@ proof-of-concept/
 │   │   │   │       ├── TranslationUnitSpecifications.java
 │   │   │   │       └── TranslationUnitVariant.java      # @Embeddable
 │   │   │   ├── dto/
-│   │   │   │   ├── hello/
-│   │   │   │   │   ├── HelloQuery.java
-│   │   │   │   │   └── HelloInfo.java
+│   │   │   │   ├── authz/
+│   │   │   │   │   ├── ResourceAccessQuery.java         # Authorization query DTO
+│   │   │   │   │   └── ResourceAccessInfo.java          # Authorization response DTO
 │   │   │   │   ├── tm/
 │   │   │   │   │   ├── CreateTranslationMemoryCommand.java
 │   │   │   │   │   ├── ListTranslationMemoriesQuery.java
@@ -385,8 +405,8 @@ proof-of-concept/
 │   │   │   │       ├── TranslationMemoryDataInitializer.java
 │   │   │   │       └── TranslationUnitDataInitializer.java
 │   │   │   └── usecase/
-│   │   │       ├── hello/
-│   │   │       │   └── RespondToHello.java
+│   │   │       ├── authz/
+│   │   │       │   └── CheckResourceAccess.java         # Authorization logic with @TenantId filtering
 │   │   │       ├── tm/
 │   │   │       │   ├── CreateTranslationMemory.java
 │   │   │       │   ├── GetTranslationMemory.java
@@ -394,7 +414,7 @@ proof-of-concept/
 │   │   │       └── tu/
 │   │   │           ├── ListTranslationUnits.java
 │   │   │           ├── SearchMatchingTranslationUnitIndices.java
-│   │   │           ├── CreateTranslationUnits.java      # Bulk with language validation
+│   │   │           ├── CreateTranslationUnits.java      # Bulk with language validation + event publishing
 │   │   │           ├── UpdateTranslationUnits.java      # Bulk update
 │   │   │           └── DeleteTranslationUnits.java      # Bulk delete
 │   │   └── src/main/resources/
@@ -420,9 +440,30 @@ proof-of-concept/
 │   │               ├── V7__add_tenant_id.sql
 │   │               └── V8__add_version_to_tm_and_tu.sql
 │   │
+│   ├── realtime-hub/                 # WebSocket realtime service
+│   │   ├── src/main/java/com/catnib/poc/realtime/
+│   │   │   ├── RealtimeHubApplication.java
+│   │   │   ├── config/
+│   │   │   │   └── WebSocketConfig.java              # STOMP endpoint configuration
+│   │   │   ├── security/
+│   │   │   │   ├── WebSocketHandshakeInterceptor.java # JWT/Desktop auth validation
+│   │   │   │   ├── AuthorizationChannelInterceptor.java # SUBSCRIBE frame authorization
+│   │   │   │   └── TopicType.java                    # Type-safe topic parsing registry
+│   │   │   ├── infrastructure/grpc/
+│   │   │   │   └── TmGrpcClient.java                 # gRPC client for authz checks
+│   │   │   ├── event/
+│   │   │   │   └── EventBusSubscriber.java           # Kafka/InMemory → WebSocket bridge
+│   │   │   ├── dto/
+│   │   │   │   ├── RealtimeMessage.java              # Sealed interface for WS messages
+│   │   │   │   └── TranslationUnitCreatedMessage.java # Sealed subtype
+│   │   │   └── usecase/
+│   │   │       └── CheckResourceAccess.java          # Cached authorization checks
+│   │   └── src/main/resources/
+│   │       └── application.yml                       # Port 8082, Kafka config, authz cache TTL
+│   │
 │   └── desktop-bundle/               # Combined desktop build
 │       ├── src/main/java/com/catnib/poc/desktop/
-│       │   ├── DesktopBundleApplication.java        # @ComponentScan all modules
+│       │   ├── DesktopBundleApplication.java        # @ComponentScan all modules (editor, tm, realtime)
 │       │   ├── cache/
 │       │   │   └── CaffeineCacheStore.java          # @Conditional(DesktopCondition.class)
 │       │   ├── config/
@@ -430,6 +471,8 @@ proof-of-concept/
 │       │   │   ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/ directory
 │       │   │   ├── DesktopPersistenceConfig.java    # Dual EMF setup (editor + tm)
 │       │   │   ├── DesktopTransactionAttributeSourceConfig.java  # Multi-TM resolution
+│       │   │   ├── DesktopSecretNegotiator.java     # stdin secret protocol (disabled by default)
+│       │   │   ├── ModulePrefixedBeanNameGenerator.java  # Prevents bean name collisions
 │       │   │   ├── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
 │       │   │   ├── FtsFilteringDataSource.java      # Hides FTS tables from Hibernate
 │       │   │   └── SqleanRegexLoader.java           # SQLite regex extension loader
@@ -437,7 +480,8 @@ proof-of-concept/
 │       │   │   └── InMemoryEventBus.java             # @Conditional(DesktopCondition.class)
 │       │   └── storage/
 │       │       ├── FileSystemBlobStore.java          # @Conditional(DesktopCondition.class)
-│       │       └── FileSystemStorageProperties.java
+│       │       ├── FileSystemStorageProperties.java
+│       │       └── BlobController.java               # HTTP endpoint for presigned URL semantics
 │       ├── src/test/java/.../architecture/
 │       │   ├── ModuleDependencyRulesTest.java        # ArchUnit dependency enforcement
 │       │   └── NullSafetyConfigurationTest.java     # JSpecify null-safety validation
@@ -478,7 +522,9 @@ proof-of-concept/
 │       ├── electron-builder.yml      # Packaging config
 │       └── package.json
 │
-├── docker-compose.yml                # PostgreSQL + Kafka + LocalStack
+├── docker-compose.yml                # PostgreSQL + Kafka + LocalStack + Redis + Traefik
+├── traefik/
+│   └── jwt-injection.yml             # Traefik routing + temporary JWT middleware
 ├── BUILD_STEPS.md                    # Build instructions
 ├── ISSUES.md                         # Known issues
 ├── VSCODE_DEBUGGING.md               # VS Code debugging guide
@@ -530,11 +576,12 @@ Centralizing in `contracts` eliminates duplicate declarations in `editor-service
 
 | Module | Purpose |
 |--------|---------|
-| `common-infrastructure` | Shared utilities, JPA config, event bus, exceptions |
-| `contracts` | gRPC proto definitions + generated Java stubs |
-| `editor-service` | Project management, event publishing |
-| `tm-service` | Translation memory storage, gRPC server |
-| `desktop-bundle` | Aggregator for single-JVM desktop deployment |
+| `common-infrastructure` | Shared utilities, JPA config, security, event bus, cache, storage, exceptions |
+| `contracts` | gRPC proto definitions (authz, events) + generated Java stubs |
+| `editor-service` | Project management REST API |
+| `tm-service` | Translation memory storage, gRPC authorization service, event publishing |
+| `realtime-hub` | WebSocket/STOMP endpoint, EventBus → Client fan-out, gRPC authz client |
+| `desktop-bundle` | Aggregator for single-JVM desktop deployment (includes all three services) |
 
 ---
 
@@ -571,10 +618,10 @@ VITE_API_URL=http://localhost:8085 npm run dev
 
 ### Quick Start (SaaS Mode)
 
-SaaS mode runs services separately with PostgreSQL and Kafka.
+SaaS mode runs services separately with PostgreSQL, Kafka, and Traefik gateway.
 
 ```bash
-# 1. Start infrastructure
+# 1. Start infrastructure (PostgreSQL, Kafka, Redis, LocalStack, Traefik)
 cd proof-of-concept
 docker compose up -d
 
@@ -582,16 +629,20 @@ docker compose up -d
 cd backend
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 
-# 3. Run editor service (terminal 2) - connects to TM via gRPC
+# 3. Run Realtime Hub (terminal 2) - connects to TM gRPC, subscribes to Kafka
+./gradlew :realtime-hub:bootRun --args='--spring.profiles.active=saas'
+
+# 4. Run Editor service (terminal 3) - connects to TM via gRPC
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 
-# 4. Run frontend (terminal 3)
+# 5. Run frontend (terminal 4)
 cd ../frontend/web-client
 npm install
 npm run generate:api  # Required: generates gitignored API clients
 npm run dev
 
-# 5. Open http://localhost:5173 in your browser
+# 6. Open http://localhost:5173 in your browser
+#    OR access via Traefik gateway: http://localhost/api/projects
 ```
 
 ### Quick Start (Electron Desktop)
@@ -620,39 +671,45 @@ Shared library providing cross-cutting concerns.
 
 #### EventBus System
 
-The `EventBus` interface provides publish/subscribe messaging with profile-based implementations:
+The `EventBus` interface provides type-safe publish/subscribe messaging using protobuf messages:
 
 ```java
-// Publishing a structured event
-DomainEvent event = DomainEvent.of("ProjectCreated", projectId, 
-    Map.of("name", "Test Project", "createdBy", "user123"));
-eventBus.publish("projects.events", event);
+// Publishing a type-safe protobuf event
+TranslationUnitCreatedEvent event = TranslationUnitCreatedEvent.newBuilder()
+    .setTmId(tmId.toString())
+    .setTuId(tuId.toString())
+    .setSourceLang("en")
+    .setSourceSeg("Hello world")
+    .build();
+eventBus.publish(event);  // Topic derived from class name
 
-// Subscribing to events
-eventBus.subscribe("projects.events", event -> {
-    log.info("Received {}: {}", event.eventType(), event.aggregateId());
+// Subscribing to typed events
+eventBus.subscribe(TranslationUnitCreatedEvent.class, event -> {
+    log.info("TU created: {} in TM {}", event.getTuId(), event.getTmId());
 });
 ```
 
-| Implementation | Profile | Behavior |
-|----------------|---------|----------|
-| `InMemoryEventBus` | desktop | Async delivery via fixed thread pool (4 threads) |
-| `KafkaEventBus` | saas | Async delivery via Kafka topics (JSON serialization) |
+| Implementation | Profile | Serialization | Behavior |
+|----------------|---------|---------------|----------|
+| `InMemoryEventBus` | desktop | N/A (in-process) | Async delivery via fixed thread pool (4 threads) |
+| `KafkaEventBus` | saas | Protobuf → JSON | Async delivery via Kafka topics; binary protobuf in future |
 
-#### DomainEvent Record
+#### Protobuf Events
 
-```java
-public record DomainEvent(
-    String eventType,      // e.g., "ProjectCreated", "SegmentTranslated"
-    String aggregateId,    // ID of the entity that produced the event
-    Instant timestamp,     // When the event occurred
-    Map<String, Object> payload  // Event-specific data
-) {
-    public static DomainEvent of(String eventType, String aggregateId, Map<String, Object> payload) {
-        return new DomainEvent(eventType, aggregateId, Instant.now(), payload);
-    }
+All events are defined as protobuf messages in `contracts/src/main/proto/`:
+
+```protobuf
+// tm_events.proto
+message TranslationUnitCreatedEvent {
+  string tm_id = 1;
+  string tu_id = 2;
+  string source_lang = 3;
+  string source_seg = 4;
+  repeated Variant variants = 5;
 }
 ```
+
+**Topic naming convention**: `EventTopics.topicFor(TranslationUnitCreatedEvent.class)` → `catnib.events.translation-unit-created`
 
 #### Offset-Based Pagination
 
@@ -715,41 +772,49 @@ public Project(String name) { ... }
 Note: Use `@SuppressWarnings("NullAway.Init")` on constructors since Hibernate (not the constructor) sets the `tenantId` field.
 *Note: In this codebase, `@TenantId` is centralized in `BaseEntity`.*
 
-**TenantIdentifierResolver**
+**SecurityTenantResolver**
 
-The `TenantIdentifierResolver` component provides the current tenant to Hibernate:
+The `SecurityTenantResolver` component provides the current tenant to Hibernate by extracting from `SecurityContextHolder`:
 
 ```java
 @Component
-public class TenantIdentifierResolver
+public class SecurityTenantResolver
     implements CurrentTenantIdentifierResolver<UUID>, HibernatePropertiesCustomizer {
     
-  private final ThreadLocal<UUID> currentTenant = 
-      ThreadLocal.withInitial(() -> TenantIds.DEFAULT_TENANT);
-
-  public void setCurrentTenant(UUID tenantId) { currentTenant.set(tenantId); }
-  public void clearCurrentTenant() { currentTenant.remove(); }
-  public UUID getCurrentTenant() { return currentTenant.get(); }
-  
   @Override
-  public UUID resolveCurrentTenantIdentifier() { return currentTenant.get(); }
+  public UUID resolveCurrentTenantIdentifier() {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+      // During schema validation, connection pool init, or data seeding
+      return TenantIds.DEFAULT_TENANT;
+    }
+    return extractTenantId(auth);  // From JWT or DesktopAuthentication
+  }
+  
+  private UUID extractTenantId(Authentication auth) {
+    if (auth instanceof DesktopAuthentication desktopAuth) {
+      return desktopAuth.getTenantId();  // DEFAULT_TENANT
+    }
+    if (auth.getPrincipal() instanceof Jwt jwt) {
+      String tenantId = jwt.getClaimAsString("tenant_id");
+      return UUID.fromString(tenantId);
+    }
+    throw new IllegalStateException("Unsupported authentication type");
+  }
 }
 ```
 
 **Usage Pattern**
 
 ```java
-@Autowired TenantIdentifierResolver tenantResolver;
+// NO manual tenant setup needed - security context is set by filters
 
-// Set current tenant (e.g., from JWT claims in a filter)
-tenantResolver.setCurrentTenant(extractedTenantId);
+// SaaS mode: JwtSecurityConfig extracts tenant from JWT claims
+// Desktop mode: DesktopSecurityFilter sets DesktopAuthentication
 
-// All JPA operations now filter by this tenant automatically
+// All JPA operations automatically filter by current tenant
 List<Project> projects = repository.findAll();  // WHERE tenant_id = ? added
-Project saved = repository.save(new Project(...));  // tenant_id auto-set
-
-// Clear at end of request to prevent leakage
-tenantResolver.clearCurrentTenant();
+Project saved = repository.save(new Project(...));  // tenant_id auto-set from SecurityContext
 ```
 
 **How It Works**
@@ -760,10 +825,10 @@ tenantResolver.clearCurrentTenant();
 
 **Desktop vs SaaS**
 
-| Profile | Tenant Behavior |
-|---------|-----------------|
-| `desktop` | Fixed `TenantIds.DEFAULT_TENANT` (single-tenant mode) |
-| `saas` | Tenant extracted from JWT claims (auth context injection TBD) |
+| Profile | Tenant Behavior | Authentication |
+|---------|-----------------|----------------|
+| `desktop` | Fixed `TenantIds.DEFAULT_TENANT` (single-tenant mode) | `DesktopAuthentication` set by `DesktopSecurityFilter` |
+| `saas` | Extracted from JWT `tenant_id` claim | `JwtAuthenticationToken` set by OAuth2 Resource Server |
 
 **Native SQL Warning**
 
@@ -771,13 +836,13 @@ tenantResolver.clearCurrentTenant();
 
 **Manual Configuration Warning**
 
-If manually creating a `LocalContainerEntityManagerFactoryBean` (e.g., for multi-datasource setups like `DesktopPersistenceConfig`), you must explicitly register the `TenantIdentifierResolver`:
+If manually creating a `LocalContainerEntityManagerFactoryBean` (e.g., for multi-datasource setups like `DesktopPersistenceConfig`), you must explicitly register the `SecurityTenantResolver`:
 
 ```java
 props.put(org.hibernate.cfg.AvailableSettings.MULTI_TENANT_IDENTIFIER_RESOLVER, tenantResolver);
 ```
 
-Spring Boot auto-configuration handles this automatically, but manual manual definition bypasses it.
+Spring Boot auto-configuration handles this automatically, but manual definition bypasses it.
 
 **Database Migrations**
 
@@ -817,10 +882,14 @@ Every transactional entity (`Project`, `TranslationMemory`, `TranslationUnit`) e
 | `updated_at` | `TIMESTAMP` | When the record was last modified |
 | `updated_by_user_id` | `UUID` | User ID of last modifier |
 
-**Mock Auditor Implementation**
+**Security Auditor Implementation**
 
-In Phase 0, we use a `MockAuditorAware` bean (`com.catnib.poc.common.jpa.MockAuditorAware`) that populates user IDs with a hardcoded `UserIds.DEFAULT_USER`.
-> **Note**: This will be replaced by Spring Security integration in Phase 1 to capture the actual logged-in user.
+The `SecurityAuditorAware` bean (`com.catnib.poc.common.jpa.SecurityAuditorAware`) extracts the current user from `SecurityContextHolder`:
+- In **SaaS mode**: Reads `user_id` claim from JWT
+- In **Desktop mode**: Returns `UserIds.DEFAULT_USER` from `DesktopAuthentication`
+- During **schema validation/data seeding**: Returns `UserIds.DEFAULT_USER` (no auth context exists yet)
+
+> **Note**: When real authentication is integrated (authentication proxy + OAuth2/OIDC provider), only the JWT `issuer-uri` configuration needs to change. The auditing infrastructure is already complete.
 
 > [!CAUTION]
 > **Native SQL Bypass**
@@ -1091,33 +1160,35 @@ public class TmGrpcClient {
 }
 ```
 
-#### Event Bus Demo
+#### Event Publishing Example
 
-The editor-service includes event bus endpoints for testing the `EventBus` abstraction:
+Domain services publish type-safe protobuf events when entities are created/updated:
 
 ```java
-// PublishEvent use case - publishes to "poc.eventbus.echo" topic
-public void execute(PublishEventCommand command) {
-    String message = command.message() != null ? command.message() : "";
-    DomainEvent event = DomainEvent.of("EchoEvent", "test", Map.of("message", message));
-    eventBus.publish(TOPIC, event);
-}
-
-// GetLastEvent use case - subscribes and tracks last received event
-@PostConstruct
-void subscribe() {
-    eventBus.subscribe(TOPIC, lastEvent::set);
-}
-
-public LastEventInfo execute() {
-    DomainEvent event = lastEvent.get();
-    return event != null ? LastEventInfo.from(event) : LastEventInfo.empty();
+// CreateTranslationUnits use case - publishes TranslationUnitCreatedEvent
+public List<TranslationUnitSummary> execute(UUID tmId, CreateTranslationUnitsCommand command) {
+    // ... entity creation logic ...
+    List<TranslationUnit> saved = tuRepository.saveAll(units);
+    
+    // Publish protobuf event for each created TU
+    for (TranslationUnit tu : saved) {
+        TranslationUnitCreatedEvent event = TranslationUnitCreatedEvent.newBuilder()
+            .setTmId(tmId.toString())
+            .setTuId(tu.getId().toString())
+            .setSourceLang(tu.getSourceLang())
+            .setSourceSeg(tu.getSourceSeg())
+            .addAllVariants(mapVariants(tu.getVariants()))
+            .build();
+        eventBus.publish(event);  // Topic: catnib.events.translation-unit-created
+    }
+    
+    return saved.stream().map(TranslationUnitSummary::from).toList();
 }
 ```
 
-This demonstrates:
-- **SaaS mode**: Events flow through Kafka (async delivery) 
-- **Desktop mode**: Events use `InMemoryEventBus` (async via thread pool)
+**Event delivery:**
+- **SaaS mode**: Events published to Kafka, consumed by `realtime-hub` for WebSocket fan-out
+- **Desktop mode**: Events delivered in-process to `realtime-hub` subscribers via async executor
 
 #### gRPC Client Configuration
 
@@ -1334,25 +1405,128 @@ public class PostgresTranslationUnitRepository
 }
 ```
 
+### Realtime Hub (`realtime-hub`)
+
+WebSocket service providing real-time event delivery to browser/Electron clients via STOMP protocol.
+
+#### Configuration
+
+| Profile | HTTP Port | WebSocket Endpoint | Authorization | EventBus Source |
+|---------|-----------|-------------------|---------------|-----------------|
+| `saas` | 8082 | `/ws` | gRPC to tm-service | Kafka topics |
+| `desktop` | — (bundled) | `/ws` | In-process gRPC | InMemoryEventBus |
+
+#### Architecture
+
+The realtime hub is a **stateless fan-out service**:
+
+```
+EventBus (Kafka/InMemory)
+     │ Protobuf Events
+     ▼
+EventBusSubscriber
+     │ Convert to Sealed Types
+     ▼
+SimpMessagingTemplate
+     │ STOMP Protocol
+     ▼
+WebSocket Clients (subscribed to /topic/tm/{tmId})
+```
+
+#### WebSocket Message Types
+
+All client messages use sealed `RealtimeMessage` subtypes:
+
+```java
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+@JsonSubTypes({
+    @JsonSubTypes.Type(value = TranslationUnitCreatedMessage.class, name = "TRANSLATION_UNIT_CREATED")
+})
+public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
+    Instant timestamp();
+}
+
+public record TranslationUnitCreatedMessage(
+    Instant timestamp,
+    String tmId,
+    String tuId,
+    String sourceLang,
+    String sourceSeg,
+    List<Variant> variants
+) implements RealtimeMessage {}
+```
+
+#### Subscription Authorization
+
+When a client sends a STOMP `SUBSCRIBE` frame to `/topic/tm/{tmId}`:
+
+1. `AuthorizationChannelInterceptor` intercepts the frame
+2. Parses destination using `TopicType.parse()` → extract resource type + ID
+3. Calls `CheckResourceAccess` use case (cached)
+4. Use case calls tm-service via gRPC: `CanAccessResource(tenant, user, "TRANSLATION_MEMORY", tmId)`
+5. tm-service checks `tmRepository.existsById(tmId)` with `@TenantId` filtering
+6. Result cached for 5 minutes (configurable via `catnib.authz.cache-ttl-seconds`)
+7. Subscription allowed or rejected
+
+**Why gRPC for authz?** Domain services own authorization logic. Hub only orchestrates.
+
+#### Event Fan-Out
+
+The `EventBusSubscriber` bridges EventBus (protobuf) to WebSocket (sealed types):
+
+```java
+@PostConstruct
+public void subscribeToEvents() {
+    eventBus.subscribe(TranslationUnitCreatedEvent.class, this::handleTuCreated);
+}
+
+private void handleTuCreated(TranslationUnitCreatedEvent event) {
+    String topic = "/topic/tm/" + event.getTmId();
+    
+    // Convert protobuf → sealed WebSocket message
+    TranslationUnitCreatedMessage message = new TranslationUnitCreatedMessage(...);
+    
+    // Fan out to all clients subscribed to this TM
+    messagingTemplate.convertAndSend(topic, message);
+}
+```
+
+**No database dependencies**: Hub is stateless. Authorization results cached via `CacheStore` abstraction.
+
 ### Desktop Bundle (`desktop-bundle`)
 
-Combines editor and TM services into a single Spring Boot application for desktop deployment. Provides SQLite databases, in-memory event bus, filesystem blob storage, and Caffeine cache.
+Combines editor, TM, and realtime hub services into a single Spring Boot application for desktop deployment. Provides SQLite databases, in-memory event bus, filesystem blob storage, and Caffeine cache.
 
 #### Component Scanning
 
 ```java
 @SpringBootApplication
-@ComponentScan(basePackages = {
-    "com.catnib.poc.desktop",
-    "com.catnib.poc.common",
-    "com.catnib.poc.editor",
-    "com.catnib.poc.tm"
-}, excludeFilters = @ComponentScan.Filter(
-    type = FilterType.ASSIGNABLE_TYPE, 
-    classes = { EditorServiceApplication.class, TmServiceApplication.class }
-))
+@ComponentScan(
+    nameGenerator = ModulePrefixedBeanNameGenerator.class,  // Prevents bean name collisions
+    basePackages = {
+        "com.catnib.poc.desktop",
+        "com.catnib.poc.common",
+        "com.catnib.poc.editor",
+        "com.catnib.poc.tm",
+        "com.catnib.poc.realtime"  // NEW: Realtime hub components
+    }, 
+    excludeFilters = @ComponentScan.Filter(
+        type = FilterType.ASSIGNABLE_TYPE, 
+        classes = { 
+            EditorServiceApplication.class, 
+            TmServiceApplication.class,
+            RealtimeHubApplication.class  // NEW
+        }
+    ))
 public class DesktopBundleApplication { ... }
 ```
+
+**Module-Prefixed Bean Names**: The `ModulePrefixedBeanNameGenerator` automatically prefixes bean names with their module identifier to prevent collisions when multiple modules define classes with the same name (e.g., both `editor-service` and `realtime-hub` have `TmGrpcClient`).
+
+| Class | Default Name | Prefixed Name |
+|-------|--------------|---------------|
+| `com.catnib.poc.editor.infrastructure.grpc.TmGrpcClient` | `tmGrpcClient` | `editor.tmGrpcClient` |
+| `com.catnib.poc.realtime.infrastructure.grpc.TmGrpcClient` | `tmGrpcClient` | `realtime.tmGrpcClient` |
 
 #### Startup Initialization Order
 
@@ -1906,15 +2080,19 @@ docker compose -f proof-of-concept/docker-compose.yml down
 
 #### Services
 
-| Service | Image | Port | Credentials |
-|---------|-------|------|-------------|
+| Service | Image | Port(s) | Credentials |
+|---------|-------|---------|-------------|
 | PostgreSQL | `postgres:18.1` | 5432 | `catnib` / `secret` |
 | Kafka | `apache/kafka:4.1.1` | 29092 | — |
 | LocalStack | `localstack/localstack:4.6` | 4566 | — |
 | Redis | `redis:8.4.0` | 6379 | — |
+| Traefik | `traefik:3.6` | 80 (gateway), 8090 (dashboard) | — |
 
 > [!NOTE]
 > **LocalStack** provides a local S3 service for SaaS mode testing. The `catnib-blobs` bucket is automatically created on startup via the `localstack-init` service defined in `docker-compose.yml`.
+
+> [!NOTE]
+> **Traefik** routes HTTP/WebSocket requests to backend services with temporary JWT injection. Dashboard available at `http://localhost:8090`. Configuration in `traefik/jwt-injection.yml`.
 
 #### Database Connection
 
@@ -1955,9 +2133,6 @@ curl http://localhost:8085/api/projects
 | `GET` | `/api/projects` | List all projects (offset pagination) |
 | `GET` | `/api/projects/{id}` | Get project by ID |
 | `POST` | `/api/projects` | Create a project |
-| `GET` | `/api/grpc/hello?name=X` | Call TM service via gRPC |
-| `POST` | `/api/events/publish` | Publish event to event bus |
-| `GET` | `/api/events/last` | Get last received event |
 
 ### TM Service Endpoints
 
@@ -1986,6 +2161,37 @@ curl http://localhost:8085/api/projects
 | `POST` | `/api/translation-memories/{tmId}/translation-units/single` | Create one TU |
 | `PATCH` | `/api/translation-memories/{tmId}/translation-units/{tuId}` | Update one TU |
 | `DELETE` | `/api/translation-memories/{tmId}/translation-units/{tuId}` | Delete one TU |
+
+### Realtime Hub WebSocket Endpoints
+
+| Protocol | Endpoint | Description |
+|----------|----------|-------------|
+| `WebSocket` | `/ws` | STOMP over WebSocket connection endpoint |
+
+**STOMP Destinations (Client subscribes to):**
+
+| Destination | Description | Events |
+|-------------|-------------|--------|
+| `/topic/tm/{tmId}` | Translation Memory events | `TRANSLATION_UNIT_CREATED`, `TRANSLATION_UNIT_UPDATED`, `TRANSLATION_UNIT_DELETED` (future) |
+| `/topic/document/{docId}` | Document events (future) | Collaborative editing, cursor positions, etc. |
+
+**Authorization:** All subscriptions are authorized via gRPC call to the owning service (e.g., tm-service for TMs). Results cached for 5 minutes (configurable).
+
+**Message Format:**
+
+```json
+{
+  "type": "TRANSLATION_UNIT_CREATED",
+  "timestamp": "2026-01-13T12:34:56Z",
+  "tmId": "abc-123",
+  "tuId": "def-456",
+  "sourceLang": "en",
+  "sourceSeg": "Hello world",
+  "variants": [
+    {"targetLang": "ja", "targetSeg": "こんにちは世界"}
+  ]
+}
+```
 
 ### Pagination Query Parameters
 
@@ -2031,24 +2237,45 @@ When creating TranslationUnits:
 - `sourceLang` must match the parent TM's `sourceLang`
 - Each variant's `targetLang` must be in the parent TM's `targetLangs`
 
-### gRPC Services
+### gRPC Services (Internal Only)
 
 ```protobuf
+// authorization.proto
 syntax = "proto3";
-package catnib.tm.v1;
+package catnib.authz.v1;
 
-service TmHelloService {
-  rpc SayHello(HelloRequest) returns (HelloResponse);
+service AuthorizationService {
+  rpc CanAccessResource(ResourceAccessRequest) returns (AccessResponse);
 }
 
-message HelloRequest {
-  string name = 1;
+message ResourceAccessRequest {
+  string tenant_id = 1;
+  string user_id = 2;
+  string resource_type = 3;  // "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  string resource_id = 4;
 }
 
-message HelloResponse {
-  string message = 1;
+message AccessResponse {
+  bool allowed = 1;
+  string reason = 2;
 }
 ```
+
+```protobuf
+// tm_events.proto
+syntax = "proto3";
+package catnib.events.v1;
+
+message TranslationUnitCreatedEvent {
+  string tm_id = 1;
+  string tu_id = 2;
+  string source_lang = 3;
+  string source_seg = 4;
+  repeated Variant variants = 5;
+}
+```
+
+**Note**: gRPC is for internal service-to-service communication only. External clients use REST APIs and WebSocket subscriptions.
 
 ### OpenAPI / Swagger
 
@@ -2056,7 +2283,10 @@ message HelloResponse {
 |---------|--------------|------------|
 | Editor (SaaS) | http://localhost:8080/v3/api-docs | http://localhost:8080/swagger-ui.html |
 | TM (SaaS) | http://localhost:8081/v3/api-docs | http://localhost:8081/swagger-ui.html |
+| Realtime Hub (SaaS) | http://localhost:8082/v3/api-docs | http://localhost:8082/swagger-ui.html |
 | Desktop Bundle | http://localhost:8085/v3/api-docs | http://localhost:8085/swagger-ui.html |
+
+**Note**: Realtime Hub's primary API is WebSocket/STOMP (not REST). AsyncAPI documentation will be added when Springwolf supports Spring Boot 4.
 
 ---
 
@@ -2241,17 +2471,30 @@ curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?se
 # Search-matches (get indices of matching rows)
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=world&searchMode=REGEX"
 # → {"indices":[2,7,15],"total":100}
+```
 
-# gRPC via REST bridge
-curl "http://localhost:8085/api/grpc/hello?name=test"
-# → {"message":"Hello from TM: test"}
+**WebSocket Connection (via STOMP.js):**
 
-# Event bus test
-curl -X POST http://localhost:8085/api/events/publish \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"hello"}'
-curl http://localhost:8085/api/events/last
-# → {"eventType":"EchoEvent","aggregateId":"test","payload":{"message":"hello"},...}
+```javascript
+import { Client } from '@stomp/stompjs';
+
+const client = new Client({
+    brokerURL: 'ws://localhost:8085/ws',  // or 'ws://localhost:8082/ws' in SaaS mode
+    connectHeaders: {
+        // Desktop mode: shared secret (when negotiation enabled)
+        'X-Catnib-Desktop-Auth': sharedSecret,
+        // SaaS mode: JWT (injected by Traefik)
+        'Authorization': 'Bearer <token>'
+    },
+    onConnect: () => {
+        // Subscribe to TM events
+        client.subscribe('/topic/tm/abc-123', message => {
+            const event = JSON.parse(message.body);
+            console.log('Received:', event.type, event);
+        });
+    }
+});
+client.activate();
 ```
 
 ---
@@ -2289,7 +2532,31 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 ```
 
-**Desktop mode:** Check logs for `In-process gRPC server started with name: tm-service`
+**Desktop mode:** Check logs for `In-process gRPC server started with name: tm-service-<uuid>`
+
+#### "WebSocket connection refused"
+
+**Desktop mode:**
+- Ensure desktop bundle is running on port 8085
+- Check health endpoint: `curl http://localhost:8085/actuator/health`
+- WebSocket available at `ws://localhost:8085/ws`
+
+**SaaS mode:**
+- Ensure realtime-hub is running on port 8082
+- Check health endpoint: `curl http://localhost:8082/actuator/health`
+- WebSocket available at `ws://localhost:8082/ws` (or via Traefik at `ws://localhost/ws`)
+- Check Traefik routing: `docker compose logs traefik`
+
+#### "Unauthorized (401) from WebSocket"
+
+**Desktop mode:**
+- If secret negotiation is enabled, ensure frontend includes `X-Catnib-Desktop-Auth` header in STOMP `connectHeaders`
+- If disabled (default), no auth required
+
+**SaaS mode:**
+- Ensure `Authorization: Bearer <token>` header included in WebSocket handshake
+- Check Traefik JWT injection middleware: `curl -I http://localhost/api/projects`
+- Verify JWT contains required claims: `tenant_id`, `user_id`
 
 #### "Invalid regex pattern" (HTTP 400)
 
