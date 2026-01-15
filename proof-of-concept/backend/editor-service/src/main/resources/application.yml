@@ -40,7 +40,7 @@ spring:
       required: false
 
 server:
-  port: 8080
+  port: 8083
 
 tm:
   grpc:
