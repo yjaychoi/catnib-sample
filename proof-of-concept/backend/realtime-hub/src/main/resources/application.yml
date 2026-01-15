@@ -6,6 +6,13 @@ spring:
       enabled: true
   profiles:
     active: saas
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration
+      - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+      - org.springframework.boot.data.jpa.autoconfigure.JpaRepositoriesAutoConfiguration
   kafka:
     bootstrap-servers: localhost:29092
     consumer:
@@ -34,3 +41,10 @@ catnib:
   grpc:
     deadline-default: 5s
     shutdown-timeout: 5s
+  storage:
+    s3:
+      # Realtime-hub doesn't use S3 storage, but S3ClientConfig is loaded in SaaS mode
+      # Provide minimal config to satisfy bean creation
+      bucket-name: unused
+      endpoint: http://localhost:4566
+      region: us-east-1

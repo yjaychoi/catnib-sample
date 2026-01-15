@@ -6,6 +6,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -31,6 +32,7 @@ public class JwtSecurityConfig {
    * validates JWTs signed with a static secret key matching the Traefik-injected token.
    */
   @Bean
+  @Primary
   public JwtDecoder jwtDecoder() {
     // Temporary secret key for local development (matches Traefik jwt-injection.yml)
     String secret = "temporary-signature-for-local-development-only-do-not-use-in-production";
