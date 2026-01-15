@@ -49,17 +49,7 @@ public class JwtSecurityConfig {
             auth ->
                 auth.requestMatchers("/actuator/health", "/actuator/info")
                     .permitAll()
-                    .requestMatchers(
-                        "/v3/api-docs/**",
-                        "/swagger-ui/**",
-                        "/swagger-ui.html",
-                        // Traefik routes with service prefixes (stripped before reaching service)
-                        "/editor/v3/api-docs/**",
-                        "/editor/swagger-ui/**",
-                        "/tm/v3/api-docs/**",
-                        "/tm/swagger-ui/**",
-                        "/realtime/v3/api-docs/**",
-                        "/realtime/swagger-ui/**")
+                    .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                     .permitAll()
                     .anyRequest()
                     .authenticated())
