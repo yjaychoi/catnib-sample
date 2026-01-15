@@ -71,9 +71,9 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     // Parse the topic using type-safe registry
     Optional<TopicType.TopicInfo> topicInfo = TopicType.parse(destination);
     if (topicInfo.isEmpty()) {
-      // Unknown topic pattern - allow (might be a general broadcast topic)
-      log.debug("Non-resource topic subscription: {}", destination);
-      return message;
+      // Unknown topic pattern - reject for security
+      log.warn("Rejected SUBSCRIBE to unknown topic pattern: {}", destination);
+      return null;
     }
 
     String resourceType = topicInfo.get().type().resourceType();
