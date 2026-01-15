@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-01-13  
+**Last Updated:** 2026-01-16  
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -618,7 +618,7 @@ if (repository.count() == 0) {
 
 ### 24. **Temporary JWT in Traefik Uses Weak Signature**
 
-**Location:** `traefik/jwt-injection.yml`
+**Location:** `traefik/local-dev.yml`
 
 **Issue:** The hardcoded JWT uses "temporary-signature" which won't validate against any real JWKS endpoint. `JwtSecurityConfig` accepts this because no `issuer-uri` is configured yet.
 

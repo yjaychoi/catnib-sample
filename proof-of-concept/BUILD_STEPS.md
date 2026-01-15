@@ -153,7 +153,7 @@ cd proof-of-concept/backend
 
 | Service | HTTP Port | gRPC Port | WebSocket | Database Schema |
 |---------|-----------|-----------|-----------|-----------------|
-| Editor Service | 8080 | — | — | `catnib_editor` |
+| Editor Service | 8083 | — | — | `catnib_editor` |
 | TM Service | 8081 | 50051 | — | `catnib_tm` |
 | Realtime Hub | 8082 | — | /ws | None (stateless) |
 
@@ -165,7 +165,7 @@ cd proof-of-concept/backend
 
 ---
 
-## Infrastructure (PostgreSQL + Kafka + LocalStack + Redis)
+## Infrastructure (PostgreSQL + Kafka + LocalStack + Redis + Traefik)
 
 Required for SaaS mode only. Desktop mode uses embedded SQLite, in-memory event bus, filesystem storage, and Caffeine cache.
 
@@ -183,7 +183,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 | Kafka | localhost | 29092 | — |
 | LocalStack (S3) | localhost | 4566 | — |
 | Redis | localhost | 6379 | — |
-| Traefik | localhost | 80 (gateway), 8090 (dashboard) | — |
+| Traefik | localhost | 8888 (gateway), 8090 (dashboard) | — |
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
 
@@ -200,7 +200,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 > **Note:** The `catnib-blobs` S3 bucket is automatically created on startup via the `localstack-init` service in `docker-compose.yml`.
 
-> **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/jwt-injection.yml`.
+> **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/local-dev.yml`.
 
 ### View Logs
 
@@ -258,7 +258,7 @@ Before running the frontend, generate TypeScript API clients from backend OpenAP
 
 **For SaaS Mode:**
 ```bash
-# Ensure backend services are running: Editor (8080) + TM (8081)
+# Ensure backend services (Editor 8083, TM 8081, Hub 8082) AND Traefik (8888) are running
 cd proof-of-concept/frontend/web-client
 npm install
 npm run generate:api
@@ -274,7 +274,7 @@ VITE_API_URL=http://localhost:8085 npm run generate:api
 
 This generates React Query hooks in `src/api/generated/`:
 - `desktop-bundle.ts` (if running in desktop mode)
-- `editor-service.ts` + `tm-service.ts` (if running in SaaS mode)
+- `editor-service.ts` + `tm-service.ts` + `realtime-service.ts` (if running in SaaS mode)
 - `index-desktop.ts` / `index-saas.ts` (entry points)
 
 ### Step 2: Run Web Client (Vite Dev Server)
@@ -297,9 +297,12 @@ if (apiUrl) {
   // Desktop mode: route all /api to single backend
   proxyConfig["/api"] = { target: apiUrl, changeOrigin: true };
 } else {
-  // SaaS mode: simulate API gateway routing
-  proxyConfig["/api/translation-memories"] = { target: tmUrl, changeOrigin: true };
-  proxyConfig["/api"] = { target: editorUrl, changeOrigin: true };
+  // SaaS mode: route API requests through Traefik gateway
+  const traefik = process.env.VITE_TRAEFIK_URL || "http://localhost:8888";
+  proxyConfig["/api"] = { target: traefik, changeOrigin: true };
+  proxyConfig["/editor"] = { target: traefik, changeOrigin: true };
+  proxyConfig["/tm"] = { target: traefik, changeOrigin: true };
+  proxyConfig["/realtime"] = { target: traefik, changeOrigin: true };
 }
 ```
 
@@ -408,27 +411,35 @@ curl http://localhost:8085/v3/api-docs
 **SaaS Mode - Via Traefik Gateway:**
 
 ```bash
-# Note: Traefik injects Authorization header automatically via inject-default-jwt middleware
+# Note: Traefik injects Authorization header automatically via inject-default-jwt middleware (traefik/local-dev.yml)
 # Services receive requests with JWT containing tenant_id and user_id claims
 
 # Projects via gateway
-curl http://localhost/api/projects
-# → Traefik routes to editor-service:8080
+curl http://localhost:8888/api/projects
+# → Traefik routes to editor-service:8083
 
 # Translation Memories via gateway
-curl http://localhost/api/translation-memories
+curl http://localhost:8888/api/translation-memories
 # → Traefik routes to tm-service:8081
 
-# Health check via gateway (traverse path)
-curl http://localhost/api/projects/../actuator/health
-# → Works because Traefik passes original path to service
+# Swagger UI via gateway (service-specific prefixes)
+open http://localhost:8888/editor/swagger-ui/index.html
+open http://localhost:8888/tm/swagger-ui/index.html
+open http://localhost:8888/realtime/swagger-ui/index.html
 
 # Traefik dashboard
 open http://localhost:8090
 # → View routers, middlewares, services
 ```
 
-**WebSocket Connection Test:**
+**WebSocket Connection Test (Frontend UI):**
+
+The `App.tsx` component includes an integration test UI.
+1. Subscribe to a TM in the list.
+2. Click "Create Test Translation Unit".
+3. Verify that the "Received Events" log shows the `TranslationUnitCreatedEvent`.
+
+**WebSocket Connection Test (CLI):**
 
 ```bash
 # Install wscat for CLI WebSocket testing
@@ -436,8 +447,8 @@ npm install -g wscat
 
 # Connect to desktop bundle
 wscat -c ws://localhost:8085/ws --headers="X-Catnib-Desktop-Auth: dev-mode"
-# Or SaaS via Traefik
-wscat -c ws://localhost/ws
+# Or SaaS via Traefik (Realtime Hub)
+wscat -c ws://localhost:8888/realtime/ws
 
 # Send CONNECT frame, then SUBSCRIBE frame
 # See realtime events when TranslationUnits are created
@@ -453,11 +464,12 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 
 | Task | Description |
 |------|-------------|
-| `PoC: Start Infrastructure` | Start infrastructure containers (Postgres, Kafka, LocalStack, Redis) |
+| `PoC: Start Infrastructure` | Start infrastructure containers (Postgres, Kafka, LocalStack, Redis, Traefik) |
 | `PoC: Docker Logs (Postgres)` | Tail PostgreSQL logs |
 | `PoC: Docker Logs (Kafka)` | Tail Kafka logs |
 | `PoC: Docker Logs (LocalStack)` | Tail LocalStack logs |
 | `PoC: Docker Logs (Redis)` | Tail Redis logs |
+| `PoC: Docker Logs (Traefik)` | Tail Traefik logs |
 
 ### Backend Build Tasks
 
@@ -465,6 +477,7 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 |------|-------------|
 | `PoC: Build Editor Service` | Compile editor-service classes |
 | `PoC: Build TM Service` | Compile tm-service classes |
+| `PoC: Build Realtime Hub` | Compile realtime-hub classes |
 | `PoC: Build Desktop Bundle` | Compile desktop-bundle classes |
 
 ### Frontend Tasks
@@ -583,10 +596,11 @@ docker compose logs traefik
 ```
 
 Check routing configuration:
-1. Verify `traefik/jwt-injection.yml` exists and is mounted
+
+1. Verify `traefik/local-dev.yml` exists and is mounted
 2. Check Traefik dashboard: http://localhost:8090
-3. Ensure services are running on expected ports (8080, 8081, 8082)
-4. Test direct service access first: `curl http://localhost:8080/api/projects`
+3. Ensure services are running on expected ports (8083, 8081, 8082)
+4. Test direct service access first: `curl http://localhost:8083/api/projects`
 
 ### "WebSocket connection fails"
 
@@ -597,7 +611,7 @@ Check routing configuration:
 
 **SaaS mode:**
 - Ensure realtime-hub is running: `curl http://localhost:8082/actuator/health`
-- WebSocket via Traefik: `ws://localhost/ws`
+- WebSocket via Traefik: `ws://localhost:8888/realtime/ws`
 - WebSocket direct to hub: `ws://localhost:8082/ws`
 - Check Traefik logs for WebSocket upgrade handling
 
@@ -634,12 +648,18 @@ Language codes must be valid BCP 47 `language` or `language-region` format:
 - Valid: `en`, `en-US`, `ko-KR`, `zh-CN`
 - Invalid: `english`, `en_US`, `en-Latn-US`
 
+### "Realtime Hub startup fails" (JPA/Hibernate errors)
+
+Realtime Hub is stateless and does not use a database. Ensure `catnib.jpa.enabled: false` is set in `application.yml` to disable JPA autoconfiguration and auditing.
+
 ### "Orval generation failed"
 
 1. Ensure backend services are running and accessible
-2. Check OpenAPI endpoint: http://localhost:8085/v3/api-docs (desktop) or http://localhost:8080/v3/api-docs (SaaS)
-3. Verify `orval.config.ts` has correct logic for `VITE_API_URL`
-4. Check that `springdoc-openapi-starter-webmvc-ui` dependency is present
+2. Check OpenAPI endpoint:
+   - Desktop: http://localhost:8085/v3/api-docs
+   - SaaS: http://localhost:8888/editor/v3/api-docs (via Traefik)
+3. Verify `orval.config.ts` matches running mode (Desktop vs SaaS)
+4. In SaaS mode, ensure Traefik is running on port 8888 and routing to services
 
 ### "Failed to fetch" or CORS errors (Frontend)
 

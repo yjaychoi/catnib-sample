@@ -92,7 +92,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 │  SaaS Mode (separate JVMs):                                          │
 │  ┌────────────┐   ┌──────────────────┐    ┌──────────────────┐      │
 │  │  Traefik   │──▶│  Editor Service  │───▶│   TM Service     │      │
-│  │  :80       │   │  Port 8080       │gRPC│   Port 8081      │      │
+│  │  :8888     │   │  Port 8083       │gRPC│   Port 8081      │      │
 │  │  (Gateway) │   │  REST API        │    │   gRPC :50051    │      │
 │  └──────┬─────┘   └────────┬─────────┘    └────────┬─────────┘      │
 │         │                  │                       │                │
@@ -140,7 +140,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 | Profile | Database | Event Bus | Cache | BlobStore | gRPC Transport | Realtime | Gateway | Security |
 |---------|----------|-----------|-------|-----------|----------------|----------|---------|----------|
 | `desktop` | SQLite (per-service files) | InMemoryEventBus (protobuf) | Caffeine | FileSystem | In-Process | STOMP (bundled) | None | Shared secret (stdin) |
-| `saas` | PostgreSQL (per-service schemas) | KafkaEventBus (protobuf) | Redis | S3 | Network (TCP) | STOMP (8082) | Traefik (80) | JWT (via gateway) |
+| `saas` | PostgreSQL (per-service schemas) | KafkaEventBus (protobuf) | Redis | S3 | Network (TCP) | STOMP (8082) | Traefik (8888) | JWT (via gateway) |
 
 
 ### Key Design Patterns
@@ -502,6 +502,7 @@ proof-of-concept/
 │   │   │   │   ├── desktop-bundle.ts # Generated for desktop mode
 │   │   │   │   ├── editor-service.ts # Generated for SaaS mode
 │   │   │   │   ├── tm-service.ts     # Generated for SaaS mode
+│   │   │   │   ├── realtime-service.ts # Generated for SaaS mode
 │   │   │   │   ├── index.ts          # Default export (SaaS)
 │   │   │   │   ├── index-saas.ts     # SaaS exports
 │   │   │   │   └── index-desktop.ts  # Desktop exports
@@ -524,7 +525,7 @@ proof-of-concept/
 │
 ├── docker-compose.yml                # PostgreSQL + Kafka + LocalStack + Redis + Traefik
 ├── traefik/
-│   └── jwt-injection.yml             # Traefik routing + temporary JWT middleware
+│   └── local-dev.yml                 # Traefik routing, OpenAPI paths, and JWT injection
 ├── BUILD_STEPS.md                    # Build instructions
 ├── ISSUES.md                         # Known issues
 ├── VSCODE_DEBUGGING.md               # VS Code debugging guide
@@ -638,11 +639,11 @@ cd backend
 # 5. Run frontend (terminal 4)
 cd ../frontend/web-client
 npm install
-npm run generate:api  # Required: generates gitignored API clients
+npm run generate:api  # Required: generates gitignored API clients from Traefik
 npm run dev
 
 # 6. Open http://localhost:5173 in your browser
-#    OR access via Traefik gateway: http://localhost/api/projects
+#    OR access via Traefik gateway: http://localhost:8888/api/projects
 ```
 
 ### Quick Start (Electron Desktop)
@@ -889,11 +890,27 @@ The `SecurityAuditorAware` bean (`com.catnib.poc.common.jpa.SecurityAuditorAware
 - In **Desktop mode**: Returns `UserIds.DEFAULT_USER` from `DesktopAuthentication`
 - During **schema validation/data seeding**: Returns `UserIds.DEFAULT_USER` (no auth context exists yet)
 
+**JPA Auditing Configuration**
+
+The `JpaAuditConfig` class uses property-based conditional activation to avoid issues with services that don't have JPA:
+
+```java
+@Configuration
+@ConditionalOnProperty(name = "catnib.jpa.enabled", havingValue = "true", matchIfMissing = true)
+@EnableJpaAuditing(auditorAwareRef = "auditorAware")
+class JpaAuditConfig {
+  // AuditorAware bean is provided by SecurityAuditorAware
+}
+```
+
+- **Services with persistence** (editor-service, tm-service, desktop-bundle): JPA auditing enabled by default (`matchIfMissing = true`)
+- **Realtime-hub** (no JPA): Explicitly disables auditing via `catnib.jpa.enabled: false` in application.yml
+
 > **Note**: When real authentication is integrated (authentication proxy + OAuth2/OIDC provider), only the JWT `issuer-uri` configuration needs to change. The auditing infrastructure is already complete.
 
 > [!CAUTION]
 > **Native SQL Bypass**
-> 
+>
 > Similar to multi-tenancy, raw SQL queries executed via `JdbcTemplate` **bypass** JPA Auditing. If you manually update records using SQL, you MUST manually update the `updated_at` and `updated_by_user_id` columns in your query.
 ### Optimistic Locking
 
@@ -1073,7 +1090,7 @@ The main application service managing projects and coordinating with TM service.
 
 | Profile | Port | Database | Flyway Location |
 |---------|------|----------|-----------------|
-| `saas` | 8080 | PostgreSQL (`catnib_editor` schema) | `db/migration/postgresql/editor` |
+| `saas` | 8083 | PostgreSQL (`catnib_editor` schema) | `db/migration/postgresql/editor` |
 | `desktop` | — | Via desktop-bundle | `db/migration/sqlite/editor` |
 
 #### Domain Model
@@ -1492,6 +1509,9 @@ private void handleTuCreated(TranslationUnitCreatedEvent event) {
 ```
 
 **No database dependencies**: Hub is stateless. Authorization results cached via `CacheStore` abstraction.
+
+**Stateless Configuration**:
+Since `realtime-hub` has no JPA entities, JPA auditing is explicitly disabled in `application.yml` (`catnib.jpa.enabled: false`) to prevent startup failures. The `JpaAuditConfig` uses `@ConditionalOnProperty` to skip configuration in this service.
 
 ### Desktop Bundle (`desktop-bundle`)
 
@@ -1966,6 +1986,7 @@ React 19 + TypeScript SPA built with Vite 7.
 | Orval | 6.31.x | OpenAPI → TypeScript codegen |
 | React Query | 5.x | Data fetching & caching |
 | Axios | 1.x | HTTP client for Orval |
+| @stomp/stompjs | 7.x | WebSocket/STOMP client for real-time events |
 
 #### Vite Alias for Mode Switching
 
@@ -1999,23 +2020,85 @@ resolve: {
 | `npm run generate:api` | Generate TypeScript clients from OpenAPI |
 
 > [!NOTE]
-> **Generated files are gitignored.** The files `desktop-bundle.ts`, `editor-service.ts`, and `tm-service.ts` are not committed to Git. They are automatically generated by VS Code Full Stack launches, or manually via `npm run generate:api`.
+> **Generated files are gitignored.** The files `desktop-bundle.ts`, `editor-service.ts`, `tm-service.ts`, and `realtime-service.ts` are not committed to Git. They are automatically generated by VS Code Full Stack launches, or manually via `npm run generate:api`.
+
+#### Orval Configuration
+
+The Orval configuration fetches OpenAPI specs differently based on deployment mode:
+
+**Desktop Mode:**
+```typescript
+// VITE_API_URL is set (e.g., http://localhost:8085)
+{
+  desktopBundle: {
+    input: `${apiUrl}/v3/api-docs`,
+    output: {
+      target: "./src/api/generated/desktop-bundle.ts",
+      client: "react-query",
+    },
+  },
+}
+```
+
+**SaaS Mode:**
+```typescript
+// VITE_API_URL is not set - fetch through Traefik gateway
+{
+  editorService: {
+    input: "http://localhost:8888/editor/v3/api-docs",
+    output: {
+      target: "./src/api/generated/editor-service.ts",
+      client: "react-query",
+    },
+  },
+  tmService: {
+    input: "http://localhost:8888/tm/v3/api-docs",
+    output: {
+      target: "./src/api/generated/tm-service.ts",
+      client: "react-query",
+    },
+  },
+  realtimeService: {
+    input: "http://localhost:8888/realtime/v3/api-docs",
+    output: {
+      target: "./src/api/generated/realtime-service.ts",
+      client: "react-query",
+    },
+  },
+}
+```
+
+> [!IMPORTANT]
+> **SaaS mode fetches specs through Traefik gateway** to ensure consistency with production routing and avoid CORS issues. The frontend never directly accesses individual service ports (8081, 8082, 8083) - all requests go through Traefik on port 8888.
 
 #### Usage in Components
 
 ```tsx
 import {
   useGetProjects,
-  useGetGrpcHello,
   useGetTranslationMemories,
-  usePublishEvent,
+  useCreateTranslationUnits,
 } from './api/generated';
+import { Client } from '@stomp/stompjs';
 
 function App() {
-  const { data: projects, isLoading } = useGetProjects();
+  const { data: projects } = useGetProjects();
   const { data: tms } = useGetTranslationMemories();
-  const { data: grpc } = useGetGrpcHello({ name: "Vite" });
-  const publishEvent = usePublishEvent();
+  const createUnits = useCreateTranslationUnits();
+
+  // WebSocket/STOMP connection for real-time events
+  const client = new Client({
+    brokerURL: isDesktopMode
+      ? 'ws://localhost:8085/ws'
+      : 'ws://localhost:8888/realtime/ws',
+    onConnect: () => {
+      client.subscribe('/topic/tm/{tmId}', (message) => {
+        const event = JSON.parse(message.body);
+        console.log('Received:', event.type, event);
+      });
+    },
+  });
+  client.activate();
   // ...
 }
 ```
@@ -2086,13 +2169,19 @@ docker compose -f proof-of-concept/docker-compose.yml down
 | Kafka | `apache/kafka:4.1.1` | 29092 | — |
 | LocalStack | `localstack/localstack:4.6` | 4566 | — |
 | Redis | `redis:8.4.0` | 6379 | — |
-| Traefik | `traefik:3.6` | 80 (gateway), 8090 (dashboard) | — |
+| Traefik | `traefik:3.6` | 8888 (gateway), 8090 (dashboard) | — |
 
 > [!NOTE]
 > **LocalStack** provides a local S3 service for SaaS mode testing. The `catnib-blobs` bucket is automatically created on startup via the `localstack-init` service defined in `docker-compose.yml`.
 
 > [!NOTE]
-> **Traefik** routes HTTP/WebSocket requests to backend services with temporary JWT injection. Dashboard available at `http://localhost:8090`. Configuration in `traefik/jwt-injection.yml`.
+> **Traefik** routes HTTP/WebSocket requests to backend services with temporary JWT injection. Dashboard available at `http://localhost:8090`. Configuration in `traefik/local-dev.yml`.
+>
+> **Service-specific prefixes for OpenAPI/Swagger:**
+> - Traefik routes OpenAPI and Swagger UI paths with service prefixes (e.g., `/editor/v3/api-docs`, `/tm/swagger-ui`)
+> - StripPrefix middleware removes the prefix before forwarding to backend services
+> - This allows the frontend to fetch specs through the gateway without CORS issues
+> - Services remain unaware of prefixes (Spring Security only needs to whitelist the standard unprefixed paths)
 
 #### Database Connection
 
@@ -2164,9 +2253,9 @@ curl http://localhost:8085/api/projects
 
 ### Realtime Hub WebSocket Endpoints
 
-| Protocol | Endpoint | Description |
-|----------|----------|-------------|
-| `WebSocket` | `/ws` | STOMP over WebSocket connection endpoint |
+| Protocol | Endpoint (Desktop) | Endpoint (SaaS) | Description |
+|----------|-------------------|-----------------|-------------|
+| `WebSocket` | `ws://localhost:8085/ws` | `ws://localhost:8888/realtime/ws` | STOMP over WebSocket connection endpoint |
 
 **STOMP Destinations (Client subscribes to):**
 
@@ -2175,7 +2264,19 @@ curl http://localhost:8085/api/projects
 | `/topic/tm/{tmId}` | Translation Memory events | `TRANSLATION_UNIT_CREATED`, `TRANSLATION_UNIT_UPDATED`, `TRANSLATION_UNIT_DELETED` (future) |
 | `/topic/document/{docId}` | Document events (future) | Collaborative editing, cursor positions, etc. |
 
-**Authorization:** All subscriptions are authorized via gRPC call to the owning service (e.g., tm-service for TMs). Results cached for 5 minutes (configurable).
+**Authorization:**
+- All subscriptions are authorized via gRPC call to the owning service (e.g., tm-service for TMs)
+- Results cached for 5 minutes (configurable via `catnib.authz.cache-ttl-seconds`)
+- **Unknown topic patterns are rejected** for security - only registered topic types are allowed
+
+**Desktop vs SaaS Mode:**
+
+| Aspect | Desktop Mode | SaaS Mode |
+|--------|-------------|-----------|
+| WebSocket URL | `ws://localhost:8085/ws` | `ws://localhost:8888/realtime/ws` (via Traefik) |
+| Authentication | Shared secret (if enabled) | JWT from Traefik |
+| Event Bus | InMemoryEventBus | Kafka |
+| Realtime Hub | Bundled in desktop-bundle | Separate service on port 8082 |
 
 **Message Format:**
 
@@ -2279,12 +2380,25 @@ message TranslationUnitCreatedEvent {
 
 ### OpenAPI / Swagger
 
+**Accessing through Traefik Gateway (Recommended for SaaS mode):**
+
 | Service | OpenAPI Spec | Swagger UI |
 |---------|--------------|------------|
-| Editor (SaaS) | http://localhost:8080/v3/api-docs | http://localhost:8080/swagger-ui.html |
+| Editor | http://localhost:8888/editor/v3/api-docs | http://localhost:8888/editor/swagger-ui/index.html |
+| TM | http://localhost:8888/tm/v3/api-docs | http://localhost:8888/tm/swagger-ui/index.html |
+| Realtime Hub | http://localhost:8888/realtime/v3/api-docs | http://localhost:8888/realtime/swagger-ui/index.html |
+
+**Accessing services directly:**
+
+| Service | OpenAPI Spec | Swagger UI |
+|---------|--------------|------------|
+| Editor (SaaS) | http://localhost:8083/v3/api-docs | http://localhost:8083/swagger-ui.html |
 | TM (SaaS) | http://localhost:8081/v3/api-docs | http://localhost:8081/swagger-ui.html |
 | Realtime Hub (SaaS) | http://localhost:8082/v3/api-docs | http://localhost:8082/swagger-ui.html |
 | Desktop Bundle | http://localhost:8085/v3/api-docs | http://localhost:8085/swagger-ui.html |
+
+> [!NOTE]
+> **Frontend clients should fetch specs through Traefik** - The Orval configuration fetches OpenAPI specs through the Traefik gateway to avoid CORS issues and ensure consistency with production routing.
 
 **Note**: Realtime Hub's primary API is WebSocket/STOMP (not REST). AsyncAPI documentation will be added when Springwolf supports Spring Boot 4.
 
@@ -2544,8 +2658,9 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 **SaaS mode:**
 - Ensure realtime-hub is running on port 8082
 - Check health endpoint: `curl http://localhost:8082/actuator/health`
-- WebSocket available at `ws://localhost:8082/ws` (or via Traefik at `ws://localhost/ws`)
+- WebSocket available at `ws://localhost:8082/ws` (direct) or `ws://localhost:8888/realtime/ws` (via Traefik)
 - Check Traefik routing: `docker compose logs traefik`
+- **Recommended**: Use Traefik URL for consistency with production routing
 
 #### "Unauthorized (401) from WebSocket"
 
@@ -2555,8 +2670,9 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 
 **SaaS mode:**
 - Ensure `Authorization: Bearer <token>` header included in WebSocket handshake
-- Check Traefik JWT injection middleware: `curl -I http://localhost/api/projects`
+- Check Traefik JWT injection middleware: `curl -I http://localhost:8888/api/projects`
 - Verify JWT contains required claims: `tenant_id`, `user_id`
+- Verify JWT signature is valid (should match the signature in `traefik/local-dev.yml`)
 
 #### "Invalid regex pattern" (HTTP 400)
 
@@ -2589,12 +2705,24 @@ Invalid: `english`, `en_US`, `en-Latn-US`
 
 Check that the backend is running on the expected port:
 - Desktop mode: 8085
-- SaaS mode: 8080
+- SaaS mode: Traefik gateway on 8888 (individual services on 8081, 8082, 8083)
 
-Set `VITE_API_URL` environment variable if needed:
+**Desktop mode:**
 ```bash
 VITE_API_URL=http://localhost:8085 npm run dev
 ```
+
+**SaaS mode:**
+Frontend should proxy requests through Traefik:
+```bash
+npm run dev  # No VITE_API_URL needed; Vite proxies to http://localhost:8888
+```
+
+The Vite proxy configuration routes:
+- `/api/*` → Traefik gateway
+- `/editor/*` → Traefik gateway (for OpenAPI specs)
+- `/tm/*` → Traefik gateway (for OpenAPI specs)
+- `/realtime/*` → Traefik gateway (for WebSocket and OpenAPI specs)
 
 #### "API client types not matching"
 

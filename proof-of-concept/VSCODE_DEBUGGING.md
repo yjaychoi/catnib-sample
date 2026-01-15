@@ -39,7 +39,7 @@ All launch configurations are in `.vscode/launch.json`.
 
 | Configuration | Type | Description |
 |---------------|------|-------------|
-| `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (port 8080) |
+| `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (port 8083) |
 | `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (port 8081, gRPC 50051) |
 | `PoC: Realtime Hub (SaaS)` | Java | Debug realtime-hub with `saas` profile (port 8082, WebSocket /ws) |
 | `PoC: Backend Desktop Bundle` | Java | Debug desktop-bundle with `desktop` profile (port 8085, includes all services) |
@@ -92,7 +92,7 @@ All tasks are defined in `.vscode/tasks.json`.
 
 | Task | Description |
 |------|-------------|
-| `PoC: Vite (web-client)` | Wait for backend → Generate Orval clients → Start Vite dev server |
+| `PoC: Vite (web-client)` | Wait for backend + Traefik → Generate Orval clients → Start Vite dev server |
 | `PoC: Vite (desktop-renderer)` | Wait for desktop bundle → Generate Orval clients → Start Vite |
 | `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients from OpenAPI specs |
 | `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
@@ -115,6 +115,7 @@ The simplest setup for local development with a single JVM.
    - Press `F5` → Select **`PoC: Backend Desktop Bundle`**
    - Wait for "Started DesktopBundleApplication" in console
    - Look for: `In-process gRPC server started with name: tm-service`
+   - WebSocket endpoint available at `ws://localhost:8085/ws`
 
 2. **Start the frontend:**
    - Run task: `PoC: Vite (web-client)` (`Cmd+Shift+P` → "Tasks: Run Task")
@@ -181,14 +182,15 @@ For testing the distributed microservices architecture.
    - Press `F5` → Select **`PoC: Editor Service (SaaS)`**
    - Wait for "Started EditorServiceApplication"
    - Connects to TM Service gRPC on port 50051
+   - REST API available at http://localhost:8083
 
 5. **Start frontend:**
    - Run task: `PoC: Vite (web-client)`
-   - The task will wait for all three services, generate Orval clients, then start Vite
-   - No `VITE_API_URL` needed (default proxy routes to all services)
+   - The task will wait for all three services, generate Orval clients through Traefik, then start Vite
+   - No `VITE_API_URL` needed (default proxy routes to Traefik gateway)
 
 6. **Open browser:** http://localhost:5173
-   - Or test via Traefik gateway: http://localhost/api/projects
+   - Or test via Traefik gateway: http://localhost:8888/api/projects
 
 **Set breakpoints for cross-service debugging:**
 - Editor service: `CreateProjectController`
@@ -198,7 +200,7 @@ For testing the distributed microservices architecture.
 
 **Debugging network gRPC (authorization check):**
 ```
-Browser SUBSCRIBE /topic/tm/123 → Realtime Hub:8082 → AuthorizationChannelInterceptor 
+Browser SUBSCRIBE /topic/tm/123 → Traefik:8888 → Realtime Hub:8082 → AuthorizationChannelInterceptor
   → CheckResourceAccess → TmGrpcClient → [network:50051] → AuthorizationGrpcHandler (TM Service)
 ```
 
@@ -279,7 +281,11 @@ Browser SUBSCRIBE /topic/tm/123 → Realtime Hub:8082 → AuthorizationChannelIn
 2. Set breakpoint in `AuthorizationChannelInterceptor.preSend()` - SUBSCRIBE authorization
 3. Connect WebSocket client from browser:
    ```javascript
+   // Desktop
    const client = new Client({ brokerURL: 'ws://localhost:8085/ws' });
+   // SaaS (via Traefik)
+   const client = new Client({ brokerURL: 'ws://localhost:8888/realtime/ws' });
+
    client.onConnect = () => client.subscribe('/topic/tm/abc-123', msg => console.log(msg));
    client.activate();
    ```
@@ -302,7 +308,7 @@ Browser SUBSCRIBE /topic/tm/123 → Realtime Hub:8082 → AuthorizationChannelIn
 
 **Traefik Gateway Routing (SaaS):**
 1. Start Traefik: `docker compose up -d traefik`
-2. Make request via gateway: `curl http://localhost/api/projects`
+2. Make request via gateway: `curl http://localhost:8888/api/projects`
 3. Check Traefik logs: `PoC: Docker Logs (Traefik)` task
 4. Observe routing decision and JWT injection
 5. Verify backend receives request with `Authorization: Bearer ...` header
@@ -326,10 +332,10 @@ To debug startup issues in the desktop bundle:
 
 ### Automatic Generation (During Launch)
 
-The `PoC: Vite (web-client)` and `PoC: Vite (desktop-renderer)` tasks automatically:
-1. Wait for backend health check
-2. Run `npm run generate:api` to regenerate Orval clients
-3. Start the Vite dev server
+The `PoC: Vite (web-client)` task automatically:
+1. Waits for backend health checks (and Traefik availability in SaaS mode)
+2. Runs `npm run generate:api` to regenerate Orval clients
+3. Starts the Vite dev server
 
 **Full Stack launches (`PoC: Full Stack (Desktop)`, `PoC: Full Stack (SaaS)`) handle generation automatically.**
 
@@ -567,11 +573,13 @@ docker compose -f proof-of-concept/docker-compose.yml logs
 ### "Orval generation fails"
 
 1. Ensure backend services are running and accessible
-2. Check OpenAPI endpoints:
+2. Check OpenAPI endpoints through Traefik gateway:
    - Desktop: http://localhost:8085/v3/api-docs
-   - SaaS Editor: http://localhost:8080/v3/api-docs
-   - SaaS TM: http://localhost:8081/v3/api-docs
+   - SaaS Editor: http://localhost:8888/editor/v3/api-docs
+   - SaaS TM: http://localhost:8888/tm/v3/api-docs
+   - SaaS Realtime: http://localhost:8888/realtime/v3/api-docs
 3. Verify `orval.config.ts` URLs match running services
+4. Check Traefik logs for 502 Bad Gateway (service not up) or 404 Not Found (routing issue)
 
 ### "Frontend can't connect to backend"
 
@@ -579,7 +587,7 @@ docker compose -f proof-of-concept/docker-compose.yml logs
 2. Verify proxy config in `vite.config.ts`
 3. Check browser DevTools → Network tab for failed requests
 4. Desktop mode: port 8085
-5. SaaS mode: ports 8080 (Editor) and 8081 (TM)
+5. SaaS mode: port 8888 (Traefik gateway)
 
 ### "Invalid regex pattern" error (HTTP 400)
 
