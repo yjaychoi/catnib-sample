@@ -34,6 +34,8 @@ tm:
     port: 50051
 
 catnib:
+  jpa:
+    enabled: false
   security:
     mode: jwt
   authz:
