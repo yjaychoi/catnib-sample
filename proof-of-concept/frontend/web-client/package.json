@@ -14,6 +14,7 @@
     "test:e2e-orval": "./e2e-test-orval.sh"
   },
   "dependencies": {
+    "@stomp/stompjs": "^7.2.1",
     "@tanstack/react-query": "^5.80.7",
     "axios": "^1.13.2",
     "react": "^19.2.0",

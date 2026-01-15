@@ -1,0 +1,87 @@
+# Traefik dynamic configuration for local debugging
+# Routes requests to Java services running on host machine (launched via VS Code)
+# TODO(auth): Replace inject-default-jwt middleware with ForwardAuth to real auth service
+
+http:
+  middlewares:
+    inject-default-jwt:
+      headers:
+        customRequestHeaders:
+          # Temporary JWT for local debugging with default tenant/user IDs
+          # Payload: {"tenant_id": "00000000-0000-0000-0000-000000000002", "user_id": "00000000-0000-0000-0000-000000000002"}
+          Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0ZW5hbnRfaWQiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDIiLCJ1c2VyX2lkIjoiMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAyIiwiaWF0IjoxNzA0MDY3MjAwLCJleHAiOjE4OTM0NTYwMDB9.GSCQJ9mIHRYAVt8DQTJRcywQpS7096ebHxTRFqwr1cU"
+
+    # StripPrefix middlewares for OpenAPI/Swagger paths
+    strip-editor-prefix:
+      stripPrefix:
+        prefixes:
+          - "/editor"
+
+    strip-tm-prefix:
+      stripPrefix:
+        prefixes:
+          - "/tm"
+
+    strip-realtime-prefix:
+      stripPrefix:
+        prefixes:
+          - "/realtime"
+
+  routers:
+    # OpenAPI/Swagger routers (priority 100 ensures they match before API routers)
+    editor-openapi-router:
+      rule: "PathPrefix(`/editor/v3/api-docs`) || PathPrefix(`/editor/swagger-ui`)"
+      service: editor-service
+      middlewares:
+        - strip-editor-prefix
+      priority: 100
+
+    tm-openapi-router:
+      rule: "PathPrefix(`/tm/v3/api-docs`) || PathPrefix(`/tm/swagger-ui`)"
+      service: tm-service
+      middlewares:
+        - strip-tm-prefix
+      priority: 100
+
+    realtime-openapi-router:
+      rule: "PathPrefix(`/realtime/v3/api-docs`) || PathPrefix(`/realtime/swagger-ui`)"
+      service: realtime-hub
+      middlewares:
+        - strip-realtime-prefix
+      priority: 100
+
+    # API routers (regular priority)
+    editor-router:
+      rule: "PathPrefix(`/api/projects`) || PathPrefix(`/api/documents`) || PathPrefix(`/api/blobs`)"
+      service: editor-service
+      middlewares:
+        - inject-default-jwt
+
+    tm-router:
+      rule: "PathPrefix(`/api/translation-memories`)"
+      service: tm-service
+      middlewares:
+        - inject-default-jwt
+
+    realtime-router:
+      rule: "PathPrefix(`/realtime/ws`)"
+      service: realtime-hub
+      middlewares:
+        - strip-realtime-prefix
+        - inject-default-jwt
+
+  services:
+    editor-service:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:8083"
+
+    tm-service:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:8081"
+
+    realtime-hub:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:8082"

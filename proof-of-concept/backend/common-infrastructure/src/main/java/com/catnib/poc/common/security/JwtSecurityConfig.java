@@ -29,12 +29,13 @@ public class JwtSecurityConfig {
    * Temporary JWT decoder for local development.
    *
    * <p>TODO(auth): Replace with proper JWKS endpoint validation in production. This decoder
-   * validates JWTs signed with a static secret key matching the Traefik-injected token.
+   * validates JWTs signed with a static secret key matching the Traefik-injected token (configured
+   * in traefik/local-dev.yml).
    */
   @Bean
   @Primary
   public JwtDecoder jwtDecoder() {
-    // Temporary secret key for local development (matches Traefik jwt-injection.yml)
+    // Temporary secret key for local development (matches Traefik local-dev.yml)
     String secret = "temporary-signature-for-local-development-only-do-not-use-in-production";
     SecretKey key = new SecretKeySpec(secret.getBytes(), "HmacSHA256");
     return NimbusJwtDecoder.withSecretKey(key).build();

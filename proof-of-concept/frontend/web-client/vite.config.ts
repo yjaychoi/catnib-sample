@@ -24,19 +24,17 @@ export default defineConfig((): UserConfig => {
   const isDesktopMode = !!apiUrl;
 
   if (isDesktopMode) {
-    // Desktop mode or single gateway: route all /api to one backend
+    // Desktop mode: route all to one backend
     proxyConfig["/api"] = { target: apiUrl, changeOrigin: true };
   } else {
-    // SaaS local dev: simulate API gateway routing
-    // In production, the real API gateway handles this routing
-    const editorUrl = process.env.VITE_EDITOR_URL || "http://localhost:8080";
-    const tmUrl = process.env.VITE_TM_URL || "http://localhost:8081";
+    // SaaS local dev: route API requests through Traefik gateway
+    const traefik = process.env.VITE_TRAEFIK_URL || "http://localhost:8888";
 
-    proxyConfig["/api/translation-memories"] = {
-      target: tmUrl,
-      changeOrigin: true,
-    };
-    proxyConfig["/api"] = { target: editorUrl, changeOrigin: true };
+    // Proxy API paths to Traefik
+    proxyConfig["/api"] = { target: traefik, changeOrigin: true };
+    proxyConfig["/editor"] = { target: traefik, changeOrigin: true };
+    proxyConfig["/tm"] = { target: traefik, changeOrigin: true };
+    proxyConfig["/realtime"] = { target: traefik, changeOrigin: true };
   }
 
   return {
