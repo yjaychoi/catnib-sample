@@ -200,7 +200,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 > **Note:** The `catnib-blobs` S3 bucket is automatically created on startup via the `localstack-init` service in `docker-compose.yml`.
 
-> **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/local-dev.yml`.
+> **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (hot-reload).
 
 ### View Logs
 
@@ -650,7 +650,7 @@ Language codes must be valid BCP 47 `language` or `language-region` format:
 
 ### "Realtime Hub startup fails" (JPA/Hibernate errors)
 
-Realtime Hub is stateless and does not use a database. Ensure `catnib.jpa.enabled: false` is set in `application.yml` to disable JPA autoconfiguration and auditing.
+Realtime Hub is stateless and does not use a database. Ensure `catnib.jpa.enabled: false` and `catnib.storage.enabled: false` are set in `application.yml` to disable JPA autoconfiguration, auditing, and S3 bean initialization.
 
 ### "Orval generation failed"
 

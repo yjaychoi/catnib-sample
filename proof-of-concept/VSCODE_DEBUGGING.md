@@ -311,6 +311,7 @@ Browser SUBSCRIBE /topic/tm/123 → Traefik:8888 → Realtime Hub:8082 → Autho
 2. Make request via gateway: `curl http://localhost:8888/api/projects`
 3. Check Traefik logs: `PoC: Docker Logs (Traefik)` task
 4. Observe routing decision and JWT injection
+> **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (hot-reload).
 5. Verify backend receives request with `Authorization: Bearer ...` header
 
 **Desktop Bundle Initialization:**

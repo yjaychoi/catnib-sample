@@ -148,7 +148,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 1. **Use Case First Architecture** — "Screaming Architecture" where use cases are top-level citizens (one class per use case), keeping controllers thin and domain logic isolated
 2. **Relay Pattern** — Infrastructure adapters (like `TmGrpcClient`) expose functional interfaces (`Function<Request, Response>`) that use cases depend on, enabling testability and providing a seam for cross-cutting concerns (auth propagation, tracing) 
 3. **Specifications Pattern** — Query logic is database-agnostic via Spring Data `JpaSpecificationExecutor`
-4. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants. Profile-switched components: EventBus, CacheStore, BlobStore, gRPC server runner, Security config
+4. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants. Profile-switched components: EventBus, CacheStore, gRPC server runner, Security config. Storage uses `@ConditionalOnProperty` for granular control.
 5. **Protobuf Event Bus** — Type-safe events using Protocol Buffers instead of `Map<String, Object>`; topics derived from event class names; JSON serialization (now), binary with schema registry (future)
 6. **Security-Context-Driven Multi-Tenancy** — Tenant/user extracted from `SecurityContextHolder` instead of manual ThreadLocal; `SecurityTenantResolver` and `SecurityAuditorAware` read from JWT or `DesktopAuthentication`
 7. **Desktop Flyway Initialization** — `DesktopFlywayInitializer` runs multi-context SQLite migrations before JPA
@@ -251,7 +251,7 @@ proof-of-concept/
 │   │   │   │   │   ├── StorageAccessDeniedException.java
 │   │   │   │   │   └── TransientStorageException.java
 │   │   │   │   └── s3/
-│   │   │   │       ├── S3BlobStore.java             # @Conditional(SaasCondition.class)
+│   │   │   │       ├── S3BlobStore.java             # @ConditionalOnProperty(catnib.storage.enabled)
 │   │   │   │       ├── S3StorageProperties.java
 │   │   │   │       └── S3ClientConfig.java
 │   │   │   ├── validation/
@@ -1511,7 +1511,7 @@ private void handleTuCreated(TranslationUnitCreatedEvent event) {
 **No database dependencies**: Hub is stateless. Authorization results cached via `CacheStore` abstraction.
 
 **Stateless Configuration**:
-Since `realtime-hub` has no JPA entities, JPA auditing is explicitly disabled in `application.yml` (`catnib.jpa.enabled: false`) to prevent startup failures. The `JpaAuditConfig` uses `@ConditionalOnProperty` to skip configuration in this service.
+Since `realtime-hub` has no JPA entities, JPA auditing is explicitly disabled in `application.yml` (`catnib.jpa.enabled: false`) to prevent startup failures. Storage is also disabled (`catnib.storage.enabled: false`) to avoid initializing S3 beans. The `JpaAuditConfig` uses `@ConditionalOnProperty` to skip configuration in this service.
 
 ### Desktop Bundle (`desktop-bundle`)
 
@@ -1756,7 +1756,7 @@ public interface ReadHandle extends AutoCloseable {
 #### S3BlobStore (SaaS Mode)
 
 **Implementation:** `com.catnib.poc.common.storage.s3.S3BlobStore`  
-**Discovery:** Component scanning finds `S3ClientConfig` (annotated with `@Configuration` + `@Conditional(SaasCondition.class)`) when scanning `com.catnib.poc.common`
+**Discovery:** Component scanning finds `S3ClientConfig` (annotated with `@Configuration` + `@ConditionalOnProperty(name = "catnib.storage.enabled", havingValue = "true")`) when scanning `com.catnib.poc.common`
 
 **Features:**
 - AWS SDK v2 (S3Client + S3Presigner)
@@ -1769,6 +1769,7 @@ public interface ReadHandle extends AutoCloseable {
 ```yaml
 catnib:
   storage:
+    enabled: true
     s3:
       bucket-name: catnib-blobs
       endpoint: http://localhost:4566  # LocalStack
@@ -2175,7 +2176,7 @@ docker compose -f proof-of-concept/docker-compose.yml down
 > **LocalStack** provides a local S3 service for SaaS mode testing. The `catnib-blobs` bucket is automatically created on startup via the `localstack-init` service defined in `docker-compose.yml`.
 
 > [!NOTE]
-> **Traefik** routes HTTP/WebSocket requests to backend services with temporary JWT injection. Dashboard available at `http://localhost:8090`. Configuration in `traefik/local-dev.yml`.
+> **Traefik** routes HTTP/WebSocket requests to backend services with temporary JWT injection. Dashboard available at `http://localhost:8090`. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (watch enabled).
 >
 > **Service-specific prefixes for OpenAPI/Swagger:**
 > - Traefik routes OpenAPI and Swagger UI paths with service prefixes (e.g., `/editor/v3/api-docs`, `/tm/swagger-ui`)

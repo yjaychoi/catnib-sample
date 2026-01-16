@@ -44,9 +44,4 @@ catnib:
     deadline-default: 5s
     shutdown-timeout: 5s
   storage:
-    s3:
-      # Realtime-hub doesn't use S3 storage, but S3ClientConfig is loaded in SaaS mode
-      # Provide minimal config to satisfy bean creation
-      bucket-name: unused
-      endpoint: http://localhost:4566
-      region: us-east-1
+    enabled: false

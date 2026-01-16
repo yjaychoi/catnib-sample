@@ -1,10 +1,9 @@
 package com.catnib.poc.common.storage.s3;
 
-import com.catnib.poc.common.SaasCondition;
 import java.net.URI;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -12,9 +11,13 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-/** Configuration for S3 client beans in SaaS mode. */
+/**
+ * Configuration for S3 client beans.
+ *
+ * <p>Only activates when {@code catnib.storage.enabled=true} (services with S3 storage).
+ */
 @Configuration
-@Conditional(SaasCondition.class)
+@ConditionalOnProperty(name = "catnib.storage.enabled", havingValue = "true")
 @EnableConfigurationProperties(S3StorageProperties.class)
 public class S3ClientConfig {
 

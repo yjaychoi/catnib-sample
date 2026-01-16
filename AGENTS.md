@@ -218,7 +218,8 @@ public class SqliteEntityRepository
 | Condition | Profile | Deployment |
 |-----------|---------|------------|
 | `@Conditional(DesktopCondition.class)` | `desktop` | Single JAR via `desktop-bundle`, offline desktop app |
-| `@Conditional(SaasCondition.class)` | any non-`desktop` | Distributed deployment, one JVM per service |
+| `@Conditional(SaasCondition.class)` | any non-`desktop` | Distributed deployment, one JVM per service (e.g. gRPC server, Kafka) |
+| `@ConditionalOnProperty` | any | Feature toggles (e.g. `catnib.storage.enabled`) |
 
 Only one implementation is active at runtime.
 

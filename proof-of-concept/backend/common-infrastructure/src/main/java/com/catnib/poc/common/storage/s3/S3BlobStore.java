@@ -1,6 +1,5 @@
 package com.catnib.poc.common.storage.s3;
 
-import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.storage.BlobStore;
 import com.catnib.poc.common.storage.exception.BlobAlreadyExistsException;
 import com.catnib.poc.common.storage.exception.BlobNotFoundException;
@@ -22,7 +21,7 @@ import java.net.URL;
 import java.time.Duration;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.annotation.Conditional;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -44,9 +43,13 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignRequest;
 
-/** S3 implementation of BlobStore for SaaS mode. */
+/**
+ * S3 implementation of BlobStore.
+ *
+ * <p>Only activates when {@code catnib.storage.enabled=true} (services with S3 storage).
+ */
 @Service
-@Conditional(SaasCondition.class)
+@ConditionalOnProperty(name = "catnib.storage.enabled", havingValue = "true")
 public class S3BlobStore implements BlobStore {
 
   private final S3Client s3Client;
