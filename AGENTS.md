@@ -121,13 +121,13 @@ Before adding a dependency to a submodule, check if it's already exposed via `ap
 | `contracts` | gRPC stubs (`grpc-protobuf`, `grpc-stub`), transports (`grpc-netty`, `grpc-inprocess`) |
 
 > [!CAUTION]
-> Do **NOT** add these dependencies directly to consumer modules (`editor-service`, `tm-service`, `desktop-bundle`). They are available transitively.
+> Do **NOT** add these dependencies directly to consumer modules (`editor-service`, `tm-service`, `realtime-hub`, `desktop-bundle`). They are available transitively.
 
 **Module Hierarchy:**
 ```
 common-infrastructure (foundation)
      ↓ implementation
-editor-service / tm-service
+editor-service / tm-service / realtime-hub
      ↓ implementation (also depends on contracts)
 contracts (gRPC API + transports)
      ↓ implementation
@@ -222,6 +222,27 @@ public class SqliteEntityRepository
 | `@ConditionalOnProperty` | any | Feature toggles (e.g. `catnib.storage.enabled`) |
 
 Only one implementation is active at runtime.
+
+### Bean Naming Strategy (Desktop Bundle)
+
+The `desktop-bundle` aggregates multiple modules (`editor-service`, `tm-service`, `realtime-hub`) into a single Spring Boot application. To prevent bean name collisions (e.g., multiple modules defining `TmGrpcClient`), we use a custom `BeanNameGenerator`.
+
+**Pattern:** `ModulePrefixedBeanNameGenerator` prefixes bean names with their module identifier.
+
+| Class | Default Name | Prefixed Name (Desktop) |
+|-------|--------------|-------------------------|
+| `com.catnib.poc.editor.inf.TmGrpcClient` | `tmGrpcClient` | `editor.tmGrpcClient` |
+| `com.catnib.poc.realtime.inf.TmGrpcClient` | `tmGrpcClient` | `realtime.tmGrpcClient` |
+
+**Configuration:**
+```java
+@SpringBootApplication
+@ComponentScan(
+    nameGenerator = ModulePrefixedBeanNameGenerator.class,
+    basePackages = { ... }
+)
+public class DesktopBundleApplication { ... }
+```
 
 ### Desktop Bundle: Multi-Persistence-Unit Configuration
 
@@ -834,6 +855,29 @@ public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
 **Hub MUST NOT:** Store domain data, have database dependencies, implement business logic, call REST APIs, define repositories/entities.
 
 **Hub MUST:** Authorize subscriptions via gRPC (never local logic), cache authz results, convert protobuf events to sealed WebSocket messages, be stateless (horizontally scalable).
+
+### Stateless Service Configuration
+
+The `realtime-hub` is a stateless service that does not require a database or blob storage. To improve startup time and avoid unnecessary connection pools, we explicitly disable infrastructure auto-configuration.
+
+**application.yml:**
+```yaml
+catnib:
+  jpa:
+    enabled: false      # Disables JpaAuditConfig and JPA repositories
+  storage:
+    enabled: false      # Disables S3BlobStore/S3ClientConfig
+```
+
+**Conditional Configuration:**
+ Infrastructure components use `@ConditionalOnProperty` to respect these flags.
+
+```java
+@Configuration
+@ConditionalOnProperty(name = "catnib.jpa.enabled", havingValue = "true", matchIfMissing = true)
+@EnableJpaAuditing
+class JpaAuditConfig { ... }
+```
 
 ---
 
