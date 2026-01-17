@@ -50,7 +50,7 @@ class AuthorizationChannelInterceptorTest {
     }
 
     @Test
-    void allowsSubscriptionToNonResourceTopics() {
+    void rejectsSubscriptionToUnknownTopicPatterns() {
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
       accessor.setDestination("/topic/broadcast");
       Map<String, Object> sessionAttrs = new HashMap<>();
@@ -61,7 +61,8 @@ class AuthorizationChannelInterceptorTest {
 
       Message<?> result = interceptor.preSend(message, channel);
 
-      assertThat(result).isNotNull();
+      // Unknown topics should be rejected by default for security
+      assertThat(result).isNull();
     }
 
     @Test
