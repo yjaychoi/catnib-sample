@@ -672,7 +672,7 @@ Shared library providing cross-cutting concerns.
 
 #### EventBus System
 
-The `EventBus` interface provides type-safe publish/subscribe messaging using protobuf messages:
+The `EventBus` interface provides type-safe publish/subscribe messaging using protobuf messages. It includes built-in **schema validation** and **lifecycle management**.
 
 ```java
 // Publishing a type-safe protobuf event
@@ -683,6 +683,7 @@ TranslationUnitCreatedEvent event = TranslationUnitCreatedEvent.newBuilder()
     .setSourceSeg("Hello world")
     .build();
 eventBus.publish(event);  // Topic derived from class name
+// Validation: Throws EventBusSchemaException if event is uninitialized/invalid
 
 // Subscribing to typed events
 eventBus.subscribe(TranslationUnitCreatedEvent.class, event -> {
@@ -690,10 +691,10 @@ eventBus.subscribe(TranslationUnitCreatedEvent.class, event -> {
 });
 ```
 
-| Implementation | Profile | Serialization | Behavior |
+| Implementation | Profile | Serialization | Features |
 |----------------|---------|---------------|----------|
-| `InMemoryEventBus` | desktop | N/A (in-process) | Async delivery via fixed thread pool (4 threads) |
-| `KafkaEventBus` | saas | Protobuf → JSON | Async delivery via Kafka topics; binary protobuf in future |
+| `InMemoryEventBus` | desktop | N/A (in-process) | Async delivery via fixed thread pool (4 threads). Validates protobuf on publish. |
+| `KafkaEventBus` | saas | Protobuf → JSON | Async delivery via Kafka topics. `@PreDestroy` ensures graceful consumer shutdown. |
 
 #### Protobuf Events
 
@@ -732,18 +733,29 @@ return PageOf.from(offset, limit, page.getTotalElements(), summaries);
 
 #### Global Exception Handler
 
-All REST endpoints automatically return structured errors:
+All REST endpoints automatically return structured errors. The system strictly separates **Public API Exceptions** from **Internal Infrastructure Exceptions**.
 
+**Public Client Error (4xx)**:
+Generated from exceptions in `com.catnib.poc.common.exception` (e.g., `InvalidLanguageCodeException`).
 ```json
 {
-  "code": "VALIDATION_ERROR",
-  "message": "Request validation failed",
-  "fieldErrors": {
-    "name": "Project name is required"
-  },
+  "code": "INVALID_LANGUAGE_CODE",
+  "message": "Invalid language code 'english'",
   "timestamp": "2024-12-12T10:00:00Z"
 }
 ```
+
+**Internal Server Error (500)**:
+Generated from all other exceptions (e.g., `StorageException`, `CacheException`). Internal details are **never** exposed.
+```json
+{
+  "code": "INTERNAL_ERROR",
+  "message": "An unexpected error occurred",
+  "timestamp": "2024-12-12T10:00:00Z"
+}
+```
+
+> **Note**: This architecture is enforced by ArchUnit tests (`ExceptionArchitectureTest`) to prevent accidental leakage of internal errors.
 
 #### Multi-Tenancy with @TenantId
 

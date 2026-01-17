@@ -2,11 +2,13 @@ package com.catnib.poc.desktop.event;
 
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.event.EventBus;
+import com.catnib.poc.common.event.EventBusSchemaException;
 import com.catnib.poc.common.event.EventTopics;
 import com.google.protobuf.Message;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -49,6 +51,16 @@ public class InMemoryEventBus implements EventBus {
 
   @Override
   public <E extends Message> void publish(E event) {
+    Objects.requireNonNull(event, "Event cannot be null");
+
+    // Validate that event is a valid protobuf message
+    if (!event.isInitialized()) {
+      throw new EventBusSchemaException(
+          String.format(
+              "Invalid protobuf message: %s has uninitialized required fields",
+              event.getClass().getSimpleName()));
+    }
+
     String topic = EventTopics.topicFor(event.getClass());
     List<Consumer<?>> handlers = subscribers.get(event.getClass());
     if (handlers == null || handlers.isEmpty()) {
@@ -58,19 +70,20 @@ public class InMemoryEventBus implements EventBus {
     for (Consumer<?> handler : handlers) {
       @SuppressWarnings("unchecked")
       Consumer<E> typed = (Consumer<E>) handler;
-      CompletableFuture.runAsync(
-          () -> {
-            try {
-              typed.accept(event);
-            } catch (Exception e) {
-              log.error(
-                  "Event handler failed for '{}': {}",
-                  event.getClass().getSimpleName(),
-                  e.getMessage(),
-                  e);
-            }
-          },
-          executor);
+      var unused =
+          CompletableFuture.runAsync(
+              () -> {
+                try {
+                  typed.accept(event);
+                } catch (Exception e) {
+                  log.error(
+                      "Event handler failed for '{}': {}",
+                      event.getClass().getSimpleName(),
+                      e.getMessage(),
+                      e);
+                }
+              },
+              executor);
     }
     log.debug("Published {} to {} handler(s)", event.getClass().getSimpleName(), handlers.size());
   }

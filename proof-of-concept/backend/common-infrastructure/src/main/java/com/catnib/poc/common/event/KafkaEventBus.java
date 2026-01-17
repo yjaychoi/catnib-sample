@@ -1,8 +1,10 @@
 package com.catnib.poc.common.event;
 
 import com.catnib.poc.common.SaasCondition;
+import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.util.JsonFormat;
+import jakarta.annotation.PreDestroy;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -51,12 +53,29 @@ public class KafkaEventBus implements EventBus {
     this.jsonPrinter = JsonFormat.printer().omittingInsignificantWhitespace();
   }
 
+  @PreDestroy
+  public void shutdown() {
+    log.info("Stopping {} Kafka listener containers", containers.size());
+    containers
+        .values()
+        .forEach(
+            container -> {
+              try {
+                container.stop();
+              } catch (Exception e) {
+                log.error("Failed to stop Kafka listener container: {}", e.getMessage(), e);
+              }
+            });
+    containers.clear();
+    log.info("All Kafka listener containers stopped");
+  }
+
   @Override
   public <E extends Message> void publish(E event) {
     String topic = EventTopics.topicFor(event.getClass());
     try {
       String json = jsonPrinter.print(event);
-      kafkaTemplate.send(topic, json);
+      var unused = kafkaTemplate.send(topic, json);
       log.debug("Published {} to {}", event.getClass().getSimpleName(), topic);
     } catch (Exception e) {
       throw new RuntimeException("Failed to serialize protobuf event", e);
@@ -88,10 +107,23 @@ public class KafkaEventBus implements EventBus {
     try {
       E event = parseJson(record.value(), eventClass);
       handler.accept(event);
+    } catch (InvalidProtocolBufferException e) {
+      // Schema validation failed - throw descriptive exception
+      throw new EventBusSchemaException(
+          String.format(
+              "Failed to deserialize %s from topic %s: Invalid JSON schema - %s",
+              eventClass.getSimpleName(), record.topic(), e.getMessage()),
+          e);
     } catch (Exception e) {
-      log.error(
-          "Failed to deserialize {} from topic {}", eventClass.getSimpleName(), record.topic(), e);
-      throw new RuntimeException("Failed to deserialize protobuf event from " + record.topic(), e);
+      // Other errors (reflection, handler failures)
+      if (e instanceof EventBusSchemaException eventBusSchemaException) {
+        throw eventBusSchemaException;
+      }
+      throw new EventBusDeserializationException(
+          String.format(
+              "Failed to process %s from topic %s: %s",
+              eventClass.getSimpleName(), record.topic(), e.getMessage()),
+          e);
     }
   }
 
@@ -100,7 +132,7 @@ public class KafkaEventBus implements EventBus {
     // Get the builder for this message type via reflection
     Method newBuilderMethod = eventClass.getMethod("newBuilder");
     Message.Builder builder = (Message.Builder) newBuilderMethod.invoke(null);
-    JsonFormat.parser().merge(json, builder);
+    JsonFormat.parser().ignoringUnknownFields().merge(json, builder);
     return (E) builder.build();
   }
 }

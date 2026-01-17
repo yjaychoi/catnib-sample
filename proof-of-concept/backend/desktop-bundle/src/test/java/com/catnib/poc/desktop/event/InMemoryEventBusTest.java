@@ -1,11 +1,15 @@
 package com.catnib.poc.desktop.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.event.EventBusSchemaException;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
+import com.google.protobuf.Message;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -40,9 +44,28 @@ class InMemoryEventBusTest {
   }
 
   @Test
+  @SuppressWarnings("NullAway")
+  void publishShouldThrowNullPointerExceptionWhenEventIsNull() {
+    InMemoryEventBus bus = new InMemoryEventBus();
+    assertThatThrownBy(() -> bus.publish(null))
+        .isInstanceOf(NullPointerException.class)
+        .hasMessage("Event cannot be null");
+  }
+
+  @Test
+  void publishShouldThrowEventBusSchemaExceptionWhenEventIsNotInitialized() {
+    InMemoryEventBus bus = new InMemoryEventBus();
+    Message mockEvent = mock(Message.class);
+    when(mockEvent.isInitialized()).thenReturn(false);
+
+    assertThatThrownBy(() -> bus.publish(mockEvent))
+        .isInstanceOf(EventBusSchemaException.class)
+        .hasMessageContaining("has uninitialized required fields");
+  }
+
+  @Test
   void handlerExceptionDoesNotAffectPublisher() throws Exception {
     InMemoryEventBus bus = new InMemoryEventBus();
-    AtomicBoolean publisherContinued = new AtomicBoolean(false);
 
     bus.subscribe(
         TranslationUnitCreatedEvent.class,
@@ -58,10 +81,9 @@ class InMemoryEventBusTest {
             .setSourceLang("en")
             .setSourceSeg("Test")
             .build();
-    bus.publish(event);
-    publisherContinued.set(true);
 
-    assertThat(publisherContinued.get()).isTrue();
+    // Using assertDoesNotThrow to verify execution continues
+    org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> bus.publish(event));
   }
 
   @Test

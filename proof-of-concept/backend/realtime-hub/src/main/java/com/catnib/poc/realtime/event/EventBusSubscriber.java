@@ -24,6 +24,12 @@ import org.springframework.stereotype.Component;
  *   <li>Converts to sealed {@link com.catnib.poc.realtime.dto.RealtimeMessage} subtype
  *   <li>Broadcasts via STOMP to subscribed WebSocket clients
  * </ol>
+ *
+ * <p><strong>Event Delivery Semantics:</strong> All events are currently "best-effort". If fan-out
+ * fails (e.g., WebSocket send failure, malformed event), an exception is thrown and logged by the
+ * EventBus infrastructure. Clients should refetch data via REST API if they detect staleness.
+ *
+ * <p>TODO: Implement dead-letter queue for guaranteed delivery of critical events.
  */
 @Component
 public class EventBusSubscriber {
@@ -45,23 +51,31 @@ public class EventBusSubscriber {
   }
 
   private void handleTuCreated(TranslationUnitCreatedEvent event) {
-    String topic = "/topic/tm/" + event.getTmId();
+    try {
+      String topic = "/topic/tm/" + event.getTmId();
 
-    TranslationUnitCreatedMessage message =
-        new TranslationUnitCreatedMessage(
-            Instant.now(),
-            event.getTmId(),
-            event.getTuId(),
-            event.getSourceLang(),
-            event.getSourceSeg(),
-            event.getVariantsList().stream()
-                .map(
-                    v ->
-                        new TranslationUnitCreatedMessage.Variant(
-                            v.getTargetLang(), v.getTargetSeg()))
-                .toList());
+      TranslationUnitCreatedMessage message =
+          new TranslationUnitCreatedMessage(
+              Instant.now(),
+              event.getTmId(),
+              event.getTuId(),
+              event.getSourceLang(),
+              event.getSourceSeg(),
+              event.getVariantsList().stream()
+                  .map(
+                      v ->
+                          new TranslationUnitCreatedMessage.Variant(
+                              v.getTargetLang(), v.getTargetSeg()))
+                  .toList());
 
-    log.debug("Broadcasting TranslationUnitCreated to {}", topic);
-    messagingTemplate.convertAndSend(topic, message);
+      log.debug("Broadcasting TranslationUnitCreated to {}", topic);
+      messagingTemplate.convertAndSend(topic, message);
+    } catch (Exception e) {
+      // Throw descriptive exception instead of silent logging
+      throw new EventBusFanoutException(
+          "Failed to fan out TranslationUnitCreatedEvent to WebSocket clients for TM: "
+              + event.getTmId(),
+          e);
+    }
   }
 }
