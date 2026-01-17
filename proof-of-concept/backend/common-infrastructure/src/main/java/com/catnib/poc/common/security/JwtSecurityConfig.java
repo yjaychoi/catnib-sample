@@ -3,6 +3,7 @@ package com.catnib.poc.common.security;
 import com.catnib.poc.common.SaasCondition;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
@@ -34,6 +35,7 @@ public class JwtSecurityConfig {
    */
   @Bean
   @Primary
+  @ConditionalOnMissingBean
   public JwtDecoder jwtDecoder() {
     // Temporary secret key for local development (matches Traefik local-dev.yml)
     String secret = "temporary-signature-for-local-development-only-do-not-use-in-production";

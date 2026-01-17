@@ -56,6 +56,7 @@ public class TestSecurityConfig {
   }
 
   @Bean
+  @Primary
   public JwtDecoder jwtDecoder() {
     return token ->
         Jwt.withTokenValue(token)
