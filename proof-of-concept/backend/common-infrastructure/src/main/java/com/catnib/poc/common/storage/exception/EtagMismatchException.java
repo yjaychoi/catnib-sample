@@ -4,7 +4,6 @@ import com.catnib.poc.common.storage.model.BlobKey;
 
 /** Exception thrown when ETag precondition fails in conditional write. */
 public class EtagMismatchException extends StorageException {
-  public static final String ERROR_CODE = "ETAG_MISMATCH";
 
   private final BlobKey key;
   private final String expectedEtag;
@@ -21,10 +20,5 @@ public class EtagMismatchException extends StorageException {
 
   public String getExpectedEtag() {
     return expectedEtag;
-  }
-
-  @Override
-  public String getErrorCode() {
-    return ERROR_CODE;
   }
 }

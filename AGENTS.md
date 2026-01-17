@@ -23,6 +23,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [BaseEntity Features](#baseentity-features) | Multi-tenancy, auditing, optimistic locking |
 | [Flyway Migration Standards](#flyway-migration-standards) | Required columns, PostgreSQL/SQLite templates |
 | [DTO Naming Standard](#dto-naming-standard) | Command/Query/Ref/Summary/Details conventions |
+| [Exception Handling Architecture](#exception-handling-architecture) | Public vs Internal, ArchUnit rules, OpenAPI docs |
 | [Security-Context-Driven Identity](#security-context-driven-identity) | Tenant/user from SecurityContext, JWT/Desktop auth |
 | [Protobuf Event Architecture](#protobuf-event-architecture) | Type-safe EventBus, topic derivation, schema evolution |
 | [WebSocket Realtime Hub](#websocket-realtime-hub) | STOMP protocol, gRPC authorization, sealed messages |
@@ -729,6 +730,69 @@ public void canAccessResource(ResourceAccessRequest request, StreamObserver<Acce
 - Response with multiple concerns → Custom wrapper like `BatchImportResult`
 
 **What NOT to Use:** `-Data` (semantically empty), `-Response` in REST (reserved for gRPC), `-Request` in REST (use `-Command`/`-Query`).
+
+---
+
+## Exception Handling Architecture
+
+> [!IMPORTANT]
+> **Strict Separation of Concerns**: We strictly enforce the boundary between **Public API Exceptions** (Client Fault/4xx) and **Internal Infrastructure Exceptions** (Server Fault/500).
+
+### The "Pit of Success" Rules
+
+We use **ArchUnit tests** (`ExceptionArchitectureTest`) to enforce a "Pit of Success". The build will **FAIL** if you violate these rules:
+
+1.  **Public Contract**: Any exception in `com.catnib.poc.common.exception` **MUST** define a `public static final String ERROR_CODE` field.
+2.  **Internal Safety**: Any exception with an `ERROR_CODE` field **MUST** reside in `com.catnib.poc.common.exception`. This prevents internal exceptions (like `StorageException`) from defining error codes.
+3.  **Handler Discipline**: `GlobalExceptionHandler` (`@ControllerAdvice`) **MUST NOT** handle custom exceptions unless they are in the public package.
+4.  **Annotation Discipline**: Exceptions annotated with `@ResponseStatus` **MUST** reside in the public package.
+
+### 1. Public API Exceptions (4xx)
+
+These exceptions represent **client errors** (invalid input, resource not found, business rule violation).
+
+*   **Location**: `com.catnib.poc.common.exception`
+*   **Structure**: Must have `ERROR_CODE` constant.
+*   **Documentation**: Automatically scanned by `GlobalErrorResponseOpenApiCustomizer` and added to OpenAPI examples.
+
+**Example:**
+```java
+package com.catnib.poc.common.exception;
+
+public class InvalidLanguageCodeException extends RuntimeException {
+  public static final String ERROR_CODE = "INVALID_LANGUAGE_CODE"; // Required!
+
+  public InvalidLanguageCodeException(String message) { super(message); }
+}
+```
+
+### 2. Internal Infrastructure Exceptions (500)
+
+These exceptions represent **server/infrastructure failures** (database down, S3 unreachable, serialization error).
+
+*   **Location**: Module-specific packages (e.g., `com.catnib.poc.common.storage.exception`).
+*   **Structure**: **NO** `ERROR_CODE`.
+*   **Behavior**: They bubble up to `GlobalExceptionHandler.handleRuntimeException()`.
+*   **Response**: Always return `500 Internal Server Error` with code `INTERNAL_ERROR`.
+*   **Rationale**: We **NEVER** expose internal infrastructure details (like "S3 multipart upload failed" or "Redis connection timeout") to the client.
+
+**Example:**
+```java
+package com.catnib.poc.common.storage.exception;
+
+public class StorageException extends RuntimeException {
+  // NO ERROR_CODE here!
+  public StorageException(String message) { super(message); }
+}
+```
+
+### Adding a New Exception
+
+| Scenario | Action |
+| :--- | :--- |
+| **Client sent bad data** | Create new exception in `common.exception` with `ERROR_CODE`. Add `@ExceptionHandler` mapping to 400/404/409. |
+| **Database/Network failed** | Throw existing `StorageException` or `CacheException`. Do **NOT** create a handler. Let it return 500. |
+| **Business rule violation** | Create new exception in `common.exception` with `ERROR_CODE`. Map to 409 Conflict or 422 Unprocessable Entity. |
 
 ---
 

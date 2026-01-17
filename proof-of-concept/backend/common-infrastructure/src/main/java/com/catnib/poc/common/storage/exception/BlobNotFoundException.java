@@ -4,7 +4,6 @@ import com.catnib.poc.common.storage.model.BlobKey;
 
 /** Exception thrown when a blob is not found. */
 public class BlobNotFoundException extends StorageException {
-  public static final String ERROR_CODE = "BLOB_NOT_FOUND";
 
   private final BlobKey key;
 
@@ -20,10 +19,5 @@ public class BlobNotFoundException extends StorageException {
 
   public BlobKey getKey() {
     return key;
-  }
-
-  @Override
-  public String getErrorCode() {
-    return ERROR_CODE;
   }
 }

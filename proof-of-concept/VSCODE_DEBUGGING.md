@@ -493,6 +493,7 @@ You can run and debug specific tests directly from VS Code.
 | **Desktop** | `SqliteOptimisticLockingTest` | Integration | Verifies `@Version` optimistic locking with SQLite |
 | **Desktop** | `SqliteTranslationUnitRepositoryTest` | Integration | Comprehensive FTS5 + regex search mode tests |
 | **Desktop** | `ModuleDependencyRulesTest` | ArchUnit | Enforces strict module boundaries |
+| **Desktop** | `ExceptionArchitectureTest` | ArchUnit | **Critical:** Enforces separation of Public API vs Internal exceptions |
 | **Desktop** | `NullSafetyConfigurationTest` | ArchUnit | Verifies JSpecify null-safety annotation usage |
 
 ### Running All Tests
