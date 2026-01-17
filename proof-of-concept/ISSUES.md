@@ -29,7 +29,7 @@ All core objectives of Phase 0 have been met. The issues below are refinements a
 
 ## 📋 Medium-Priority Issues
 
-### 2. **Missing Logging Configuration**
+### 1. **Missing Logging Configuration**
 
 **Issue:** No `logback-spring.xml` or custom logging configuration. All logging uses Spring Boot defaults.
 
@@ -43,42 +43,8 @@ All core objectives of Phase 0 have been met. The issues below are refinements a
 
 ---
 
-### 3. **KafkaEventBus Missing @PreDestroy for Container Cleanup**
 
-**Location:** `common-infrastructure/event/KafkaEventBus.java`
-
-**Issue:** Kafka listener containers are stored in a map but never stopped on application shutdown:
-
-```java
-private final Map<String, KafkaMessageListenerContainer<String, String>> containers = 
-    new ConcurrentHashMap<>();
-
-@Override
-public <E extends Message> void subscribe(Class<E> eventClass, Consumer<E> handler) {
-    String topic = EventTopics.topicFor(eventClass);
-    containers.computeIfAbsent(topic, key -> startListener(key, eventClass, handler));
-    // Container started but never stopped
-}
-```
-
-**Impact:** 
-- Delayed shutdown (waiting for consumer threads)
-- Connection leaks to Kafka brokers
-- Warning messages during shutdown
-
-**Fix:** Add lifecycle management:
-```java
-@PreDestroy
-public void shutdown() {
-    log.info("Stopping {} Kafka listener containers", containers.size());
-    containers.values().forEach(KafkaMessageListenerContainer::stop);
-    containers.clear();
-}
-```
-
----
-
-### 5. **No Request/Response Logging**
+### 2. **No Request/Response Logging**
 
 **Issue:** No request logging interceptor for debugging API calls during development.
 
@@ -98,7 +64,7 @@ CommonsRequestLoggingFilter logFilter() {
 
 ---
 
-### 6. **Hard-coded Credentials**
+### 3. **Hard-coded Credentials**
 
 **Location:** `application.yml` files, `docker-compose.yml`
 
@@ -113,7 +79,7 @@ CommonsRequestLoggingFilter logFilter() {
 
 ---
 
-### 7. **No CORS Configuration**
+### 4. **No CORS Configuration**
 
 **Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production SaaS deployment will need it.
 
@@ -139,7 +105,7 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 9. **No Health Indicator for gRPC Connectivity**
+### 5. **No Health Indicator for gRPC Connectivity**
 
 **Location:** Services with gRPC clients (`editor-service`, `realtime-hub`)
 
@@ -175,26 +141,8 @@ public class TmGrpcHealthIndicator implements HealthIndicator {
 
 ---
 
-### 10. **KafkaEventBus Missing @PreDestroy Cleanup**
 
-**Location:** `common-infrastructure/event/KafkaEventBus.java`
-
-**Issue:** No `@PreDestroy` method to stop Kafka listener containers on shutdown. This can cause:
-- Connection leaks
-- Delayed shutdown
-- Error messages during shutdown
-
-**Fix:** Add proper lifecycle management:
-```java
-@PreDestroy
-public void shutdown() {
-    containers.values().forEach(KafkaMessageListenerContainer::stop);
-}
-```
-
----
-
-### 11. **TranslationUnit Data Model Incompatible with Pivot Workflow**
+### 6. **TranslationUnit Data Model Incompatible with Pivot Workflow**
 
 **Location:** `tm-service/domain/tu/TranslationUnit.java`
 
@@ -215,7 +163,7 @@ public void shutdown() {
 
 ---
 
-### 12. **No WebSocket Connection Limits**
+### 7. **No WebSocket Connection Limits**
 
 **Location:** `realtime-hub/config/WebSocketConfig.java`
 
@@ -265,7 +213,7 @@ public class ConnectionLimitInterceptor implements HandshakeInterceptor {
 
 ---
 
-### 13. **No Bulk Operation Batch Size Limits**
+### 8. **No Bulk Operation Batch Size Limits**
 
 **Location:** `CreateTranslationUnits.java`, `UpdateTranslationUnits.java`, `DeleteTranslationUnits.java`
 
@@ -286,7 +234,7 @@ List<@Valid TranslationUnitInput> units
 
 ---
 
-### 14. **No Rate Limiting or Request Throttling**
+### 9. **No Rate Limiting or Request Throttling**
 
 **Location:** All controllers
 
@@ -308,7 +256,7 @@ Or use an API gateway (Kong, AWS API Gateway) for production.
 
 ---
 
-### 15. **Authorization Cache Has No Active Invalidation**
+### 10. **Authorization Cache Has No Active Invalidation**
 
 **Location:** `realtime-hub/usecase/CheckResourceAccess.java`
 
@@ -344,42 +292,8 @@ eventBus.subscribe(ResourcePermissionsChangedEvent.class, event -> {
 
 ---
 
-### 16. **EventBusSubscriber Exception Handling Is Logging-Only**
 
-**Location:** `realtime-hub/event/EventBusSubscriber.java`
-
-**Issue:** When `handleTuCreated()` throws an exception (e.g., malformed event, WebSocket send failure), the exception is caught by `InMemoryEventBus` or `KafkaEventBus` and only logged. There's no:
-- Dead-letter queue for failed events
-- Retry mechanism
-- Alerting when fan-out fails repeatedly
-
-**Impact:** Silent message loss; subscribers miss updates without any indication
-
-**Fix:** Add error handling strategy:
-
-**Option 1: Log and continue** (current, acceptable for ephemeral UI events)
-```java
-// Acceptable for cursor movements, typing indicators
-// Client refetches via REST if stale
-```
-
-**Option 2: Dead-letter topic** (for important events)
-```java
-@KafkaListener(topics = "catnib.events.translation-unit-created")
-public void handleEvent(TranslationUnitCreatedEvent event) {
-    try {
-        handleTuCreated(event);
-    } catch (Exception e) {
-        deadLetterProducer.send("catnib.events.dead-letter", event);
-    }
-}
-```
-
-**Recommendation:** Document which events are "best-effort" vs "guaranteed delivery" and implement DLQ only for the latter.
-
----
-
-### 17. **TopicType.parse() Doesn't Validate Resource ID Format**
+### 11. **TopicType.parse() Doesn't Validate Resource ID Format**
 
 **Location:** `realtime-hub/security/TopicType.java`
 
@@ -415,60 +329,66 @@ if (!resourceId.isEmpty() && !resourceId.contains("/")) {
 
 ---
 
-### 18. **Realtime Hub Has No Metrics for Authorization**
+### 12. **Observability Strategy Not Yet Implemented**
 
-**Location:** `realtime-hub/usecase/CheckResourceAccess.java`
+**Location:** All services (backend, realtime-hub, frontend)
 
-**Issue:** No metrics tracked for authorization checks:
-- Cache hit/miss rate
-- Authorization denial rate per resource type
-- gRPC call latency
-- Cache size and eviction rate
+**Issue:** No comprehensive observability implementation covering traces, metrics, and logs. Specific gaps include:
 
-**Impact:** Can't optimize cache TTL, can't detect authz abuse patterns, can't diagnose performance issues
+- No authorization metrics (cache hit/miss rate, denial rate, gRPC latency)
+- No structured logging with trace correlation (correlation IDs)
+- No distributed tracing across service boundaries
+- No realtime hub operational metrics (connection counts, fan-out events, backpressure)
 
-**Fix:** Add Micrometer metrics:
-```java
-@Service
-public class CheckResourceAccess {
-    private final MeterRegistry meterRegistry;
-    private final Counter cacheHits;
-    private final Counter cacheMisses;
-    private final Counter denials;
-    
-    public CheckResourceAccess(..., MeterRegistry meterRegistry) {
-        this.meterRegistry = meterRegistry;
-        this.cacheHits = Counter.builder("authz.cache.hits").register(meterRegistry);
-        this.cacheMisses = Counter.builder("authz.cache.misses").register(meterRegistry);
-        this.denials = Counter.builder("authz.denials")
-            .tag("resource_type", "")
-            .register(meterRegistry);
-    }
-    
-    public boolean canAccessResource(...) {
-        if (cached.isPresent()) {
-            cacheHits.increment();
-            return cached.get();
-        }
-        cacheMisses.increment();
-        
-        Timer.Sample sample = Timer.start(meterRegistry);
-        boolean allowed = callAuthzService(...);
-        sample.stop(Timer.builder("authz.grpc.latency")
-            .tag("resource_type", resourceType)
-            .register(meterRegistry));
-        
-        if (!allowed) {
-            denials.increment();
-        }
-        return allowed;
-    }
-}
-```
+**Impact:**
+
+- Can't optimize authorization cache TTL or detect abuse patterns
+- Can't diagnose performance issues or trace requests across services
+- Can't monitor realtime hub health or detect degradation
+- Difficult to correlate logs across distributed services
+
+**Fix:** Implement the comprehensive OpenTelemetry observability strategy documented in [`docs/journal/2026-01-08_opentelemetry-with-traefik.md`](../docs/journal/2026-01-08_opentelemetry-with-traefik.md).
+
+**Key components:**
+
+1. **Backend Services**: OpenTelemetry Java Agent for automatic instrumentation
+   - Automatic traces for HTTP/gRPC/JDBC/Kafka boundaries
+   - MDC injection for `trace_id` and `span_id` in logs
+   - Custom spans for authorization checks with Micrometer metrics:
+
+     ```java
+     Counter.builder("authz.cache.hits").register(meterRegistry);
+     Counter.builder("authz.cache.misses").register(meterRegistry);
+     Counter.builder("authz.denials").tag("resource_type", "").register(meterRegistry);
+     Timer.builder("authz.grpc.latency").tag("resource_type", resourceType).register(meterRegistry);
+     ```
+
+2. **Logging**: Single `logback-spring.xml` in `common-infrastructure` with:
+   - Trace correlation IDs in log pattern: `[trace=%X{trace_id:-none} span=%X{span_id:-none}]`
+   - Profile-based appenders (console for SaaS, file rotation for desktop)
+   - Service name in log output: `[${spring.application.name}]`
+
+3. **Realtime Hub Metrics** (from OTel doc section 14.3):
+
+     ```text
+     ws.connections.active       - Per-tenant connection counts
+     ws.fanout.events.total      - Events/sec delivered
+     ws.fanout.drops.total       - Events dropped due to backpressure
+     ws.subscriptions.active     - Subscription registry size
+     kafka.consumer.lag          - Hub consumer falling behind
+     ws.auth.failures            - Handshake auth failure rate
+     ws.ping.latency             - Ping/pong roundtrip time
+     ```
+
+4. **Trace Propagation**: W3C `traceparent` headers across all boundaries
+   - Browser → Traefik → Services → Kafka → WS Hub
+   - Span Links for async fan-out (not parent-child relationships)
+
+**Status:** Architecture design complete, ready for implementation (see OTel doc section 15: Implementation Roadmap)
 
 ---
 
-### 19. **CheckResourceAccess (realtime-hub) Doesn't Distinguish gRPC Errors**
+### 13. **CheckResourceAccess (realtime-hub) Doesn't Distinguish gRPC Errors**
 
 **Location:** `realtime-hub/usecase/CheckResourceAccess.java`
 
@@ -514,7 +434,7 @@ if (!result.allowed()) {
 
 ---
 
-### 20. **Desktop Secret Negotiation Adds Startup Latency**
+### 14. **Desktop Secret Negotiation Adds Startup Latency**
 
 **Location:** `desktop-bundle/config/DesktopSecretNegotiator.java`
 
@@ -537,7 +457,7 @@ if (!result.allowed()) {
 
 ## 🔧 Minor Issues (Nitpicks)
 
-### 17. **Electron main.cjs Uses Fixed Timeout**
+### 15. **Electron main.cjs Uses Fixed Timeout**
 
 **Location:** `desktop/electron/main.cjs`
 
@@ -550,7 +470,7 @@ const timeout = parseInt(process.env.BACKEND_TIMEOUT || '30000');
 
 ---
 
-### 18. **No Electron Crash Recovery**
+### 16. **No Electron Crash Recovery**
 
 **Location:** `desktop/electron/main.cjs`
 
@@ -568,7 +488,7 @@ backendProcess.on('exit', (code) => {
 
 ---
 
-### 19. **No Application Name in Log Output**
+### 17. **No Application Name in Log Output**
 
 **Issue:** When running multiple services (SaaS mode), log output doesn't clearly identify which service is logging.
 
@@ -581,7 +501,7 @@ logging:
 
 ---
 
-### 22. **No FTS5 Index Rebuild Strategy**
+### 18. **No FTS5 Index Rebuild Strategy**
 
 **Location:** SQLite FTS5 virtual table migrations
 
@@ -598,7 +518,7 @@ Consider adding a "Maintenance" menu in desktop UI.
 
 ---
 
-### 23. **ProjectDataInitializer Creates Duplicates on Restart Edge Cases**
+### 19. **ProjectDataInitializer Creates Duplicates on Restart Edge Cases**
 
 **Location:** `editor-service/infrastructure/seed/ProjectDataInitializer.java`
 
@@ -616,7 +536,7 @@ if (repository.count() == 0) {
 
 ---
 
-### 24. **Temporary JWT in Traefik Uses Weak Signature**
+### 20. **Temporary JWT in Traefik Uses Weak Signature**
 
 **Location:** `traefik/local-dev.yml`
 
@@ -633,7 +553,7 @@ if (repository.count() == 0) {
 
 ---
 
-### 25. **WebSocket Security Is Permissive in Development Mode**
+### 21. **WebSocket Security Is Permissive in Development Mode**
 
 **Location:** `realtime-hub/security/WebSocketHandshakeInterceptor.java`
 
@@ -658,37 +578,6 @@ if (desktopSecurityFilter != null && desktopSecurityFilter.getExpectedSecret() =
 
 ---
 
-### 26. **No Protobuf Schema Validation on EventBus Consume**
-
-**Location:** `KafkaEventBus.handleRecord()`, `InMemoryEventBus.publish()`
-
-**Issue:** When consuming events, if the JSON in Kafka doesn't match the expected protobuf schema (e.g., missing required fields, wrong types), the error is logged but not reported to a monitoring system:
-
-```java
-catch (Exception e) {
-    log.error("Failed to deserialize {} from topic {}", eventClass.getSimpleName(), record.topic(), e);
-    throw new RuntimeException("Failed to deserialize protobuf event from " + record.topic(), e);
-}
-```
-
-**Impact:** Schema evolution errors or producer bugs cause silent consumer failures
-
-**Fix:** Add schema validation metrics and alerting:
-```java
-private final Counter deserializationErrors;
-
-catch (Exception e) {
-    deserializationErrors.increment();
-    log.error("Failed to deserialize {} from topic {}: {}", 
-        eventClass.getSimpleName(), record.topic(), e.getMessage(), e);
-    // Future: Send to dead-letter topic
-    throw new RuntimeException(...);
-}
-```
-
-**Alternative:** Add schema registry which validates on publish, preventing invalid messages from reaching Kafka.
-
----
 
 ---
 
@@ -696,8 +585,8 @@ catch (Exception e) {
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| Medium Priority | 16 | 🟠 |
-| Minor (Nitpicks) | 5 | 🟢 |
+| Medium Priority | 14 | 🟠 |
+| Minor (Nitpicks) | 7 | 🟢 |
 | **Total** | **21** | — |
 
 ---
@@ -706,60 +595,43 @@ catch (Exception e) {
 
 ### Immediate (Before Phase 2)
 
-1. ✅ Add `@PreDestroy` to `KafkaEventBus` for container cleanup (Issue #3)
-2. Add bulk operation batch size limits (Issue #13)
-3. Implement authorization cache invalidation (Issue #15)
-4. Add WebSocket connection limits per tenant (Issue #12)
+1. Add bulk operation batch size limits (Issue #8)
+2. Implement authorization cache invalidation (Issue #10)
+3. Add WebSocket connection limits per tenant (Issue #7)
 
 ### Early Phase 2
 
-5. Add logging configuration with correlation IDs (Issue #2)
-6. Add gRPC Health Indicator using authz check (Issue #9)
-7. Add CORS configuration for SaaS — Traefik or Spring Boot (Issue #7)
-8. Add rate limiting for SaaS deployment (Issue #14)
-9. Add authorization metrics (cache hit rate, denial rate) (Issue #18)
-10. Distinguish authz errors from denials in realtime hub (Issue #19)
+1. Implement OpenTelemetry observability strategy (Issue #12)
+   - Add logging configuration with correlation IDs (resolves Issue #1)
+   - Add authorization metrics (cache hit rate, denial rate)
+   - Add realtime hub operational metrics
+2. Add gRPC Health Indicator using authz check (Issue #5)
+3. Add CORS configuration for SaaS — Traefik or Spring Boot (Issue #4)
+4. Add rate limiting for SaaS deployment (Issue #9)
+5. Distinguish authz errors from denials in realtime hub (Issue #13)
 
 ### Phase 2 Ongoing
 
-11. Replace hard-coded credentials with environment variables (Issue #6)
-12. Add request logging for dev profile (Issue #5)
-13. Plan TranslationUnit data model refactoring for pivot workflow (Issue #11)
-14. Implement dead-letter queue for important events (Issue #16)
-15. Add resource ID validation in TopicType.parse() (Issue #17)
+1. Replace hard-coded credentials with environment variables (Issue #3)
+2. Add request logging for dev profile (Issue #2)
+3. Plan TranslationUnit data model refactoring for pivot workflow (Issue #6)
+4. Implement dead-letter queue for important events
+5. Add resource ID validation in TopicType.parse() (Issue #11)
 
 ### When Integrating Real Auth
 
-16. Replace Traefik `inject-default-jwt` with ForwardAuth (Issue #24)
-17. Configure JWT issuer-uri in all services (Issue #24)
-18. Verify WebSocket auth no longer permissive (Issue #25)
+1. Replace Traefik `inject-default-jwt` with ForwardAuth (Issue #20)
+2. Configure JWT issuer-uri in all services (Issue #20)
+3. Verify WebSocket auth no longer permissive (Issue #21)
 
 ### Nice-to-Have
 
-- Electron crash recovery (Issue #18)
-- Configurable Electron timeout (Issue #17)
-- Log pattern standardization (Issue #19)
-- FTS5 index rebuild documentation (Issue #22)
-- Idempotent data initializers (Issue #23)
-- Protobuf schema validation metrics (Issue #26)
+- Electron crash recovery (Issue #16)
+- Configurable Electron timeout (Issue #15)
+- Log pattern standardization (Issue #17)
+- FTS5 index rebuild documentation (Issue #18)
+- Idempotent data initializers (Issue #19)
 
 ---
 
-## ✅ Resolved in Commit ddf0260 (2026-01-13)
-
-The following issues or patterns from Phase 0 were resolved by the Traefik/WebSocket/JWT implementation:
-
-| Original Issue | Resolution |
-|----------------|------------|
-| Manual tenant context management | Replaced with security-context-driven `SecurityTenantResolver` |
-| Hardcoded `UserIds.DEFAULT_USER` in auditing | `SecurityAuditorAware` extracts from auth context |
-| Test boilerplate for security setup | `@WithDefaultSecurityContext` annotation eliminates manual setup |
-| Untyped `DomainEvent` payload | Replaced with type-safe protobuf messages |
-| Stringly-typed EventBus topics | Topics derived from event class names |
-| EventBus REST endpoints (demo) | Removed; clients use WebSocket subscriptions |
-| Hello/greeting demo features | Replaced with real authorization gRPC service |
-| Manual topic parsing with regex | Type-safe `TopicType` enum registry |
-| Duplicate Testcontainers setup | `SharedPostgresContainer` in testFixtures |
-| Bean name collisions in desktop bundle | `ModulePrefixedBeanNameGenerator` |
-| Hardcoded in-process server names | `InProcessServerNameProvider` with unique UUIDs |
 
