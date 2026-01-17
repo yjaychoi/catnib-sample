@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.storage.BlobStore;
 import com.catnib.poc.common.storage.model.BlobKey;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
+import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Objects;
@@ -15,7 +15,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -24,9 +23,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * <p>Tests the full round-trip: presignPut() → HTTP PUT → presignGet() → HTTP GET, verifying that
  * the desktop HTTP-based presigned URLs work end-to-end.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("desktop")
-@WithDefaultSecurityContext
+@BaseDesktopIntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class BlobStorageIntegrationTest {
 

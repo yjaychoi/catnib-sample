@@ -3,11 +3,11 @@ package com.catnib.poc.editor.infrastructure.grpc;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.grpc.GrpcProperties;
+import com.catnib.poc.common.test.BaseSpringBootTest;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 
 /**
@@ -16,7 +16,7 @@ import org.springframework.test.context.TestPropertySource;
  * <p>Validates that both {@code catnib.grpc.deadline-default} and {@code
  * catnib.grpc.shutdown-timeout} are correctly parsed and applied to {@link GrpcProperties}.
  */
-@SpringBootTest(classes = GrpcPropertiesTest.TestConfig.class)
+@BaseSpringBootTest(classes = GrpcPropertiesTest.TestConfig.class)
 @TestPropertySource(
     properties = {"catnib.grpc.deadline-default=3s", "catnib.grpc.shutdown-timeout=7s"})
 class GrpcPropertiesTest {

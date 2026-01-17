@@ -1,0 +1,34 @@
+/**
+ * Test infrastructure and helper classes for integration testing.
+ *
+ * <p>This package contains common test utilities, configurations, and base classes used across
+ * service modules.
+ *
+ * <h2>Standard Test Setup</h2>
+ *
+ * <p>All integration tests should use the {@link com.catnib.poc.common.test.BaseSpringBootTest}
+ * annotation instead of {@code @SpringBootTest}. This meta-annotation ensures that:
+ *
+ * <ul>
+ *   <li>The "saas" profile is active (required to load PostgreSQL repository implementations)
+ *   <li>The {@link com.catnib.poc.common.test.TestSecurityConfig} is imported (mock JWT decoder)
+ *   <li>The security context is initialized with default tenant/user IDs
+ * </ul>
+ *
+ * <h2>Profile-Based Repository Loading</h2>
+ *
+ * <p>Repository implementations in this application are conditionally loaded based on the active
+ * profile:
+ *
+ * <ul>
+ *   <li>{@code saas} profile loads PostgreSQL repositories (default for tests)
+ *   <li>{@code desktop} profile loads SQLite repositories
+ * </ul>
+ *
+ * <p>If you need to write a desktop-specific test using SQLite, please refer to the documentation
+ * in the {@code com.catnib.poc.desktop.test} package in the {@code desktop-bundle} module.
+ *
+ * <p>For standard service integration tests (SaaS/PostgreSQL), always use
+ * {@code @BaseSpringBootTest}.
+ */
+package com.catnib.poc.common.test;

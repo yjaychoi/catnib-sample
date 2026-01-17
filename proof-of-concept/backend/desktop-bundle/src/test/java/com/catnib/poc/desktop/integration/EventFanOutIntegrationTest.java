@@ -2,11 +2,9 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
-import com.catnib.poc.desktop.DesktopBundleApplication;
+import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -14,9 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -29,9 +25,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * <p>In desktop mode, all components run in-process, so events should be delivered asynchronously
  * to subscribed handlers via the executor pool.
  */
-@SpringBootTest(classes = DesktopBundleApplication.class)
-@ActiveProfiles(ProfileNames.DESKTOP)
-@WithDefaultSecurityContext
+@BaseDesktopIntegrationTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class EventFanOutIntegrationTest {
 

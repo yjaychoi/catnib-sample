@@ -2,10 +2,9 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
+import com.catnib.poc.common.test.BaseSpringBootTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.annotation.DirtiesContext;
@@ -17,8 +16,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * Integration test for OpenAPI specification accessibility. Uses H2 in-memory database to avoid
  * PostgreSQL/Docker dependencies.
  */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-@WithDefaultSecurityContext
+@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class OpenApiIntegrationTest {
 

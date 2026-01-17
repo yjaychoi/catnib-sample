@@ -2,9 +2,7 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
-import com.catnib.poc.desktop.DesktopBundleApplication;
+import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -35,7 +33,6 @@ import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
@@ -57,11 +54,7 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
  *
  * <p>In desktop mode, this tests the entire flow with in-process event bus and in-process gRPC.
  */
-@SpringBootTest(
-    classes = DesktopBundleApplication.class,
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles(ProfileNames.DESKTOP)
-@WithDefaultSecurityContext
+@BaseDesktopIntegrationTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class RealtimeEventFlowIntegrationTest {
 

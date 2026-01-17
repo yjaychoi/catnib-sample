@@ -16,6 +16,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [Javadoc Standards](#javadoc-standards) | What to document, templates, OpenAPI annotations |
 | [Gradle Dependencies](#gradle-dependencies) | Module hierarchy, transitive deps, what NOT to add |
 | [Database-Agnostic Repository Pattern](#database-agnostic-repository-pattern) | PostgreSQL/SQLite dual implementations |
+| [Integration Testing Standards](#integration-testing-standards) | **CRITICAL**: Use `@BaseSpringBootTest` to avoid footguns |
 | [Blob Storage Development Guidelines](#blob-storage-development-guidelines) | S3/FileSystem cross-deployment safety |
 | [JDBC Security Guidelines](#jdbc-security-guidelines) | Parameterized queries, SearchClause pattern |
 | [Transaction Guidelines](#transaction-guidelines) | Use case transactions, desktop bundle resolution |
@@ -222,6 +223,58 @@ public class SqliteEntityRepository
 | `@ConditionalOnProperty` | any | Feature toggles (e.g. `catnib.storage.enabled`) |
 
 Only one implementation is active at runtime.
+
+---
+
+## Integration Testing Standards
+
+> [!CAUTION]
+> **CRITICAL FOOTGUN**: Never use `@SpringBootTest` directly for integration tests.
+>
+> Using `@SpringBootTest` without the correct profile and security configuration will result in `NoSuchBeanDefinitionException` (missing repositories) or `BeanDefinitionOverrideException`.
+
+### The Standard Pattern
+
+**ALWAYS** use the `@BaseSpringBootTest` meta-annotation for integration tests.
+
+```java
+// ✅ CORRECT: Automatically configures profile, security, and overriding
+@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+class MyIntegrationTest extends AbstractEditorPostgresTest { ... }
+
+// ❌ WRONG: Will fail to load context or authentication
+@SpringBootTest
+@ActiveProfiles("saas") // Manual profile setup is error-prone
+class BrokenTest { ... }
+```
+
+### Why This Is Necessary
+
+The application uses **conditional bean loading** based on profiles:
+1. **Repositories**: `PostgresRepository` (SaaS) vs `SqliteRepository` (Desktop). If no profile is active, **neither** bean is created.
+2. **Security**: `JwtSecurityConfig` (SaaS) vs `DesktopSecurityConfig` (Desktop).
+3. **Bean Overriding**: Tests need to override production beans (like `JwtDecoder`) with mocks. Spring Boot 2.1+ disabled this by default; `@BaseSpringBootTest` re-enables it safely for tests only.
+
+### What `@BaseSpringBootTest` Does
+
+1. **Activates `saas` profile**: Ensures PostgreSQL repositories are loaded (standard for integration tests).
+2. **Imports `TestSecurityConfig`**: Provides a mock `JwtDecoder` that overrides the production one.
+3. **Sets `allow-bean-definition-overriding=true`**: Resolves conflicts between test mocks and production beans.
+4. **Configures Security Context**: Applies `@WithDefaultSecurityContext` to set up a default tenant/user before each test method.
+
+### Desktop-Specific Tests
+
+If you are writing a test specifically for the desktop bundle (SQLite), use the `@BaseDesktopIntegrationTest` annotation:
+
+```java
+// ✅ CORRECT: Automatically configures desktop profile and application class
+@BaseDesktopIntegrationTest
+class MyDesktopTest { ... }
+```
+
+Do NOT manually configure `@SpringBootTest(classes = DesktopBundleApplication.class)` and `@ActiveProfiles`. Use the meta-annotation.
+
+---
 
 ### Bean Naming Strategy (Desktop Bundle)
 

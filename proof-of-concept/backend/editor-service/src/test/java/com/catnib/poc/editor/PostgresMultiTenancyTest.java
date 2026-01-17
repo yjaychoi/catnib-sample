@@ -2,9 +2,8 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.ProfileNames;
+import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.common.test.SecurityTestUtils;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.util.List;
@@ -15,9 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -32,10 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>Tenant isolation is enforced at the database level
  * </ul>
  */
-@SpringBootTest
-@ActiveProfiles(ProfileNames.SAAS)
+@BaseSpringBootTest
 @DisplayName("Multi-Tenancy - PostgreSQL")
-@WithDefaultSecurityContext
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class PostgresMultiTenancyTest extends AbstractEditorPostgresTest {
 

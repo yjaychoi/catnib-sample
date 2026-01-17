@@ -3,9 +3,7 @@ package com.catnib.poc.desktop.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
-import com.catnib.poc.desktop.DesktopBundleApplication;
+import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.nio.file.Path;
@@ -15,17 +13,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-@SpringBootTest(classes = DesktopBundleApplication.class)
-@ActiveProfiles(ProfileNames.DESKTOP)
+@BaseDesktopIntegrationTest
 @DisplayName("Optimistic Locking - SQLite")
-@WithDefaultSecurityContext
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class SqliteOptimisticLockingTest {
 

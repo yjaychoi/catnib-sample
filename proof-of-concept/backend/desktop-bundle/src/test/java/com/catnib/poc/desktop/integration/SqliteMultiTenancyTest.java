@@ -2,10 +2,8 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.test.SecurityTestUtils;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
-import com.catnib.poc.desktop.DesktopBundleApplication;
+import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.nio.file.Path;
@@ -21,9 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -42,10 +38,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>Tenant isolation is enforced at the database level
  * </ul>
  */
-@SpringBootTest(classes = DesktopBundleApplication.class)
-@ActiveProfiles(ProfileNames.DESKTOP)
+@BaseDesktopIntegrationTest
 @DisplayName("Multi-Tenancy - SQLite")
-@WithDefaultSecurityContext
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class SqliteMultiTenancyTest {
 

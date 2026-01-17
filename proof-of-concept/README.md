@@ -2521,6 +2521,38 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 ./gradlew :editor-service:test --tests "OpenApiIntegrationTest"
 ```
 
+### Integration Testing Standards
+
+> [!IMPORTANT]
+> **Use `@BaseSpringBootTest` for all integration tests.**
+>
+> Never use `@SpringBootTest` directly for integration tests. The repository layer relies on profile-specific bean loading (SaaS vs Desktop) and security context setup. Using `@SpringBootTest` without the correct configuration will cause `NoSuchBeanDefinitionException` or context loading failures.
+
+**The `@BaseSpringBootTest` annotation automatically:**
+1. **Activates `saas` profile**: Ensures PostgreSQL repository beans are created.
+2. **Imports `TestSecurityConfig`**: Provides a mock `JwtDecoder` that overrides production security.
+3. **Sets `allow-bean-definition-overriding=true`**: Resolves bean conflicts between test and production configs.
+4. **Configures Security Context**: Sets up a default tenant and user via `@WithDefaultSecurityContext`.
+
+**Example:**
+```java
+@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+class MyIntegrationTest extends AbstractEditorPostgresTest {
+    // Tests...
+}
+```
+
+### Desktop Bundle Tests
+
+For integration tests targeting the **desktop bundle** (SQLite, single JVM), use `@BaseDesktopIntegrationTest`:
+
+```java
+@BaseDesktopIntegrationTest
+class MyDesktopTest {
+    // Tests running in desktop profile with SQLite
+}
+```
+
 ### Singleton Container Pattern (Testcontainers)
 
 PostgreSQL integration tests use the **Singleton Container** pattern via abstract base classes:

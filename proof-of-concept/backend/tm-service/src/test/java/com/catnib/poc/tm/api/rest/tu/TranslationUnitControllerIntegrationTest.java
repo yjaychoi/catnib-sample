@@ -2,9 +2,7 @@ package com.catnib.poc.tm.api.rest.tu;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.common.test.TestSecurityConfig;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
+import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -21,27 +19,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 
 /**
  * Integration tests for TranslationUnit REST API controllers.
  *
  * <p>Tests bulk and single-entity CRUD operations including language code validation.
  */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
-@ActiveProfiles(ProfileNames.SAAS)
-@Import(TestSecurityConfig.class)
 @DisplayName("TranslationUnit Controllers - PostgreSQL")
-@WithDefaultSecurityContext
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.AbstractTmPostgresTest {
 

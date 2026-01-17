@@ -1,0 +1,52 @@
+package com.catnib.poc.desktop.test;
+
+import com.catnib.poc.common.ProfileNames;
+import com.catnib.poc.common.test.WithDefaultSecurityContext;
+import com.catnib.poc.desktop.DesktopBundleApplication;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.annotation.AliasFor;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+
+/**
+ * Standard annotation for Desktop Bundle integration tests.
+ *
+ * <p>This meta-annotation combines annotations required for testing the full desktop bundle:
+ *
+ * <ul>
+ *   <li>{@link SpringBootTest} - Bootstraps {@link DesktopBundleApplication}
+ *   <li>{@link ActiveProfiles} - Activates the "desktop" profile (SQLite, In-Memory EventBus)
+ *   <li>{@link WithDefaultSecurityContext} - Sets up security context with default user/tenant
+ *   <li>{@link TestPropertySource} - Allows bean definition overriding for mocks
+ * </ul>
+ *
+ * <p>Use this for all integration tests in the {@code desktop-bundle} module.
+ */
+@Target(ElementType.TYPE)
+@Retention(RetentionPolicy.RUNTIME)
+@SpringBootTest(classes = DesktopBundleApplication.class)
+@ActiveProfiles(ProfileNames.DESKTOP)
+@TestPropertySource(properties = "spring.main.allow-bean-definition-overriding=true")
+@WithDefaultSecurityContext
+public @interface BaseDesktopIntegrationTest {
+
+  /**
+   * Alias for {@link SpringBootTest#webEnvironment}.
+   *
+   * @return the web environment mode
+   */
+  @AliasFor(annotation = SpringBootTest.class, attribute = "webEnvironment")
+  SpringBootTest.WebEnvironment webEnvironment() default SpringBootTest.WebEnvironment.MOCK;
+
+  /**
+   * Alias for {@link SpringBootTest#properties}.
+   *
+   * @return properties to add to the context
+   */
+  @AliasFor(annotation = SpringBootTest.class, attribute = "properties")
+  String[] properties() default {};
+}

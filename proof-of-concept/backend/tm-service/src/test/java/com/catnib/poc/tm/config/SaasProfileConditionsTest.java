@@ -2,14 +2,12 @@ package com.catnib.poc.tm.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.event.KafkaEventBus;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
+import com.catnib.poc.common.test.BaseSpringBootTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 
 /**
  * Tests that tm-service configures KafkaEventBus when SaaS profile is active.
@@ -18,11 +16,7 @@ import org.springframework.test.context.ActiveProfiles;
  * with mock JwtDecoder. The no-op EventBus from TestSecurityConfig overrides KafkaEventBus to avoid
  * needing actual Kafka in tests.
  */
-@org.springframework.boot.test.context.SpringBootTest(
-    classes = com.catnib.poc.tm.TmServiceApplication.class)
-@org.springframework.context.annotation.Import(com.catnib.poc.common.test.TestSecurityConfig.class)
-@ActiveProfiles(ProfileNames.SAAS)
-@WithDefaultSecurityContext
+@BaseSpringBootTest(classes = com.catnib.poc.tm.TmServiceApplication.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class SaasProfileConditionsTest extends com.catnib.poc.tm.AbstractTmPostgresTest {
 

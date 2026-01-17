@@ -2,22 +2,18 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.ProfileNames;
+import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.common.test.TestSecurityConfig;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -31,10 +27,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  *   <li>Data persistence through REST API
  * </ol>
  */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-@ActiveProfiles(ProfileNames.SAAS)
-@Import(TestSecurityConfig.class)
-@WithDefaultSecurityContext
+@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class PostgresFlywayIntegrationTest extends AbstractEditorPostgresTest {
 

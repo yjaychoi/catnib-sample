@@ -2,10 +2,9 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
+import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.time.Instant;
@@ -13,9 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -27,10 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Security context is automatically set up by SecurityContextTestExecutionListener with
  * DEFAULT_TENANT and DEFAULT_USER.
  */
-@SpringBootTest
-@ActiveProfiles(ProfileNames.SAAS)
+@BaseSpringBootTest
 @DisplayName("JPA Auditing - PostgreSQL")
-@WithDefaultSecurityContext
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class PostgresJpaAuditTest extends AbstractEditorPostgresTest {
 

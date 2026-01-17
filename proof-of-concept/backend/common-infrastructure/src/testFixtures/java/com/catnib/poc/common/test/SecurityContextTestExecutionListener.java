@@ -71,6 +71,7 @@ public class SecurityContextTestExecutionListener implements TestExecutionListen
   }
 
   private boolean isSpringBootTest(TestContext testContext) {
-    return testContext.getTestClass().isAnnotationPresent(SpringBootTest.class);
+    return org.springframework.test.context.TestContextAnnotationUtils.hasAnnotation(
+        testContext.getTestClass(), SpringBootTest.class);
   }
 }
