@@ -74,9 +74,9 @@ cd proof-of-concept/backend
 
 # Run tests for a specific module
 ./gradlew :common-infrastructure:test        # EventBus (protobuf), Security, Cache, Storage
-./gradlew :editor-service:test               # Security integration, Flyway, JPA audit, multi-tenancy
+./gradlew :editor-service:test               # Security integration, Flyway, JPA audit, multi-tenancy, gRPC health
 ./gradlew :tm-service:test                   # Repositories, controllers, authorization (Testcontainers)
-./gradlew :realtime-hub:test                 # WebSocket, STOMP authorization, topic parsing
+./gradlew :realtime-hub:test                 # WebSocket JWT auth, STOMP authorization, AuthzResult handling, cache invalidation
 ./gradlew :desktop-bundle:test               # In-process gRPC, WebSocket flow, ArchUnit, SQLite repos
 
 # Build executable JARs
@@ -612,7 +612,7 @@ Check routing configuration:
 **SaaS mode:**
 - Ensure realtime-hub is running: `curl http://localhost:8082/actuator/health`
 - WebSocket via Traefik: `ws://localhost:8888/realtime/ws`
-- WebSocket direct to hub: `ws://localhost:8082/ws`
+- WebSocket direct to hub: `ws://localhost:8082/ws` (Requires Authorization header or desktop secret)
 - Check Traefik logs for WebSocket upgrade handling
 
 ### "Hibernate schema validation failed" (SQLite FTS tables)

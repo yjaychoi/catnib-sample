@@ -2,9 +2,12 @@ package com.catnib.poc.common.test;
 
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.event.EventBus;
+import com.catnib.poc.contracts.authz.AccessResponse;
+import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import com.google.protobuf.Message;
 import java.time.Instant;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -91,5 +94,17 @@ public class TestSecurityConfig {
         // No-op for tests
       }
     };
+  }
+
+  /**
+   * Mock authorization check function for tests.
+   *
+   * <p>Provides a default "allowed" response to ensure health indicators and other components that
+   * depend on this function can initialize.
+   */
+  @Bean
+  @Conditional(SaasCondition.class)
+  public Function<ResourceAccessRequest, AccessResponse> mockAuthorizationCheck() {
+    return request -> AccessResponse.newBuilder().setAllowed(true).build();
   }
 }

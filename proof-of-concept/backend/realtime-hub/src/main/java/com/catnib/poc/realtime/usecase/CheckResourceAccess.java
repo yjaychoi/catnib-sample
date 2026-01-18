@@ -54,15 +54,17 @@ public class CheckResourceAccess {
   /**
    * Checks if the given user has access to the specified resource.
    *
-   * <p>Results are cached for {@code authz-cache-ttl-seconds} (default 5 minutes).
+   * <p>Results are cached for {@code authz-cache-ttl-seconds} (default 5 minutes). Only successful
+   * results (ALLOWED or DENIED) are cached; ERROR results are not cached to allow retry on
+   * transient failures.
    *
    * @param tenantId the tenant ID
    * @param userId the user ID
    * @param resourceType the type of resource (e.g., "TRANSLATION_MEMORY", "DOCUMENT")
    * @param resourceId the resource ID
-   * @return true if access is allowed, false otherwise
+   * @return authorization result indicating allowed, denied, or error
    */
-  public boolean canAccessResource(
+  public AuthzResult canAccessResource(
       String tenantId, String userId, String resourceType, String resourceId) {
     String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId);
 
@@ -71,23 +73,43 @@ public class CheckResourceAccess {
       var cached = authzCacheStore.getIfPresent(cacheKey);
       if (cached.isPresent()) {
         log.debug("Authorization cache hit for {}", cacheKey);
-        return cached.get();
+        Boolean allowed = cached.get();
+        return allowed ? AuthzResult.allow() : AuthzResult.deny("Cached denial");
       }
     }
 
     // Cache miss - call authorization service
-    boolean allowed = callAuthzService(tenantId, userId, resourceType, resourceId);
+    AuthzResult result = callAuthzService(tenantId, userId, resourceType, resourceId);
 
-    // Cache the result
-    if (authzCacheStore != null) {
+    // Only cache successful results (ALLOWED or DENIED), not ERRORs
+    if (authzCacheStore != null && !result.isError()) {
       authzCacheStore.put(
-          cacheKey, allowed, CacheWriteOptions.withTtl(Duration.ofSeconds(authzCacheTtlSeconds)));
+          cacheKey,
+          result.allowed(),
+          CacheWriteOptions.withTtl(Duration.ofSeconds(authzCacheTtlSeconds)));
     }
 
-    return allowed;
+    return result;
   }
 
-  private boolean callAuthzService(
+  /**
+   * Invalidates the authorization cache for a specific user and resource.
+   *
+   * @param tenantId the tenant ID
+   * @param userId the user ID
+   * @param resourceType the type of resource
+   * @param resourceId the resource ID
+   */
+  public void invalidateAuthzCache(
+      String tenantId, String userId, String resourceType, String resourceId) {
+    if (authzCacheStore != null) {
+      String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId);
+      log.debug("Invalidating authorization cache for {}", cacheKey);
+      authzCacheStore.invalidate(cacheKey);
+    }
+  }
+
+  private AuthzResult callAuthzService(
       String tenantId, String userId, String resourceType, String resourceId) {
     try {
       ResourceAccessRequest request =
@@ -99,14 +121,39 @@ public class CheckResourceAccess {
               .build();
 
       AccessResponse response = authorizationCheck.apply(request);
-      return response.getAllowed();
+
+      if (response.getAllowed()) {
+        return AuthzResult.allow();
+      } else {
+        String reason = response.getReason().isEmpty() ? "Access denied" : response.getReason();
+        return AuthzResult.deny(reason);
+      }
+    } catch (io.grpc.StatusRuntimeException e) {
+      // Distinguish different gRPC error types
+      String errorMsg =
+          switch (e.getStatus().getCode()) {
+            case UNAVAILABLE -> "Authorization service unavailable";
+            case DEADLINE_EXCEEDED -> "Authorization check timed out";
+            case NOT_FOUND -> "Resource not found";
+            case PERMISSION_DENIED -> "Permission denied by authorization service";
+            case INVALID_ARGUMENT -> "Invalid authorization request";
+            default -> "Authorization check failed: " + e.getStatus().getDescription();
+          };
+      log.error(
+          "gRPC error during authorization check for {}/{}: {} (code={})",
+          resourceType,
+          resourceId,
+          errorMsg,
+          e.getStatus().getCode());
+      return AuthzResult.error(errorMsg);
+
     } catch (Exception e) {
       log.error(
-          "Authorization check failed for resource {}/{}: {}",
+          "Unexpected error during authorization check for {}/{}: {}",
           resourceType,
           resourceId,
           e.getMessage());
-      return false;
+      return AuthzResult.error("Authorization service error: " + e.getMessage());
     }
   }
 

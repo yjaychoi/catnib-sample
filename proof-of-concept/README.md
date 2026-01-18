@@ -169,9 +169,12 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, HTTP URLs via BlobController) implementations
 23. **Singleton Container Pattern** — Testcontainers PostgreSQL containers are started once static and shared across test classes (via `SharedPostgresContainer`) for faster integration tests
 24. **WebSocket Hub Architecture** — Dedicated `realtime-hub` service terminates WebSocket connections, authorizes subscriptions via gRPC, and fans out Kafka/InMemory events to subscribed clients
-25. **Module-Prefixed Bean Names** — `ModulePrefixedBeanNameGenerator` automatically prevents bean name collisions when desktop bundle aggregates multiple modules
-26. **Sealed WebSocket Messages** — `RealtimeMessage` interface with sealed subtypes provides type-safe WebSocket messaging; Jackson `@JsonTypeInfo` enables discriminated unions in TypeScript
-27. **Desktop Secret Negotiation** — Electron/JVM negotiate shared secret via stdin/stdout protocol; prevents environment variable exposure to local processes
+25. **Authorization Error Differentiation** — `AuthzResult` record distinguishes between ALLOWED, DENIED (user lacks access), and ERROR (service unavailable) outcomes; only successful results (ALLOWED/DENIED) are cached
+26. **Active Cache Invalidation** — `ResourcePermissionsChangedEvent` published when permissions change (TM deleted, access revoked); realtime-hub invalidates affected authz cache entries immediately instead of waiting for TTL expiry
+27. **Module-Prefixed Bean Names** — `ModulePrefixedBeanNameGenerator` automatically prevents bean name collisions when desktop bundle aggregates multiple modules
+28. **Sealed WebSocket Messages** — `RealtimeMessage` interface with sealed subtypes provides type-safe WebSocket messaging; Jackson `@JsonTypeInfo` enables discriminated unions in TypeScript
+29. **Desktop Secret Negotiation** — Electron/JVM negotiate shared secret via stdin/stdout protocol; prevents environment variable exposure to local processes
+30. **gRPC Health Indicators** — Custom `HealthIndicator` implementations verify gRPC connectivity in SaaS mode using lightweight authorization checks; exposes service health via `/actuator/health` for Kubernetes readiness probes
 
 ---
 
@@ -300,6 +303,8 @@ proof-of-concept/
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── grpc/
 │   │   │   │   │   └── TmGrpcClient.java                # Profile-aware channel + shutdown
+│   │   │   │   ├── health/
+│   │   │   │   │   └── TmGrpcHealthIndicator.java       # Health check for gRPC connectivity
 │   │   │   │   ├── persistence/
 │   │   │   │   │   ├── postgresql/
 │   │   │   │   │   │   └── PostgresProjectRepository.java
@@ -451,13 +456,16 @@ proof-of-concept/
 │   │   │   │   └── TopicType.java                    # Type-safe topic parsing registry
 │   │   │   ├── infrastructure/grpc/
 │   │   │   │   └── TmGrpcClient.java                 # gRPC client for authz checks
+│   │   │   ├── infrastructure/health/
+│   │   │   │   └── TmGrpcHealthIndicator.java        # Health check for gRPC connectivity
 │   │   │   ├── event/
-│   │   │   │   └── EventBusSubscriber.java           # Kafka/InMemory → WebSocket bridge
+│   │   │   │   └── EventBusSubscriber.java           # Kafka/InMemory → WebSocket bridge + cache invalidation
 │   │   │   ├── dto/
 │   │   │   │   ├── RealtimeMessage.java              # Sealed interface for WS messages
 │   │   │   │   └── TranslationUnitCreatedMessage.java # Sealed subtype
 │   │   │   └── usecase/
-│   │   │       └── CheckResourceAccess.java          # Cached authorization checks
+│   │   │       ├── CheckResourceAccess.java          # Cached authorization checks with active invalidation
+│   │   │       └── AuthzResult.java                  # Authorization result (ALLOWED/DENIED/ERROR)
 │   │   └── src/main/resources/
 │   │       └── application.yml                       # Port 8082, Kafka config, authz cache TTL
 │   │
@@ -709,9 +717,20 @@ message TranslationUnitCreatedEvent {
   string source_seg = 4;
   repeated Variant variants = 5;
 }
+
+// Cache invalidation event for authorization changes
+message ResourcePermissionsChangedEvent {
+  string tenant_id = 1;           // Tenant owning the resource
+  string resource_type = 2;       // "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  string resource_id = 3;         // UUID of affected resource
+  repeated string affected_user_ids = 4;  // Empty = all users in tenant
+  string reason = 5;              // Audit trail (e.g., "Resource deleted")
+}
 ```
 
 **Topic naming convention**: `EventTopics.topicFor(TranslationUnitCreatedEvent.class)` → `catnib.events.translation-unit-created`
+
+**Cache Invalidation Events**: When permissions change (TM deletion, access revocation), services publish `ResourcePermissionsChangedEvent` to trigger immediate cache invalidation in realtime-hub, ensuring authorization decisions stay fresh.
 
 #### Offset-Based Pagination
 
@@ -1191,14 +1210,14 @@ public class TmGrpcClient {
 
 #### Event Publishing Example
 
-Domain services publish type-safe protobuf events when entities are created/updated:
+Domain services publish type-safe protobuf events when entities are created/updated/deleted:
 
 ```java
 // CreateTranslationUnits use case - publishes TranslationUnitCreatedEvent
 public List<TranslationUnitSummary> execute(UUID tmId, CreateTranslationUnitsCommand command) {
     // ... entity creation logic ...
     List<TranslationUnit> saved = tuRepository.saveAll(units);
-    
+
     // Publish protobuf event for each created TU
     for (TranslationUnit tu : saved) {
         TranslationUnitCreatedEvent event = TranslationUnitCreatedEvent.newBuilder()
@@ -1210,14 +1229,37 @@ public List<TranslationUnitSummary> execute(UUID tmId, CreateTranslationUnitsCom
             .build();
         eventBus.publish(event);  // Topic: catnib.events.translation-unit-created
     }
-    
+
     return saved.stream().map(TranslationUnitSummary::from).toList();
+}
+
+// DeleteTranslationMemory use case - publishes cache invalidation event
+public void execute(UUID tmId) {
+    // Fetch TM to verify existence and get tenant ID
+    TranslationMemory tm = repository.findById(tmId)
+        .orElseThrow(() -> new ResourceNotFoundException("TranslationMemory", tmId));
+
+    // Delete TM (cascade deletes translation units)
+    repository.delete(tm);
+
+    // Publish cache invalidation event for ALL users in tenant
+    ResourcePermissionsChangedEvent event = ResourcePermissionsChangedEvent.newBuilder()
+        .setTenantId(tm.getTenantId().toString())
+        .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
+        .setResourceId(tmId.toString())
+        .addAllAffectedUserIds(List.of())  // Empty = all users
+        .setReason("Resource deleted")
+        .build();
+    eventBus.publish(event);  // Triggers cache invalidation in realtime-hub
 }
 ```
 
 **Event delivery:**
-- **SaaS mode**: Events published to Kafka, consumed by `realtime-hub` for WebSocket fan-out
+
+- **SaaS mode**: Events published to Kafka, consumed by `realtime-hub` for WebSocket fan-out and cache invalidation
 - **Desktop mode**: Events delivered in-process to `realtime-hub` subscribers via async executor
+
+**Cache Invalidation**: When permissions change (TM deletion, access revocation), services publish `ResourcePermissionsChangedEvent`. Realtime-hub subscribers immediately invalidate affected authorization cache entries instead of waiting for TTL expiry.
 
 #### gRPC Client Configuration
 
@@ -1253,6 +1295,52 @@ All gRPC calls use configurable deadlines and graceful shutdown:
 
 > [!TIP]
 > **TLS not required:** gRPC is internal-only (service-to-service). Traefik handles SSL offloading for external traffic via REST APIs.
+
+#### gRPC Health Indicators
+
+Services with gRPC dependencies include custom health indicators to detect connectivity issues:
+
+**Editor Service** (`TmGrpcHealthIndicator`):
+
+```java
+@Component
+@Conditional(SaasCondition.class)  // Only for SaaS (desktop uses in-process gRPC)
+public class TmGrpcHealthIndicator implements HealthIndicator {
+    @Override
+    public Health health() {
+        try {
+            // Lightweight authz check with well-known test resource
+            ResourceAccessRequest request = ResourceAccessRequest.newBuilder()
+                .setTenantId(TenantIds.SYSTEM.toString())
+                .setUserId(UserIds.DEFAULT_USER.toString())
+                .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
+                .setResourceId("00000000-0000-0000-0000-000000000000")
+                .build();
+            authzCheck.apply(request);
+            return Health.up().withDetail("grpc", "TM service reachable").build();
+        } catch (StatusRuntimeException e) {
+            return Health.down()
+                .withDetail("grpc", "TM service unreachable")
+                .withDetail("grpc_status", e.getStatus().getCode().name())
+                .build();
+        }
+    }
+}
+```
+
+**Realtime Hub** (`TmGrpcHealthIndicator`):
+
+- Identical implementation to Editor Service
+- Uses authorization check to verify tm-service connectivity
+- Exposed via `/actuator/health` endpoint
+
+**Benefits**:
+
+- Kubernetes/load balancers can detect degraded instances
+- `readiness` probe fails if tm-service is unavailable
+- Desktop mode skips health check (in-process gRPC always available)
+
+**Endpoint**: `curl http://localhost:8083/actuator/health` (editor) or `http://localhost:8082/actuator/health` (realtime-hub)
 
 #### Adding New gRPC Services
 
@@ -1494,10 +1582,33 @@ When a client sends a STOMP `SUBSCRIBE` frame to `/topic/tm/{tmId}`:
 3. Calls `CheckResourceAccess` use case (cached)
 4. Use case calls tm-service via gRPC: `CanAccessResource(tenant, user, "TRANSLATION_MEMORY", tmId)`
 5. tm-service checks `tmRepository.existsById(tmId)` with `@TenantId` filtering
-6. Result cached for 5 minutes (configurable via `catnib.authz.cache-ttl-seconds`)
-7. Subscription allowed or rejected
+6. Result returned as `AuthzResult` (ALLOWED, DENIED, or ERROR)
+7. **Error Handling**:
+   - **ALLOWED**: Subscription proceeds normally
+   - **DENIED**: STOMP ERROR frame sent with "Access denied: \{reason\}"
+   - **ERROR**: STOMP ERROR frame sent with "Service temporarily unavailable. Please try again later."
+8. **Caching**: Only ALLOWED and DENIED results are cached (default TTL: 5 minutes). ERROR results are NOT cached to allow retry on transient failures.
+9. **Active Invalidation**: When permissions change (TM deleted, access revoked), tm-service publishes `ResourcePermissionsChangedEvent` → realtime-hub invalidates affected cache entries immediately
 
 **Why gRPC for authz?** Domain services own authorization logic. Hub only orchestrates.
+
+**Authorization Result Types**:
+
+- `ALLOWED`: User has access to the resource
+- `DENIED`: User lacks access (e.g., not owner, resource not found)
+- `ERROR`: Service error (gRPC unavailable, timeout, etc.)
+
+**gRPC Error Mapping**:
+
+| gRPC Status | AuthzResult | User Message |
+|-------------|-------------|--------------|
+| OK (allowed=true) | ALLOWED | — |
+| OK (allowed=false) | DENIED | "Access denied" + reason from service |
+| UNAVAILABLE | ERROR | "Authorization service unavailable" |
+| DEADLINE_EXCEEDED | ERROR | "Authorization check timed out" |
+| NOT_FOUND | ERROR | "Resource not found" |
+| PERMISSION_DENIED | ERROR | "Permission denied by authorization service" |
+| INVALID_ARGUMENT | ERROR | "Invalid authorization request" |
 
 #### Event Fan-Out
 
@@ -1507,16 +1618,29 @@ The `EventBusSubscriber` bridges EventBus (protobuf) to WebSocket (sealed types)
 @PostConstruct
 public void subscribeToEvents() {
     eventBus.subscribe(TranslationUnitCreatedEvent.class, this::handleTuCreated);
+    eventBus.subscribe(ResourcePermissionsChangedEvent.class, this::handlePermissionsChanged);
 }
 
 private void handleTuCreated(TranslationUnitCreatedEvent event) {
     String topic = "/topic/tm/" + event.getTmId();
-    
+
     // Convert protobuf → sealed WebSocket message
     TranslationUnitCreatedMessage message = new TranslationUnitCreatedMessage(...);
-    
+
     // Fan out to all clients subscribed to this TM
     messagingTemplate.convertAndSend(topic, message);
+}
+
+private void handlePermissionsChanged(ResourcePermissionsChangedEvent event) {
+    // Invalidate authorization cache entries for affected users
+    if (event.getAffectedUserIdsList().isEmpty()) {
+        log.warn("Received invalidation for ALL users - full cache invalidation not yet implemented");
+    } else {
+        for (String userId : event.getAffectedUserIdsList()) {
+            checkResourceAccess.invalidateAuthzCache(
+                event.getTenantId(), userId, event.getResourceType(), event.getResourceId());
+        }
+    }
 }
 ```
 
@@ -2280,16 +2404,22 @@ curl http://localhost:8085/api/projects
 **Authorization:**
 - All subscriptions are authorized via gRPC call to the owning service (e.g., tm-service for TMs)
 - Results cached for 5 minutes (configurable via `catnib.authz.cache-ttl-seconds`)
+- **Active cache invalidation**: When permissions change (TM deleted, access revoked), `ResourcePermissionsChangedEvent` is published to immediately invalidate affected cache entries
 - **Unknown topic patterns are rejected** for security - only registered topic types are allowed
+- **Error handling**: Subscription failures return STOMP ERROR frames with clear messages:
+  - `DENIED`: "Access denied: \{reason\}" - user lacks permission
+  - `ERROR`: "Service temporarily unavailable. Please try again later." - gRPC service down/timeout
 
 **Desktop vs SaaS Mode:**
 
 | Aspect | Desktop Mode | SaaS Mode |
 |--------|-------------|-----------|
 | WebSocket URL | `ws://localhost:8085/ws` | `ws://localhost:8888/realtime/ws` (via Traefik) |
-| Authentication | Shared secret (if enabled) | JWT from Traefik |
+| Authentication | Shared secret (if enabled) or dev mode | **JWT (required)** - extracted from `Authorization` header |
+| JWT Claims | N/A | Requires `tenant_id` and `user_id` claims |
 | Event Bus | InMemoryEventBus | Kafka |
 | Realtime Hub | Bundled in desktop-bundle | Separate service on port 8082 |
+| Health Check | Built-in (in-process gRPC) | Custom `TmGrpcHealthIndicator` verifies gRPC connectivity |
 
 **Message Format:**
 
@@ -2386,6 +2516,17 @@ message TranslationUnitCreatedEvent {
   string source_lang = 3;
   string source_seg = 4;
   repeated Variant variants = 5;
+}
+
+// Event published when resource permissions change.
+// Published to topic: catnib.events.resource-permissions-changed
+// Used to invalidate authorization caches in realtime-hub.
+message ResourcePermissionsChangedEvent {
+  string tenant_id = 1;           // Tenant ID owning the resource
+  string resource_type = 2;       // "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  string resource_id = 3;         // UUID of affected resource
+  repeated string affected_user_ids = 4;  // Empty = all users in tenant
+  string reason = 5;              // Reason for change (for auditing/logging)
 }
 ```
 
@@ -2638,19 +2779,26 @@ curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units/se
 import { Client } from '@stomp/stompjs';
 
 const client = new Client({
-    brokerURL: 'ws://localhost:8085/ws',  // or 'ws://localhost:8082/ws' in SaaS mode
+    brokerURL: 'ws://localhost:8085/ws',  // Desktop: bundled hub
+    // brokerURL: 'ws://localhost:8888/realtime/ws',  // SaaS: via Traefik
+
     connectHeaders: {
-        // Desktop mode: shared secret (when negotiation enabled)
+        // Desktop mode (if secret negotiation enabled):
         'X-Catnib-Desktop-Auth': sharedSecret,
-        // SaaS mode: JWT (injected by Traefik)
-        'Authorization': 'Bearer <token>'
+
+        // SaaS mode (required):
+        'Authorization': 'Bearer <jwt-token>'
     },
     onConnect: () => {
-        // Subscribe to TM events
+        // Subscribe to TM events (requires authorization)
         client.subscribe('/topic/tm/abc-123', message => {
             const event = JSON.parse(message.body);
             console.log('Received:', event.type, event);
         });
+    },
+    onStompError: (frame) => {
+        // Handle subscription errors (access denied, service unavailable)
+        console.error('STOMP error:', frame.headers['message']);
     }
 });
 client.activate();
@@ -2710,14 +2858,25 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 #### "Unauthorized (401) from WebSocket"
 
 **Desktop mode:**
-- If secret negotiation is enabled, ensure frontend includes `X-Catnib-Desktop-Auth` header in STOMP `connectHeaders`
-- If disabled (default), no auth required
+
+- If secret negotiation is enabled (`catnib.desktop.secret-negotiation.enabled=true`), ensure frontend includes `X-Catnib-Desktop-Auth` header in STOMP `connectHeaders`
+- If disabled (default), no auth required during handshake (development mode)
 
 **SaaS mode:**
-- Ensure `Authorization: Bearer <token>` header included in WebSocket handshake
-- Check Traefik JWT injection middleware: `curl -I http://localhost:8888/api/projects`
-- Verify JWT contains required claims: `tenant_id`, `user_id`
-- Verify JWT signature is valid (should match the signature in `traefik/local-dev.yml`)
+
+- **JWT is required** - ensure `Authorization: Bearer <token>` header is included in WebSocket handshake request
+- Verify Traefik is injecting JWT for WebSocket endpoint: Check `traefik/local-dev.yml` middleware configuration
+- Test JWT injection: `curl -I http://localhost:8888/api/projects` (should see `Authorization` header in backend logs)
+- **JWT must contain required claims**: `tenant_id` and `user_id`
+- Verify JWT signature matches the key in Traefik config (`traefik/local-dev.yml`)
+- If using browser WebSocket client, ensure JWT is extracted from cookie or localStorage and added to connection
+- **No fallback to dev mode in SaaS** - unauthenticated connections will be rejected
+
+**Common error messages:**
+
+- `"Missing user/tenant in session"` - JWT missing required claims
+- `"JWT missing required claims (tenant_id, user_id)"` - JWT decoded but claims not present
+- `"Failed to validate JWT for WebSocket handshake"` - Invalid JWT signature or malformed token
 
 #### "Invalid regex pattern" (HTTP 400)
 

@@ -1,0 +1,69 @@
+package com.catnib.poc.realtime.event;
+
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+
+import com.catnib.poc.common.event.EventBus;
+import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
+import com.catnib.poc.realtime.usecase.CheckResourceAccess;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+
+@ExtendWith(MockitoExtension.class)
+@SuppressWarnings("NullAway.Init")
+class AuthorizationCacheInvalidationTest {
+
+  @Mock private EventBus eventBus;
+  @Mock private SimpMessagingTemplate messagingTemplate;
+  @Mock private CheckResourceAccess checkResourceAccess;
+
+  private EventBusSubscriber subscriber;
+
+  @BeforeEach
+  void setUp() {
+    subscriber = new EventBusSubscriber(eventBus, messagingTemplate, checkResourceAccess);
+    // Initialize subscriptions
+    subscriber.subscribeToEvents();
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void shouldInvalidateCacheForSpecificUsers() {
+    // Given
+    String tenantId = "tenant-1";
+    String resourceType = "TM";
+    String resourceId = "tm-1";
+    String userId1 = "user-1";
+    String userId2 = "user-2";
+
+    ResourcePermissionsChangedEvent event =
+        ResourcePermissionsChangedEvent.newBuilder()
+            .setTenantId(tenantId)
+            .setResourceType(resourceType)
+            .setResourceId(resourceId)
+            .addAffectedUserIds(userId1)
+            .addAffectedUserIds(userId2)
+            .setReason("Access revoked")
+            .build();
+
+    // Capture the consumer registered with the event bus
+    ArgumentCaptor<Consumer<ResourcePermissionsChangedEvent>> captor =
+        ArgumentCaptor.forClass(Consumer.class);
+    verify(eventBus).subscribe(eq(ResourcePermissionsChangedEvent.class), captor.capture());
+
+    Consumer<ResourcePermissionsChangedEvent> handler = captor.getValue();
+
+    // When
+    handler.accept(event);
+
+    // Then
+    verify(checkResourceAccess).invalidateAuthzCache(tenantId, userId1, resourceType, resourceId);
+    verify(checkResourceAccess).invalidateAuthzCache(tenantId, userId2, resourceType, resourceId);
+  }
+}

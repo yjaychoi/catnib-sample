@@ -27,3 +27,23 @@ message TranslationUnitCreatedEvent {
     string target_seg = 2;
   }
 }
+
+// Event published when resource permissions change.
+// Published to topic: catnib.events.resource-permissions-changed
+// Used to invalidate authorization caches in realtime-hub.
+message ResourcePermissionsChangedEvent {
+  // Tenant ID owning the resource
+  string tenant_id = 1;
+
+  // Type of resource: "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  string resource_type = 2;
+
+  // UUID of the affected resource
+  string resource_id = 3;
+
+  // User IDs whose access may have changed (empty = all users in tenant)
+  repeated string affected_user_ids = 4;
+
+  // Reason for change (for auditing/logging)
+  string reason = 5;
+}

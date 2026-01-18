@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-01-16  
+**Last Updated:** 2026-01-18
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -105,39 +105,17 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 5. **No Health Indicator for gRPC Connectivity**
+### 5. ~~**No Health Indicator for gRPC Connectivity**~~ ✅ **COMPLETED**
 
-**Location:** Services with gRPC clients (`editor-service`, `realtime-hub`)
+**Status:** Fixed in [editor-service/TmGrpcHealthIndicator.java](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/health/TmGrpcHealthIndicator.java) and [realtime-hub/TmGrpcHealthIndicator.java](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/health/TmGrpcHealthIndicator.java)
 
-**Issue:** No Spring Boot Actuator health indicator for gRPC connectivity to TM service. If TM service is down, `readiness` probe might still pass, but services are non-functional.
+**Implementation:**
 
-**Impact:** Kubernetes/load balancer may route traffic to degraded instances
-
-**Fix:** Create custom `HealthIndicator` using authorization check:
-```java
-@Component
-@Conditional(SaasCondition.class)  // Only for SaaS (network gRPC)
-public class TmGrpcHealthIndicator implements HealthIndicator {
-    private final Function<ResourceAccessRequest, AccessResponse> authzCheck;
-    
-    @Override
-    public Health health() {
-        try {
-            // Lightweight authz check with well-known test resource
-            ResourceAccessRequest request = ResourceAccessRequest.newBuilder()
-                .setTenantId(TenantIds.SYSTEM.toString())
-                .setUserId(UserIds.DEFAULT_USER.toString())
-                .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
-                .setResourceId("00000000-0000-0000-0000-000000000000")
-                .build();
-            authzCheck.apply(request);
-            return Health.up().build();
-        } catch (Exception e) {
-            return Health.down().withException(e).build();
-        }
-    }
-}
-```
+- Custom `HealthIndicator` using lightweight authorization check
+- Active only in SaaS mode (`@Conditional(SaasCondition.class)`)
+- Exposes gRPC connectivity status via `/actuator/health`
+- Tests: `TmGrpcHealthIndicatorTest` in both services
+- Kubernetes readiness probes can now detect broken inter-service links
 
 ---
 
@@ -256,39 +234,19 @@ Or use an API gateway (Kong, AWS API Gateway) for production.
 
 ---
 
-### 10. **Authorization Cache Has No Active Invalidation**
+### 10. ~~**Authorization Cache Has No Active Invalidation**~~ ✅ **COMPLETED**
 
-**Location:** `realtime-hub/usecase/CheckResourceAccess.java`
+**Status:** Fixed via `ResourcePermissionsChangedEvent` implementation
 
-**Issue:** Authorization decisions are cached for 5 minutes (default TTL) but never actively invalidated when permissions change. Example scenarios:
-- User removed from TM → still sees events for 5 minutes
-- TM deleted → subscriptions still authorized until cache expires
-- User permissions revoked → can still subscribe until TTL expiry
+**Implementation:**
 
-**Impact:** Security changes have up to 5-minute latency; compliance risk
+- New protobuf event: `ResourcePermissionsChangedEvent` in [tm_events.proto](backend/contracts/src/main/proto/tm_events.proto)
+- `DeleteTranslationMemory` use case publishes event when TMs are deleted
+- `EventBusSubscriber.handlePermissionsChanged()` subscribes to the event
+- Calls `CheckResourceAccess.invalidateAuthzCache()` to clear affected entries immediately
+- Tests: `AuthorizationCacheInvalidationTest` in realtime-hub
 
-**Fix:** Implement active cache invalidation:
-1. Publish `ResourcePermissionsChangedEvent` when permissions change
-2. Realtime hub subscribes to invalidation events
-3. Clear affected cache entries on receive
-
-```java
-// tm-service publishes
-eventBus.publish(ResourcePermissionsChangedEvent.newBuilder()
-    .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
-    .setResourceId(tmId.toString())
-    .addAllAffectedUserIds(affectedUsers)
-    .build());
-
-// realtime-hub subscribes
-eventBus.subscribe(ResourcePermissionsChangedEvent.class, event -> {
-    for (String userId : event.getAffectedUserIdsList()) {
-        String cacheKey = buildCacheKey(event.getTenantId(), userId, 
-            event.getResourceType(), event.getResourceId());
-        authzCacheStore.invalidate(cacheKey);
-    }
-});
-```
+**Result:** Authorization changes are now reflected immediately instead of waiting for 5-minute TTL expiry.
 
 ---
 
@@ -388,49 +346,22 @@ if (!resourceId.isEmpty() && !resourceId.contains("/")) {
 
 ---
 
-### 13. **CheckResourceAccess (realtime-hub) Doesn't Distinguish gRPC Errors**
+### 13. ~~**CheckResourceAccess (realtime-hub) Doesn't Distinguish gRPC Errors**~~ ✅ **COMPLETED**
 
-**Location:** `realtime-hub/usecase/CheckResourceAccess.java`
+**Status:** Fixed via `AuthzResult` record with structured error handling
 
-**Issue:** When gRPC call fails, the method returns `false` (denied) without distinguishing between:
-- Authorization denied (403)
-- Resource not found (404)
-- Service unavailable (503)
-- Network timeout
+**Implementation:**
 
-```java
-private boolean callAuthzService(...) {
-    try {
-        AccessResponse response = authorizationCheck.apply(request);
-        return response.getAllowed();
-    } catch (Exception e) {
-        log.error("Authorization check failed: {}", e.getMessage());
-        return false;  // ❌ Treats all errors as "denied"
-    }
-}
-```
+- New record type: `AuthzResult` with three states (ALLOWED, DENIED, ERROR) in [realtime-hub/usecase/AuthzResult.java](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/AuthzResult.java)
+- `CheckResourceAccess.canAccessResource()` returns structured result instead of boolean
+- `AuthorizationChannelInterceptor` sends appropriate STOMP ERROR frames:
+  - ALLOWED → subscription succeeds
+  - DENIED → "Access denied: {reason}" (e.g., "User not owner")
+  - ERROR → "Service temporarily unavailable" (503, timeout, UNAVAILABLE)
+- ERROR results are not cached (allows retry when backend recovers)
+- Tests: `CheckResourceAccessTest` covers all three result types
 
-**Impact:** Users see "access denied" when the real problem is backend service outage
-
-**Fix:** Return structured result:
-```java
-public record AuthzResult(boolean allowed, String reason, boolean isError) {
-    public static AuthzResult allowed() { return new AuthzResult(true, "", false); }
-    public static AuthzResult denied(String reason) { return new AuthzResult(false, reason, false); }
-    public static AuthzResult error(String reason) { return new AuthzResult(false, reason, true); }
-}
-
-// In interceptor
-AuthzResult result = checkResourceAccess.canAccessResource(...);
-if (!result.allowed()) {
-    if (result.isError()) {
-        // Send ERROR frame with "Service unavailable, try again later"
-    } else {
-        // Send ERROR frame with "Access denied"
-    }
-    return null;
-}
-```
+**Result:** Users now see accurate error messages instead of generic "access denied" for service outages.
 
 ---
 
@@ -553,28 +484,21 @@ if (repository.count() == 0) {
 
 ---
 
-### 21. **WebSocket Security Is Permissive in Development Mode**
+### 21. ~~**WebSocket Security Is Permissive in Development Mode**~~ ✅ **COMPLETED**
 
-**Location:** `realtime-hub/security/WebSocketHandshakeInterceptor.java`
+**Status:** Fixed in [WebSocketHandshakeInterceptor.java](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java)
 
-**Issue:** When no desktop secret is negotiated AND no JWT is provided, the interceptor still allows connection in development mode:
+**Changes:**
 
-```java
-// Dev mode: Allow if no secret was negotiated
-if (desktopSecurityFilter != null && desktopSecurityFilter.getExpectedSecret() == null) {
-    attributes.put(USER_ID_ATTR, UserIds.DEFAULT_USER.toString());
-    attributes.put(TENANT_ID_ATTR, TenantIds.DEFAULT_TENANT.toString());
-    return true;  // Allows unauthenticated WebSocket connection
-}
-```
+- **SaaS Mode**: Now requires JWT authentication via Traefik (already configured in `traefik/local-dev.yml`)
+  - `JwtDecoder` validates JWT signature
+  - Extracts `tenant_id` and `user_id` claims from JWT
+  - Rejects connections with invalid JWT or missing claims (HTTP 403)
+- **Desktop Mode**: Uses `X-Catnib-Desktop-Auth` header (same as REST endpoints)
+- **Removed**: Permissive development mode fallback that allowed unauthenticated connections in SaaS
+- **Tests**: `WebSocketJwtAuthenticationTest` verifies JWT validation at handshake
 
-**Impact:** Development convenience vs security hardening
-
-**Mitigation:** This is intentional for development (mirrors `DesktopSecurityFilter` behavior for REST). In production:
-- SaaS: JWT required (enforced by Traefik)
-- Desktop: Secret required (enabled via `catnib.desktop.secret-negotiation.enabled=true`)
-
-**Non-issue**: Working as designed for dev mode; production configuration enforces auth.
+**Result:** WebSocket connections now require proper authentication in both SaaS and Desktop modes.
 
 ---
 
@@ -585,9 +509,16 @@ if (desktopSecurityFilter != null && desktopSecurityFilter.getExpectedSecret() =
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| Medium Priority | 14 | 🟠 |
+| Medium Priority | 10 (4 completed ✅) | 🟠 |
 | Minor (Nitpicks) | 7 | 🟢 |
-| **Total** | **21** | — |
+| **Total** | **17 open, 4 completed** | — |
+
+**Completed Issues:**
+
+- ✅ Issue #5: gRPC Health Indicator
+- ✅ Issue #10: Authorization Cache Active Invalidation
+- ✅ Issue #13: Distinguish gRPC Errors from Denials
+- ✅ Issue #21: WebSocket JWT Authentication
 
 ---
 
@@ -596,7 +527,7 @@ if (desktopSecurityFilter != null && desktopSecurityFilter.getExpectedSecret() =
 ### Immediate (Before Phase 2)
 
 1. Add bulk operation batch size limits (Issue #8)
-2. Implement authorization cache invalidation (Issue #10)
+2. ~~Implement authorization cache invalidation (Issue #10)~~ ✅ **COMPLETED**
 3. Add WebSocket connection limits per tenant (Issue #7)
 
 ### Early Phase 2
@@ -605,10 +536,10 @@ if (desktopSecurityFilter != null && desktopSecurityFilter.getExpectedSecret() =
    - Add logging configuration with correlation IDs (resolves Issue #1)
    - Add authorization metrics (cache hit rate, denial rate)
    - Add realtime hub operational metrics
-2. Add gRPC Health Indicator using authz check (Issue #5)
+2. ~~Add gRPC Health Indicator using authz check (Issue #5)~~ ✅ **COMPLETED**
 3. Add CORS configuration for SaaS — Traefik or Spring Boot (Issue #4)
 4. Add rate limiting for SaaS deployment (Issue #9)
-5. Distinguish authz errors from denials in realtime hub (Issue #13)
+5. ~~Distinguish authz errors from denials in realtime hub (Issue #13)~~ ✅ **COMPLETED**
 
 ### Phase 2 Ongoing
 
@@ -622,7 +553,7 @@ if (desktopSecurityFilter != null && desktopSecurityFilter.getExpectedSecret() =
 
 1. Replace Traefik `inject-default-jwt` with ForwardAuth (Issue #20)
 2. Configure JWT issuer-uri in all services (Issue #20)
-3. Verify WebSocket auth no longer permissive (Issue #21)
+3. ~~Verify WebSocket auth no longer permissive (Issue #21)~~ ✅ **COMPLETED**
 
 ### Nice-to-Have
 

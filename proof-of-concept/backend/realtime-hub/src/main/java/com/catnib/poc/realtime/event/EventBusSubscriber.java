@@ -1,8 +1,10 @@
 package com.catnib.poc.realtime.event;
 
 import com.catnib.poc.common.event.EventBus;
+import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
+import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import jakarta.annotation.PostConstruct;
 import java.time.Instant;
 import org.slf4j.Logger;
@@ -25,6 +27,8 @@ import org.springframework.stereotype.Component;
  *   <li>Broadcasts via STOMP to subscribed WebSocket clients
  * </ol>
  *
+ * <p>Also handles cache invalidation events to ensure authorization decisions remain fresh.
+ *
  * <p><strong>Event Delivery Semantics:</strong> All events are currently "best-effort". If fan-out
  * fails (e.g., WebSocket send failure, malformed event), an exception is thrown and logged by the
  * EventBus infrastructure. Clients should refetch data via REST API if they detect staleness.
@@ -38,16 +42,44 @@ public class EventBusSubscriber {
 
   private final EventBus eventBus;
   private final SimpMessagingTemplate messagingTemplate;
+  private final CheckResourceAccess checkResourceAccess;
 
-  public EventBusSubscriber(EventBus eventBus, SimpMessagingTemplate messagingTemplate) {
+  public EventBusSubscriber(
+      EventBus eventBus,
+      SimpMessagingTemplate messagingTemplate,
+      CheckResourceAccess checkResourceAccess) {
     this.eventBus = eventBus;
     this.messagingTemplate = messagingTemplate;
+    this.checkResourceAccess = checkResourceAccess;
   }
 
   @PostConstruct
   public void subscribeToEvents() {
     eventBus.subscribe(TranslationUnitCreatedEvent.class, this::handleTuCreated);
+    eventBus.subscribe(ResourcePermissionsChangedEvent.class, this::handlePermissionsChanged);
     log.info("EventBusSubscriber initialized - listening for domain events");
+  }
+
+  private void handlePermissionsChanged(ResourcePermissionsChangedEvent event) {
+    log.info(
+        "Received permission change event for {}/{} (Tenant: {})",
+        event.getResourceType(),
+        event.getResourceId(),
+        event.getTenantId());
+
+    if (event.getAffectedUserIdsList().isEmpty()) {
+      // Invalidate for all users in the tenant
+      log.warn(
+          "Received invalidation for ALL users of {}/{}. Full cache invalidation not yet implemented; entries will expire naturally.",
+          event.getResourceType(),
+          event.getResourceId());
+    } else {
+      // Invalidate specific users
+      for (String userId : event.getAffectedUserIdsList()) {
+        checkResourceAccess.invalidateAuthzCache(
+            event.getTenantId(), userId, event.getResourceType(), event.getResourceId());
+      }
+    }
   }
 
   private void handleTuCreated(TranslationUnitCreatedEvent event) {

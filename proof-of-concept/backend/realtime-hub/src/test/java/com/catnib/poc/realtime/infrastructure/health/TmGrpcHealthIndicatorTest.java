@@ -1,0 +1,56 @@
+package com.catnib.poc.realtime.infrastructure.health;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.catnib.poc.contracts.authz.AccessResponse;
+import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.health.contributor.Health;
+
+class TmGrpcHealthIndicatorTest {
+
+  @Test
+  void healthUpWhenServiceReachable() {
+    Function<ResourceAccessRequest, AccessResponse> authzCheck = mock(Function.class);
+    when(authzCheck.apply(any())).thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
+
+    TmGrpcHealthIndicator indicator = new TmGrpcHealthIndicator(authzCheck);
+    Health health = indicator.health();
+
+    assertThat(health.getStatus()).isEqualTo(org.springframework.boot.health.contributor.Status.UP);
+    assertThat(health.getDetails()).containsEntry("grpc", "TM service reachable");
+  }
+
+  @Test
+  void healthDownWhenServiceUnreachable() {
+    Function<ResourceAccessRequest, AccessResponse> authzCheck = mock(Function.class);
+    when(authzCheck.apply(any())).thenThrow(new StatusRuntimeException(Status.UNAVAILABLE));
+
+    TmGrpcHealthIndicator indicator = new TmGrpcHealthIndicator(authzCheck);
+    Health health = indicator.health();
+
+    assertThat(health.getStatus())
+        .isEqualTo(org.springframework.boot.health.contributor.Status.DOWN);
+    assertThat(health.getDetails()).containsEntry("grpc", "TM service unreachable");
+    assertThat(health.getDetails()).containsEntry("grpc_status", "UNAVAILABLE");
+  }
+
+  @Test
+  void healthDownWhenUnexpectedError() {
+    Function<ResourceAccessRequest, AccessResponse> authzCheck = mock(Function.class);
+    when(authzCheck.apply(any())).thenThrow(new RuntimeException("Unexpected error"));
+
+    TmGrpcHealthIndicator indicator = new TmGrpcHealthIndicator(authzCheck);
+    Health health = indicator.health();
+
+    assertThat(health.getStatus())
+        .isEqualTo(org.springframework.boot.health.contributor.Status.DOWN);
+    assertThat(health.getDetails()).containsEntry("grpc", "TM service check failed");
+  }
+}

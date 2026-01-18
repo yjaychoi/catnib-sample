@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.catnib.poc.realtime.security.AuthorizationChannelInterceptor;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
+import com.catnib.poc.realtime.usecase.AuthzResult;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +34,10 @@ class StompWebSocketConfigTest {
   @Test
   void checkResourceAccessMockableForTests() {
     CheckResourceAccess mockUseCase = mock(CheckResourceAccess.class);
-    when(mockUseCase.canAccessResource("tenant", "user", "TM", "tm-id")).thenReturn(true);
-    assertThat(mockUseCase.canAccessResource("tenant", "user", "TM", "tm-id")).isTrue();
+    when(mockUseCase.canAccessResource("tenant", "user", "TM", "tm-id"))
+        .thenReturn(AuthzResult.allow());
+    AuthzResult result = mockUseCase.canAccessResource("tenant", "user", "TM", "tm-id");
+    assertThat(result.allowed()).isTrue();
+    assertThat(result.type()).isEqualTo(AuthzResult.ResultType.ALLOWED);
   }
 }

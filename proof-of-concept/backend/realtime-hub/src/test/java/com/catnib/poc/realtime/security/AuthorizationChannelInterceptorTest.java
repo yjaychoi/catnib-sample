@@ -5,9 +5,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.realtime.usecase.AuthzResult;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,7 @@ import org.springframework.messaging.support.MessageBuilder;
  *
  * <p>Tests STOMP subscription authorization via gRPC.
  */
+@SuppressWarnings("NullAway.Init") // Mockito initializes mock fields
 class AuthorizationChannelInterceptorTest {
 
   private AuthorizationChannelInterceptor interceptor;
@@ -70,7 +73,7 @@ class AuthorizationChannelInterceptorTest {
       String tmId = "11111111-1111-1111-1111-111111111111";
       when(checkResourceAccess.canAccessResource(
               eq("tenant-456"), eq("user-123"), eq("TRANSLATION_MEMORY"), eq(tmId)))
-          .thenReturn(true);
+          .thenReturn(AuthzResult.allow());
 
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
       accessor.setDestination("/topic/tm/" + tmId);
@@ -90,7 +93,7 @@ class AuthorizationChannelInterceptorTest {
       String tmId = "22222222-2222-2222-2222-222222222222";
       when(checkResourceAccess.canAccessResource(
               eq("tenant-456"), eq("user-123"), eq("TRANSLATION_MEMORY"), eq(tmId)))
-          .thenReturn(false);
+          .thenReturn(AuthzResult.deny("User not owner"));
 
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
       accessor.setDestination("/topic/tm/" + tmId);
@@ -102,7 +105,12 @@ class AuthorizationChannelInterceptorTest {
 
       Message<?> result = interceptor.preSend(message, channel);
 
-      assertThat(result).isNull(); // Rejected
+      assertThat(result).isNotNull(); // ERROR message returned, not null
+      // Verify it's an ERROR frame
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor).isNotNull();
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("Access denied");
     }
 
     @Test
@@ -137,7 +145,7 @@ class AuthorizationChannelInterceptorTest {
       String docId = "33333333-3333-3333-3333-333333333333";
       when(checkResourceAccess.canAccessResource(
               eq("tenant-456"), eq("user-123"), eq("DOCUMENT"), eq(docId)))
-          .thenReturn(true);
+          .thenReturn(AuthzResult.allow());
 
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
       accessor.setDestination("/topic/document/" + docId);
@@ -150,6 +158,31 @@ class AuthorizationChannelInterceptorTest {
       Message<?> result = interceptor.preSend(message, channel);
 
       assertThat(result).isNotNull();
+    }
+
+    @Test
+    void sendsErrorMessageOnGrpcServiceFailure() {
+      String tmId = "44444444-4444-4444-4444-444444444444";
+      when(checkResourceAccess.canAccessResource(
+              eq("tenant-456"), eq("user-123"), eq("TRANSLATION_MEMORY"), eq(tmId)))
+          .thenReturn(AuthzResult.error("Authorization service unavailable"));
+
+      StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+      accessor.setDestination("/topic/tm/" + tmId);
+      accessor.setSessionId("session-123");
+      Map<String, Object> sessionAttrs = new HashMap<>();
+      sessionAttrs.put("userId", "user-123");
+      sessionAttrs.put("tenantId", "tenant-456");
+      accessor.setSessionAttributes(sessionAttrs);
+      Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+      Message<?> result = interceptor.preSend(message, channel);
+
+      assertThat(result).isNotNull();
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor).isNotNull();
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("Service temporarily unavailable");
     }
   }
 }

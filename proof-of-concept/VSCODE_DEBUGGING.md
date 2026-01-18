@@ -137,17 +137,23 @@ The simplest setup for local development with a single JVM.
 
 **Debugging the authorization flow (WebSocket subscription):**
 ```
-Browser SUBSCRIBE → AuthorizationChannelInterceptor → CheckResourceAccess (realtime-hub) 
-  → TmGrpcClient → [in-process/network] → AuthorizationGrpcHandler (tm-service) 
+Browser SUBSCRIBE → AuthorizationChannelInterceptor → CheckResourceAccess (realtime-hub)
+  → TmGrpcClient → [in-process/network] → AuthorizationGrpcHandler (tm-service)
   → CheckResourceAccess (tm-service) → tmRepository.existsById()
 ```
 
 Set breakpoints at:
 1. `AuthorizationChannelInterceptor.preSend()` - STOMP SUBSCRIBE interception
-2. `CheckResourceAccess.canAccessResource()` (realtime-hub) - Cache check
+2. `CheckResourceAccess.canAccessResource()` (realtime-hub) - Cache check (returns `AuthzResult`)
 3. `TmGrpcClient.authorizationCheck()` - gRPC client call
 4. `AuthorizationGrpcHandler.canAccessResource()` - gRPC server handler
 5. `CheckResourceAccess.execute()` (tm-service) - Authorization logic with @TenantId filtering
+
+**AuthzResult Type:** The authorization check now returns a structured `AuthzResult` with three states:
+
+- `ALLOWED` - Authorization granted (cached)
+- `DENIED` - Authorization explicitly denied (cached with reason like "User not owner")
+- `ERROR` - Service error like gRPC UNAVAILABLE or DEADLINE_EXCEEDED (not cached, allows retry)
 
 #### Option B: Full Stack with Electron
 
@@ -229,6 +235,38 @@ Browser SUBSCRIBE /topic/tm/123 → Traefik:8888 → Realtime Hub:8082 → Autho
    - Kafka topic derived from class name: `catnib.events.translation-unit-created`
    - Async delivery via Kafka (check `PoC: Docker Logs (Kafka)` task)
    - JSON → Protobuf deserialization in consumer
+
+**Authorization Cache Invalidation:**
+
+1. Set breakpoints in `EventBusSubscriber.handlePermissionsChanged()` and `CheckResourceAccess.invalidateAuthzCache()`
+2. Delete a TranslationMemory via REST API: `DELETE /api/translation-memories/{tmId}`
+3. Observe event flow:
+   - `DeleteTranslationMemory.execute()` publishes `ResourcePermissionsChangedEvent` to EventBus
+   - `EventBusSubscriber.handlePermissionsChanged()` receives the event
+   - For each affected user, calls `CheckResourceAccess.invalidateAuthzCache()` to clear cache entries
+   - Cache entry removed immediately (no need to wait for 5-minute TTL)
+4. Verify: Next WebSocket subscription for deleted TM fails with "Access denied" instead of cached ALLOW
+
+**WebSocket JWT Authentication (SaaS):**
+
+1. Set breakpoints in `WebSocketHandshakeInterceptor.beforeHandshake()`
+2. Connect WebSocket client from browser via Traefik gateway
+3. Step through JWT validation:
+   - Traefik injects `Authorization: Bearer <jwt>` header via `inject-default-jwt` middleware
+   - `JwtDecoder.decode()` validates JWT signature
+   - Extract `tenant_id` and `user_id` claims from JWT
+   - Store in WebSocket session attributes for later use by `AuthorizationChannelInterceptor`
+4. Verify: Invalid JWT or missing claims → handshake rejected with HTTP 403
+
+**gRPC Health Indicators (SaaS only):**
+
+1. Set breakpoints in `TmGrpcHealthIndicator.health()` (editor-service and realtime-hub)
+2. Access health endpoints: `curl http://localhost:8083/actuator/health` and `curl http://localhost:8082/actuator/health`
+3. Observe:
+   - Health check calls authorization gRPC with system tenant and well-known test resource ID
+   - If TM service is down → gRPC call throws `StatusRuntimeException(UNAVAILABLE)`
+   - Health indicator returns DOWN with gRPC status details
+   - Kubernetes readiness probe can detect broken gRPC connectivity
 
 **Authorization gRPC Flow (Desktop):**
 1. Set breakpoints in `CheckResourceAccess` (realtime-hub and tm-service), `AuthorizationGrpcHandler`
@@ -475,6 +513,7 @@ You can run and debug specific tests directly from VS Code.
 | **Common** | `Bcp47LanguageCodeValidatorTest` | Unit | BCP 47 language code validation |
 | **Editor** | `SaasGrpcIntegrationTest` | Integration | Tests network gRPC using in-memory H2 + mock gRPC server |
 | **Editor** | `TmGrpcClientTest` | Unit | Mock test for the gRPC client adapter |
+| **Editor** | `TmGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for TM service connectivity |
 | **Editor** | `RelayGreetingTest` | Unit | Tests the Relay Pattern logic |
 | **Editor** | `OpenApiIntegrationTest` | Integration | Verifies OpenAPI spec generation |
 | **Editor** | `PostgresFlywayIntegrationTest` | Integration | Verifies strict separation of Flyway and JPA |
@@ -484,6 +523,10 @@ You can run and debug specific tests directly from VS Code.
 | **TM** | `HelloGrpcHandlerTest` | Unit | Verifies gRPC server implementation |
 | **TM** | `TranslationUnitRepositoryIntegrationTest` | Integration | PostgreSQL repository with search modes (Testcontainers) |
 | **TM** | `TranslationUnitControllerIntegrationTest` | Integration | Full CRUD HTTP tests |
+| **Realtime** | `TmGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for TM service connectivity |
+| **Realtime** | `CheckResourceAccessTest` | Unit | Tests authorization cache, error handling, and AuthzResult types |
+| **Realtime** | `AuthorizationCacheInvalidationTest` | Unit | Tests cache invalidation on ResourcePermissionsChangedEvent |
+| **Realtime** | `WebSocketJwtAuthenticationTest` | Unit | Tests JWT validation in WebSocket handshake |
 | **Desktop** | `DesktopGrpcIntegrationTest` | Integration | **Critical:** Verifies in-process gRPC + dual SQLite DBs |
 | **Desktop** | `CaffeineCacheStoreTest` | Unit | Tests Caffeine cache with YAML config binding and all cache operations |
 | **Desktop** | `InMemoryEventBusTest` | Unit | Tests synchronous event pub/sub |

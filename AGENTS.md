@@ -259,9 +259,15 @@ The application uses **conditional bean loading** based on profiles:
 ### What `@BaseSpringBootTest` Does
 
 1. **Activates `saas` profile**: Ensures PostgreSQL repositories are loaded (standard for integration tests).
-2. **Imports `TestSecurityConfig`**: Provides a mock `JwtDecoder` that overrides the production one.
+2. **Imports `TestSecurityConfig`**: Provides mock beans that override production ones:
+   - `JwtDecoder` - Accepts any token and returns pre-configured JWT with test tenant/user claims
+   - `EventBus` - No-op implementation for tests without Kafka
+   - `mockAuthorizationCheck()` - Returns ALLOWED for all authorization checks (prevents health indicator failures)
 3. **Sets `allow-bean-definition-overriding=true`**: Resolves conflicts between test mocks and production beans.
 4. **Configures Security Context**: Applies `@WithDefaultSecurityContext` to set up a default tenant/user before each test method.
+
+> [!IMPORTANT]
+> **Mock Authorization Check**: The `mockAuthorizationCheck()` bean in `TestSecurityConfig` is critical for services with gRPC health indicators. Without it, `TmGrpcHealthIndicator` would fail during application context startup because the real gRPC client isn't available in tests.
 
 ### Desktop-Specific Tests
 
@@ -879,7 +885,20 @@ message TranslationUnitCreatedEvent {
   string source_seg = 4;
   repeated Variant variants = 5;
 }
+
+message ResourcePermissionsChangedEvent {
+  string tenant_id = 1;
+  string resource_type = 2;     // "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  string resource_id = 3;
+  repeated string affected_user_ids = 4;  // Empty = all users in tenant
+  string reason = 5;            // For auditing/logging
+}
 ```
+
+**Event Types:**
+
+- **Domain Events** (`TranslationUnitCreatedEvent`): Published when business entities are created/modified/deleted
+- **Infrastructure Events** (`ResourcePermissionsChangedEvent`): Published to trigger cache invalidation or other cross-cutting concerns
 
 ### Publishing and Subscribing
 
@@ -928,12 +947,73 @@ When a client subscribes to `/topic/tm/{tmId}`:
 
 1. `AuthorizationChannelInterceptor` intercepts `STOMP SUBSCRIBE` frame
 2. Parse destination using `TopicType.parse()` → extract resource type + ID
-3. Call `CheckResourceAccess` use case (cached for 5 minutes)
+3. Call `CheckResourceAccess` use case (cached for 5 minutes unless invalidated)
 4. Use case calls owning service via gRPC: `CanAccessResource(tenant, user, type, id)`
 5. Owning service checks `repository.existsById()` with `@TenantId` filtering
-6. Subscription allowed or rejected
+6. Result returned as `AuthzResult` (ALLOWED, DENIED, or ERROR)
 
 **Why not implement authz in hub?** Domain services own authorization rules. Hub only orchestrates.
+
+### Authorization Error Differentiation
+
+The `CheckResourceAccess` use case distinguishes between access denial and service errors to provide appropriate feedback to the client:
+
+| gRPC Status | AuthzResult | Client Message | Caching |
+|-------------|-------------|----------------|---------|
+| OK (allowed=true) | ALLOWED | (Subscription succeeds) | ✅ Yes |
+| OK (allowed=false) | DENIED | "Access denied: {reason}" | ✅ Yes |
+| UNAVAILABLE / DEADLINE_EXCEEDED | ERROR | "Service temporarily unavailable" | ❌ No |
+| NOT_FOUND | ERROR | "Resource not found" | ❌ No |
+
+**Why?** We don't cache errors to allow retries when the backend recovers.
+
+### Active Cache Invalidation
+
+When permissions change (e.g., TM deleted, user removed), the domain service must publish a `ResourcePermissionsChangedEvent`:
+
+```java
+ResourcePermissionsChangedEvent event = ResourcePermissionsChangedEvent.newBuilder()
+    .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
+    .setResourceId(tmId.toString())
+    .addAllAffectedUserIds(List.of()) // Empty = all users in tenant
+    .setReason("Resource deleted")
+    .build();
+eventBus.publish(event);
+```
+
+The Realtime Hub subscribes to this event and invalidates the corresponding `AuthzResult` cache entries immediately.
+
+### WebSocket JWT Authentication
+
+**SaaS Mode:** WebSocket connections require JWT authentication just like REST APIs. Traefik injects the JWT via the `inject-default-jwt` middleware.
+
+```java
+// WebSocketHandshakeInterceptor validates JWT at handshake time
+public boolean beforeHandshake(ServerHttpRequest request, ...) {
+    String auth = request.getHeaders().getFirst("Authorization");
+    if (auth != null && auth.startsWith("Bearer ")) {
+        String token = auth.substring(7);
+        Jwt jwt = jwtDecoder.decode(token);  // Validates signature
+
+        String tenantId = jwt.getClaimAsString("tenant_id");
+        String userId = jwt.getClaimAsString("user_id");
+
+        if (tenantId == null || userId == null) {
+            return false;  // Reject - missing required claims
+        }
+
+        attributes.put("tenantId", tenantId);
+        attributes.put("userId", userId);
+        return true;
+    }
+    // ... fallback to desktop auth or reject
+}
+```
+
+**Desktop Mode:** Uses `X-Catnib-Desktop-Auth` header with optional secret negotiation (same as REST endpoints).
+
+> [!IMPORTANT]
+> **Development Mode Fallback Removed**: The permissive development mode that allowed unauthenticated WebSocket connections in SaaS has been removed. All connections must now provide valid authentication.
 
 ### WebSocket Message Types
 
@@ -1001,6 +1081,51 @@ class JpaAuditConfig { ... }
 ## gRPC Infrastructure Patterns
 
 gRPC is used exclusively for **internal service-to-service communication** (never client-facing). ArchUnit tests in `GrpcHardeningRulesTest` enforce required patterns; builds fail if violated.
+
+### gRPC Health Indicators
+
+Services that depend on other gRPC services must implement a `HealthIndicator` to verify connectivity in SaaS mode.
+
+```java
+@Component
+@Conditional(SaasCondition.class)
+public class TmGrpcHealthIndicator implements HealthIndicator {
+    private final Function<ResourceAccessRequest, AccessResponse> authzCheck;
+
+    @Override
+    public Health health() {
+        try {
+            // Use well-known test resource for health check
+            ResourceAccessRequest request = ResourceAccessRequest.newBuilder()
+                .setTenantId(TenantIds.SYSTEM.toString())
+                .setUserId(UserIds.DEFAULT_USER.toString())
+                .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
+                .setResourceId("00000000-0000-0000-0000-000000000000")
+                .build();
+
+            authzCheck.apply(request);  // We don't care about result, just that it responds
+            return Health.up().withDetail("grpc", "TM service reachable").build();
+
+        } catch (io.grpc.StatusRuntimeException e) {
+            return Health.down()
+                .withDetail("grpc", "TM service unreachable")
+                .withDetail("grpc_status", e.getStatus().getCode().name())
+                .withException(e)
+                .build();
+        }
+    }
+}
+```
+
+**Implementation Notes:**
+
+- Only active in SaaS mode (`@Conditional(SaasCondition.class)`)
+- Desktop uses in-process gRPC which doesn't fail
+- Uses authorization check as lightweight health probe
+- Exposes status via `/actuator/health` for Kubernetes readiness probes
+- **Critical:** Both `editor-service` and `realtime-hub` implement this for their TM service dependency
+
+This exposes the dependency status via `/actuator/health`, enabling Kubernetes readiness probes to detect broken inter-service links.
 
 ### Adding a New gRPC Client
 
