@@ -39,7 +39,8 @@ import org.springframework.test.context.TestPropertySource;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest
 @ActiveProfiles(ProfileNames.SAAS)
-@TestPropertySource(properties = "spring.main.allow-bean-definition-overriding=true")
+@TestPropertySource(
+    properties = {"spring.main.allow-bean-definition-overriding=true", "catnib.test.enabled=true"})
 @Import(TestSecurityConfig.class)
 @WithDefaultSecurityContext
 public @interface BaseSpringBootTest {

@@ -283,7 +283,80 @@ Do NOT manually configure `@SpringBootTest(classes = DesktopBundleApplication.cl
 
 ---
 
-### Bean Naming Strategy (Desktop Bundle)
+## Test Fixture Leakage & Bean Conflicts
+
+> [!CAUTION]
+> **CRITICAL**: Gradle's `java-test-fixtures` plugin leaks test classes onto the runtime classpath during development (`bootRun`). This can cause test beans to silently override production beans or cause startup failures.
+
+### The Problem
+
+When a module depends on another module (`implementation project(':common')`) that exposes test fixtures, Gradle includes the test fixtures classes directory on the runtime classpath during development builds.
+
+This means `@TestConfiguration` classes in test fixtures are picked up by component scanning in the main application!
+
+### The Solution: Explicit Gating & Primary Mocks
+
+The correct strategy is to **gate the entire test configuration** behind a property, and make test beans **Primary** so they authoritative override production beans when enabled.
+
+1. **Gate Test Config**: Use `@ConditionalOnProperty(name = "catnib.test.enabled", havingValue = "true")` on the `@TestConfiguration` class. This prevents leakage into `bootRun`.
+2. **Enable in Tests**: Add `catnib.test.enabled=true` to `@BaseSpringBootTest`.
+3. **Override Beans**: Use `@Primary` on test beans to ensure they override production beans during tests.
+4. **Avoid Conflicts**: Rename test beans (e.g., `testJwtDecoder` vs `jwtDecoder`) to avoid name collisions when overriding is enabled.
+
+**Example (Test Fixture):**
+```java
+@TestConfiguration
+// ✅ CORRECT: Only loads when explicitly enabled in tests
+@ConditionalOnProperty(name = "catnib.test.enabled", havingValue = "true")
+public class TestSecurityConfig {
+
+  // ✅ CORRECT: Use @Primary to override production bean
+  // ✅ CORRECT: Unique name avoids collision; @Primary wins by type
+  @Bean
+  @Primary
+  public JwtDecoder testJwtDecoder() { ... }
+}
+```
+
+**Example (Base Test Class):**
+```java
+@SpringBootTest
+@TestPropertySource(properties = {
+    "spring.main.allow-bean-definition-overriding=true", // Allow test beans to override prod beans
+    "catnib.test.enabled=true"                           // Activate TestSecurityConfig
+})
+@Import(TestSecurityConfig.class)
+public @interface BaseSpringBootTest { ... }
+```
+
+**Example (Production):**
+```java
+@Configuration
+public class TmGrpcClient {
+  // ✅ CORRECT: Standard bean definition. No special annotations needed.
+  // Test will override this via @Primary mock when active.
+  @Bean
+  public Function<Request, Response> authorizationCheck() { ... }
+}
+```
+
+## Desktop Bundle Bean Overriding
+
+The `desktop-bundle` aggregates multiple modules that may define identical beans (e.g., `authorizationCheck` in both `editor` and `realtime`).
+
+To resolve this, we enable bean definition overriding in `desktop-bundle/application.yml`:
+
+```yaml
+spring:
+  main:
+    allow-bean-definition-overriding: true
+```
+
+This allows one module's bean to replace the other's (safe because they are functionally identical in desktop mode).
+
+---
+
+## Bean Naming Strategy (Desktop Bundle)
 
 The `desktop-bundle` aggregates multiple modules (`editor-service`, `tm-service`, `realtime-hub`) into a single Spring Boot application. To prevent bean name collisions (e.g., multiple modules defining `TmGrpcClient`), we use a custom `BeanNameGenerator`.
 

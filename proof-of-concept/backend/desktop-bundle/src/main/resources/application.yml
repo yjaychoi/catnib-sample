@@ -1,6 +1,8 @@
 spring:
   application:
     name: desktop-bundle
+  main:
+    allow-bean-definition-overriding: true
   threads:
     virtual:
       enabled: true

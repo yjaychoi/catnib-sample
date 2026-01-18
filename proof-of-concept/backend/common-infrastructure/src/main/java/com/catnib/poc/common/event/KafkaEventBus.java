@@ -13,6 +13,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -32,6 +33,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @Conditional(SaasCondition.class)
+@ConditionalOnProperty(name = "catnib.kafka.enabled", havingValue = "true", matchIfMissing = true)
 public class KafkaEventBus implements EventBus {
 
   private static final Logger log = LoggerFactory.getLogger(KafkaEventBus.class);

@@ -3,17 +3,23 @@ package com.catnib.poc.editor.infrastructure.grpc;
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.grpc.GrpcProperties;
 import com.catnib.poc.common.grpc.InProcessServerNameProvider;
+import com.catnib.poc.contracts.authz.AccessResponse;
+import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc;
+import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc.AuthorizationServiceBlockingStub;
+import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
@@ -82,15 +88,18 @@ public class TmGrpcClient {
     }
   }
 
-  // NOTE: Add @Bean Function<Request, Response> methods here when gRPC calls are needed.
-  // Example:
-  // @Bean
-  // public Function<SomeRequest, SomeResponse> someServiceCall() {
-  //   SomeServiceBlockingStub stub = SomeServiceGrpc.newBlockingStub(channel);
-  //   return request ->
-  //       stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
-  //           .someMethod(request);
-  // }
+  /**
+   * Provides the function to check resource access via the AuthorizationService.
+   *
+   * <p>Each call has a deadline applied via {@link GrpcProperties#getDeadlineDefault()}.
+   */
+  @Bean
+  public Function<ResourceAccessRequest, AccessResponse> authorizationCheck() {
+    AuthorizationServiceBlockingStub stub = AuthorizationServiceGrpc.newBlockingStub(channel);
+    return request ->
+        stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+            .canAccessResource(request);
+  }
 
   /**
    * Gracefully shuts down the gRPC channel, waiting for in-flight requests to complete.

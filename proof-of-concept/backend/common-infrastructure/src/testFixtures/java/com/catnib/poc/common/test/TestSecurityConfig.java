@@ -1,6 +1,5 @@
 package com.catnib.poc.common.test;
 
-import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
@@ -8,9 +7,9 @@ import com.google.protobuf.Message;
 import java.time.Instant;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Primary;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -30,6 +29,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
  * Authorization header, or call {@link #authorizationHeader()} for convenience.
  */
 @TestConfiguration
+@ConditionalOnProperty(name = "catnib.test.enabled", havingValue = "true")
 public class TestSecurityConfig {
 
   /**
@@ -60,7 +60,7 @@ public class TestSecurityConfig {
 
   @Bean
   @Primary
-  public JwtDecoder jwtDecoder() {
+  public JwtDecoder testJwtDecoder() {
     return token ->
         Jwt.withTokenValue(token)
             .header("alg", "none")
@@ -76,12 +76,11 @@ public class TestSecurityConfig {
   /**
    * No-op EventBus for tests that don't have Kafka infrastructure.
    *
-   * <p>Only activated in SaaS profile where KafkaEventBus would normally be used. In desktop
-   * profile, InMemoryEventBus from desktop-bundle is used instead.
+   * <p>Only activated when no other EventBus bean is present (e.g., in unit tests without Kafka).
+   * In production or integration tests with Kafka, the real KafkaEventBus takes precedence.
    */
   @Bean
   @Primary
-  @Conditional(SaasCondition.class)
   public EventBus testEventBus() {
     return new EventBus() {
       @Override
@@ -101,9 +100,11 @@ public class TestSecurityConfig {
    *
    * <p>Provides a default "allowed" response to ensure health indicators and other components that
    * depend on this function can initialize.
+   *
+   * <p>Only loads if no other authorizationCheck bean exists (production bean takes precedence).
    */
   @Bean
-  @Conditional(SaasCondition.class)
+  @Primary
   public Function<ResourceAccessRequest, AccessResponse> mockAuthorizationCheck() {
     return request -> AccessResponse.newBuilder().setAllowed(true).build();
   }

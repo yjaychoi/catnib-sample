@@ -30,5 +30,7 @@ public abstract class AbstractTmPostgresTest {
         () -> "SET search_path TO catnib_tm, public");
     // Use random gRPC port
     registry.add("grpc.port", () -> 0);
+    // Disable Kafka for integration tests (uses TestSecurityConfig's no-op EventBus)
+    registry.add("catnib.kafka.enabled", () -> false);
   }
 }
