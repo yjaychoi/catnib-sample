@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -46,7 +46,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @Conditional(SaasCondition.class)
-@ConditionalOnBean(LettuceConnectionFactory.class)
+@ConditionalOnProperty(
+    name = "catnib.cache.redis.enabled",
+    havingValue = "true",
+    matchIfMissing = true)
 @EnableConfigurationProperties(RedisCacheProperties.class)
 public class RedisCacheStore implements CacheStore<Object>, DisposableBean {
 

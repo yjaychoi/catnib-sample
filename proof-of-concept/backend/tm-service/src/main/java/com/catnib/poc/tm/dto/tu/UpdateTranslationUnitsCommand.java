@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.dto.tu;
 
+import com.catnib.poc.common.validation.MaxCollectionSize;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.VariantInput;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -19,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 public record UpdateTranslationUnitsCommand(
     @Schema(description = "List of translation unit updates")
         @NotEmpty(message = "At least one update is required")
+        @MaxCollectionSize(200)
         List<@Valid TranslationUnitUpdate> units) {
 
   /**

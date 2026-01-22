@@ -18,6 +18,10 @@ spring:
     consumer:
       group-id: realtime-hub
       auto-offset-reset: latest
+  data:
+    redis:
+      host: localhost
+      port: 6379
   mvc:
     apiversion:
       use:
@@ -45,3 +49,8 @@ catnib:
     shutdown-timeout: 5s
   storage:
     enabled: false
+  cache:
+    redis:
+      default-ttl: PT1H
+      strong-write-min-replicas: 1
+      strong-write-timeout: PT5S

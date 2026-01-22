@@ -27,6 +27,23 @@ http:
         prefixes:
           - "/realtime"
 
+    # Rate limiting middlewares
+    rate-limit-api:
+      rateLimit:
+        average: 100
+        period: 1s
+        burst: 50
+        sourceCriterion:
+          requestHeaderName: X-User-Id
+
+    rate-limit-websocket:
+      rateLimit:
+        average: 10
+        period: 1s
+        burst: 5
+        sourceCriterion:
+          requestHeaderName: X-User-Id
+
   routers:
     # OpenAPI/Swagger routers (priority 100 ensures they match before API routers)
     editor-openapi-router:
@@ -56,12 +73,14 @@ http:
       service: editor-service
       middlewares:
         - inject-default-jwt
+        - rate-limit-api
 
     tm-router:
       rule: "PathPrefix(`/api/translation-memories`)"
       service: tm-service
       middlewares:
         - inject-default-jwt
+        - rate-limit-api
 
     realtime-router:
       rule: "PathPrefix(`/realtime/ws`)"
@@ -69,6 +88,7 @@ http:
       middlewares:
         - strip-realtime-prefix
         - inject-default-jwt
+        - rate-limit-websocket
 
   services:
     editor-service:

@@ -328,6 +328,7 @@ Browser SUBSCRIBE /topic/tm/123 → Traefik:8888 → Realtime Hub:8082 → Autho
    client.activate();
    ```
 4. Observe handshake → CONNECT → SUBSCRIBE → authorization check → subscription established
+> **Note:** The Realtime Hub enforces a strict limit of 1 connection per user. If you open a second connection with the same user ID (e.g. in a second tab), the new connection will be rejected with a STOMP ERROR frame.
 
 **Security Context Resolution:**
 1. Set breakpoints in `SecurityTenantResolver.extractTenantId()` and `SecurityAuditorAware.extractUserId()`
@@ -351,6 +352,7 @@ Browser SUBSCRIBE /topic/tm/123 → Traefik:8888 → Realtime Hub:8082 → Autho
 4. Observe routing decision and JWT injection
 > **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (hot-reload).
 5. Verify backend receives request with `Authorization: Bearer ...` header
+> **Note:** Traefik enforces rate limits (100 req/s for API, 10 req/s for WS handshake). If you see HTTP 429, you are hitting these limits.
 
 **Desktop Bundle Initialization:**
 To debug startup issues in the desktop bundle:
@@ -645,6 +647,19 @@ Regex patterns are validated at the database layer (PCRE2 via `omni_regex` for P
 The desktop bundle uses a custom `DesktopTransactionAttributeSourceConfig` to resolve multiple `PlatformTransactionManager` beans. Ensure:
 - SQLite repositories have `@Transactional("tmTransactionManager")` at class level
 - Use cases use plain `@Transactional` (qualifier inferred from package)
+
+### "UnsatisfiedDependencyException" (Initialization Order)
+
+If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCacheStore`), verify initialization order:
+
+1. Add `--debug` to your launch arguments in `.vscode/launch.json`:
+   ```json
+   "args": ["--spring.profiles.active=saas", "--debug"]
+   ```
+2. Run the configuration
+3. Search console output for `CONDITIONS EVALUATION REPORT`
+4. Verify `CommonInfrastructureAutoConfiguration` matched (it provides manual `ObjectMapper` for Jackson 2.x)
+5. Verify `JacksonAutoConfiguration` ran AFTER it
 
 ---
 

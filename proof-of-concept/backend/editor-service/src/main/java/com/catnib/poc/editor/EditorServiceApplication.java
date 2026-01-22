@@ -9,6 +9,8 @@ import org.springframework.context.annotation.ComponentScan;
  *
  * <p>Editor service is the primary user-facing service that manages translation projects, document
  * handling, and coordinates with other services (TM, document conversion) via gRPC.
+ *
+ * <p>All beans from common-infrastructure are discovered via component scanning.
  */
 @SpringBootApplication
 @ComponentScan(basePackages = {"com.catnib.poc.editor", "com.catnib.poc.common"})

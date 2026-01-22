@@ -34,5 +34,7 @@ public abstract class AbstractEditorPostgresTest {
     registry.add("tm.grpc.port", () -> 50051);
     // Disable Kafka for integration tests (uses TestSecurityConfig's no-op EventBus)
     registry.add("catnib.kafka.enabled", () -> false);
+    // Disable Redis cache for integration tests
+    registry.add("catnib.cache.redis.enabled", () -> false);
   }
 }

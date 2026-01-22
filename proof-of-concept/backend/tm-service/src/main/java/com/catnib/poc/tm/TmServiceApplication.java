@@ -9,6 +9,8 @@ import org.springframework.context.annotation.ComponentScan;
  *
  * <p>TM service manages translation memories and provides fuzzy matching capabilities via REST and
  * gRPC APIs. Runs as a separate process in SaaS mode, or in-process within the desktop bundle.
+ *
+ * <p>All beans from common-infrastructure are discovered via component scanning.
  */
 @SpringBootApplication
 @ComponentScan(basePackages = {"com.catnib.poc.tm", "com.catnib.poc.common"})

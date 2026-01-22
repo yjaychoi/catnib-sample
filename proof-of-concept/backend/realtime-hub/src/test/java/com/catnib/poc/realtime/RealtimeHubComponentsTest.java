@@ -44,15 +44,15 @@ class RealtimeHubComponentsTest {
 
   @Test
   void topicTypeParsesValidTopics() {
-    var tmTopic = TopicType.parse("/topic/tm/abc-123");
+    var tmTopic = TopicType.parse("/topic/tm/00000000-0000-0000-0000-000000000001");
     assertThat(tmTopic).isPresent();
     assertThat(tmTopic.get().type()).isEqualTo(TopicType.TRANSLATION_MEMORY);
-    assertThat(tmTopic.get().resourceId()).isEqualTo("abc-123");
+    assertThat(tmTopic.get().resourceId()).isEqualTo("00000000-0000-0000-0000-000000000001");
 
-    var docTopic = TopicType.parse("/topic/document/xyz-789");
+    var docTopic = TopicType.parse("/topic/document/00000000-0000-0000-0000-000000000002");
     assertThat(docTopic).isPresent();
     assertThat(docTopic.get().type()).isEqualTo(TopicType.DOCUMENT);
-    assertThat(docTopic.get().resourceId()).isEqualTo("xyz-789");
+    assertThat(docTopic.get().resourceId()).isEqualTo("00000000-0000-0000-0000-000000000002");
   }
 
   @Test

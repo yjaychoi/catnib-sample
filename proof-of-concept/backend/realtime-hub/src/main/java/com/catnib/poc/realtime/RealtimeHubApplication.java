@@ -12,6 +12,8 @@ import org.springframework.context.annotation.ComponentScan;
  *
  * <p>Note: JPA/Flyway autoconfiguration is disabled in application.yml as this service is stateless
  * (no database).
+ *
+ * <p>All beans from common-infrastructure are discovered via component scanning.
  */
 @SpringBootApplication
 @ComponentScan(basePackages = {"com.catnib.poc.realtime", "com.catnib.poc.common"})

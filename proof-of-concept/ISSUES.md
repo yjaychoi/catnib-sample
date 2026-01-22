@@ -141,96 +141,48 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 7. **No WebSocket Connection Limits**
+### 7. ~~**No WebSocket Connection Limits**~~ ✅ **COMPLETED**
 
-**Location:** `realtime-hub/config/WebSocketConfig.java`
+**Status:** Fixed in [realtime-hub/infrastructure/WebSocketConnectionRegistry.java](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/WebSocketConnectionRegistry.java)
 
-**Issue:** No limits on concurrent WebSocket connections per tenant or globally. A single malicious or buggy client could:
-- Open thousands of connections
-- Exhaust server memory
-- Degrade performance for other tenants
+**Implementation:**
 
-**Impact:** Denial of service risk, memory exhaustion
-
-**Fix:** Configure connection limits:
-```java
-@Override
-public void registerStompEndpoints(StompEndpointRegistry registry) {
-    registry.addEndpoint("/ws")
-        .addInterceptors(handshakeInterceptor)
-        .setHandshakeHandler(new DefaultHandshakeHandler() {
-            @Override
-            protected Principal determineUser(...) {
-                // Return tenant-scoped principal for connection tracking
-            }
-        })
-        .setAllowedOriginPatterns("*");
-}
-
-// Add interceptor to enforce limits
-@Component
-public class ConnectionLimitInterceptor implements HandshakeInterceptor {
-    private final Map<String, AtomicInteger> connectionsPerTenant = new ConcurrentHashMap<>();
-    private static final int MAX_CONNECTIONS_PER_TENANT = 100;
-    
-    @Override
-    public boolean beforeHandshake(..., Map<String, Object> attributes) {
-        String tenantId = extractTenantId(request);
-        int count = connectionsPerTenant.computeIfAbsent(tenantId, k -> new AtomicInteger()).incrementAndGet();
-        if (count > MAX_CONNECTIONS_PER_TENANT) {
-            connectionsPerTenant.get(tenantId).decrementAndGet();
-            return false;  // Reject
-        }
-        attributes.put("tenantId", tenantId);
-        return true;
-    }
-}
-```
-
-**Alternative:** Use Traefik rate limiting on `/ws` endpoint.
+- **Distributed Registry**: Uses `CacheStore` (Redis in SaaS, Caffeine in Desktop) to track active connections
+- **Limit**: Hardcoded to **1 connection per user** to prevent resource exhaustion
+- **Enforcement**: `WebSocketSessionEventListener` rejects new connections if user already has an active session
+- **User Feedback**: Sends STOMP ERROR frame with "Connection limit exceeded" before closing session
+- **Tests**: `WebSocketConnectionRegistryTest` verifies registration logic and cleanup
 
 ---
 
-### 8. **No Bulk Operation Batch Size Limits**
+### 8. ~~**No Bulk Operation Batch Size Limits**~~ ✅ **COMPLETED**
 
-**Location:** `CreateTranslationUnits.java`, `UpdateTranslationUnits.java`, `DeleteTranslationUnits.java`
+**Status:** Fixed via `@MaxCollectionSize` validation annotation
 
-**Issue:** Bulk endpoints accept unlimited items per request without validation:
+**Implementation:**
 
-```java
-@NotEmpty(message = "At least one translation unit is required")
-List<@Valid TranslationUnitInput> units  // No @Size(max = ...)
-```
-
-**Impact:** Memory exhaustion, timeout issues, or database lock contention with very large payloads.
-
-**Fix:** Add max size validation:
-```java
-@Size(max = 1000, message = "Maximum 1000 units per request")
-List<@Valid TranslationUnitInput> units
-```
+- **New Annotation**: `@MaxCollectionSize` in `common-infrastructure` validation package
+- **Application**: Applied `@MaxCollectionSize(200)` to:
+  - `CreateTranslationUnitsCommand`
+  - `UpdateTranslationUnitsCommand`
+  - `DeleteTranslationUnitsCommand`
+- **Behavior**: Requests with >200 items are rejected with HTTP 400 `VALIDATION_ERROR`
+- **Tests**: `BulkOperationBatchSizeLimitTest` in `tm-service` verifies 199/200/201 boundary conditions
 
 ---
 
-### 9. **No Rate Limiting or Request Throttling**
+### 9. ~~**No Rate Limiting or Request Throttling**~~ ✅ **COMPLETED**
 
-**Location:** All controllers
+**Status:** Fixed via Traefik configuration in [traefik/local-dev.yml](traefik/local-dev.yml)
 
-**Issue:** No rate limiting on any endpoint. In SaaS mode, a single client could overwhelm the service.
+**Implementation:**
 
-**Impact:** Denial of service risk; cost runaway if hosted on pay-per-request infrastructure.
-
-**Fix:** Add Spring Boot rate limiting:
-```java
-@Bean
-public RateLimiter rateLimiter() {
-    return RateLimiter.builder()
-        .limit(100)
-        .perInterval(Duration.ofMinutes(1))
-        .build();
-}
-```
-Or use an API gateway (Kong, AWS API Gateway) for production.
+- **Middleware**: Added `rate-limit-api` and `rate-limit-websocket` middlewares
+- **Limits**:
+  - API: 100 req/s average, burst 50 (per user via `X-User-Id` header extraction)
+  - WebSocket: 10 req/s average, burst 5 (handshake throttling)
+- **Scope**: Applied to all `api` routers (`editor`, `tm`) and `realtime` router
+- **Production**: SaaS deployment uses Redis for distributed rate limiting across Traefik instances
 
 ---
 
@@ -251,39 +203,16 @@ Or use an API gateway (Kong, AWS API Gateway) for production.
 ---
 
 
-### 11. **TopicType.parse() Doesn't Validate Resource ID Format**
+### 11. ~~**TopicType.parse() Doesn't Validate Resource ID Format**~~ ✅ **COMPLETED**
 
-**Location:** `realtime-hub/security/TopicType.java`
+**Status:** Fixed in [realtime-hub/security/TopicType.java](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java)
 
-**Issue:** The parser accepts any non-empty, non-slash string as a resource ID. It doesn't validate UUID format:
+**Implementation:**
 
-```java
-String resourceId = path.substring(prefix.length() + 1);
-if (!resourceId.isEmpty() && !resourceId.contains("/")) {
-    return Optional.of(new TopicInfo(type, resourceId));
-}
-```
-
-**Impact:** Invalid subscription requests accepted, then fail later during authorization with cryptic errors
-
-**Example**: `/topic/tm/not-a-uuid` is accepted, then fails in `UUID.fromString()` with `IllegalArgumentException`
-
-**Fix:** Add UUID validation in parser:
-```java
-String resourceId = path.substring(prefix.length() + 1);
-if (!resourceId.isEmpty() && !resourceId.contains("/")) {
-    // Validate UUID format
-    try {
-        UUID.fromString(resourceId);
-        return Optional.of(new TopicInfo(type, resourceId));
-    } catch (IllegalArgumentException e) {
-        log.debug("Invalid UUID in topic: {}", destination);
-        return Optional.empty();
-    }
-}
-```
-
-**Alternative:** Let authorization use case handle validation; parser stays generic.
+- **UUID Validation**: `TopicType.parse()` now validates that the resource ID is a valid UUID
+- **Helper Method**: Added `isValidUuid()` helper using `UUID.fromString()`
+- **Behavior**: Invalid UUIDs (e.g. `not-a-uuid`) result in `Optional.empty()`, preventing invalid subscriptions upstream
+- **Tests**: `TopicTypeTest` verifies acceptance of valid UUIDs and rejection of invalid formats
 
 ---
 

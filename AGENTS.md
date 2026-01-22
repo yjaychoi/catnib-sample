@@ -14,6 +14,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | Section | Purpose |
 |---------|--------|
 | [Javadoc Standards](#javadoc-standards) | What to document, templates, OpenAPI annotations |
+| [Spring Boot Initialization Order](#spring-boot-initialization-order-component-scanning-vs-auto-configuration) | **CRITICAL**: Component scan before auto-config footgun |
 | [Gradle Dependencies](#gradle-dependencies) | Module hierarchy, transitive deps, what NOT to add |
 | [Database-Agnostic Repository Pattern](#database-agnostic-repository-pattern) | PostgreSQL/SQLite dual implementations |
 | [Integration Testing Standards](#integration-testing-standards) | **CRITICAL**: Use `@BaseSpringBootTest` to avoid footguns |
@@ -110,6 +111,63 @@ public final class EntityNameSpecifications {
   public static Specification<EntityName> fieldEquals(String value) { ... }
 }
 ```
+
+---
+
+## Spring Boot Initialization Order & Component Scanning
+
+> [!CAUTION]
+> **CRITICAL ARCHITECTURE**: This project uses a **hybrid initialization strategy** to handle the transition between Spring Boot 4 (Jackson 3.x default) and our current Jackson 2.x usage.
+
+### The Problem: Spring Boot 4 + Jackson 2.x Mismatch
+
+Spring Boot 4's `JacksonAutoConfiguration` only creates beans for **Jackson 3.x** (`tools.jackson.databind.json.JsonMapper`). It **does not** create a bean for **Jackson 2.x** (`com.fasterxml.jackson.databind.ObjectMapper`).
+
+Since our codebase still relies on Jackson 2.x, relying solely on default auto-configuration leaves us without an `ObjectMapper` bean, causing `UnsatisfiedDependencyException` in services that depend on it (like `RedisCacheStore` and `KafkaEventBus`).
+
+### The Solution: Manual ObjectMapper + Standard Scanning
+
+1.  **Manual ObjectMapper Bean**: We explicitly define an `ObjectMapper` bean in `CommonInfrastructureAutoConfiguration`.
+    *   **Annotated with**: `@AutoConfigureBefore(JacksonAutoConfiguration.class)` to ensure it exists *before* any consumer tries to use it.
+    *   **Why**: This bridges the gap until we migrate to Jackson 3.x.
+
+2.  **Standard Component Scanning**:
+    *   **Service Applications**: Use standard `@ComponentScan` (via `@SpringBootApplication` or explicit) to find beans in their own packages AND `com.catnib.poc.common`.
+    *   **Infrastructure Beans**: `RedisCacheStore`, `KafkaEventBus`, etc., are annotated with `@Service` / `@Component` and `@Conditional`. They are discovered via **component scanning**.
+
+### Correct Pattern for Infrastructure Beans
+
+Do **NOT** try to move infrastructure beans into auto-configuration classes to "fix" ordering. The ordering issue is solved by the `@AutoConfigureBefore` on the config class that provides the `ObjectMapper`.
+
+**Correct Bean Definition:**
+
+```java
+@Service // ✅ Discovered via component scanning
+@Conditional(SaasCondition.class)
+public class RedisCacheStore {
+  // Dependencies (like ObjectMapper) are injected normally
+  public RedisCacheStore(ObjectMapper objectMapper) { ... }
+}
+```
+
+**Correct Configuration:**
+
+```java
+@AutoConfiguration
+@AutoConfigureBefore(JacksonAutoConfiguration.class) // ✅ Ensures ObjectMapper is ready early
+public class CommonInfrastructureAutoConfiguration {
+
+  @Bean
+  @ConditionalOnMissingBean
+  ObjectMapper objectMapper() {
+    // ... manual Jackson 2.x setup
+  }
+}
+```
+
+### Why We Don't Use `@Import` for Service Beans
+
+We previously tried using `@Import` to load infrastructure beans to control order. This was unnecessary and caused confusion. We rely on **Spring's standard Component Scanning** for all application beans, and **Auto-Configuration** only for the framework-level `ObjectMapper` bridge.
 
 ---
 
@@ -280,6 +338,31 @@ class MyDesktopTest { ... }
 ```
 
 Do NOT manually configure `@SpringBootTest(classes = DesktopBundleApplication.class)` and `@ActiveProfiles`. Use the meta-annotation.
+
+### Missing Beans in Desktop Tests
+
+The `desktop-bundle` test context may miss beans that are typically auto-configured (e.g., `ObjectMapper` via `JacksonAutoConfiguration`).
+
+To fix this, we use a test configuration class:
+
+```java
+@TestConfiguration
+public class DesktopTestConfig {
+  @Bean
+  public ObjectMapper objectMapper() {
+    ObjectMapper mapper = new ObjectMapper();
+    mapper.registerModule(new JavaTimeModule());
+    return mapper;
+  }
+}
+```
+
+And import it in `@BaseDesktopIntegrationTest`:
+
+```java
+@Import(DesktopTestConfig.class)
+public @interface BaseDesktopIntegrationTest { ... }
+```
 
 ---
 
@@ -1020,12 +1103,21 @@ When a client subscribes to `/topic/tm/{tmId}`:
 
 1. `AuthorizationChannelInterceptor` intercepts `STOMP SUBSCRIBE` frame
 2. Parse destination using `TopicType.parse()` → extract resource type + ID
+   - **Validation**: Resource ID MUST be a valid UUID. Invalid UUIDs (e.g. `abc-123`) are rejected immediately.
 3. Call `CheckResourceAccess` use case (cached for 5 minutes unless invalidated)
 4. Use case calls owning service via gRPC: `CanAccessResource(tenant, user, type, id)`
 5. Owning service checks `repository.existsById()` with `@TenantId` filtering
 6. Result returned as `AuthzResult` (ALLOWED, DENIED, or ERROR)
 
 **Why not implement authz in hub?** Domain services own authorization rules. Hub only orchestrates.
+
+### Connection Limits
+
+To prevent resource exhaustion, the Realtime Hub enforces strict connection limits:
+- **Per-User Limit**: Each user is limited to **1 active WebSocket connection** across the cluster.
+- **Enforcement**: Distributed tracking via Redis (SaaS) or Caffeine (Desktop).
+- **Behavior**: New connection attempts rejected with STOMP ERROR if a session already exists.
+- **Cleanup**: Sessions are removed on disconnect or after 2-hour TTL.
 
 ### Authorization Error Differentiation
 

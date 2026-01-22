@@ -35,6 +35,8 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **WebSocket realtime communication works** — STOMP protocol with gRPC-based authorization for subscriptions
 - ✅ **Traefik API gateway works** — Path-based routing without service prefixes, preserving OpenAPI/client parity
 - ✅ **Security-context-driven multi-tenancy works** — Tenant/user extracted from authentication, eliminating manual ThreadLocal management
+- ✅ **Distributed Rate Limiting** — Traefik-based rate limiting for APIs and WebSocket handshakes (SaaS profile)
+- ✅ **Robust Connection Management** — Per-user WebSocket connection limits and strict validation
 
 ### Production Roadmap
 
@@ -45,6 +47,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 |---------|-------------------|--------------------------|
 | **Language Codes** | Regex + `Locale.forLanguageTag()` validation | `language_codes` lookup table for controlled vocabulary and display names |
 | **TranslationUnit CRUD** | Basic list/search | Bulk operations with transactional batch processing |
+| **Rate Limiting** | Traefik (SaaS), None (Desktop) | Advanced quotas, tiered plans, billing integration |
 
 ### Technology Stack
 
@@ -163,7 +166,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 16. **Offset-Based Pagination** — `PageOf` record provides position-aware pagination with total count, compatible with virtualized table frameworks (TanStack, AG Grid, MUI X)
 17. **SQLite Repository Transaction Managers** — SQLite repositories use `@Transactional("qualifier")` at class level; use cases use plain `@Transactional` (desktop bundle auto-inherits qualifier)
 18. **BCP 47 Language Validation** — `@Bcp47LanguageCode` constraint validates `language` or `language-region` format using regex + `Locale.forLanguageTag()`
-19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities; single-entity endpoints delegate internally
+19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities (max 200 per batch); single-entity endpoints delegate internally
 20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations. Both PostgreSQL (`omni_regex`) and SQLite (`sqlean`) use PCRE2 for consistent regex behavior.
 21. **Database-Side Regex Validation** — Invalid regex patterns are caught at the database layer and returned as HTTP 400 with `INVALID_REGEX` error code via `InvalidRegexException`
 22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, HTTP URLs via BlobController) implementations
@@ -175,6 +178,8 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 28. **Sealed WebSocket Messages** — `RealtimeMessage` interface with sealed subtypes provides type-safe WebSocket messaging; Jackson `@JsonTypeInfo` enables discriminated unions in TypeScript
 29. **Desktop Secret Negotiation** — Electron/JVM negotiate shared secret via stdin/stdout protocol; prevents environment variable exposure to local processes
 30. **gRPC Health Indicators** — Custom `HealthIndicator` implementations verify gRPC connectivity in SaaS mode using lightweight authorization checks; exposes service health via `/actuator/health` for Kubernetes readiness probes
+31. **WebSocket Connection Limits** — `WebSocketConnectionRegistry` enforces per-user connection limits (1 per user) using distributed cache (Redis/Caffeine)
+32. **Distributed Rate Limiting** — Traefik middleware enforces API (100 req/s) and WebSocket (10 req/s) rate limits per user in SaaS mode
 
 ---
 
@@ -207,7 +212,7 @@ proof-of-concept/
 │   │   │   │       ├── RedisCacheStore.java         # @Conditional(SaasCondition.class)
 │   │   │   │       └── RedisCacheProperties.java    # defaultTtl, strongWrite* config
 │   │   │   ├── config/
-│   │   │   │   └── CommonInfrastructureAutoConfiguration.java
+│   │   │   │   └── CommonInfrastructureAutoConfiguration.java  # Manual ObjectMapper bean
 │   │   │   ├── event/
 │   │   │   │   ├── EventBus.java                    # Interface (protobuf Message generic)
 │   │   │   │   ├── EventTopics.java                 # Topic derivation from class names
@@ -677,6 +682,31 @@ npm run dev
 ### Common Infrastructure (`common-infrastructure`)
 
 Shared library providing cross-cutting concerns.
+
+#### Manual ObjectMapper Configuration
+
+> [!IMPORTANT]
+> `CommonInfrastructureAutoConfiguration` defines a manual `ObjectMapper` bean because Spring Boot 4's auto-configuration only supports Jackson 3.x (`JsonMapper`).
+
+Since the codebase uses Jackson 2.x (`com.fasterxml.jackson.databind.ObjectMapper`), we must provide this bean manually. The configuration runs **before** Jackson auto-configuration to ensure the bean is available for component-scanned services.
+
+```java
+@AutoConfiguration
+@AutoConfigureBefore(JacksonAutoConfiguration.class)
+public class CommonInfrastructureAutoConfiguration {
+
+  @Bean
+  @ConditionalOnMissingBean
+  ObjectMapper objectMapper() {
+    ObjectMapper mapper = new ObjectMapper();
+    mapper.registerModule(new JavaTimeModule());
+    mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    return mapper;
+  }
+}
+```
+
+See [AGENTS.md](../../AGENTS.md#spring-boot-initialization-order--component-scanning) for detailed explanation.
 
 #### EventBus System
 
@@ -1609,6 +1639,14 @@ When a client sends a STOMP `SUBSCRIBE` frame to `/topic/tm/{tmId}`:
 | NOT_FOUND | ERROR | "Resource not found" |
 | PERMISSION_DENIED | ERROR | "Permission denied by authorization service" |
 | INVALID_ARGUMENT | ERROR | "Invalid authorization request" |
+
+#### Connection Limits
+
+To prevent resource exhaustion, the Realtime Hub enforces:
+- **One Connection Per User**: Each user ID is limited to a single active WebSocket connection.
+- **Distributed Enforcement**: Uses Redis (SaaS) or Caffeine (Desktop) to track active sessions across instances.
+- **Duplicate Rejection**: New connection attempts from an already-connected user are rejected with a STOMP ERROR frame.
+- **Auto-Cleanup**: Orphaned connection records expire automatically (TTL: 2 hours).
 
 #### Event Fan-Out
 

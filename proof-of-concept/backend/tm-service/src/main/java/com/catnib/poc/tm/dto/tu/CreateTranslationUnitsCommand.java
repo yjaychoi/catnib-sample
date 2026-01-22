@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.common.validation.Bcp47LanguageCode;
+import com.catnib.poc.common.validation.MaxCollectionSize;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -18,6 +19,7 @@ import java.util.Set;
 public record CreateTranslationUnitsCommand(
     @Schema(description = "List of translation units to create")
         @NotEmpty(message = "At least one translation unit is required")
+        @MaxCollectionSize(200)
         List<@Valid TranslationUnitInput> units) {
 
   /**

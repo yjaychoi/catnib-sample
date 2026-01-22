@@ -45,6 +45,8 @@ class OpenApiIntegrationTest {
     // Disable gRPC client (not needed for OpenAPI test)
     registry.add("tm.grpc.host", () -> "localhost");
     registry.add("tm.grpc.port", () -> 9999);
+    // Disable Redis cache for integration tests
+    registry.add("catnib.cache.redis.enabled", () -> false);
   }
 
   @BeforeEach
