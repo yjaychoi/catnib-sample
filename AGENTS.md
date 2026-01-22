@@ -13,6 +13,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 
 | Section | Purpose |
 |---------|--------|
+| [Spring Boot 4 Auto-Configuration Package Names](#spring-boot-4-auto-configuration-package-names) | **CRITICAL FOOTGUN**: ALL auto-config packages moved |
 | [Javadoc Standards](#javadoc-standards) | What to document, templates, OpenAPI annotations |
 | [Spring Boot Initialization Order](#spring-boot-initialization-order-component-scanning-vs-auto-configuration) | **CRITICAL**: Component scan before auto-config footgun |
 | [Gradle Dependencies](#gradle-dependencies) | Module hierarchy, transitive deps, what NOT to add |
@@ -33,6 +34,47 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [Spring Boot 4.0 vs 3.x](#spring-boot-40-vs-3x) | API changes, migration notes |
 | [Spring Framework 7.0 highlights](#spring-framework-70-vs-6x-highlights) | New features, breaking changes |
 | [Java 25 vs Java 21](#java-25-vs-java-21) | Language features, concurrency, tooling |
+
+---
+
+## Spring Boot 4 Auto-Configuration Package Names
+
+> [!CAUTION]
+> **CRITICAL**: Spring Boot 4 moved **EVERY** auto-configuration class to new packages. Using Boot 3.x package names results in `ClassNotFoundException` or silent configuration failures.
+
+### The Relocation Rule
+
+```
+Boot 3.x:  org.springframework.boot.autoconfigure.<area>.<ClassName>
+Boot 4:    org.springframework.boot.<area>.autoconfigure.<ClassName>
+```
+
+**Memorize this transformation:**
+- `org.springframework.boot.autoconfigure.jdbc.*` → `org.springframework.boot.jdbc.autoconfigure.*`
+- `org.springframework.boot.autoconfigure.jackson.*` → `org.springframework.boot.jackson.autoconfigure.*`
+- `org.springframework.boot.actuate.autoconfigure.metrics.*` → `org.springframework.boot.micrometer.metrics.autoconfigure.*`
+
+### Mandatory Verification Steps
+
+**When writing `@AutoConfigureBefore` or `@AutoConfigureAfter`:**
+
+1. **DO NOT GUESS** the package name
+2. Type the class name in your IDE and let auto-import suggest the package
+3. **VERIFY** the package matches the Boot 4 pattern: `org.springframework.boot.<area>.autoconfigure.*`
+4. If it starts with `org.springframework.boot.autoconfigure.<area>`, **IT IS WRONG**
+
+**Example:**
+```java
+// ❌ WRONG: Boot 3.x package (will fail)
+import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
+
+// ✅ CORRECT: Boot 4 package
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+
+@AutoConfiguration
+@AutoConfigureBefore(JacksonAutoConfiguration.class)
+public class CommonInfrastructureAutoConfiguration { ... }
+```
 
 ---
 
