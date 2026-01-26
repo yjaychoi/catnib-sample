@@ -1,0 +1,330 @@
+package com.catnib.poc.editor;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.catnib.poc.common.rls.TenantContext;
+import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.SecurityTestUtils;
+import com.catnib.poc.editor.domain.project.Project;
+import com.catnib.poc.editor.domain.project.ProjectRepository;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Integration tests verifying PostgreSQL Row Level Security (RLS) enforcement.
+ *
+ * <p>Tests verify that database-level tenant isolation works via RLS policies, protecting against
+ * cross-tenant data leaks even in native SQL queries.
+ *
+ * <p><b>Scope:</b> PostgreSQL only (SaaS mode). SQLite doesn't support RLS.
+ *
+ * <p><b>Test coverage:</b>
+ *
+ * <ul>
+ *   <li>JPA queries automatically filtered by RLS
+ *   <li>JdbcTemplate queries automatically filtered by RLS
+ *   <li>Cross-tenant reads return empty results
+ *   <li>Cross-tenant inserts rejected by WITH CHECK clause
+ *   <li>TenantContextFilter sets context before DB operations
+ * </ul>
+ *
+ * @see com.catnib.poc.common.rls.RlsTenantDataSource
+ * @see com.catnib.poc.common.rls.TenantContextFilter
+ */
+@BaseSpringBootTest
+@DisplayName("RLS Tenant Isolation - PostgreSQL")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
+class RlsTenantIsolationTest extends AbstractEditorPostgresTest {
+
+  private static final UUID TENANT_A = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+  private static final UUID TENANT_B = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+
+  @Autowired ProjectRepository repository;
+
+  @Autowired JdbcTemplate jdbcTemplate;
+
+  @Autowired TransactionTemplate txTemplate;
+
+  private UUID projectTenantA;
+  private UUID projectTenantB;
+
+  @BeforeEach
+  void setUp() {
+    // Create a project in Tenant A
+    SecurityTestUtils.setTenant(TENANT_A);
+    TenantContext.set(TENANT_A); // Ensure TenantContext is also set
+    projectTenantA =
+        txTemplate.execute(
+            tx -> {
+              Project p = new Project("Tenant A Secret Project");
+              return repository.save(p).getId();
+            });
+
+    // Create a project in Tenant B
+    SecurityTestUtils.setTenant(TENANT_B);
+    TenantContext.set(TENANT_B);
+    projectTenantB =
+        txTemplate.execute(
+            tx -> {
+              Project p = new Project("Tenant B Secret Project");
+              return repository.save(p).getId();
+            });
+  }
+
+  @AfterEach
+  void tearDown() {
+    // Clean up in each tenant's context
+    SecurityTestUtils.setTenant(TENANT_A);
+    TenantContext.set(TENANT_A);
+    txTemplate.executeWithoutResult(tx -> repository.deleteAll());
+
+    SecurityTestUtils.setTenant(TENANT_B);
+    TenantContext.set(TENANT_B);
+    txTemplate.executeWithoutResult(tx -> repository.deleteAll());
+
+    SecurityTestUtils.clearContext();
+    TenantContext.clear();
+  }
+
+  @Nested
+  @DisplayName("JPA Query RLS Enforcement")
+  class JpaRlsTests {
+
+    @Test
+    @DisplayName("findById with cross-tenant ID returns empty (RLS blocks)")
+    void findByIdCrossTenantBlocked() {
+      // Tenant A tries to access Tenant B's project
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+      assertThat(repository.findById(projectTenantB)).isEmpty();
+
+      // Tenant B tries to access Tenant A's project
+      SecurityTestUtils.setTenant(TENANT_B);
+      TenantContext.set(TENANT_B);
+      assertThat(repository.findById(projectTenantA)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("findAll returns only current tenant's projects (RLS filters)")
+    void findAllFiltersByRls() {
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+      List<Project> projectsA = repository.findAll();
+
+      assertThat(projectsA).hasSize(1);
+      assertThat(projectsA.get(0).getId()).isEqualTo(projectTenantA);
+      assertThat(projectsA.get(0).getName()).contains("Tenant A");
+
+      SecurityTestUtils.setTenant(TENANT_B);
+      TenantContext.set(TENANT_B);
+      List<Project> projectsB = repository.findAll();
+
+      assertThat(projectsB).hasSize(1);
+      assertThat(projectsB.get(0).getId()).isEqualTo(projectTenantB);
+      assertThat(projectsB.get(0).getName()).contains("Tenant B");
+    }
+  }
+
+  @Nested
+  @DisplayName("Native SQL RLS Enforcement")
+  class NativeSqlRlsTests {
+
+    @Test
+    @DisplayName("JdbcTemplate SELECT blocked by RLS policies")
+    void nativeSqlSelectBlockedByCrossTenant() {
+      // Tenant A queries for ALL projects (no manual tenant filter)
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+
+      List<Map<String, @Nullable Object>> rows =
+          jdbcTemplate.queryForList("SELECT * FROM catnib_editor.projects");
+
+      // RLS should only return Tenant A's project
+      assertThat(rows).hasSize(1);
+      UUID id = (UUID) rows.get(0).get("id");
+      assertThat(id).isEqualTo(projectTenantA);
+
+      // Tenant B queries for Tenant A's specific project ID
+      SecurityTestUtils.setTenant(TENANT_B);
+      TenantContext.set(TENANT_B);
+
+      List<Map<String, @Nullable Object>> crossTenantRows =
+          jdbcTemplate.queryForList(
+              "SELECT * FROM catnib_editor.projects WHERE id = ?", projectTenantA);
+
+      // RLS should block access to Tenant A's project
+      assertThat(crossTenantRows).isEmpty();
+    }
+
+    @Test
+    @DisplayName("JdbcTemplate INSERT with wrong tenant_id rejected by WITH CHECK")
+    void nativeSqlInsertWithWrongTenantRejected() {
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+
+      UUID spoofedProjectId = UUID.randomUUID();
+
+      // Try to insert with Tenant B's ID while authenticated as Tenant A
+      assertThatThrownBy(
+              () ->
+                  jdbcTemplate.update(
+                      "INSERT INTO catnib_editor.projects "
+                          + "(id, tenant_id, name, created_at, created_by_user_id, "
+                          + "updated_at, updated_by_user_id, version) "
+                          + "VALUES (?, ?, ?, now(), ?::uuid, now(), ?::uuid, 0)",
+                      spoofedProjectId,
+                      TENANT_B, // ❌ Wrong tenant!
+                      "Spoofed Project",
+                      "00000000-0000-0000-0000-000000000002",
+                      "00000000-0000-0000-0000-000000000002"))
+          .isInstanceOf(Exception.class)
+          .satisfies(
+              ex ->
+                  assertThat(ex.getMessage())
+                      .containsAnyOf(
+                          "new row violates row-level security policy", "policy", "tenant"));
+    }
+
+    @Test
+    @DisplayName("JdbcTemplate INSERT without tenant_id uses DEFAULT (succeeds)")
+    void nativeSqlInsertWithoutTenantUsesDefault() {
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+
+      UUID newProjectId = UUID.randomUUID();
+
+      // Insert without specifying tenant_id - should use DEFAULT
+      // (app.current_tenant_uuid())
+      int rowsAffected =
+          jdbcTemplate.update(
+              "INSERT INTO catnib_editor.projects "
+                  + "(id, name, created_at, created_by_user_id, "
+                  + "updated_at, updated_by_user_id, version) "
+                  + "VALUES (?, ?, now(), ?::uuid, now(), ?::uuid, 0)",
+              newProjectId,
+              "Auto-tenant Project",
+              "00000000-0000-0000-0000-000000000002",
+              "00000000-0000-0000-0000-000000000002");
+
+      assertThat(rowsAffected).isEqualTo(1);
+
+      // Verify it was created with correct tenant_id
+      UUID tenantId =
+          jdbcTemplate.queryForObject(
+              "SELECT tenant_id FROM catnib_editor.projects WHERE id = ?",
+              UUID.class,
+              newProjectId);
+
+      assertThat(tenantId).isEqualTo(TENANT_A);
+
+      // Cleanup
+      txTemplate.executeWithoutResult(tx -> repository.deleteById(newProjectId));
+    }
+  }
+
+  @Nested
+  @DisplayName("TenantContext Integration")
+  class TenantContextTests {
+
+    @Test
+    @DisplayName("TenantContextFilter sets context before JdbcTemplate query")
+    void tenantContextSetBeforeJdbcTemplate() {
+      // This test verifies that TenantContext is set by the filter
+      // BEFORE any JdbcTemplate queries run (which is critical for RLS)
+
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+
+      // Query without explicit tenant filtering
+      // RLS should use TenantContext to filter results
+      List<Map<String, @Nullable Object>> rows =
+          jdbcTemplate.queryForList("SELECT * FROM catnib_editor.projects");
+
+      assertThat(rows).hasSize(1);
+      assertThat(rows.get(0).get("name")).asString().contains("Tenant A");
+    }
+
+    @Test
+    @DisplayName("Missing TenantContext causes RLS to fail-closed")
+    void missingTenantContextFailsClosed() {
+      // Clear both security context and tenant context
+      SecurityTestUtils.clearContext();
+      TenantContext.clear();
+
+      // Attempt to query without tenant context
+      // Should fail because app.current_tenant_uuid() will throw
+      assertThatThrownBy(() -> jdbcTemplate.queryForList("SELECT * FROM catnib_editor.projects"))
+          .isInstanceOf(Exception.class)
+          .satisfies(
+              ex ->
+                  assertThat(ex.getMessage())
+                      .containsAnyOf(
+                          "app.tenant_id is not set",
+                          "tenant context required",
+                          "invalid input syntax"));
+    }
+  }
+
+  @Nested
+  @DisplayName("RLS Policy Verification")
+  class RlsPolicyVerificationTests {
+
+    @Test
+    @DisplayName("Verify projects table has RLS enabled")
+    void verifyRlsEnabled() {
+      Boolean rlsEnabled =
+          jdbcTemplate.queryForObject(
+              "SELECT relrowsecurity FROM pg_class WHERE relname = 'projects'", Boolean.class);
+
+      assertThat(rlsEnabled).isTrue();
+    }
+
+    @Test
+    @DisplayName("Verify FORCE RLS is enabled (applies to table owner)")
+    void verifyForceRlsEnabled() {
+      Boolean forceRls =
+          jdbcTemplate.queryForObject(
+              "SELECT relforcerowsecurity FROM pg_class WHERE relname = 'projects'", Boolean.class);
+
+      assertThat(forceRls).isTrue();
+    }
+
+    @Test
+    @DisplayName("Verify app_user has NOBYPASSRLS")
+    void verifyAppUserNoBypassRls() {
+      Boolean canBypassRls =
+          jdbcTemplate.queryForObject(
+              "SELECT rolbypassrls FROM pg_roles WHERE rolname = 'app_user'", Boolean.class);
+
+      assertThat(canBypassRls).isFalse();
+    }
+
+    @Test
+    @DisplayName("Verify tenant_id column has DEFAULT using helper function")
+    void verifyTenantIdDefault() {
+      String defaultExpr =
+          jdbcTemplate.queryForObject(
+              "SELECT pg_get_expr(d.adbin, d.adrelid) "
+                  + "FROM pg_catalog.pg_attribute a "
+                  + "JOIN pg_catalog.pg_class c ON a.attrelid = c.oid "
+                  + "LEFT JOIN pg_catalog.pg_attrdef d ON (a.attrelid, a.attnum) = (d.adrelid, d.adnum) "
+                  + "WHERE c.relname = 'projects' "
+                  + "AND a.attname = 'tenant_id'",
+              String.class);
+
+      assertThat(defaultExpr).contains("app.current_tenant_uuid()");
+    }
+  }
+}

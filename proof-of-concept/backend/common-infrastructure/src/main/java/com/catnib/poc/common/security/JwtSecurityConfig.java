@@ -1,6 +1,7 @@
 package com.catnib.poc.common.security;
 
 import com.catnib.poc.common.SaasCondition;
+import com.catnib.poc.common.rls.TenantContextFilter;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.context.annotation.Bean;
@@ -12,6 +13,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
 /**
  * Security configuration for JWT-based authentication (SaaS mode).
@@ -53,6 +55,9 @@ public class JwtSecurityConfig {
                     .anyRequest()
                     .authenticated())
         .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> {}))
+        // ✅ CRITICAL: Add TenantContextFilter AFTER anonymous auth filter
+        // This ensures TenantContext is set for every authenticated request
+        .addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)
         .exceptionHandling(
             ex ->
                 ex.authenticationEntryPoint(

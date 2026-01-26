@@ -179,13 +179,26 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 | Service | Host | Port(s) | Credentials |
 |---------|------|---------|-------------|
-| PostgreSQL | localhost | 5432 | `catnib` / `secret` |
+| PostgreSQL (superuser) | localhost | 5432 | `catnib` / `secret` |
+| PostgreSQL (app_user) | localhost | 5432 | `app_user` / `user_password` |
+| PostgreSQL (app_owner) | localhost | 5432 | `app_owner` / `owner_password` |
 | Kafka | localhost | 29092 | — |
 | LocalStack (S3) | localhost | 4566 | — |
 | Redis | localhost | 6379 | — |
 | Traefik | localhost | 8888 (gateway), 8090 (dashboard) | — |
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
+
+**PostgreSQL Roles:**
+
+The Docker Compose setup creates three application roles for Row Level Security (RLS):
+
+- `app_owner` - Owns tables, runs Flyway migrations (password: `owner_password`)
+- `app_user` - Runtime application role with RLS enforcement (password: `user_password`)
+- `app_migrator` - Administrative role for data migrations (password: `migrator_password`)
+
+Spring Boot services connect as `app_user` (enforces RLS).
+Flyway connects as `app_owner` (can modify schema and data).
 
 **S3 Endpoint:** `http://localhost:4566` (LocalStack provides S3-compatible API)
 

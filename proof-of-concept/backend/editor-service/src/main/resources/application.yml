@@ -8,8 +8,8 @@ spring:
     active: saas
   datasource:
     url: jdbc:postgresql://localhost:5432/catnib_poc
-    username: catnib
-    password: secret
+    username: app_user
+    password: user_password
     hikari:
       connection-init-sql: SET search_path TO catnib_editor, public
   jpa:
@@ -21,6 +21,8 @@ spring:
     schemas: catnib_editor
     locations: classpath:db/migration/postgresql/editor
     baseline-on-migrate: false
+    user: app_owner
+    password: owner_password
   kafka:
     bootstrap-servers: localhost:29092
     consumer:

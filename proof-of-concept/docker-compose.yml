@@ -12,6 +12,7 @@ services:
       - "5432:5432"
     volumes:
       - catnib_pg_data:/var/lib/postgresql
+      - ./postgres-init:/docker-entrypoint-initdb.d
 
   kafka:
     image: apache/kafka:4.1.1

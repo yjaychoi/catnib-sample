@@ -1,6 +1,7 @@
 package com.catnib.poc.common.jpa;
 
 import com.catnib.poc.common.TenantIds;
+import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.security.DesktopAuthentication;
 import java.util.Map;
 import java.util.UUID;
@@ -54,7 +55,9 @@ public class SecurityTenantResolver
               + "All operations require authentication. "
               + "For tests, set up SecurityContext with @WithMockUser or SecurityContextHolder.");
     }
-    return extractTenantId(auth);
+    UUID tenantId = extractTenantId(auth);
+    TenantContext.set(tenantId); // ✅ NEW: Synchronize with RLS context (backup)
+    return tenantId;
   }
 
   /**
@@ -69,7 +72,9 @@ public class SecurityTenantResolver
       // return default tenant - this is safe as these don't access tenant-specific data
       return TenantIds.DEFAULT_TENANT;
     }
-    return extractTenantId(auth);
+    UUID tenantId = extractTenantId(auth);
+    TenantContext.set(tenantId); // ✅ NEW: Synchronize with RLS context (backup)
+    return tenantId;
   }
 
   private UUID extractTenantId(Authentication auth) {

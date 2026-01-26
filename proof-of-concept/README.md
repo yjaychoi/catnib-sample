@@ -926,8 +926,56 @@ CREATE INDEX idx_projects_tenant_id ON projects(tenant_id);
 **Test Coverage**
 
 Multi-tenancy tests verify tenant isolation:
+
 - `PostgresMultiTenancyTest.java` (editor-service)
 - `SqliteMultiTenancyTest.java` (desktop-bundle)
+- `RlsTenantIsolationTest.java` (editor-service - RLS-specific)
+- `TmServiceRlsTest.java` (tm-service - RLS-specific)
+
+#### Row-Level Security (PostgreSQL)
+
+In addition to Hibernate's `@TenantId` filtering, the PostgreSQL (SaaS) deployment enforces tenant isolation at the **database level** using Row Level Security (RLS).
+
+**How it works:**
+
+1. `TenantContextFilter` sets `TenantContext` from authenticated user for every request
+2. `RlsTenantDataSource` sets PostgreSQL session variable `app.tenant_id` on connection checkout
+3. RLS policies automatically add `WHERE tenant_id = app.current_tenant_uuid()` to all queries
+4. Native SQL queries (JdbcTemplate) are tenant-filtered **automatically** by database
+
+**Benefits:**
+
+- ✅ Database-level defense against cross-tenant data leaks
+- ✅ No manual tenant filtering needed in native SQL (RLS handles it)
+- ✅ Fail-closed: queries without tenant context are rejected
+- ✅ Defense-in-depth: protects against application bugs
+
+**Limitations:**
+
+- PostgreSQL only (SQLite does not support RLS)
+- **Not a defense against SQL injection** — attacker with SQL injection can set any tenant ID
+- Requires session-level connection pooling (pgBouncer must use session mode, not transaction mode)
+
+**Roles:**
+
+- `app_user` - Runtime application role (RLS enforced)
+- `app_owner` - Migration role (owns tables, runs Flyway)
+- `app_migrator` - Admin role (bypass RLS for exceptional operations)
+
+**Configuration:**
+
+```yaml
+# application.yml
+spring:
+  datasource:
+    username: app_user
+    password: user_password
+  flyway:
+    user: app_owner
+    password: owner_password
+```
+
+For implementation details, see [postgres-rls-plan.md](../postgres-rls-plan.md).
 
 #### JPA Auditing
 
