@@ -230,7 +230,7 @@ proof-of-concept/
 │   │   │   │   └── RowValueExtractor.java           # Typed value extraction from row maps
 │   │   │   ├── jpa/
 │   │   │   │   ├── BaseEntity.java                  # Audit + TenantId + Version fields
-│   │   │   │   ├── JpaAuditConfig.java              # @EnableJpaAuditing
+│   │   │   │   ├── JpaConfig.java              # @EnableJpaAuditing
 │   │   │   │   ├── SecurityAuditorAware.java        # Extracts user from SecurityContext
 │   │   │   │   └── SecurityTenantResolver.java      # Extracts tenant from SecurityContext
 │   │   │   ├── pagination/
@@ -846,13 +846,24 @@ public class SecurityTenantResolver
   @Override
   public UUID resolveCurrentTenantIdentifier() {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-    if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
-      // During schema validation, connection pool init, or data seeding
-      return TenantIds.DEFAULT_TENANT;
+
+    // 1. Try to get from SecurityContext (Primary Source)
+    if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
+      UUID tenantId = extractTenantId(auth);
+      TenantContext.set(tenantId); // Sync to RLS context
+      return tenantId;
     }
-    return extractTenantId(auth);  // From JWT or DesktopAuthentication
+
+    // 2. Fallback: Check if TenantContext is already set (e.g. by internal service/gRPC)
+    UUID existingContext = TenantContext.get();
+    if (existingContext != null) {
+      return existingContext;
+    }
+
+    // 3. Final Fallback: Default tenant (for schema validation/startup)
+    return TenantIds.DEFAULT_TENANT;
   }
-  
+
   private UUID extractTenantId(Authentication auth) {
     if (auth instanceof DesktopAuthentication desktopAuth) {
       return desktopAuth.getTenantId();  // DEFAULT_TENANT
@@ -936,6 +947,19 @@ Multi-tenancy tests verify tenant isolation:
 
 In addition to Hibernate's `@TenantId` filtering, the PostgreSQL (SaaS) deployment enforces tenant isolation at the **database level** using Row Level Security (RLS).
 
+**The Role of `TenantContext`:**
+
+The `TenantContext` exists to bridge the gap between the **web/security layer** and the **data layer**, specifically handling scenarios where a full Spring `SecurityContext` is unavailable or difficult to construct (e.g., internal gRPC calls, background jobs).
+
+- **Scope & Layering**:
+  - **`SecurityContext` (Spring Security)**: Designed for the Web/Controller layer. It represents an authenticated user/principal (usually via JWT). It is complex to mock for internal operations.
+  - **`TenantContext` (Custom)**: Designed for the Data/Infrastructure layer. It represents the target database partition (Tenant ID). It is a simple `ThreadLocal<UUID>` that the `DataSource` can trust implicitly.
+
+- **Bridging the Gap**:
+  - Internal entry points (like gRPC handlers) may not have a standard HTTP-based `SecurityContext` with JWTs.
+  - To support this, `SecurityTenantResolver` falls back to `TenantContext` if `SecurityContext` is empty or unauthenticated.
+  - This ensures that if we explicitly say "Use Tenant X" (via `TenantContext`), Hibernate respects it, even if the web security context isn't perfect.
+
 **How it works:**
 
 1. `TenantContextFilter` sets `TenantContext` from authenticated user for every request
@@ -961,6 +985,14 @@ In addition to Hibernate's `@TenantId` filtering, the PostgreSQL (SaaS) deployme
 - `app_user` - Runtime application role (RLS enforced)
 - `app_owner` - Migration role (owns tables, runs Flyway)
 - `app_migrator` - Admin role (bypass RLS for exceptional operations)
+
+**Role Creation:**
+
+Application roles are created by **idempotent V0 baseline migrations**. Each service (editor-service, tm-service) contains a V0 migration that creates these global roles using `DO` blocks with `IF NOT EXISTS` checks.
+
+- If services share a PostgreSQL instance, the first service to run creates the roles; subsequent services skip creation.
+- If services use separate instances, each V0 runs independently.
+- This ensures reproducible setup in any environment without manual scripts.
 
 **Configuration:**
 
@@ -1001,13 +1033,13 @@ The `SecurityAuditorAware` bean (`com.catnib.poc.common.jpa.SecurityAuditorAware
 
 **JPA Auditing Configuration**
 
-The `JpaAuditConfig` class uses property-based conditional activation to avoid issues with services that don't have JPA:
+The `JpaConfig` class uses property-based conditional activation to avoid issues with services that don't have JPA:
 
 ```java
 @Configuration
 @ConditionalOnProperty(name = "catnib.jpa.enabled", havingValue = "true", matchIfMissing = true)
 @EnableJpaAuditing(auditorAwareRef = "auditorAware")
-class JpaAuditConfig {
+class JpaConfig {
   // AuditorAware bean is provided by SecurityAuditorAware
 }
 ```
@@ -1733,7 +1765,7 @@ private void handlePermissionsChanged(ResourcePermissionsChangedEvent event) {
 **No database dependencies**: Hub is stateless. Authorization results cached via `CacheStore` abstraction.
 
 **Stateless Configuration**:
-Since `realtime-hub` has no JPA entities, JPA auditing is explicitly disabled in `application.yml` (`catnib.jpa.enabled: false`) to prevent startup failures. Storage is also disabled (`catnib.storage.enabled: false`) to avoid initializing S3 beans. The `JpaAuditConfig` uses `@ConditionalOnProperty` to skip configuration in this service.
+Since `realtime-hub` has no JPA entities, JPA auditing is explicitly disabled in `application.yml` (`catnib.jpa.enabled: false`) to prevent startup failures. Storage is also disabled (`catnib.storage.enabled: false`) to avoid initializing S3 beans. The `JpaConfig` uses `@ConditionalOnProperty` to skip configuration in this service.
 
 ### Desktop Bundle (`desktop-bundle`)
 

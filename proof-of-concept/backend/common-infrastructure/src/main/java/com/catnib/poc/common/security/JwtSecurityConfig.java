@@ -12,6 +12,8 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
@@ -42,6 +44,22 @@ public class JwtSecurityConfig {
   }
 
   @Bean
+  public JwtAuthenticationConverter jwtAuthenticationConverter() {
+    JwtGrantedAuthoritiesConverter grantedAuthoritiesConverter =
+        new JwtGrantedAuthoritiesConverter();
+    // Map authorities from "scope" or "scp" claims (standard behavior)
+    grantedAuthoritiesConverter.setAuthoritiesClaimName("scope");
+    grantedAuthoritiesConverter.setAuthorityPrefix("SCOPE_");
+
+    JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+    converter.setJwtGrantedAuthoritiesConverter(grantedAuthoritiesConverter);
+    // Use "user_id" claim as the principal name instead of "sub"
+    // This prevents NPE in WebSocket registry if "sub" is missing
+    converter.setPrincipalClaimName("user_id");
+    return converter;
+  }
+
+  @Bean
   public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
     return http.csrf(csrf -> csrf.disable()) // TODO(auth): Re-evaluate CSRF for production
         .sessionManagement(
@@ -54,7 +72,9 @@ public class JwtSecurityConfig {
                     .permitAll()
                     .anyRequest()
                     .authenticated())
-        .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> {}))
+        .oauth2ResourceServer(
+            oauth2 ->
+                oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
         // ✅ CRITICAL: Add TenantContextFilter AFTER anonymous auth filter
         // This ensures TenantContext is set for every authenticated request
         .addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)

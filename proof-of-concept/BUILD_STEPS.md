@@ -189,16 +189,55 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
 
-**PostgreSQL Roles:**
+### PostgreSQL RLS Setup
 
-The Docker Compose setup creates three application roles for Row Level Security (RLS):
+The PostgreSQL database uses Row Level Security (RLS) with three application roles:
 
-- `app_owner` - Owns tables, runs Flyway migrations (password: `owner_password`)
-- `app_user` - Runtime application role with RLS enforcement (password: `user_password`)
-- `app_migrator` - Administrative role for data migrations (password: `migrator_password`)
+| Role | Purpose | Password |
+|------|---------|----------|
+| `app_owner` | Owns tables, runs Flyway migrations (DDL + DML) | `owner_password` |
+| `app_user` | Runtime application role (RLS enforced) | `user_password` |
+| `app_migrator` | Administrative escape hatch for data migrations | `migrator_password` |
 
-Spring Boot services connect as `app_user` (enforces RLS).
-Flyway connects as `app_owner` (can modify schema and data).
+**Role Creation**:
+- Roles are created by V0 baseline migrations in BOTH editor-service and tm-service
+- V0 migrations use idempotent DO blocks with `IF NOT EXISTS` checks
+- Safe for services to share a Postgres instance OR use separate instances
+- Whichever service starts first creates the roles; others skip (idempotent)
+
+**Migration Sequence**:
+1. V0: Create global roles + app schema (idempotent instance-level)
+2. V1-V7: Create schema and tables
+3. V8/V14: Create RLS helper function `app.current_tenant_uuid()`
+4. V9/V15-V18: Enable RLS policies on all tables
+
+**First-time Setup**:
+```bash
+docker compose up -d  # Start PostgreSQL
+cd backend
+
+# Either service can run first (V0 is idempotent)
+./gradlew :editor-service:flywayMigrate  # Creates roles + editor schema
+./gradlew :tm-service:flywayMigrate      # Reuses roles + creates tm schema
+
+# Or via bootRun (runs migrations automatically)
+./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
+./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
+```
+
+**Clean Database**:
+```bash
+docker compose down -v  # Destroy all data
+docker compose up -d    # Fresh PostgreSQL
+# Migrations will recreate everything (roles, schemas, RLS policies)
+```
+
+**Shared vs Separate Instances**:
+- **Shared instance** (default): Services connect to same Postgres with different schemas
+  - V0 runs once (first service), subsequent V0s are no-ops
+- **Separate instances**: Each service has its own Postgres container
+  - V0 runs independently in each instance
+  - No conflicts because roles are per-instance
 
 **S3 Endpoint:** `http://localhost:4566` (LocalStack provides S3-compatible API)
 

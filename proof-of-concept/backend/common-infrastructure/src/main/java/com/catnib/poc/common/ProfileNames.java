@@ -15,6 +15,9 @@ public final class ProfileNames {
   /** Profile for SaaS deployment using PostgreSQL and Kafka. */
   public static final String SAAS = "saas";
 
+  /** Profile for test-only configuration overlays. */
+  public static final String TEST = "test";
+
   private ProfileNames() {
     // Utility class - prevent instantiation
   }

@@ -2,6 +2,7 @@ package com.catnib.poc.common.test;
 
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
+import com.catnib.poc.common.rls.TenantContext;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,8 +31,9 @@ public class SecurityContextTestExecutionListener implements TestExecutionListen
 
   @Override
   public int getOrder() {
-    // Run after Spring's listeners but before test methods
-    return Ordered.LOWEST_PRECEDENCE - 100;
+    // Run before TransactionalTestExecutionListener (4000)
+    // ensuring TenantContext is set before transaction starts/connection acquired
+    return 3500;
   }
 
   @Override
@@ -59,6 +61,7 @@ public class SecurityContextTestExecutionListener implements TestExecutionListen
     SecurityContext context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(authToken);
     SecurityContextHolder.setContext(context);
+    TenantContext.set(TenantIds.DEFAULT_TENANT);
   }
 
   @Override
@@ -68,6 +71,7 @@ public class SecurityContextTestExecutionListener implements TestExecutionListen
       return;
     }
     SecurityContextHolder.clearContext();
+    TenantContext.clear();
   }
 
   private boolean isSpringBootTest(TestContext testContext) {

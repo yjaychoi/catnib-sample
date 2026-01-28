@@ -2,6 +2,7 @@ package com.catnib.poc.common.test;
 
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
+import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.security.DesktopAuthentication;
 import java.time.Instant;
 import java.util.UUID;
@@ -73,6 +74,7 @@ public final class SecurityTestUtils {
     SecurityContext context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(authToken);
     SecurityContextHolder.setContext(context);
+    TenantContext.set(tenantId);
   }
 
   /**
@@ -98,6 +100,7 @@ public final class SecurityTestUtils {
   /** Clears the security context. Call in @AfterEach to avoid test pollution. */
   public static void clearContext() {
     SecurityContextHolder.clearContext();
+    TenantContext.clear();
   }
 
   /**

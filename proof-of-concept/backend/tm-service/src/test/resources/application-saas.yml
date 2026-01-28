@@ -1,7 +1,10 @@
 spring:
+  config:
+    activate:
+      on-profile: test
   datasource:
     hikari:
-      schema: public
+      schema: catnib_tm
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     hibernate:
@@ -9,8 +12,8 @@ spring:
     properties:
       hibernate:
         format_sql: true
-        default_schema: public
+        default_schema: catnib_tm
   flyway:
-    enabled: false
+    enabled: true
   kafka:
     bootstrap-servers: localhost:9999

@@ -56,7 +56,7 @@ public class SecurityTenantResolver
               + "For tests, set up SecurityContext with @WithMockUser or SecurityContextHolder.");
     }
     UUID tenantId = extractTenantId(auth);
-    TenantContext.set(tenantId); // ✅ NEW: Synchronize with RLS context (backup)
+    TenantContext.set(tenantId); // Sync with RLS context
     return tenantId;
   }
 
@@ -67,14 +67,22 @@ public class SecurityTenantResolver
   @Override
   public UUID resolveCurrentTenantIdentifier() {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-    if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
-      // During schema validation, connection pool initialization, or anonymous requests
-      // return default tenant - this is safe as these don't access tenant-specific data
-      return TenantIds.DEFAULT_TENANT;
+
+    // 1. Try to get from SecurityContext (Primary Source)
+    if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
+      UUID tenantId = extractTenantId(auth);
+      TenantContext.set(tenantId); // Sync to RLS context
+      return tenantId;
     }
-    UUID tenantId = extractTenantId(auth);
-    TenantContext.set(tenantId); // ✅ NEW: Synchronize with RLS context (backup)
-    return tenantId;
+
+    // 2. Fallback: Check if TenantContext is already set (e.g. by internal service/gRPC)
+    UUID existingContext = TenantContext.get();
+    if (existingContext != null) {
+      return existingContext;
+    }
+
+    // 3. Final Fallback: Default tenant (for schema validation/startup)
+    return TenantIds.DEFAULT_TENANT;
   }
 
   private UUID extractTenantId(Authentication auth) {

@@ -18,7 +18,8 @@ import org.springframework.test.context.TestPropertySource;
  *
  * <ul>
  *   <li>{@link SpringBootTest} - Bootstraps the full application context
- *   <li>{@link ActiveProfiles} - Activates the "saas" profile (required for repository beans)
+ *   <li>{@link ActiveProfiles} - Activates the "saas" + "test" profiles (test profile gates
+ *       test-only config resources)
  *   <li>{@link Import} - Imports {@link TestSecurityConfig} for mock auth beans
  *   <li>{@link WithDefaultSecurityContext} - Sets up security context with default user/tenant
  * </ul>
@@ -38,7 +39,7 @@ import org.springframework.test.context.TestPropertySource;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest
-@ActiveProfiles(ProfileNames.SAAS)
+@ActiveProfiles({ProfileNames.SAAS, ProfileNames.TEST})
 @TestPropertySource(
     properties = {"spring.main.allow-bean-definition-overriding=true", "catnib.test.enabled=true"})
 @Import(TestSecurityConfig.class)

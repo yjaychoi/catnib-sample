@@ -22,13 +22,24 @@ public abstract class AbstractEditorPostgresTest {
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
     registry.add("spring.datasource.url", postgres::getJdbcUrl);
-    registry.add("spring.datasource.username", postgres::getUsername);
-    registry.add("spring.datasource.password", postgres::getPassword);
+    // Runtime connection using app_user (RLS enforced)
+    registry.add("spring.datasource.username", () -> "app_user");
+    registry.add("spring.datasource.password", () -> "user_password");
+    registry.add("spring.datasource.type", () -> "com.zaxxer.hikari.HikariDataSource");
+
+    // Configure Flyway to use the container's superuser (test/test)
+    registry.add("spring.flyway.url", postgres::getJdbcUrl);
+    registry.add("spring.flyway.user", postgres::getUsername);
+    registry.add("spring.flyway.password", postgres::getPassword);
+
+    // Disable Hibernate schema validation during tests to avoid RLS errors during startup
+    registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
+
     registry.add("spring.flyway.schemas", () -> "catnib_editor");
     registry.add("spring.flyway.create-schemas", () -> true);
-    registry.add(
-        "spring.datasource.hikari.connection-init-sql",
-        () -> "SET search_path TO catnib_editor, public");
+    // connection-init-sql is set manually in DataSourceConfig to avoid binding issues
+    // registry.add("spring.datasource.hikari.connection-init-sql", ...);
+
     // Disable gRPC client for generic integration tests
     registry.add("tm.grpc.host", () -> "localhost");
     registry.add("tm.grpc.port", () -> 50051);

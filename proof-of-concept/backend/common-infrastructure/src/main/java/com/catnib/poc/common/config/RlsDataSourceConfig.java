@@ -1,4 +1,4 @@
-package com.catnib.poc.editor.config;
+package com.catnib.poc.common.config;
 
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.rls.RlsTenantDataSource;
@@ -7,6 +7,8 @@ import java.util.Objects;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.flyway.autoconfigure.FlywayDataSource;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
@@ -17,37 +19,36 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.util.StringUtils;
 
 /**
- * Wraps DataSource with RLS tenant variable management for PostgreSQL (SaaS mode).
+ * Shared DataSource configuration for RLS support (SaaS mode).
  *
- * <p><b>CRITICAL:</b> Wraps the auto-configured HikariDataSource to preserve pool settings and
- * connection-init-sql configuration.
- *
- * <p>Desktop mode (SQLite) does not support RLS and uses the standard auto-configured DataSource.
+ * <p>Consolidates DataSource logic previously duplicated in editor-service and tm-service.
  */
 @Configuration
+@Profile(ProfileNames.SAAS)
+@ConditionalOnProperty(name = "catnib.jpa.enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(DataSourceProperties.class)
-public class DataSourceConfig {
+public class RlsDataSourceConfig {
 
   /**
    * Internal HikariDataSource bean.
    *
-   * <p>We manually configure this to avoid binding issues with @ConfigurationProperties and
-   * DataSourceBuilder.
+   * <p>We use @ConfigurationProperties to bind spring.datasource.hikari properties (including
+   * connection-init-sql) to the DataSource instance created by the builder.
+   *
+   * <p>CRITICAL: Explicitly set connectionInitSql from properties if available to ensure proper
+   * schema search path configuration (e.g. SET search_path TO catnib_tm, public).
    */
   @Bean
-  @Profile(ProfileNames.SAAS)
-  public HikariDataSource internalHikariDataSource(DataSourceProperties properties) {
-    HikariDataSource ds = new HikariDataSource();
-    ds.setJdbcUrl(Objects.requireNonNull(properties.getUrl(), "DataSource URL cannot be null"));
-    ds.setUsername(properties.getUsername());
-    ds.setPassword(properties.getPassword());
+  @ConfigurationProperties("spring.datasource.hikari")
+  public HikariDataSource internalHikariDataSource(
+      DataSourceProperties properties,
+      @Value("${spring.datasource.hikari.connection-init-sql:}") String connectionInitSql) {
+    HikariDataSource ds =
+        properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
 
-    if (properties.getDriverClassName() != null) {
-      ds.setDriverClassName(properties.getDriverClassName());
+    if (StringUtils.hasText(connectionInitSql)) {
+      ds.setConnectionInitSql(connectionInitSql);
     }
-
-    // Manually set connection init SQL to avoid ConfigurationProperties binding issues
-    ds.setConnectionInitSql("SET search_path TO catnib_editor, public");
 
     return ds;
   }
@@ -60,7 +61,6 @@ public class DataSourceConfig {
    */
   @Bean
   @FlywayDataSource
-  @Profile(ProfileNames.SAAS)
   public DataSource flywayDataSource(
       DataSourceProperties mainProperties,
       @Value("${spring.flyway.user}") String flywayUser,
@@ -92,15 +92,8 @@ public class DataSourceConfig {
    */
   @Bean
   @Primary
-  @Profile(ProfileNames.SAAS)
   public DataSource dataSource(
       @Qualifier("internalHikariDataSource") HikariDataSource internalHikariDataSource) {
     return new RlsTenantDataSource(internalHikariDataSource);
   }
-
-  /*
-   * Desktop mode: Use auto-configured DataSource (SQLite doesn't support RLS).
-   *
-   * No @Bean needed - Spring Boot auto-configuration handles SQLite DataSource.
-   */
 }

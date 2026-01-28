@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.usecase.authz;
 
 import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.authz.ResourceAccessInfo;
 import com.catnib.poc.tm.dto.authz.ResourceAccessQuery;
@@ -66,6 +67,7 @@ public class CheckResourceAccess {
     } finally {
       // Always clear security context after authorization check
       SecurityContextHolder.clearContext();
+      TenantContext.clear();
     }
   }
 
@@ -74,6 +76,8 @@ public class CheckResourceAccess {
 
     // Set tenant/user context from query for JPA @TenantId filtering
     setSecurityContext(query.tenantId(), query.userId());
+    // Set TenantContext for RLS
+    TenantContext.set(UUID.fromString(query.tenantId()));
 
     // Check if the TM exists within the tenant context
     // JPA's @TenantId filtering ensures only tenant's own TMs are visible

@@ -345,7 +345,7 @@ class MyIntegrationTest extends AbstractEditorPostgresTest { ... }
 
 // ❌ WRONG: Will fail to load context or authentication
 @SpringBootTest
-@ActiveProfiles("saas") // Manual profile setup is error-prone
+@ActiveProfiles({"saas", "test"}) // Manual profile setup is error-prone
 class BrokenTest { ... }
 ```
 
@@ -358,7 +358,9 @@ The application uses **conditional bean loading** based on profiles:
 
 ### What `@BaseSpringBootTest` Does
 
-1. **Activates `saas` profile**: Ensures PostgreSQL repositories are loaded (standard for integration tests).
+1. **Activates `saas` + `test` profiles**: Ensures PostgreSQL repositories are loaded and
+   test-only config resources (e.g., `src/test/resources/application-*.yml`) are gated from
+   runtime `bootRun`.
 2. **Imports `TestSecurityConfig`**: Provides mock beans that override production ones:
    - `JwtDecoder` - Accepts any token and returns pre-configured JWT with test tenant/user claims
    - `EventBus` - No-op implementation for tests without Kafka
@@ -427,6 +429,11 @@ The correct strategy is to **gate the entire test configuration** behind a prope
 2. **Enable in Tests**: Add `catnib.test.enabled=true` to `@BaseSpringBootTest`.
 3. **Override Beans**: Use `@Primary` on test beans to ensure they override production beans during tests.
 4. **Avoid Conflicts**: Rename test beans (e.g., `testJwtDecoder` vs `jwtDecoder`) to avoid name collisions when overriding is enabled.
+
+**Test Config Files**:
+Test-only `application-*.yml` files should be gated with `spring.config.activate.on-profile: test`
+and rely on `@BaseSpringBootTest` (which activates the `test` profile) to prevent leakage into
+runtime `bootRun`.
 
 **Example (Test Fixture):**
 ```java
@@ -1015,10 +1022,22 @@ public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<U
     @Override
     public UUID resolveCurrentTenantIdentifier() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
-            return TenantIds.DEFAULT_TENANT;  // Safe default for schema validation
+
+        // 1. Try to get from SecurityContext (Primary Source)
+        if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
+            UUID tenantId = extractTenantId(auth);
+            TenantContext.set(tenantId); // Sync to RLS context
+            return tenantId;
         }
-        return extractTenantId(auth);  // From DesktopAuthentication or JWT
+
+        // 2. Fallback: Check if TenantContext is already set (e.g. by internal service/gRPC)
+        UUID existingContext = TenantContext.get();
+        if (existingContext != null) {
+            return existingContext;
+        }
+
+        // 3. Final Fallback: Default tenant (for schema validation/startup)
+        return TenantIds.DEFAULT_TENANT;
     }
 }
 ```
@@ -1268,7 +1287,7 @@ The `realtime-hub` is a stateless service that does not require a database or bl
 ```yaml
 catnib:
   jpa:
-    enabled: false      # Disables JpaAuditConfig and JPA repositories
+    enabled: false      # Disables JpaConfig and JPA repositories
   storage:
     enabled: false      # Disables S3BlobStore/S3ClientConfig
 ```
@@ -1280,7 +1299,7 @@ catnib:
 @Configuration
 @ConditionalOnProperty(name = "catnib.jpa.enabled", havingValue = "true", matchIfMissing = true)
 @EnableJpaAuditing
-class JpaAuditConfig { ... }
+class JpaConfig { ... }
 ```
 
 ---

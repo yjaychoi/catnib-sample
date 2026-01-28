@@ -10,7 +10,7 @@
  * annotation instead of {@code @SpringBootTest}. This meta-annotation ensures that:
  *
  * <ul>
- *   <li>The "saas" profile is active (required to load PostgreSQL repository implementations)
+ *   <li>The "saas" + "test" profiles are active (PostgreSQL repos + test-only config overlays)
  *   <li>The {@link com.catnib.poc.common.test.TestSecurityConfig} is imported (mock JWT decoder)
  *   <li>The security context is initialized with default tenant/user IDs
  * </ul>

@@ -21,6 +21,7 @@ spring:
     schemas: catnib_tm
     locations: classpath:db/migration/postgresql/tm
     baseline-on-migrate: false
+    baseline-version: "0"
     user: app_owner
     password: owner_password
   kafka:

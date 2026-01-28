@@ -2,7 +2,9 @@ package com.catnib.poc.tm.domain.tu;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.pagination.PageOf;
+import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.search.SearchMode;
 import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -57,6 +59,7 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
 
   @BeforeEach
   void setUp() {
+    TenantContext.set(TenantIds.DEFAULT_TENANT);
     txTemplate = new TransactionTemplate(transactionManager);
 
     // Clean up any existing data
@@ -87,6 +90,11 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
                 "100% complete",
                 Set.of(new TranslationUnitVariant("es", "100% completo")))));
     repository.flush();
+  }
+
+  @org.junit.jupiter.api.AfterEach
+  void tearDown() {
+    TenantContext.clear();
   }
 
   @Test
