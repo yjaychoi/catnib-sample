@@ -107,7 +107,6 @@ If you already have a persisted Docker volume created with `catnib/secret`, you 
 - manually create/alter the `app_owner` role to match `owner_password`.
 
 RLS roles are created by Flyway V0 migrations with their own passwords
-(`app_owner/owner_password`, `app_user/user_password`, `app_migrator/migrator_password`).
 Flyway now runs as `app_owner` (see service `application.yml`), so the `owner_password`
 must match the V0 migration.
 
@@ -199,7 +198,6 @@ rm -rf proof-of-concept/postgres-init/
 --
 -- Instance-level operations:
 -- - Create app schema (shared across all services)
--- - Create global roles (app_owner, app_user, app_migrator)
 -- - Grant database-level permissions
 --
 -- Idempotency: Uses CREATE IF NOT EXISTS and DO blocks with conditional checks.
@@ -235,12 +233,7 @@ BEGIN
     RAISE NOTICE 'Role app_user already exists (idempotent skip)';
   END IF;
 
-  -- app_migrator: Administrative escape hatch for exceptional operations
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_migrator') THEN
-    CREATE ROLE app_migrator WITH LOGIN PASSWORD 'migrator_password';
-    RAISE NOTICE 'Created role: app_migrator';
   ELSE
-    RAISE NOTICE 'Role app_migrator already exists (idempotent skip)';
   END IF;
 END
 $$;
@@ -250,7 +243,6 @@ $$;
 -- ----------------------------------------------------------------------------
 
 -- Allow all roles to connect to this database
-GRANT CONNECT ON DATABASE catnib_poc TO app_owner, app_user, app_migrator;
 
 -- ----------------------------------------------------------------------------
 -- 4. Enforce NOBYPASSRLS on all application roles
@@ -259,7 +251,6 @@ GRANT CONNECT ON DATABASE catnib_poc TO app_owner, app_user, app_migrator;
 -- Prevent roles from bypassing RLS policies (even table owners)
 ALTER ROLE app_owner NOBYPASSRLS;
 ALTER ROLE app_user NOBYPASSRLS;
-ALTER ROLE app_migrator NOBYPASSRLS;
 
 -- ----------------------------------------------------------------------------
 -- 5. Grant permissions for 'app' schema (idempotent)
@@ -268,12 +259,9 @@ ALTER ROLE app_migrator NOBYPASSRLS;
 -- app_owner needs full control of app schema
 GRANT USAGE, CREATE ON SCHEMA app TO app_owner;
 
--- app_user and app_migrator need to execute helper functions
-GRANT USAGE ON SCHEMA app TO app_user, app_migrator;
 
 -- Default privileges: future functions in app schema are executable by all roles
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA app
-  GRANT EXECUTE ON FUNCTIONS TO app_user, app_migrator;
 
 -- ----------------------------------------------------------------------------
 -- 6. Grant permissions for service-specific schema (catnib_editor)
@@ -288,8 +276,6 @@ GRANT USAGE, CREATE ON SCHEMA catnib_editor TO app_owner;
 -- app_user needs read/write access to tables
 GRANT USAGE ON SCHEMA catnib_editor TO app_user;
 
--- app_migrator needs administrative access
-GRANT USAGE ON SCHEMA catnib_editor TO app_migrator;
 
 -- Default privileges for future objects in catnib_editor schema
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_editor
@@ -299,10 +285,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_editor
   GRANT USAGE, SELECT ON SEQUENCES TO app_user;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_editor
-  GRANT ALL PRIVILEGES ON TABLES TO app_migrator;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_editor
-  GRANT ALL PRIVILEGES ON SEQUENCES TO app_migrator;
 
 -- ============================================================================
 -- End of V0 Baseline Migration (Editor Service)
@@ -356,11 +340,7 @@ BEGIN
     RAISE NOTICE 'Role app_user already exists (idempotent skip)';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_migrator') THEN
-    CREATE ROLE app_migrator WITH LOGIN PASSWORD 'migrator_password';
-    RAISE NOTICE 'Created role: app_migrator';
   ELSE
-    RAISE NOTICE 'Role app_migrator already exists (idempotent skip)';
   END IF;
 END
 $$;
@@ -368,23 +348,19 @@ $$;
 -- ----------------------------------------------------------------------------
 -- 3. Grant database-level permissions (idempotent)
 -- ----------------------------------------------------------------------------
-GRANT CONNECT ON DATABASE catnib_poc TO app_owner, app_user, app_migrator;
 
 -- ----------------------------------------------------------------------------
 -- 4. Enforce NOBYPASSRLS on all application roles
 -- ----------------------------------------------------------------------------
 ALTER ROLE app_owner NOBYPASSRLS;
 ALTER ROLE app_user NOBYPASSRLS;
-ALTER ROLE app_migrator NOBYPASSRLS;
 
 -- ----------------------------------------------------------------------------
 -- 5. Grant permissions for 'app' schema (idempotent)
 -- ----------------------------------------------------------------------------
 GRANT USAGE, CREATE ON SCHEMA app TO app_owner;
-GRANT USAGE ON SCHEMA app TO app_user, app_migrator;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA app
-  GRANT EXECUTE ON FUNCTIONS TO app_user, app_migrator;
 
 -- ----------------------------------------------------------------------------
 -- 6. Grant permissions for service-specific schema (catnib_tm)
@@ -396,8 +372,6 @@ GRANT USAGE, CREATE ON SCHEMA catnib_tm TO app_owner;
 -- app_user needs read/write access
 GRANT USAGE ON SCHEMA catnib_tm TO app_user;
 
--- app_migrator needs administrative access
-GRANT USAGE ON SCHEMA catnib_tm TO app_migrator;
 
 -- Default privileges for future objects in catnib_tm schema
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_tm
@@ -407,10 +381,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_tm
   GRANT USAGE, SELECT ON SEQUENCES TO app_user;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_tm
-  GRANT ALL PRIVILEGES ON TABLES TO app_migrator;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_tm
-  GRANT ALL PRIVILEGES ON SEQUENCES TO app_migrator;
 
 -- ============================================================================
 -- End of V0 Baseline Migration (TM Service)
@@ -644,7 +616,6 @@ Application roles are created by Flyway V0 baseline migrations (idempotent):
 
 - `app_owner` - Owns tables, runs Flyway migrations (password: `owner_password`)
 - `app_user` - Runtime application role with RLS enforcement (password: `user_password`)
-- `app_migrator` - Administrative role for exceptional data migrations (password: `migrator_password`)
 
 **Role Creation**: Each service (editor-service, tm-service) has a V0 migration that creates
 these global roles using idempotent DO blocks. If services share a Postgres instance, the first
@@ -671,7 +642,6 @@ The PostgreSQL database uses Row Level Security (RLS) with three application rol
 |------|---------|----------|
 | `app_owner` | Owns tables, runs Flyway migrations (DDL + DML) | `owner_password` |
 | `app_user` | Runtime application role (RLS enforced) | `user_password` |
-| `app_migrator` | Administrative escape hatch for data migrations | `migrator_password` |
 
 **Role Creation**:
 - Roles are created by V0 baseline migrations in BOTH editor-service and tm-service
@@ -779,7 +749,7 @@ cd backend
 ```sql
 -- Check roles exist
 SELECT rolname, rolbypassrls FROM pg_roles WHERE rolname LIKE 'app_%';
--- Expected: 3 roles, all with rolbypassrls = false
+-- Expected: 2 roles, all with rolbypassrls = false
 
 -- Check app schema exists
 SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'app';
@@ -825,7 +795,7 @@ cd backend
 
 ### Test 5: Verify RLS Policies
 ```bash
-psql -U catnib -d catnib_poc -c "
+psql -U app_owner -d catnib_poc -c "
   SELECT schemaname, tablename, policyname, roles, cmd
   FROM pg_policies
   WHERE schemaname IN ('catnib_editor', 'catnib_tm')
@@ -833,15 +803,14 @@ psql -U catnib -d catnib_poc -c "
 ```
 
 **Expected**: Policies exist for:
-- catnib_editor.projects (3 policies: app_user, app_owner, app_migrator)
-- catnib_tm.translation_memories (3 policies)
-- catnib_tm.translation_memory_target_langs (3 policies)
-- catnib_tm.translation_units (3 policies)
-- catnib_tm.translation_unit_variants (3 policies)
+- catnib_tm.translation_memories (2 policies)
+- catnib_tm.translation_memory_target_langs (2 policies)
+- catnib_tm.translation_units (2 policies)
+- catnib_tm.translation_unit_variants (2 policies)
 
 ### Test 6: Verify FORCE RLS
 ```bash
-psql -U catnib -d catnib_poc -c "
+psql -U app_owner -d catnib_poc -c "
   SELECT schemaname, tablename, rowsecurity, relforcerowsecurity
   FROM pg_tables t
   JOIN pg_class c ON c.relname = t.tablename

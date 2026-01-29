@@ -40,12 +40,6 @@ BEGIN
     RAISE NOTICE 'Role app_user already exists (idempotent skip)';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_migrator') THEN
-    CREATE ROLE app_migrator WITH LOGIN PASSWORD 'migrator_password';
-    RAISE NOTICE 'Created role: app_migrator';
-  ELSE
-    RAISE NOTICE 'Role app_migrator already exists (idempotent skip)';
-  END IF;
 END
 $$;
 
@@ -56,7 +50,7 @@ $$;
 -- Allow all roles to connect to this database (dynamic for test/prod portability)
 DO $$
 BEGIN
-  EXECUTE format('GRANT CONNECT ON DATABASE %I TO app_owner, app_user, app_migrator', current_database());
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO app_owner, app_user', current_database());
 END
 $$;
 
@@ -65,16 +59,15 @@ $$;
 -- ----------------------------------------------------------------------------
 ALTER ROLE app_owner NOBYPASSRLS;
 ALTER ROLE app_user NOBYPASSRLS;
-ALTER ROLE app_migrator NOBYPASSRLS;
 
 -- ----------------------------------------------------------------------------
 -- 5. Grant permissions for 'app' schema (idempotent)
 -- ----------------------------------------------------------------------------
 GRANT USAGE, CREATE ON SCHEMA app TO app_owner;
-GRANT USAGE ON SCHEMA app TO app_user, app_migrator;
+GRANT USAGE ON SCHEMA app TO app_user;
 
 ALTER DEFAULT PRIVILEGES IN SCHEMA app
-  GRANT EXECUTE ON FUNCTIONS TO app_user, app_migrator;
+  GRANT EXECUTE ON FUNCTIONS TO app_user;
 
 -- ----------------------------------------------------------------------------
 -- 6. Grant permissions for service-specific schema (catnib_tm)
@@ -86,21 +79,12 @@ GRANT USAGE, CREATE ON SCHEMA catnib_tm TO app_owner;
 -- app_user needs read/write access
 GRANT USAGE ON SCHEMA catnib_tm TO app_user;
 
--- app_migrator needs administrative access
-GRANT USAGE ON SCHEMA catnib_tm TO app_migrator;
-
 -- Default privileges for future objects in catnib_tm schema
 ALTER DEFAULT PRIVILEGES IN SCHEMA catnib_tm
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_user;
 
 ALTER DEFAULT PRIVILEGES IN SCHEMA catnib_tm
   GRANT USAGE, SELECT ON SEQUENCES TO app_user;
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA catnib_tm
-  GRANT ALL PRIVILEGES ON TABLES TO app_migrator;
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA catnib_tm
-  GRANT ALL PRIVILEGES ON SEQUENCES TO app_migrator;
 
 -- ============================================================================
 -- End of V0 Baseline Migration (TM Service)

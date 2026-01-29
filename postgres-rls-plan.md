@@ -8,7 +8,6 @@
 2. ✅ **Connection leak fixed** - Tenant fetched BEFORE `getConnection()` with proper error handling
 3. ✅ **Reset to empty string** - `set_config('app.tenant_id', '', false)` instead of NULL (custom GUCs can't be unset)
 4. ✅ **DataSource wraps HikariCP** - Preserves all connection pool settings and `connection-init-sql`
-5. ✅ **Flyway uses app_migrator** - Not app_owner (avoids FORCE RLS blocking DML in migrations)
 6. ✅ **DEFAULT tenant_id added** - Tables use `DEFAULT current_setting('app.tenant_id')::uuid` for inserts
 7. ✅ **Security caveat added** - RLS doesn't prevent SQL injection, explicit warning included
 8. ✅ **Test improvements** - JSON EXPLAIN format, "JdbcTemplate before JPA" test case
@@ -194,7 +193,6 @@ END
 $$;
 
 -- Grant EXECUTE to all application roles
-GRANT EXECUTE ON FUNCTION app.current_tenant_uuid() TO app_user, app_owner, app_migrator;
 ```
 
 **Why this approach?**
@@ -212,7 +210,6 @@ GRANT EXECUTE ON FUNCTION app.current_tenant_uuid() TO app_user, app_owner, app_
 **Roles to create:**
 - `app_owner` - Owns tables, **runs Flyway migrations** (DDL + DML)
 - `app_user` - Runtime application role (SaaS services)
-- `app_migrator` - Administrative role for exceptional data migrations (rarely used)
 
 **CRITICAL CLARIFICATION:** Flyway runs as `app_owner` because:
 - The role that executes `CREATE TABLE` owns the table
@@ -225,7 +222,6 @@ GRANT EXECUTE ON FUNCTION app.current_tenant_uuid() TO app_user, app_owner, app_
 -- Role hierarchy
 CREATE ROLE app_owner WITH LOGIN PASSWORD 'owner_password';
 CREATE ROLE app_user WITH LOGIN PASSWORD 'user_password';
-CREATE ROLE app_migrator WITH LOGIN PASSWORD 'migrator_password';
 
 -- Grant schema ownership to app_owner
 GRANT USAGE ON SCHEMA catnib_editor TO app_owner;
@@ -236,10 +232,6 @@ GRANT USAGE ON SCHEMA catnib_editor TO app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA catnib_editor TO app_user;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA catnib_editor TO app_user;
 
--- Grant admin permissions to app_migrator
-GRANT USAGE ON SCHEMA catnib_editor TO app_migrator;
-GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA catnib_editor TO app_migrator;
-GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA catnib_editor TO app_migrator;
 
 -- Default privileges for future tables (created by app_owner)
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_editor
@@ -247,12 +239,10 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_editor
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_editor
   GRANT USAGE, SELECT ON SEQUENCES TO app_user;
 ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_editor
-  GRANT ALL PRIVILEGES ON TABLES TO app_migrator;
 
 -- Prevent BYPASSRLS (all roles must respect RLS policies)
 ALTER ROLE app_user NOBYPASSRLS;
 ALTER ROLE app_owner NOBYPASSRLS;
-ALTER ROLE app_migrator NOBYPASSRLS;
 ```
 
 **Repeat for catnib_tm schema in TM service migrations.**
@@ -286,12 +276,10 @@ TO app_owner
 USING (true)
 WITH CHECK (true);
 
--- Policy for app_migrator (administrative escape hatch)
 DROP POLICY IF EXISTS <table>_admin_all ON <schema>.<table>;
 CREATE POLICY <table>_admin_all
 ON <schema>.<table>
 FOR ALL
-TO app_migrator
 USING (true)
 WITH CHECK (true);
 ```
@@ -334,12 +322,10 @@ TO app_owner
 USING (true)
 WITH CHECK (true);
 
--- Policy for app_migrator (admin operations)
 DROP POLICY IF EXISTS projects_admin_all ON catnib_editor.projects;
 CREATE POLICY projects_admin_all
 ON catnib_editor.projects
 FOR ALL
-TO app_migrator
 USING (true)
 WITH CHECK (true);
 ```
@@ -383,12 +369,10 @@ TO app_owner
 USING (true)
 WITH CHECK (true);
 
--- Policy for app_migrator (admin operations)
 DROP POLICY IF EXISTS tm_target_langs_admin_all ON catnib_tm.translation_memory_target_langs;
 CREATE POLICY tm_target_langs_admin_all
 ON catnib_tm.translation_memory_target_langs
 FOR ALL
-TO app_migrator
 USING (true)
 WITH CHECK (true);
 ```
@@ -1058,14 +1042,11 @@ postgres:
 -- Create application roles
 CREATE ROLE app_owner WITH LOGIN PASSWORD 'owner_password';
 CREATE ROLE app_user WITH LOGIN PASSWORD 'user_password';
-CREATE ROLE app_migrator WITH LOGIN PASSWORD 'migrator_password';
 
 -- Grant database access
-GRANT CONNECT ON DATABASE catnib_poc TO app_owner, app_user, app_migrator;
 
 -- Grant schema privileges (to be refined by Flyway migrations)
 GRANT USAGE, CREATE ON SCHEMA public TO app_owner;
-GRANT USAGE ON SCHEMA public TO app_user, app_migrator;
 ```
 
 ---
@@ -1336,7 +1317,7 @@ void rlsDoesNotDegradeQueryPerformance() {
 
 1. ✅ Run `V99__rls_helper_function.sql` (fail-closed function)
 2. ✅ Run `V100__rls_roles.sql` (create roles with correct privileges)
-3. ✅ Run `V101__rls_enable_projects.sql` (enable RLS with 3 policies)
+3. ✅ Run `V101__rls_enable_projects.sql` (enable RLS with 2 policies)
 4. ✅ Update `application.yml` to use `app_user` credentials
 5. ✅ Update `application.yml` Flyway config to use `app_owner`
 6. ✅ Deploy editor-service
@@ -1405,7 +1386,6 @@ void rlsDoesNotDegradeQueryPerformance() {
 - [ ] ✅ Cross-tenant reads via JDBC return empty results
 - [ ] ✅ Cross-tenant inserts rejected by `WITH CHECK` clause
 - [ ] ✅ Cross-tenant updates rejected by `WITH CHECK` clause
-- [ ] ✅ Admin role (`app_migrator`) can access all tenants
 - [ ] ✅ Owner role (`app_owner`) can run migrations with DML
 - [ ] ✅ Composite FKs prevent cross-tenant references
 - [ ] ✅ Anonymous requests don't fail (TenantContextFilter handles gracefully)
@@ -1496,7 +1476,6 @@ In addition to Hibernate's `@TenantId` filtering, the PostgreSQL (SaaS) deployme
 **Roles:**
 - `app_user` - Runtime application role (RLS enforced)
 - `app_owner` - Migration role (owns tables)
-- `app_migrator` - Admin role (RLS bypassed via policy, not BYPASSRLS)
 
 For implementation details, see the RLS report in docs.
 ```
@@ -1547,7 +1526,6 @@ Add note:
 The Docker Compose setup creates three application roles:
 - `app_owner` - Owns tables, runs Flyway migrations
 - `app_user` - Runtime application role (password: `user_password`)
-- `app_migrator` - Administrative role for data migrations
 
 Spring Boot connects as `app_user` (enforces RLS).
 Flyway connects as `app_owner` (can modify schema).
@@ -1640,7 +1618,6 @@ void allTenantTablesHaveRls() {
    - Add optional `TenantContext.set(tenantId)` synchronization (backup only)
 4. `backend/editor-service/src/main/resources/application.yml`
    - Change datasource credentials to `app_user`
-   - Add Flyway user: `app_owner` (NOT app_migrator)
 5. `backend/tm-service/src/main/resources/application.yml`
    - Change datasource credentials to `app_user`
    - Add Flyway user: `app_owner`
@@ -1651,8 +1628,7 @@ void allTenantTablesHaveRls() {
 
 **Editor Service:**
 1. `V99__rls_helper_function.sql` - Create `app.current_tenant_uuid()` fail-closed function
-2. `V100__rls_roles.sql` - Create app_owner, app_user, app_migrator roles with correct DEFAULT PRIVILEGES
-3. `V101__rls_enable_projects.sql` - Enable RLS with 3 policies (user, owner, migrator)
+3. `V101__rls_enable_projects.sql` - Enable RLS with 2 policies (user, owner)
 
 **TM Service:**
 1. `V99__rls_helper_function.sql` - Create helper function
@@ -1751,7 +1727,6 @@ This implementation plan provides **production-ready PostgreSQL Row Level Securi
 2. **Simplified repository code** by removing manual `AND tenant_id = ?` filtering from native SQL queries
 3. **Zero impact on desktop mode** (SQLite) via profile-conditional beans
 4. **Fail-closed security at query time** using `app.current_tenant_uuid()` helper function
-5. **Production-ready role hierarchy** with app_owner, app_user, and app_migrator roles
 6. **Connection leak protection** with proper error handling and connection abort on reset failure
 7. **Correct filter chain integration** via `SecurityFilterChain.addFilterAfter()` (not @Component)
 8. **Composite foreign keys** to prevent referential integrity bypass of RLS
@@ -1847,7 +1822,6 @@ END $$;
 
 **Current Plan:** Flyway runs as `app_owner` (table creator becomes owner)
 
-**Alternative:** Flyway runs as `app_migrator`, transfers ownership to `app_owner`
 
 #### Option A: Flyway as app_owner (Simpler - CURRENT PLAN)
 
@@ -1877,35 +1851,27 @@ USING (true) WITH CHECK (true);
 - ❌ Flyway executor and table owner are same role
 - ❌ Less separation of concerns
 
-#### Option B: Flyway as app_migrator + Ownership Transfer
 
 ```yaml
 spring:
   flyway:
-    user: app_migrator
-    password: migrator_password
 ```
 
 ```sql
--- app_migrator creates table
 CREATE TABLE projects (...);
 
 -- Transfer ownership to app_owner
 ALTER TABLE projects OWNER TO app_owner;
 
--- app_migrator already has allow-all policy, no DML issues
 ```
 
 **Pros:**
 - ✅ Separates "migration executor" from "schema owner"
 - ✅ Clearer role boundaries
-- ✅ app_migrator can do exceptional admin operations
-- ✅ No app_owner policy needed (only app_user and app_migrator)
 
 **Cons:**
 - ❌ Requires explicit ownership transfer in every migration
 - ❌ More complex migration scripts
-- ❌ `ALTER DEFAULT PRIVILEGES` must specify `FOR ROLE app_migrator`
 
 **Recommendation:** Use Option A (current plan) for simplicity. Option B is valid for teams that want stronger role separation.
 
@@ -2043,7 +2009,6 @@ public DataSource dataSource(DataSourceProperties properties) {
 | Aspect | Current Plan | Alternative | Recommendation |
 |--------|--------------|-------------|----------------|
 | **Fail-closed timing** | Query time (PostgreSQL function) | Connection time (Java validation) | **Current plan** for production flexibility; alternative valid for strict dev environments |
-| **Flyway ownership** | Flyway as app_owner | Flyway as app_migrator + transfer | **Current plan** for simplicity; alternative valid for role separation |
 | **Reset mechanism** | Empty string `''` | NULL | **Either works**; current plan is more defensive |
 | **DataSource builder** | initializeDataSourceBuilder() | DataSourceBuilder.create() | **Either works**; current plan is clearer |
 

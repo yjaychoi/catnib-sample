@@ -31,15 +31,3 @@ WITH CHECK (true);
 
 COMMENT ON POLICY translation_units_owner_all ON catnib_tm.translation_units IS
   'Allows app_owner to access all rows for migrations';
-
--- Policy for app_migrator (admin operations)
-DROP POLICY IF EXISTS translation_units_admin_all ON catnib_tm.translation_units;
-CREATE POLICY translation_units_admin_all
-ON catnib_tm.translation_units
-FOR ALL
-TO app_migrator
-USING (true)
-WITH CHECK (true);
-
-COMMENT ON POLICY translation_units_admin_all ON catnib_tm.translation_units IS
-  'Allows app_migrator to access all rows for administrative operations';

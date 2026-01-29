@@ -31,18 +31,18 @@ This implementation adds database-level tenant isolation to the Catnib proof-of-
 
 **Editor Service (PostgreSQL):**
 
+- `V0__rls_baseline.sql` - Creates app_owner/app_user roles + app schema (idempotent)
 - `V8__rls_helper_function.sql` - Creates `app.current_tenant_uuid()` fail-closed helper
-- `V9__rls_roles.sql` - Creates app_owner, app_user, app_migrator roles
-- `V10__rls_enable_projects.sql` - Enables RLS on projects table with 3 policies
+- `V9__rls_enable_projects.sql` - Enables RLS on projects table with 2 policies
 
 **TM Service (PostgreSQL):**
 
+- `V0__rls_baseline.sql` - Creates app_owner/app_user roles + app schema (idempotent)
 - `V10__rls_helper_function.sql` - Creates helper function
-- `V11__rls_roles.sql` - Creates roles
-- `V12__rls_enable_translation_memories.sql` - Enables RLS on translation_memories
-- `V13__rls_enable_translation_units.sql` - Enables RLS on translation_units
-- `V14__rls_enable_translation_memory_target_langs.sql` - Enables RLS on ElementCollection table
-- `V15__rls_enable_translation_unit_variants.sql` - Enables RLS on ElementCollection table
+- `V11__rls_enable_translation_memories.sql` - Enables RLS on translation_memories
+- `V12__rls_enable_translation_units.sql` - Enables RLS on translation_units
+- `V13__rls_enable_translation_memory_target_langs.sql` - Enables RLS on ElementCollection table
+- `V14__rls_enable_translation_unit_variants.sql` - Enables RLS on ElementCollection table
 
 ### 5. Configuration Changes
 
@@ -106,7 +106,7 @@ spring:
 
 ### RLS Policy Pattern
 
-Every tenant-owned table gets 3 policies:
+Every tenant-owned table gets 2 policies:
 
 ```sql
 -- Policy 1: app_user (runtime - RLS enforced)
@@ -120,10 +120,6 @@ CREATE POLICY table_owner_all ON schema.table
 FOR ALL TO app_owner
 USING (true) WITH CHECK (true);
 
--- Policy 3: app_migrator (admin - allow all)
-CREATE POLICY table_admin_all ON schema.table
-FOR ALL TO app_migrator
-USING (true) WITH CHECK (true);
 ```
 
 ## Security Considerations
@@ -155,7 +151,6 @@ USING (true) WITH CHECK (true);
 
 - `app_owner` - Owns all tables, runs Flyway migrations with DDL+DML
 - `app_user` - Runtime queries, RLS enforced (NOBYPASSRLS)
-- `app_migrator` - Emergency admin access (has USING(true) policy, not BYPASSRLS attribute)
 
 ## Testing Strategy
 
@@ -196,7 +191,7 @@ cd backend
 ./gradlew :tm-service:test --tests "TmServiceRlsTest"
 
 # 3. Verify policies in database
-psql -U catnib -d catnib_poc
+psql -U app_owner -d catnib_poc
 \c catnib_poc
 SELECT tablename, rowsecurity, relforcerowsecurity
 FROM pg_tables t

@@ -179,7 +179,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 | Service | Host | Port(s) | Credentials |
 |---------|------|---------|-------------|
-| PostgreSQL (superuser) | localhost | 5432 | `catnib` / `secret` |
+| PostgreSQL (superuser) | localhost | 5432 | `app_owner` / `owner_password` |
 | PostgreSQL (app_user) | localhost | 5432 | `app_user` / `user_password` |
 | PostgreSQL (app_owner) | localhost | 5432 | `app_owner` / `owner_password` |
 | Kafka | localhost | 29092 | — |
@@ -191,13 +191,12 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 ### PostgreSQL RLS Setup
 
-The PostgreSQL database uses Row Level Security (RLS) with three application roles:
+The PostgreSQL database uses Row Level Security (RLS) with two application roles:
 
 | Role | Purpose | Password |
 |------|---------|----------|
 | `app_owner` | Owns tables, runs Flyway migrations (DDL + DML) | `owner_password` |
 | `app_user` | Runtime application role (RLS enforced) | `user_password` |
-| `app_migrator` | Administrative escape hatch for data migrations | `migrator_password` |
 
 **Role Creation**:
 - Roles are created by V0 baseline migrations in BOTH editor-service and tm-service

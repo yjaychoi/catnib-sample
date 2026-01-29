@@ -40,17 +40,3 @@ COMMENT ON POLICY projects_owner_all ON catnib_editor.projects IS
   'Allows app_owner (Flyway migration role) to access all rows. '
   'Required because FORCE ROW LEVEL SECURITY applies to table owners, '
   'and migrations may need to manipulate data during schema changes.';
-
--- Policy for app_migrator (administrative escape hatch)
--- Allows all operations for exceptional data migrations
-DROP POLICY IF EXISTS projects_admin_all ON catnib_editor.projects;
-CREATE POLICY projects_admin_all
-ON catnib_editor.projects
-FOR ALL
-TO app_migrator
-USING (true)
-WITH CHECK (true);
-
-COMMENT ON POLICY projects_admin_all ON catnib_editor.projects IS
-  'Allows app_migrator (admin role) to access all rows. '
-  'Used for exceptional data migrations, backfills, or support operations.';

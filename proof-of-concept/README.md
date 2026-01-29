@@ -984,7 +984,6 @@ The `TenantContext` exists to bridge the gap between the **web/security layer** 
 
 - `app_user` - Runtime application role (RLS enforced)
 - `app_owner` - Migration role (owns tables, runs Flyway)
-- `app_migrator` - Admin role (bypass RLS for exceptional operations)
 
 **Role Creation:**
 
