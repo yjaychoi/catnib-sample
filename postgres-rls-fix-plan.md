@@ -22,7 +22,7 @@
 **Required**: ALL instance-level operations must use idempotent patterns.
 
 ### Issue 3: NullAway Type Incompatibility
-**Location**: `RlsTenantIsolationTest.java` lines 150, 162, 251
+**Location**: `EditorServiceRlsTest.java` (JdbcTemplate map typing in native SQL tests)
 **Error**: `List<Map<String, @Nullable Object>>` cannot be converted to `List<Map<String, Object>>`
 
 **Root cause**: JdbcTemplate returns maps with potentially-null values, which NullAway correctly detects.
@@ -488,9 +488,9 @@ mv tm-service/src/main/resources/db/migration/postgresql/tm/V15__rls_enable_tran
 JdbcTemplate returns `List<Map<String, Object>>` but map values CAN be null (database NULL values).
 NullAway correctly infers this as `List<Map<String, @Nullable Object>>`.
 
-**5.2 Fix RlsTenantIsolationTest.java**
+**5.2 Fix EditorServiceRlsTest.java**
 
-**File**: `backend/editor-service/src/test/java/com/catnib/poc/editor/RlsTenantIsolationTest.java`
+**File**: `backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceRlsTest.java`
 
 **Add import**:
 ```java
@@ -713,7 +713,7 @@ docker compose up -d    # Fresh PostgreSQL
 
 ### Files to MODIFY
 1. ✅ `proof-of-concept/docker-compose.yml` (remove volume mount)
-2. ✅ `backend/editor-service/src/test/java/com/catnib/poc/editor/RlsTenantIsolationTest.java` (NullAway fixes)
+2. ✅ `backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceRlsTest.java` (NullAway fixes)
 3. ✅ `backend/tm-service/src/test/java/com/catnib/poc/tm/TmServiceRlsTest.java` (NullAway fixes)
 4. ✅ `backend/editor-service/src/main/resources/application.yml` (add baseline-version)
 5. ✅ `backend/tm-service/src/main/resources/application.yml` (add baseline-version)
@@ -801,7 +801,7 @@ cd backend
 ### Test 4: Integration Tests (RLS Enforcement)
 ```bash
 cd backend
-./gradlew :editor-service:test --tests "RlsTenantIsolationTest"
+./gradlew :editor-service:test --tests "EditorServiceRlsTest"
 ./gradlew :tm-service:test --tests "TmServiceRlsTest"
 ```
 

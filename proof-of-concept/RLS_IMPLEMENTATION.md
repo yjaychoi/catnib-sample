@@ -99,7 +99,7 @@ These changes were required once RLS switched runtime DB access from a superuser
 
 **Integration Tests:**
 
-- `RlsTenantIsolationTest.java` (editor-service) - 15+ test cases covering:
+- `EditorServiceRlsTest.java` (editor-service) - 15+ test cases covering:
   - JPA query RLS enforcement
   - Native SQL RLS enforcement
   - TenantContext integration
@@ -228,6 +228,8 @@ Test coverage includes:
 - ✅ Missing tenant context fails closed
 - ✅ DEFAULT tenant_id uses helper function
 - ✅ RLS policies verified on all tables
+- ✅ All `tenant_id` tables require RLS + `app_user` policy (coverage check)
+- ✅ Runtime vs Flyway user separation (runtime uses datasource user; Flyway uses flyway user)
 - ✅ ElementCollection tables use parent-join policies
 - ✅ `RlsTenantDataSource` set/reset behavior (`RlsTenantDataSourceTest`)
 - ✅ TenantContextFilter wiring (`TenantContextFilterTest`)
@@ -251,7 +253,7 @@ docker compose up -d
 
 # 2. Run integration tests
 cd backend
-./gradlew :editor-service:test --tests "RlsTenantIsolationTest"
+./gradlew :editor-service:test --tests "EditorServiceRlsTest"
 ./gradlew :tm-service:test --tests "TmServiceRlsTest"
 
 # 3. Verify policies in database

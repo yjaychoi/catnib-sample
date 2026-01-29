@@ -950,13 +950,17 @@ Multi-tenancy tests verify tenant isolation:
 
 - `PostgresMultiTenancyTest.java` (editor-service)
 - `SqliteMultiTenancyTest.java` (desktop-bundle)
-- `RlsTenantIsolationTest.java` (editor-service - RLS-specific)
+- `EditorServiceRlsTest.java` (editor-service - RLS-specific)
 - `TmServiceRlsTest.java` (tm-service - RLS-specific)
 - `RlsTenantDataSourceTest.java` (common-infrastructure - session variable set/reset)
 - `TenantContextFilterTest.java` (common-infrastructure - auth → TenantContext wiring)
 - `JpaConfigTest.java` (common-infrastructure - ddl-auto validate enforcement)
 - `WebMvcConfigTest.java` (common-infrastructure - parameter name discovery without `-parameters`)
 - `TestConfigIsolationTest.java` (tm-service - test config gating)
+- `EditorServiceRlsTest.java` / `TmServiceRlsTest.java` also verify that **all tenant_id tables**
+  have RLS enabled with an `app_user` policy
+- `EditorServiceRlsTest.java` / `TmServiceRlsTest.java` also verify **runtime vs Flyway users**
+  (runtime uses `spring.datasource.username`, Flyway uses `spring.flyway.user`)
 
 #### Row-Level Security (PostgreSQL)
 

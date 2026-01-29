@@ -1130,6 +1130,16 @@ All SaaS services use the shared config:
 **Do NOT** reintroduce per-service `DataSourceConfig` classes. Centralize SaaS DataSource wiring in
 `RlsDataSourceConfig` only.
 
+### RLS Test Requirements (All New Services)
+
+For every service that owns PostgreSQL tenant tables, add a **service-specific** integration test
+named `{{ServiceName}}RlsTest` (e.g., `EditorServiceRlsTest`, `TmServiceRlsTest`). This test must
+include:
+
+1. **RLS coverage check** — “All tenant_id tables have RLS enabled with app_user policy”
+2. **Role wiring check** — runtime `DataSource` uses `spring.datasource.username`, and the
+   `@FlywayDataSource` uses `spring.flyway.user` (these must be different)
+
 ---
 
 ## Protobuf Event Architecture

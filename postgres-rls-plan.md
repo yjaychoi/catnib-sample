@@ -1172,13 +1172,18 @@ void shouldResetTenantVariableOnConnectionClose() throws SQLException {
 
 ### 2. Integration Tests for Cross-Tenant Isolation
 
-**New test:** `backend/editor-service/src/test/java/com/catnib/poc/editor/infrastructure/persistence/postgresql/RlsTenantIsolationTest.java`
+**New test:** `backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceRlsTest.java`
+
+**Mandatory checks (per service):**
+- All `tenant_id` tables have RLS enabled with an `app_user` policy
+- Runtime `DataSource` uses `spring.datasource.username`; Flyway uses `spring.flyway.user`
+  (must be different)
 
 ```java
 @SpringBootTest
 @ActiveProfiles(ProfileNames.SAAS)
 @WithDefaultSecurityContext
-class RlsTenantIsolationTest extends AbstractEditorPostgresTest {
+class EditorServiceRlsTest extends AbstractEditorPostgresTest {
 
   @Autowired private ProjectRepository projectRepository;
   @Autowired private JdbcTemplate jdbcTemplate;
@@ -1429,7 +1434,7 @@ void rlsDoesNotDegradeQueryPerformance() {
 
 **Risk:** Forgot to apply RLS to a new table
 - **Mitigation:** Add an RLS migration for every tenant-owned table and extend
-  `RlsTenantIsolationTest` / `TmServiceRlsTest` to assert policy coverage
+  `EditorServiceRlsTest` / `TmServiceRlsTest` to assert policy coverage
 - **Detection:** Code review checklist + failing integration tests when policies are missing
 
 ### Low Risks

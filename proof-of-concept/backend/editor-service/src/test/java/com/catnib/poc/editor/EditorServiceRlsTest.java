@@ -11,6 +11,7 @@ import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.flyway.autoconfigure.FlywayDataSource;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @BaseSpringBootTest
 @DisplayName("RLS Tenant Isolation - PostgreSQL")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
-class RlsTenantIsolationTest extends AbstractEditorPostgresTest {
+class EditorServiceRlsTest extends AbstractEditorPostgresTest {
 
   private static final UUID TENANT_A = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
   private static final UUID TENANT_B = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -56,6 +59,10 @@ class RlsTenantIsolationTest extends AbstractEditorPostgresTest {
   @Autowired JdbcTemplate jdbcTemplate;
 
   @Autowired TransactionTemplate txTemplate;
+
+  @Autowired Environment environment;
+
+  @Autowired @FlywayDataSource DataSource flywayDataSource;
 
   private UUID projectTenantA;
   private UUID projectTenantB;
@@ -325,6 +332,52 @@ class RlsTenantIsolationTest extends AbstractEditorPostgresTest {
               String.class);
 
       assertThat(defaultExpr).contains("app.current_tenant_uuid()");
+    }
+
+    @Test
+    @DisplayName("All tenant_id tables have RLS enabled with app_user policy")
+    void verifyTenantIdTablesHaveRlsPolicy() {
+      String sql =
+          """
+          SELECT n.nspname AS schema_name, c.relname AS table_name
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          JOIN pg_attribute a ON a.attrelid = c.oid
+          WHERE c.relkind = 'r'
+            AND n.nspname = 'catnib_editor'
+            AND a.attname = 'tenant_id'
+            AND NOT a.attisdropped
+            AND (
+              c.relrowsecurity IS NOT TRUE
+              OR NOT EXISTS (
+                SELECT 1
+                FROM pg_policies p
+                WHERE p.schemaname = n.nspname
+                  AND p.tablename = c.relname
+                  AND p.roles @> ARRAY['app_user']::name[]
+              )
+            )
+          """;
+
+      List<Map<String, @Nullable Object>> missing = jdbcTemplate.queryForList(sql);
+      assertThat(missing)
+          .as("Tenant-owned tables missing RLS/app_user policy: %s", missing)
+          .isEmpty();
+    }
+
+    @Test
+    @DisplayName("Runtime uses app_user and Flyway uses configured flyway user")
+    void verifyRuntimeAndFlywayUsers() {
+      String runtimeUser = jdbcTemplate.queryForObject("SELECT current_user", String.class);
+      String configuredRuntime = environment.getProperty("spring.datasource.username");
+      assertThat(runtimeUser).isEqualTo(configuredRuntime);
+
+      JdbcTemplate flywayJdbcTemplate = new JdbcTemplate(flywayDataSource);
+      String flywayUser = flywayJdbcTemplate.queryForObject("SELECT current_user", String.class);
+      String configuredFlyway = environment.getProperty("spring.flyway.user");
+      assertThat(flywayUser).isEqualTo(configuredFlyway);
+
+      assertThat(flywayUser).isNotEqualTo(runtimeUser);
     }
   }
 }
