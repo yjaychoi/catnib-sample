@@ -1130,6 +1130,18 @@ All SaaS services use the shared config:
 **Do NOT** reintroduce per-service `DataSourceConfig` classes. Centralize SaaS DataSource wiring in
 `RlsDataSourceConfig` only.
 
+### RLS Policy Pattern (All Tenant Tables)
+
+Every tenant-owned table must follow the same RLS pattern:
+
+- Set `tenant_id` default to `app.current_tenant_uuid()` (fail-closed when context is missing)
+- `ENABLE` + `FORCE ROW LEVEL SECURITY` on the table
+- `app_user` policy: `tenant_id = app.current_tenant_uuid()` (USING + WITH CHECK)
+- `app_owner` policy: `USING (true) WITH CHECK (true)` so Flyway can run under FORCE RLS
+
+**Reason:** `FORCE ROW LEVEL SECURITY` applies even to table owners; without an allow-all
+`app_owner` policy, Flyway DDL/DML can fail at startup.
+
 ### RLS Test Requirements (All New Services)
 
 For every service that owns PostgreSQL tenant tables, add a **service-specific** integration test
@@ -1139,6 +1151,10 @@ include:
 1. **RLS coverage check** — “All tenant_id tables have RLS enabled with app_user policy”
 2. **Role wiring check** — runtime `DataSource` uses `spring.datasource.username`, and the
    `@FlywayDataSource` uses `spring.flyway.user` (these must be different)
+
+**Runbook**: RLS operational steps and verification SQL live in
+`docs/journal/2026-01-29_postgres-rls-implementation.md`. Do not reintroduce
+`postgres-rls-plan.md` or `postgres-rls-fix-plan.md`.
 
 ---
 

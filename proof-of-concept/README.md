@@ -985,7 +985,10 @@ The `TenantContext` exists to bridge the gap between the **web/security layer** 
 2. `RlsTenantDataSource` sets PostgreSQL session variable `app.tenant_id` on connection checkout
    (only when `TenantContext` is present) and resets it on close
 3. RLS policies enforce `tenant_id = app.current_tenant_uuid()` on **RLS-enabled tables**
-4. Native SQL queries (JdbcTemplate) are tenant-filtered by PostgreSQL RLS **only when**
+4. RLS enable migrations set `tenant_id` defaults to `app.current_tenant_uuid()` and apply
+   `FORCE ROW LEVEL SECURITY`, so even table owners must pass policies (`app_owner` gets an
+   allow-all policy for Flyway DDL/DML)
+5. Native SQL queries (JdbcTemplate) are tenant-filtered by PostgreSQL RLS **only when**
    `TenantContext` is set (desktop/SQLite still requires manual filters)
 
 **Fail-closed timing:** Connections can be obtained without a tenant (health checks, migrations).
@@ -1013,8 +1016,8 @@ The failure happens at **query time** via `app.current_tenant_uuid()` if tenant 
 
 **Roles:**
 
-- `app_user` - Runtime application role (RLS enforced)
-- `app_owner` - Migration role (owns tables, runs Flyway)
+- `app_user` - Runtime application role (RLS enforced, `NOBYPASSRLS`)
+- `app_owner` - Migration role (owns tables, runs Flyway; `NOBYPASSRLS` + allow-all policy under FORCE RLS)
 
 **Role Creation:**
 
@@ -1023,6 +1026,8 @@ Application roles are created by **idempotent V0 baseline migrations**. Each ser
 - If services share a PostgreSQL instance, the first service to run creates the roles; subsequent services skip creation.
 - If services use separate instances, each V0 runs independently.
 - This ensures reproducible setup in any environment without manual scripts.
+- No `postgres-init` scripts are used; `docker-compose.yml` bootstraps PostgreSQL with `app_owner` as the initial role.
+- In local Docker, `app_owner` is the bootstrap superuser. In production, it should be a **non-superuser** role that owns tables and runs Flyway.
 
 **Configuration:**
 
@@ -1044,7 +1049,37 @@ spring:
 - exposes a dedicated `@FlywayDataSource` using `app_owner` credentials
 - preserves `connection-init-sql` so the schema search path stays correct
 
-For implementation details, see [postgres-rls-plan.md](../postgres-rls-plan.md).
+For implementation details and operational runbook, see
+[`docs/journal/2026-01-29_postgres-rls-implementation.md`](../docs/journal/2026-01-29_postgres-rls-implementation.md).
+
+**RLS Operational Verification (SaaS)**
+
+Use these checks when provisioning a fresh database or validating RLS after changes:
+
+```bash
+# Fresh DB (idempotent baseline)
+docker compose up -d
+cd backend
+./gradlew :editor-service:flywayMigrate
+./gradlew :tm-service:flywayMigrate
+```
+
+```sql
+-- Roles must exist and never BYPASSRLS
+SELECT rolname, rolbypassrls FROM pg_roles WHERE rolname LIKE 'app_%';
+
+-- RLS + FORCE RLS must be enabled on all tenant tables
+SELECT schemaname, tablename, rowsecurity, relforcerowsecurity
+FROM pg_tables t
+JOIN pg_class c ON c.relname = t.tablename
+WHERE schemaname IN ('catnib_editor', 'catnib_tm');
+
+-- Policies must exist for app_user + app_owner
+SELECT schemaname, tablename, policyname, roles, cmd
+FROM pg_policies
+WHERE schemaname IN ('catnib_editor', 'catnib_tm')
+ORDER BY schemaname, tablename, policyname;
+```
 
 #### JPA Auditing
 

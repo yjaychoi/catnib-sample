@@ -179,15 +179,18 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 | Service | Host | Port(s) | Credentials |
 |---------|------|---------|-------------|
-| PostgreSQL (superuser) | localhost | 5432 | `app_owner` / `owner_password` |
+| PostgreSQL (bootstrap superuser) | localhost | 5432 | `app_owner` / `owner_password` |
 | PostgreSQL (app_user) | localhost | 5432 | `app_user` / `user_password` |
-| PostgreSQL (app_owner) | localhost | 5432 | `app_owner` / `owner_password` |
 | Kafka | localhost | 29092 | — |
 | LocalStack (S3) | localhost | 4566 | — |
 | Redis | localhost | 6379 | — |
 | Traefik | localhost | 8888 (gateway), 8090 (dashboard) | — |
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
+
+**Note:** In `docker-compose.yml`, `app_owner` is the bootstrap role created by PostgreSQL (superuser by default).
+In production, `app_owner` should be a **non-superuser** role that owns tables and runs Flyway, while `app_user`
+is the runtime role with RLS enforcement.
 
 ### PostgreSQL RLS Setup
 
@@ -206,9 +209,9 @@ The PostgreSQL database uses Row Level Security (RLS) with two application roles
 
 **Migration Sequence**:
 1. V0: Create global roles + app schema (idempotent instance-level)
-2. V1-V7: Create schema and tables
+2. V1–V9: Create schema, tables, and extensions (service-specific)
 3. Helper function: `app.current_tenant_uuid()` (editor **V8**, TM **V10**)
-4. Enable RLS policies: editor **V9**, TM **V11–V14**
+4. Enable RLS policies + FORCE RLS + tenant defaults: editor **V9**, TM **V11–V14**
 
 **First-time Setup**:
 ```bash

@@ -1,6 +1,6 @@
 # PostgreSQL Row-Level Security (RLS) Implementation Summary
 
-**Date:** 2026-01-24
+**Date:** 2026-01-29
 **Status:** ✅ Implemented
 **Scope:** PostgreSQL only (SaaS mode)
 
@@ -47,6 +47,7 @@ This implementation adds database-level tenant isolation to the Catnib proof-of-
   - Grants schema usage/ownership, default privileges, and enforces `NOBYPASSRLS`
 - `V8__rls_helper_function.sql` - Creates `app.current_tenant_uuid()` fail-closed helper
 - `V9__rls_enable_projects.sql` - Enables RLS on projects table with 2 policies
+  (sets `tenant_id` default, `FORCE ROW LEVEL SECURITY`, app_user + app_owner policies)
 
 **TM Service (PostgreSQL):**
 
@@ -57,6 +58,10 @@ This implementation adds database-level tenant isolation to the Catnib proof-of-
 - `V13__rls_enable_translation_memory_target_langs.sql` - Enables RLS on ElementCollection table
 - `V14__rls_enable_translation_unit_variants.sql` - Enables RLS on ElementCollection table
   - ElementCollection policies join to parent tables to enforce tenant isolation
+
+**All RLS enable migrations** also set `tenant_id` defaults to `app.current_tenant_uuid()`,
+apply `FORCE ROW LEVEL SECURITY`, and define both `app_user` (tenant isolation) and `app_owner`
+(allow-all for Flyway) policies.
 
 ### 5. Configuration Changes
 
@@ -76,8 +81,16 @@ spring:
 
 ### 6. Docker Infrastructure
 
-- **docker-compose.yml** - Boots PostgreSQL with `app_owner` as the bootstrap role
+- **docker-compose.yml** - Boots PostgreSQL with `app_owner` as the bootstrap role (superuser in local Docker)
 - **No init scripts**: Roles are created by Flyway V0 baseline migrations (idempotent)
+- **Production note**: `app_owner` should be a **non-superuser** role that owns tables and runs Flyway
+
+### 6.1 Removed / Deprecated (RLS Rollout Cleanup)
+
+- **Removed unused role**: `app_migrator` (not used in runtime or Flyway)
+- **Removed init scripts**: `proof-of-concept/postgres-init/*` (superseded by V0 baseline)
+- **Removed per-service SaaS DataSourceConfig**: consolidated in `RlsDataSourceConfig`
+- **Renamed RLS enable migrations**: editor `V10 → V9`, TM `V12–V15 → V11–V14` for sequence clarity
 
 ### 7. Rollout Guardrails (RLS-Triggered Fixes)
 
@@ -104,12 +117,16 @@ These changes were required once RLS switched runtime DB access from a superuser
   - Native SQL RLS enforcement
   - TenantContext integration
   - RLS policy verification
+  - Runtime vs Flyway user separation (`spring.datasource.username` vs `spring.flyway.user`)
+  - `app_user` NOBYPASSRLS (editor-service)
 
 - `TmServiceRlsTest.java` (tm-service) - 12+ test cases covering:
   - Translation memory RLS
   - Translation unit RLS
   - ElementCollection RLS (target_langs, variants)
   - Policy verification
+  - Runtime vs Flyway user separation
+  - FORCE RLS enabled on all TM tables
 
 ## How It Works
 
@@ -207,7 +224,7 @@ RLS enabled (and `app.current_tenant_uuid()` policies) to prevent cross-tenant e
 
 ### Role Hierarchy
 
-- `app_owner` - Owns all tables, runs Flyway migrations with DDL+DML
+- `app_owner` - Owns all tables, runs Flyway migrations with DDL+DML (NOBYPASSRLS)
 - `app_user` - Runtime queries, RLS enforced (NOBYPASSRLS)
 
 ## Testing Strategy
@@ -241,7 +258,8 @@ Test coverage includes:
 
 - ✅ README.md - Added RLS section under Multi-Tenancy
 - ✅ BUILD_STEPS.md - Documented PostgreSQL roles and credentials
-- ✅ postgres-rls-plan.md - Comprehensive implementation plan (already existed)
+- ✅ AGENTS.md - Added RLS policy pattern + test requirements
+- ✅ This journal entry is the canonical RLS runbook (plan/fix-plan removed)
 
 ## Verification
 
@@ -265,54 +283,63 @@ JOIN pg_class c ON c.relname = t.tablename
 WHERE schemaname IN ('catnib_editor', 'catnib_tm');
 ```
 
-## Future Enhancements
-
-### Phase 2 - Composite Foreign Keys (REQUIRED for production)
-
-Add composite FKs to prevent referential integrity bypass:
+**Additional DB sanity checks:**
 
 ```sql
-ALTER TABLE translation_units
-  ADD CONSTRAINT fk_translation_units_tm
-    FOREIGN KEY (tenant_id, tm_id)
-    REFERENCES translation_memories(tenant_id, id);
+-- Roles must exist and never BYPASSRLS
+SELECT rolname, rolbypassrls FROM pg_roles WHERE rolname LIKE 'app_%';
+
+-- Policies must exist for app_user + app_owner on all tenant tables
+SELECT schemaname, tablename, policyname, roles, cmd
+FROM pg_policies
+WHERE schemaname IN ('catnib_editor', 'catnib_tm')
+ORDER BY schemaname, tablename, policyname;
 ```
 
-**Why required:** FK checks bypass RLS and can leak information about other tenants.
+## Idempotency Runbook (Shared Instance)
 
-### Phase 3 - Code Simplification
+```bash
+docker compose down -v
+docker compose up -d
+sleep 5
 
-Remove manual tenant filtering **only in Postgres-only repositories** (RLS handles it). Shared
-repository code that runs on SQLite must keep explicit `tenant_id` predicates (or guard by profile):
+cd backend
 
-```java
-// BEFORE RLS
-String sql = "SELECT * FROM translation_units WHERE tm_id = ? AND tenant_id = ?";
-params.add(tmId);
-params.add(tenantId);  // ❌ No longer needed
+# Order A: editor → tm
+./gradlew :editor-service:flywayMigrate
+./gradlew :tm-service:flywayMigrate
 
-// AFTER RLS
-String sql = "SELECT * FROM translation_units WHERE tm_id = ?";
-params.add(tmId);  // ✅ RLS adds tenant filter automatically
+# Order B: tm → editor (reverse)
+./gradlew :tm-service:flywayMigrate
+./gradlew :editor-service:flywayMigrate
 ```
+
+Expected: V0 creates roles once, subsequent V0s no-op; no “role already exists” errors.
 
 ## Rollback Plan
 
-If issues arise, revert database credentials in application.yml:
+If issues arise, use a **DB admin role** to temporarily bypass RLS for troubleshooting:
+
+- In local Docker, `app_owner` is a superuser and can be used as the admin role.
+- In production, use a separate admin role (not `app_owner`) with explicit approval.
+
+Example (temporary, emergency-only) rollback (local Docker where `app_owner` is superuser):
 
 ```yaml
 spring:
   datasource:
-    username: catnib        # Revert to superuser
-    password: secret
+    username: app_owner
+    password: owner_password
   flyway:
     # Remove user/password (uses datasource credentials)
 ```
 
-This bypasses RLS entirely while keeping migrations and code intact.
+In production (where `app_owner` is non-superuser), this does **not** bypass RLS. Use a DB admin
+role or explicitly disable RLS policies via SQL, then revert credentials and restore RLS.
 
 ## References
 
-- [postgres-rls-plan.md](../postgres-rls-plan.md) - Complete implementation plan
+- [proof-of-concept/README.md](../../proof-of-concept/README.md) - Canonical architecture + patterns
+- [AGENTS.md](../../AGENTS.md) - Mandatory footguns + standards
 - [PostgreSQL RLS Documentation](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
 - [AWS Multi-Tenant RLS Guide](https://aws.amazon.com/blogs/database/multi-tenant-data-isolation-with-postgresql-row-level-security/)
