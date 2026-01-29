@@ -32,23 +32,34 @@ security but can break background processing workflows.
 - Scheduled jobs that need to operate across all tenants (e.g., “delete stale resources”) need a
   safe multi-tenant strategy, not a single global query.
 
-**Fix:**
+**Fix (minimal-debugging path using PrincipalContext):**
 
-1. **Introduce explicit tenant scoping helpers** for background work:
-   - `TenantContextRunner.run(tenantId, runnable)`
-   - `TenantContextSupplier.withTenant(tenantId, supplier)`
-2. **Kafka/EventBus handlers**:
-   - If event payload includes `tenant_id` (e.g., `ResourcePermissionsChangedEvent`), set
-     `TenantContext` before DB access.
-   - If an event **requires** DB access but doesn’t include `tenant_id`, add it to the event schema.
-3. **JobRunr scheduled jobs**:
-   - Create two job types:
-     - **TenantScopedJob** — requires `tenant_id`, sets context before DB access.
-     - **SystemJob** — enumerates all tenants, then runs per-tenant operations with
-       `TenantContext` set.
-   - Example strategy for “delete stale resources across all tenants”:
-     1. Query tenant IDs using a safe system registry (non-tenant table or admin service).
-     2. Iterate tenants and execute per-tenant cleanup inside `TenantContextRunner`.
+1. **Add a shared `PrincipalContext` interface** (common-infrastructure) that exposes:
+   - `UUID tenantId()` and `UUID userId()`
+   - `void withTenant(UUID tenantId, Runnable)` / `Supplier<T> withTenant(...)`
+   - A safe “no tenant” mode for system jobs (explicit and opt-in)
+2. **Provide two implementations**:
+   - **SaaS**: reads `tenant_id` / `user_id` from `SecurityContextHolder` (JWT claims)
+   - **Desktop**: returns fixed `TenantIds.DEFAULT_TENANT` / `UserIds.DEFAULT_USER`
+3. **Wire entry points to use PrincipalContext (actionable, low-risk changes):**
+   - **HTTP**: `TenantContextFilter` remains the primary source; `PrincipalContext` delegates to it.
+   - **gRPC**: update `CheckResourceAccess` to call `PrincipalContext.withTenant(...)` instead of
+     manually setting `SecurityContext` + `TenantContext`.
+   - **Kafka/EventBus**: create a small wrapper `EventHandlerWithTenant` that takes `tenant_id`
+     from event payload and executes handler via `PrincipalContext.withTenant(...)`.
+   - **JobRunr**: introduce two job types:
+     - **TenantScopedJob** (requires tenant_id; runs via `PrincipalContext.withTenant(...)`)
+     - **SystemJob** (enumerates tenants from a system registry and runs per-tenant)
+4. **Schema/event updates**:
+   - If a handler touches tenant tables, **events must carry `tenant_id`**.
+   - If an event lacks it today, add it to the protobuf schema and migrate producers.
+5. **Tests to lock this down**:
+   - Integration test that Kafka handler fails closed without tenant_id
+   - Integration test that `PrincipalContext.withTenant(...)` sets RLS context before JDBC
+   - JobRunr test for per-tenant iteration (ensures no cross-tenant leakage)
+6. **Compatibility requirement**:
+   - Ensure the design matches the internal evaluation:
+     `docs-internal/journal/2026-01-29_users-tenants-accounts-evaluation.md`
 
 **Goal:** Preserve RLS safety while keeping background processing reliable.
 
