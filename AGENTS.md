@@ -803,7 +803,13 @@ All entities extend `BaseEntity` to inherit auditing, multi-tenancy, and optimis
 
 Hibernate's `@TenantId` automatically filters all JPA/JPQL queries by `tenant_id`. `SecurityTenantResolver` extracts tenant from `SecurityContextHolder` (no manual setup needed).
 
-Native SQL repositories must inject `SecurityTenantResolver` and add explicit `AND tenant_id = ?` clauses:
+**Native SQL**:
+- **SQLite / shared repositories**: MUST add explicit `AND tenant_id = ?` (no RLS).
+- **PostgreSQL (SaaS)**: RLS adds a DB-level tenant filter when `TenantContext` is set, but keep
+  explicit `tenant_id` predicates in shared code paths to stay database-agnostic.
+  If `TenantContext` is missing, RLS-protected queries fail closed (runtime error), not open.
+
+Native SQL repositories typically inject `SecurityTenantResolver` and add explicit `AND tenant_id = ?` clauses:
 
 ```java
 public PostgresEntityRepository(
@@ -839,7 +845,7 @@ Hibernate checks `version` on update and throws `ObjectOptimisticLockingFailureE
 
 > [!CAUTION]
 > Native SQL (`JdbcTemplate`) **bypasses** all BaseEntity features:
-> - **Multi-tenancy**: Add `AND tenant_id = ?`
+> - **Multi-tenancy**: Add `AND tenant_id = ?` (required for SQLite; RLS only covers PostgreSQL)
 > - **Auditing**: Set `updated_at`, `updated_by_user_id`
 > - **Optimistic locking**: Include `version = version + 1` in SET and `AND version = ?` in WHERE
 
@@ -1020,7 +1026,10 @@ public class StorageException extends RuntimeException {
 ## Security-Context-Driven Identity
 
 >  [!IMPORTANT]
-> **NEVER manually manage tenant/user state via ThreadLocal.** All tenant and user identity must be extracted from `SecurityContextHolder`.
+> **Do not create ad-hoc ThreadLocals for identity.** Tenant/user identity must flow from
+> `SecurityContextHolder`, with **only one exception**: the RLS-specific `TenantContext`, which is
+> set **only** by `TenantContextFilter` (HTTP) or `SecurityTenantResolver` (fallback for non-web
+> entry points). Never introduce new ThreadLocal identity stores.
 
 ### The Pattern
 
@@ -1061,7 +1070,8 @@ public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<U
 
 ### Critical Rules
 
-1. **Never call `setCurrentTenant()`** — This method no longer exists. Security context is the single source of truth.
+1. **Never call `setCurrentTenant()`** — This method no longer exists. Security context is the
+   single source of truth. `TenantContext` is a synchronized mirror for RLS only.
 
 2. **Tests must set up SecurityContext** — Use `SecurityTestUtils.setTenant()` or `@WithDefaultSecurityContext`:
    ```java
@@ -1087,6 +1097,38 @@ public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<U
        }
    }
    ```
+
+### RLS TenantContext (SaaS)
+
+`TenantContext` exists solely to bridge Spring Security → DataSource for PostgreSQL RLS:
+
+- **HTTP paths**: `TenantContextFilter` sets/clears it per request (after auth, before any DB work).
+- **Non-HTTP paths** (gRPC/background tasks): `SecurityTenantResolver` mirrors the tenant when
+  a synthetic `SecurityContext` is present.
+- **Kafka/EventBus handlers**: no automatic propagation; only set `TenantContext` if the event
+  payload includes `tenant_id` and you must touch tenant-owned tables.
+- **Do not** set `TenantContext` directly unless you are wiring an internal execution context
+  that cannot use Spring Security (and you fully control the call chain).
+- **Registration**: `TenantContextFilter` is **not** a `@Component`. Register it via
+  `SecurityFilterChain.addFilterAfter(..., AnonymousAuthenticationFilter.class)` to avoid
+  double execution and to skip anonymous auth.
+
+> **Rule**: If you can construct a `SecurityContext`, do that first. `TenantContext` should follow
+> from it—not replace it.
+
+### SaaS DataSource Wiring for RLS (MUST USE)
+
+All SaaS services use the shared config:
+
+- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceConfig.java`
+
+**What it does:**
+- Wraps the HikariCP pool with `RlsTenantDataSource` (sets `app.tenant_id` on checkout, resets on close)
+- Provides a dedicated `@FlywayDataSource` that connects as `app_owner`
+- Preserves `spring.datasource.hikari.connection-init-sql` so the schema `search_path` is correct
+
+**Do NOT** reintroduce per-service `DataSourceConfig` classes. Centralize SaaS DataSource wiring in
+`RlsDataSourceConfig` only.
 
 ---
 

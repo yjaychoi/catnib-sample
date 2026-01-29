@@ -207,8 +207,8 @@ The PostgreSQL database uses Row Level Security (RLS) with two application roles
 **Migration Sequence**:
 1. V0: Create global roles + app schema (idempotent instance-level)
 2. V1-V7: Create schema and tables
-3. V8/V14: Create RLS helper function `app.current_tenant_uuid()`
-4. V9/V15-V18: Enable RLS policies on all tables
+3. Helper function: `app.current_tenant_uuid()` (editor **V8**, TM **V10**)
+4. Enable RLS policies: editor **V9**, TM **V11–V14**
 
 **First-time Setup**:
 ```bash

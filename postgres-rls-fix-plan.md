@@ -2,9 +2,10 @@
 
 ## Critical Issues Identified
 
-### Issue 1: Manual Postgres Initialization Script (❌ MUST BE REMOVED)
-**Location**: `proof-of-concept/postgres-init/01-create-roles.sql`
+### Issue 1: Manual Postgres Initialization Script (✅ REMOVED)
+**Location**: `proof-of-concept/postgres-init/01-create-roles.sql` (deleted)
 **Problem**: Using Docker entrypoint script bypasses Flyway migration control and creates pre-deployment configuration dependencies.
+**Status**: Removed; roles now created by V0 baseline migrations.
 
 **Why this is wrong**:
 - Violates the principle: "ALL database changes via Flyway"
@@ -92,6 +93,18 @@ diverge from the RLS role model.
 - `proof-of-concept/backend/tm-service/src/test/resources/application-saas.yml`
 - `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
 
+### Fix 6: Add guardrail tests for startup-only regressions
+**Problem**: The HTTP 400 + DDL issues only surfaced at startup and weren’t caught by tests.
+
+**Solution**:
+- Added targeted tests to fail CI when these regressions return.
+- These tests verify MVC parameter name discovery, DDL validate enforcement, and test config gating.
+
+**Files**:
+- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/jpa/JpaConfigTest.java`
+- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/WebMvcConfigTest.java`
+- `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/config/TestConfigIsolationTest.java`
+
 ---
 
 ## Operational Notes
@@ -159,11 +172,12 @@ CREATE ROLE app_user WITH LOGIN PASSWORD 'user_password';  -- Fails if role exis
 
 ## Implementation Plan
 
-### Phase 1: Remove Manual Initialization Script
+### Phase 1: Remove Manual Initialization Script (DONE)
 
 **1.1 Delete postgres-init directory**
 ```bash
-rm -rf proof-of-concept/postgres-init/
+# Already removed in current codebase
+# rm -rf proof-of-concept/postgres-init/
 ```
 
 **1.2 Remove docker-compose.yml volume mount**
@@ -393,7 +407,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA catnib_tm
 
 ```bash
 rm backend/editor-service/src/main/resources/db/migration/postgresql/editor/V9__rls_roles.sql
-rm backend/tm-service/src/main/resources/db/migration/postgresql/tm/V15__rls_roles.sql
+rm backend/tm-service/src/main/resources/db/migration/postgresql/tm/V11__rls_roles.sql
 ```
 
 **Why deletion is safe**: All role creation and permission grants are now in V0.
@@ -423,9 +437,9 @@ CREATE OR REPLACE FUNCTION app.current_tenant_uuid()
 
 **Rationale**: `CREATE OR REPLACE FUNCTION` is already idempotent, but adding schema check makes it self-documenting.
 
-**3.2 Make V14 helper function idempotent (tm-service)**
+**3.2 Make V10 helper function idempotent (tm-service)**
 
-**File**: `backend/tm-service/src/main/resources/db/migration/postgresql/tm/V14__rls_helper_function.sql`
+**File**: `backend/tm-service/src/main/resources/db/migration/postgresql/tm/V10__rls_helper_function.sql`
 
 **Same changes as editor-service V8**.
 
@@ -438,11 +452,11 @@ CREATE OR REPLACE FUNCTION app.current_tenant_uuid()
 - RENAME: `V10__rls_enable_projects.sql` → `V9__rls_enable_projects.sql`
 
 **TM Service**:
-- DELETE: `V15__rls_roles.sql` (moved to V0)
-- RENAME: `V16__rls_enable_translation_memories.sql` → `V15__rls_enable_translation_memories.sql`
-- RENAME: `V17__rls_enable_translation_memory_target_langs.sql` → `V16__rls_enable_translation_memory_target_langs.sql`
-- RENAME: `V18__rls_enable_translation_units.sql` → `V17__rls_enable_translation_units.sql`
-- RENAME: `V19__rls_enable_translation_unit_variants.sql` → `V18__rls_enable_translation_unit_variants.sql`
+- DELETE: `V11__rls_roles.sql` (moved to V0)
+- RENAME: `V12__rls_enable_translation_memories.sql` → `V11__rls_enable_translation_memories.sql`
+- RENAME: `V13__rls_enable_translation_units.sql` → `V12__rls_enable_translation_units.sql`
+- RENAME: `V14__rls_enable_translation_memory_target_langs.sql` → `V13__rls_enable_translation_memory_target_langs.sql`
+- RENAME: `V15__rls_enable_translation_unit_variants.sql` → `V14__rls_enable_translation_unit_variants.sql`
 
 **Shell commands**:
 ```bash
@@ -454,15 +468,15 @@ mv editor-service/src/main/resources/db/migration/postgresql/editor/V10__rls_ena
    editor-service/src/main/resources/db/migration/postgresql/editor/V9__rls_enable_projects.sql
 
 # TM service
-rm tm-service/src/main/resources/db/migration/postgresql/tm/V15__rls_roles.sql
-mv tm-service/src/main/resources/db/migration/postgresql/tm/V16__rls_enable_translation_memories.sql \
-   tm-service/src/main/resources/db/migration/postgresql/tm/V15__rls_enable_translation_memories.sql
-mv tm-service/src/main/resources/db/migration/postgresql/tm/V17__rls_enable_translation_memory_target_langs.sql \
-   tm-service/src/main/resources/db/migration/postgresql/tm/V16__rls_enable_translation_memory_target_langs.sql
-mv tm-service/src/main/resources/db/migration/postgresql/tm/V18__rls_enable_translation_units.sql \
-   tm-service/src/main/resources/db/migration/postgresql/tm/V17__rls_enable_translation_units.sql
-mv tm-service/src/main/resources/db/migration/postgresql/tm/V19__rls_enable_translation_unit_variants.sql \
-   tm-service/src/main/resources/db/migration/postgresql/tm/V18__rls_enable_translation_unit_variants.sql
+rm tm-service/src/main/resources/db/migration/postgresql/tm/V11__rls_roles.sql
+mv tm-service/src/main/resources/db/migration/postgresql/tm/V12__rls_enable_translation_memories.sql \
+   tm-service/src/main/resources/db/migration/postgresql/tm/V11__rls_enable_translation_memories.sql
+mv tm-service/src/main/resources/db/migration/postgresql/tm/V13__rls_enable_translation_units.sql \
+   tm-service/src/main/resources/db/migration/postgresql/tm/V12__rls_enable_translation_units.sql
+mv tm-service/src/main/resources/db/migration/postgresql/tm/V14__rls_enable_translation_memory_target_langs.sql \
+   tm-service/src/main/resources/db/migration/postgresql/tm/V13__rls_enable_translation_memory_target_langs.sql
+mv tm-service/src/main/resources/db/migration/postgresql/tm/V15__rls_enable_translation_unit_variants.sql \
+   tm-service/src/main/resources/db/migration/postgresql/tm/V14__rls_enable_translation_unit_variants.sql
 ```
 
 ---
@@ -691,7 +705,7 @@ docker compose up -d    # Fresh PostgreSQL
 ### Files to DELETE
 1. ✅ `proof-of-concept/postgres-init/01-create-roles.sql`
 2. ✅ `backend/editor-service/src/main/resources/db/migration/postgresql/editor/V9__rls_roles.sql`
-3. ✅ `backend/tm-service/src/main/resources/db/migration/postgresql/tm/V15__rls_roles.sql`
+3. ✅ `backend/tm-service/src/main/resources/db/migration/postgresql/tm/V11__rls_roles.sql`
 
 ### Files to CREATE
 1. ✅ `backend/editor-service/src/main/resources/db/migration/postgresql/editor/V0__rls_baseline.sql`
@@ -704,17 +718,17 @@ docker compose up -d    # Fresh PostgreSQL
 4. ✅ `backend/editor-service/src/main/resources/application.yml` (add baseline-version)
 5. ✅ `backend/tm-service/src/main/resources/application.yml` (add baseline-version)
 6. ✅ `backend/editor-service/src/main/resources/db/migration/postgresql/editor/V8__rls_helper_function.sql` (add schema check)
-7. ✅ `backend/tm-service/src/main/resources/db/migration/postgresql/tm/V14__rls_helper_function.sql` (add schema check)
+7. ✅ `backend/tm-service/src/main/resources/db/migration/postgresql/tm/V10__rls_helper_function.sql` (add schema check)
 
 ### Files to RENAME (Migration Renumbering)
 **Editor Service**:
 - `V10__rls_enable_projects.sql` → `V9__rls_enable_projects.sql`
 
 **TM Service**:
-- `V16__rls_enable_translation_memories.sql` → `V15__rls_enable_translation_memories.sql`
-- `V17__rls_enable_translation_memory_target_langs.sql` → `V16__rls_enable_translation_memory_target_langs.sql`
-- `V18__rls_enable_translation_units.sql` → `V17__rls_enable_translation_units.sql`
-- `V19__rls_enable_translation_unit_variants.sql` → `V18__rls_enable_translation_unit_variants.sql`
+- `V12__rls_enable_translation_memories.sql` → `V11__rls_enable_translation_memories.sql`
+- `V13__rls_enable_translation_units.sql` → `V12__rls_enable_translation_units.sql`
+- `V14__rls_enable_translation_memory_target_langs.sql` → `V13__rls_enable_translation_memory_target_langs.sql`
+- `V15__rls_enable_translation_unit_variants.sql` → `V14__rls_enable_translation_unit_variants.sql`
 
 ---
 

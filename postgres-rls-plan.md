@@ -8,7 +8,7 @@
 2. ✅ **Connection leak fixed** - Tenant fetched BEFORE `getConnection()` with proper error handling
 3. ✅ **Reset to empty string** - `set_config('app.tenant_id', '', false)` instead of NULL (custom GUCs can't be unset)
 4. ✅ **DataSource wraps HikariCP** - Preserves all connection pool settings and `connection-init-sql`
-6. ✅ **DEFAULT tenant_id added** - Tables use `DEFAULT current_setting('app.tenant_id')::uuid` for inserts
+6. ✅ **DEFAULT tenant_id added** - Tables use `DEFAULT app.current_tenant_uuid()` for inserts
 7. ✅ **Security caveat added** - RLS doesn't prevent SQL injection, explicit warning included
 8. ✅ **Test improvements** - JSON EXPLAIN format, "JdbcTemplate before JPA" test case
 
@@ -31,10 +31,12 @@
 This plan incorporates **PostgreSQL Row Level Security (RLS)** into the Catnib proof-of-concept project to provide **database-level tenant isolation** that complements the existing Hibernate `@TenantId` mechanism. RLS will act as a "defense in depth" layer, automatically enforcing tenant boundaries on **all SQL queries** including native JDBC/JdbcTemplate operations that currently bypass Hibernate's discriminator filtering.
 
 **Critical Benefits:**
-- **Eliminates manual tenant filtering** in native SQL queries (currently error-prone)
+- **Reduces reliance on manual tenant filtering** in Postgres-only native SQL (RLS enforces tenant
+  boundaries when `TenantContext` is set)
 - **Database enforces isolation** even if application code has bugs
 - **Prevents cross-tenant data leaks** at the lowest possible layer
-- **Simplifies native query code** - no more explicit `AND tenant_id = ?` clauses needed
+- **Keeps shared/SQLite repositories explicit** — RLS is a safety net, not a replacement for
+  database-agnostic code paths
 
 **Deployment Scope:** PostgreSQL only (SaaS mode). SQLite (desktop mode) does not support RLS and will continue using application-level filtering.
 
@@ -70,13 +72,15 @@ params.add(tenantId);  // ❌ Easy to forget
 
 **Problem 2:** Missing tenant filter = **silent cross-tenant data breach**
 
-If a developer forgets the `AND tenant_id = ?` clause, Hibernate won't catch it. The query returns data from ALL tenants.
+If a developer forgets the `AND tenant_id = ?` clause in **SQLite/shared** code, Hibernate won't catch it.
+The query returns data from ALL tenants. (PostgreSQL RLS mitigates this only when `TenantContext` is set.)
 
 **Problem 3:** Test coverage gaps
 
 Integration tests don't currently verify **cross-tenant isolation** for native SQL queries.
 
-**RLS Solution:** Database automatically adds tenant filter to **all queries** regardless of how they're constructed.
+**RLS Solution:** Database enforces tenant filtering on **RLS-enabled tables** when `app.tenant_id`
+is set; missing tenant context fails closed at query time.
 
 ---
 
@@ -88,7 +92,7 @@ We'll implement the **custom GUC (session variable)** pattern recommended in the
 
 1. **Store current tenant** in PostgreSQL session variable: `app.tenant_id`
 2. **Set variable on connection checkout** from the pool
-3. **RLS policies reference** `current_setting('app.tenant_id')::uuid`
+3. **RLS policies reference** `app.current_tenant_uuid()`
 4. **Reset variable on connection return** to pool
 
 ### Session Variable Management
@@ -101,8 +105,8 @@ Connection Flow:
 │ 1. Application requests connection                          │
 │ 2. RlsTenantDataSource.getConnection()                      │
 │    - Gets real connection from pool                         │
-│    - Reads tenant from TenantContext.getRequired()          │
-│    - Executes: SELECT set_config('app.tenant_id', ?, false) │
+│    - Reads tenant from TenantContext.get() (nullable)       │
+│    - If present: SELECT set_config('app.tenant_id', ?, false)│
 │ 3. Application uses connection (JPA, JDBC, etc.)            │
 │    - Postgres applies RLS policies on every query           │
 │ 4. Connection.close() called                                │
@@ -134,6 +138,9 @@ public final class TenantContext {
   private static final ThreadLocal<UUID> TENANT = new ThreadLocal<>();
 
   public static void set(UUID tenantId) { TENANT.set(tenantId); }
+  // Nullable read used by RlsTenantDataSource (allows startup/health checks)
+  public static @Nullable UUID get() { return TENANT.get(); }
+  // Optional fail-fast helper for callers that require a tenant
   public static UUID getRequired() {
     UUID id = TENANT.get();
     if (id == null) throw new IllegalStateException("No tenant in context");
@@ -142,6 +149,9 @@ public final class TenantContext {
   public static void clear() { TENANT.remove(); }
 }
 ```
+
+**Note:** `RlsTenantDataSource` uses `TenantContext.get()` (nullable). Fail-closed behavior happens
+at **query time** via `app.current_tenant_uuid()`, not at connection checkout.
 
 **Integration points:**
 
@@ -164,7 +174,9 @@ public final class TenantContext {
 
 **CRITICAL:** This function provides fail-closed behavior at **query time** (not connection time), allowing health checks and migrations to run without tenant context.
 
-**Migration:** `V99__rls_helper_function.sql` (editor and tm schemas - must run BEFORE role creation)
+**Migration:** Helper function migrations
+- Editor: `V8__rls_helper_function.sql`
+- TM: `V10__rls_helper_function.sql`
 
 ```sql
 -- Helper function for fail-closed tenant checking
@@ -203,7 +215,7 @@ $$;
 - ✅ Clear error message: "tenant context required for this operation"
 - ✅ Single source of truth for all policies and defaults
 
-**Repeat for TM service:** `backend/tm-service/src/main/resources/db/migration/postgresql/tm/V99__rls_helper_function.sql`
+**TM helper migration:** `backend/tm-service/src/main/resources/db/migration/postgresql/tm/V10__rls_helper_function.sql`
 
 ### 2. Role and Permission Structure
 
@@ -216,7 +228,7 @@ $$;
 - `ALTER DEFAULT PRIVILEGES` only affects objects created by that role
 - We need `app_owner` to actually own the tables for schema management
 
-**Migration:** `V100__rls_roles.sql` (editor and tm schemas)
+**Migration:** `V0__rls_baseline.sql` (editor and tm schemas - idempotent roles + app schema)
 
 ```sql
 -- Role hierarchy
@@ -293,7 +305,7 @@ WITH CHECK (true);
 ### 4. Migration Files
 
 **Editor Service:**
-- `V101__rls_enable_projects.sql`
+- `V9__rls_enable_projects.sql`
 
 ```sql
 -- Add DEFAULT for tenant_id (makes inserts safer)
@@ -331,10 +343,10 @@ WITH CHECK (true);
 ```
 
 **TM Service:**
-- `V101__rls_enable_translation_memories.sql`
-- `V102__rls_enable_translation_units.sql`
-- `V103__rls_enable_translation_memory_target_langs.sql` (ElementCollection table)
-- `V104__rls_enable_translation_unit_variants.sql` (ElementCollection table)
+- `V11__rls_enable_translation_memories.sql`
+- `V12__rls_enable_translation_units.sql`
+- `V13__rls_enable_translation_memory_target_langs.sql` (ElementCollection table)
+- `V14__rls_enable_translation_unit_variants.sql` (ElementCollection table)
 
 **Pattern for ElementCollection tables:**
 
@@ -444,20 +456,26 @@ public final class TenantContext {
 
   /**
    * Set current tenant for this thread.
-   * Called by SecurityTenantResolver after extracting from SecurityContext.
+   * Called by TenantContextFilter after extracting from SecurityContext.
    */
   public static void set(UUID tenantId) {
     TENANT.set(tenantId);
   }
 
   /**
-   * Get current tenant, throwing if not set.
-   * Used by RlsTenantDataSource - must always have a value during DB operations.
+   * Get current tenant, returning null if not set.
+   */
+  public static @Nullable UUID get() {
+    return TENANT.get();
+  }
+
+  /**
+   * Get current tenant, throwing if not set (use sparingly).
    */
   public static UUID getRequired() {
     @Nullable UUID id = TENANT.get();
     if (id == null) {
-      throw new IllegalStateException("No tenant in context - SecurityTenantResolver may not have run");
+      throw new IllegalStateException("No tenant in context - TenantContextFilter may not have run");
     }
     return id;
   }
@@ -497,10 +515,11 @@ import org.springframework.jdbc.datasource.AbstractDataSource;
  * <p>Flow:
  * <ol>
  *   <li>Application requests connection</li>
+ *   <li>Read tenant from {@code TenantContext.get()} (nullable) BEFORE checkout</li>
  *   <li>Get real connection from delegate DataSource</li>
- *   <li>Execute: SELECT set_config('app.tenant_id', ?, false)</li>
+ *   <li>If tenant is present: execute {@code SELECT set_config('app.tenant_id', ?, false)}</li>
  *   <li>Return proxied connection</li>
- *   <li>On connection.close(), reset session variable and close real connection</li>
+ *   <li>On connection.close(): reset {@code app.tenant_id} to '' and close/abort on failure</li>
  * </ol>
  */
 public class RlsTenantDataSource extends AbstractDataSource {
@@ -514,12 +533,14 @@ public class RlsTenantDataSource extends AbstractDataSource {
 
   @Override
   public Connection getConnection() throws SQLException {
-    // ✅ CRITICAL: Get tenant BEFORE checkout to avoid connection leak on missing tenant
-    UUID tenantId = TenantContext.getRequired();
+    // Get tenant (nullable) - allow checkout for health checks/migrations
+    UUID tenantId = TenantContext.get();
 
     Connection real = delegate.getConnection();
     try {
-      setTenant(real, tenantId);
+      if (tenantId != null) {
+        setTenant(real, tenantId);
+      }
       return wrapWithResetProxy(real);
     } catch (Throwable t) {
       // ✅ CRITICAL: Close connection on ANY failure (not just SQLException)
@@ -530,11 +551,13 @@ public class RlsTenantDataSource extends AbstractDataSource {
 
   @Override
   public Connection getConnection(String username, String password) throws SQLException {
-    UUID tenantId = TenantContext.getRequired();
+    UUID tenantId = TenantContext.get();
 
     Connection real = delegate.getConnection(username, password);
     try {
-      setTenant(real, tenantId);
+      if (tenantId != null) {
+        setTenant(real, tenantId);
+      }
       return wrapWithResetProxy(real);
     } catch (Throwable t) {
       try { real.close(); } catch (SQLException ignored) {}
@@ -804,62 +827,35 @@ public class SecurityTenantResolver
 
 ### 6. DataSource Bean Configuration (Profile-Conditional)
 
-**Modify:** `backend/editor-service/src/main/java/com/catnib/poc/editor/config/DataSourceConfig.java` (NEW file)
+**Current implementation:** `backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceConfig.java`
 
-**CRITICAL:** Must wrap the auto-configured DataSource to preserve Hikari pooling and connection-init-sql settings.
+**CRITICAL:** Centralized SaaS DataSource wiring to preserve Hikari pooling and `connection-init-sql`,
+and to isolate Flyway from RLS session variables.
 
 ```java
-package com.catnib.poc.editor.config;
-
-import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.common.rls.RlsTenantDataSource;
-import javax.sql.DataSource;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
-import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.jdbc.DataSourceBuilder;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
-import org.springframework.context.annotation.Profile;
-import com.zaxxer.hikari.HikariDataSource;
-
-/**
- * Wraps DataSource with RLS tenant variable management for PostgreSQL (SaaS mode).
- *
- * <p>CRITICAL: Wraps the auto-configured HikariDataSource to preserve pool settings.
- */
 @Configuration
-public class DataSourceConfig {
+@Profile(ProfileNames.SAAS)
+@ConditionalOnProperty(name = "catnib.jpa.enabled", havingValue = "true", matchIfMissing = true)
+class RlsDataSourceConfig {
 
-  /**
-   * PostgreSQL DataSource with RLS tenant variable support.
-   * Wraps the auto-configured HikariCP pool to set app.tenant_id session variable.
-   */
+  @Bean
+  @ConfigurationProperties("spring.datasource.hikari")
+  HikariDataSource internalHikariDataSource(...) { ... }
+
+  @Bean
+  @FlywayDataSource
+  DataSource flywayDataSource(...) { ... } // connects as app_owner
+
   @Bean
   @Primary
-  @Profile(ProfileNames.SAAS)
-  @ConfigurationProperties("spring.datasource.hikari")
-  public DataSource dataSource(DataSourceProperties properties) {
-    // Build HikariDataSource with all properties from application.yml
-    HikariDataSource realDataSource = properties
-        .initializeDataSourceBuilder()
-        .type(HikariDataSource.class)
-        .build();
-
-    // Wrap to add RLS session variable management
-    return new RlsTenantDataSource(realDataSource);
+  DataSource dataSource(@Qualifier("internalHikariDataSource") HikariDataSource pool) {
+    return new RlsTenantDataSource(pool);
   }
-
-  /**
-   * Desktop mode: Use auto-configured DataSource (SQLite doesn't support RLS).
-   */
-  // No @Bean needed - Spring Boot auto-configuration handles SQLite DataSource
 }
 ```
 
-**Repeat for TM Service:**
-`backend/tm-service/src/main/java/com/catnib/poc/tm/config/DataSourceConfig.java`
+**Important:** Do not reintroduce per-service `DataSourceConfig` classes. SaaS wiring is shared and
+profile-gated in `common-infrastructure`.
 
 ### 7. Connection Pooling Constraint (CRITICAL)
 
@@ -1033,29 +1029,22 @@ postgres:
     - "5432:5432"
   volumes:
     - catnib_pg_data:/var/lib/postgresql
-    - ./postgres-init:/docker-entrypoint-initdb.d  # ✅ NEW: Role init script
 ```
 
-**New file:** `proof-of-concept/postgres-init/01-create-roles.sql`
-
-```sql
--- Create application roles
-CREATE ROLE app_owner WITH LOGIN PASSWORD 'owner_password';
-CREATE ROLE app_user WITH LOGIN PASSWORD 'user_password';
-
--- Grant database access
-
--- Grant schema privileges (to be refined by Flyway migrations)
-GRANT USAGE, CREATE ON SCHEMA public TO app_owner;
-```
+**Current approach:** No Docker entrypoint scripts. Roles are created by idempotent V0 baseline
+migrations, and `docker-compose.yml` boots PostgreSQL with `app_owner` as the bootstrap role.
 
 ---
 
-## Code Simplification Opportunities
+## Code Simplification Opportunities (Optional)
 
-### 1. Remove Manual Tenant Filtering from Native Queries
+### 1. Postgres-only Repositories (Optional)
 
-**Before (PostgresTranslationUnitRepository.java):**
+> **Current code keeps explicit `tenant_id` predicates** because the same repository logic is
+> used in SQLite and PostgreSQL. RLS is a safety net, not a substitute for database-agnostic
+> filtering.
+
+**Current (shared) implementation:**
 
 ```java
 UUID tenantId = tenantResolver.getCurrentTenant();
@@ -1064,22 +1053,25 @@ String sql = """
     WHERE tu.tm_id = ? AND tu.tenant_id = ?
     """;
 params.add(tmId);
-params.add(tenantId);  // ❌ Manual tenant filtering
+params.add(tenantId);  // ✅ Required for SQLite/shared code
 ```
 
-**After (with RLS):**
+**Optional Postgres-only variant (if you split the repository):**
 
 ```java
 String sql = """
     SELECT ... FROM translation_units tu
     WHERE tu.tm_id = ?
-    """;  // ✅ RLS automatically adds: AND tenant_id = current_setting('app.tenant_id')::uuid
+    """;  // ✅ RLS enforces tenant filtering on RLS-enabled tables
 params.add(tmId);
 ```
 
-### 2. Simplify Repository Constructors
+> **Important:** Only safe when the repository is **Postgres-only** and `TenantContext` is set
+> before any DB access. Shared repositories must keep explicit tenant filters.
 
-**Before:**
+### 2. Simplify Repository Constructors (Optional)
+
+**Current (shared) constructor:**
 
 ```java
 private final SecurityTenantResolver tenantResolver;
@@ -1088,7 +1080,7 @@ public PostgresTranslationUnitRepository(
     EntityManager em, DataSource dataSource, SecurityTenantResolver tenantResolver) {
   super(TranslationUnit.class, em);
   this.jdbc = new JdbcTemplate(dataSource);
-  this.tenantResolver = tenantResolver;  // ❌ Only needed for manual filtering
+  this.tenantResolver = tenantResolver;  // ✅ Needed for explicit tenant filtering
 }
 ```
 
@@ -1302,7 +1294,7 @@ void rlsDoesNotDegradeQueryPerformance() {
 2. ✅ Create `TenantContextFilter` (CRITICAL - primary tenant propagation)
 3. ✅ Create `RlsTenantDataSource` wrapper (with connection leak fix)
 4. ✅ Integrate `TenantContext.set()` in `SecurityTenantResolver` (backup only)
-5. ✅ Add `DataSourceConfig` beans wrapping auto-configured HikariCP
+5. ✅ Add shared `RlsDataSourceConfig` (common-infrastructure) wrapping HikariCP
 6. ✅ Run Flyway migrations to create roles
 7. ✅ Deploy to dev environment
 8. ✅ Verify no regressions (existing tests pass)
@@ -1315,9 +1307,9 @@ void rlsDoesNotDegradeQueryPerformance() {
 
 **Editor Service:**
 
-1. ✅ Run `V99__rls_helper_function.sql` (fail-closed function)
-2. ✅ Run `V100__rls_roles.sql` (create roles with correct privileges)
-3. ✅ Run `V101__rls_enable_projects.sql` (enable RLS with 2 policies)
+1. ✅ Run `V0__rls_baseline.sql` (idempotent roles + app schema)
+2. ✅ Run `V8__rls_helper_function.sql` (fail-closed function)
+3. ✅ Run `V9__rls_enable_projects.sql` (enable RLS with 2 policies)
 4. ✅ Update `application.yml` to use `app_user` credentials
 5. ✅ Update `application.yml` Flyway config to use `app_owner`
 6. ✅ Deploy editor-service
@@ -1326,7 +1318,7 @@ void rlsDoesNotDegradeQueryPerformance() {
 
 **TM Service:**
 
-1. ✅ Run `V99-V104` migrations (helper function, roles, RLS on all tables)
+1. ✅ Run `V0__rls_baseline.sql` and `V10–V14` migrations (helper function + RLS on all tables)
 2. ✅ Run `V105__composite_foreign_keys.sql` (**REQUIRED** - not optional)
 3. ✅ Update JPA mappings to use composite FKs
 4. ✅ Update `application.yml` to use `app_user` credentials
@@ -1345,15 +1337,16 @@ void rlsDoesNotDegradeQueryPerformance() {
 
 **Rollback Plan:** Revert DataSource credentials to `catnib` user (bypasses RLS)
 
-### Phase 3: Remove Manual Tenant Filtering
+### Phase 3: Remove Manual Tenant Filtering (Postgres-only)
 
-**Goal:** Simplify native SQL queries
+**Goal:** Simplify native SQL queries **only** in PostgreSQL-specific repositories.
 
-1. ✅ Remove `SecurityTenantResolver` injection from repositories
-2. ✅ Remove `AND tenant_id = ?` clauses from JdbcTemplate queries
-3. ✅ Remove `tenantId` parameters from query methods
-4. ✅ Run full test suite
-5. ✅ Code review focused on missed tenant filters
+1. ✅ Remove `SecurityTenantResolver` injection from **Postgres-only** repositories
+2. ✅ Remove `AND tenant_id = ?` clauses from **Postgres-only** JdbcTemplate queries
+3. ✅ Remove `tenantId` parameters from **Postgres-only** query methods
+4. ✅ Keep explicit `tenant_id` predicates in all SQLite/shared repositories
+5. ✅ Run full test suite
+6. ✅ Code review focused on missed tenant filters in SQLite/shared code
 
 **Validation:** No cross-tenant data leaks in integration tests.
 
@@ -1363,7 +1356,7 @@ void rlsDoesNotDegradeQueryPerformance() {
 - [ ] All unit tests pass
 - [ ] All integration tests pass
 - [ ] Performance tests show no degradation
-- [ ] Docker Compose roles initialized correctly
+- [ ] V0 baseline roles initialized correctly (no postgres-init scripts)
 - [ ] Flyway migrations reviewed by DBA
 - [ ] Rollback procedure documented
 
@@ -1403,10 +1396,10 @@ void rlsDoesNotDegradeQueryPerformance() {
 
 ### Code Quality
 
-- [ ] ✅ Removed manual `AND tenant_id = ?` from all JdbcTemplate queries
-- [ ] ✅ Removed `SecurityTenantResolver` injection from repositories
+- [ ] ✅ Removed manual `AND tenant_id = ?` from **Postgres-only** JdbcTemplate queries
+- [ ] ✅ Removed `SecurityTenantResolver` injection from **Postgres-only** repositories
 - [ ] ✅ 100% test coverage for RLS infrastructure
-- [ ] ✅ ArchUnit rules enforce no manual tenant filtering in SaaS profile
+- [ ] ✅ ArchUnit rules (if added) only prohibit missing tenant filters in SQLite/shared code
 - [ ] ✅ TenantContextFilter registered via SecurityFilterChain (not @Component)
 - [ ] ✅ All policies use `app.current_tenant_uuid()` helper function
 
@@ -1435,8 +1428,9 @@ void rlsDoesNotDegradeQueryPerformance() {
 - **Detection:** CI/CD pipeline catches failures before production
 
 **Risk:** Forgot to apply RLS to a new table
-- **Mitigation:** ArchUnit rule: "All tables with tenant_id must have RLS enabled"
-- **Detection:** Code review checklist, automated schema validation
+- **Mitigation:** Add an RLS migration for every tenant-owned table and extend
+  `RlsTenantIsolationTest` / `TmServiceRlsTest` to assert policy coverage
+- **Detection:** Code review checklist + failing integration tests when policies are missing
 
 ### Low Risks
 
@@ -1452,67 +1446,25 @@ void rlsDoesNotDegradeQueryPerformance() {
 
 **Section: Multi-Tenancy with @TenantId**
 
-Add subsection:
+Ensure the RLS subsection states:
 
-```markdown
-#### Row-Level Security (PostgreSQL)
-
-In addition to Hibernate's `@TenantId` filtering, the PostgreSQL (SaaS) deployment enforces tenant isolation at the **database level** using Row Level Security (RLS).
-
-**How it works:**
-1. `RlsTenantDataSource` sets `app.tenant_id` session variable on connection checkout
-2. RLS policies automatically add `WHERE tenant_id = current_setting('app.tenant_id')::uuid` to all queries
-3. Native SQL queries (JdbcTemplate) are tenant-filtered **automatically**
-
-**Benefits:**
-- ✅ Database-level defense against cross-tenant data leaks
-- ✅ No manual tenant filtering needed in native SQL
-- ✅ Simplifies repository implementations
-
-**Limitations:**
-- ❌ PostgreSQL only (SQLite does not support RLS)
-- ❌ Requires session variable management (handled by `RlsTenantDataSource`)
-
-**Roles:**
-- `app_user` - Runtime application role (RLS enforced)
-- `app_owner` - Migration role (owns tables)
-
-For implementation details, see the RLS report in docs.
-```
+- `RlsTenantDataSource` sets `app.tenant_id` **only when `TenantContext` is present**
+- RLS policies enforce tenant filtering on **RLS-enabled tables**
+- Missing `TenantContext` fails closed at **query time** (`app.current_tenant_uuid()`)
+- Shared/SQLite repositories **keep explicit `tenant_id` predicates**; Postgres-only repos may
+  omit them if split
+- Non-HTTP entry points (gRPC/Kafka/background jobs) must set `SecurityContext` or `TenantContext`
 
 ### 2. AGENTS.md Updates
 
 **Section: Multi-Tenancy Patterns**
 
-Add:
+Ensure the RLS guidance emphasizes:
 
-```markdown
-#### PostgreSQL Row-Level Security (RLS)
-
-PostgreSQL deployments use RLS in addition to Hibernate `@TenantId`:
-
-**DO:**
-- ✅ Trust RLS to enforce tenant filtering
-- ✅ Remove explicit `AND tenant_id = ?` from JdbcTemplate queries
-- ✅ Use `TenantContext.getRequired()` to verify tenant is set
-
-**DON'T:**
-- ❌ Add manual tenant filtering in SaaS profile (RLS handles it)
-- ❌ Use `BYPASSRLS` role attribute for application users
-- ❌ Create RLS policies with `USING (true)` for app_user role
-
-**Example (before RLS):**
-```java
-String sql = "SELECT * FROM projects WHERE tenant_id = ?";
-jdbcTemplate.query(sql, tenantId);  // ❌ Manual filtering
-```
-
-**Example (after RLS):**
-```java
-String sql = "SELECT * FROM projects";  // ✅ RLS adds tenant filter
-jdbcTemplate.query(sql);
-```
-```
+- **Keep explicit tenant filters** in shared/SQLite repositories
+- **RLS is Postgres-only** and requires `TenantContext` to be set
+- **Non-HTTP entry points** must set `SecurityContext` or `TenantContext` before DB access
+- **Never** use BYPASSRLS for runtime roles; `app_owner` is migrations-only
 
 ### 3. BUILD_STEPS.md Updates
 
@@ -1604,9 +1556,7 @@ void allTenantTablesHaveRls() {
 1. `backend/common-infrastructure/src/main/java/com/catnib/poc/common/rls/TenantContext.java`
 2. `backend/common-infrastructure/src/main/java/com/catnib/poc/common/rls/TenantContextFilter.java` ✅ **CRITICAL** (NOT @Component - register via SecurityFilterChain)
 3. `backend/common-infrastructure/src/main/java/com/catnib/poc/common/rls/RlsTenantDataSource.java` (with connection leak fix + abort() on reset failure)
-4. `backend/editor-service/src/main/java/com/catnib/poc/editor/config/DataSourceConfig.java`
-5. `backend/tm-service/src/main/java/com/catnib/poc/tm/config/DataSourceConfig.java`
-6. `proof-of-concept/postgres-init/01-create-roles.sql`
+4. `backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceConfig.java`
 
 ### Modified Files
 
@@ -1622,30 +1572,32 @@ void allTenantTablesHaveRls() {
    - Change datasource credentials to `app_user`
    - Add Flyway user: `app_owner`
 6. `proof-of-concept/docker-compose.yml`
-   - Add postgres-init volume mount
+   - Use `app_owner` as the bootstrap role (no init scripts)
 
 ### Flyway Migrations (New)
 
 **Editor Service:**
-1. `V99__rls_helper_function.sql` - Create `app.current_tenant_uuid()` fail-closed function
-3. `V101__rls_enable_projects.sql` - Enable RLS with 2 policies (user, owner)
+1. `V0__rls_baseline.sql` - Create roles + app schema (idempotent)
+2. `V8__rls_helper_function.sql` - Create `app.current_tenant_uuid()` fail-closed function
+3. `V9__rls_enable_projects.sql` - Enable RLS with 2 policies (user, owner)
 
 **TM Service:**
-1. `V99__rls_helper_function.sql` - Create helper function
-2. `V100__rls_roles.sql` - Create roles
-3. `V101__rls_enable_translation_memories.sql` - Enable RLS
-4. `V102__rls_enable_translation_units.sql` - Enable RLS
-5. `V103__rls_enable_translation_memory_target_langs.sql` - Enable RLS with WITH CHECK
-6. `V104__rls_enable_translation_unit_variants.sql` - Enable RLS with WITH CHECK
+1. `V0__rls_baseline.sql` - Create roles + app schema (idempotent)
+2. `V10__rls_helper_function.sql` - Create helper function
+3. `V11__rls_enable_translation_memories.sql` - Enable RLS
+4. `V12__rls_enable_translation_units.sql` - Enable RLS
+5. `V13__rls_enable_translation_memory_target_langs.sql` - Enable RLS with WITH CHECK
+6. `V14__rls_enable_translation_unit_variants.sql` - Enable RLS with WITH CHECK
 7. `V105__composite_foreign_keys.sql` - **Phase 2 REQUIRED:** Add composite FKs for referential integrity
 
-### Repository Simplifications (Phase 3)
+### Repository Simplifications (Optional / Postgres-only)
 
-**Remove manual tenant filtering from:**
-1. `backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
-   - Remove `SecurityTenantResolver` injection
-   - Remove `AND tenant_id = ?` clauses
-   - Remove `tenantId` parameters
+**Current state:** Shared repositories keep explicit tenant filtering for SQLite compatibility.
+
+**Optional (only if you split Postgres-only repositories):**
+- Remove `SecurityTenantResolver` injection
+- Remove explicit `AND tenant_id = ?` clauses
+- Keep SQLite/shared repositories unchanged
 
 ---
 
@@ -1724,7 +1676,8 @@ curl http://localhost:8085/api/projects
 This implementation plan provides **production-ready PostgreSQL Row Level Security** for the Catnib proof-of-concept project, delivering:
 
 1. **Database-enforced tenant isolation** that prevents cross-tenant data leaks even if application code has bugs
-2. **Simplified repository code** by removing manual `AND tenant_id = ?` filtering from native SQL queries
+2. **Optional Postgres-only simplification** while keeping shared/SQLite repositories explicit;
+   current code retains manual `tenant_id` predicates for database-agnostic behavior
 3. **Zero impact on desktop mode** (SQLite) via profile-conditional beans
 4. **Fail-closed security at query time** using `app.current_tenant_uuid()` helper function
 6. **Connection leak protection** with proper error handling and connection abort on reset failure
@@ -1756,67 +1709,6 @@ This implementation plan provides **production-ready PostgreSQL Row Level Securi
 
 ---
 
-## Design Alternatives Considered (For Development Phase)
-
-The following are **valid alternative approaches** that were discussed during planning. The plan uses the "recommended" approach in each case, but these alternatives are viable and worth considering during implementation.
-
-### 1. Fail-Closed Timing: Query Time vs Connection Time
-
-**Current Plan:** Fail-closed at **query time** via `app.current_tenant_uuid()` PostgreSQL function
-
-**Alternative:** Fail-closed at **connection time** via `TenantContext.getRequired()` in DataSource wrapper
-
-#### Option A: Connection-Time Fail-Closed (Stricter)
-
-```java
-@Override
-public Connection getConnection() throws SQLException {
-  // Fail immediately if no tenant - no connection checkout at all
-  UUID tenantId = TenantContext.getRequired();  // Throws IllegalStateException
-
-  Connection real = delegate.getConnection();
-  // ... set tenant and return proxy
-}
-```
-
-**Pros:**
-- ✅ Simpler - fails fast at checkout time
-- ✅ Stricter - can't get connection without tenant context
-- ✅ Easier to debug - stack trace shows exactly where tenant is missing
-- ✅ No PostgreSQL function needed
-
-**Cons:**
-- ❌ Health checks need separate DataSource or must set dummy tenant
-- ❌ Flyway schema validation may fail
-- ❌ Any metadata queries fail without tenant
-
-#### Option B: Query-Time Fail-Closed (More Flexible - CURRENT PLAN)
-
-```sql
-CREATE FUNCTION app.current_tenant_uuid() RETURNS uuid AS $$
-BEGIN
-  -- Fail only when tenant table is actually queried
-  IF current_setting('app.tenant_id', true) IS NULL THEN
-    RAISE EXCEPTION 'tenant context required';
-  END IF;
-  RETURN current_setting('app.tenant_id')::uuid;
-END $$;
-```
-
-**Pros:**
-- ✅ Health checks work without tenant (no queries to tenant tables)
-- ✅ Flyway DDL operations work (CREATE TABLE, etc.)
-- ✅ More flexible for non-tenant operations
-- ✅ Single source of truth in database
-
-**Cons:**
-- ❌ More complex - requires PostgreSQL function
-- ❌ Failures happen later (at query time vs connection time)
-- ❌ Stack traces less obvious
-
-**Recommendation:** Use Option B for production (current plan), but Option A is valid for development/testing where strict fail-fast is preferred.
-
----
 
 ### 2. Flyway Ownership Model
 

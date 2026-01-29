@@ -6,7 +6,7 @@
 
 ## What Was Implemented
 
-This implementation adds database-level tenant isolation to the Catnib proof-of-concept using PostgreSQL Row Level Security (RLS). RLS acts as a "defense in depth" layer that automatically enforces tenant boundaries on **all SQL queries**, including native JDBC operations that bypass Hibernate's `@TenantId` filtering.
+This implementation adds database-level tenant isolation to the Catnib proof-of-concept using PostgreSQL Row Level Security (RLS). RLS acts as a "defense in depth" layer that enforces tenant boundaries on **RLS-enabled tables**, including native JDBC operations that bypass Hibernate's `@TenantId` filtering (when `TenantContext` is set).
 
 ## Key Components
 
@@ -15,23 +15,36 @@ This implementation adds database-level tenant isolation to the Catnib proof-of-
 - **TenantContext.java** - ThreadLocal storage for current tenant ID
 - **TenantContextFilter.java** - HTTP filter that sets tenant context from authenticated user
 - **RlsTenantDataSource.java** - DataSource wrapper that sets PostgreSQL session variable on connection checkout
+  - Reads tenant **before** checkout and closes the connection on any failure
+  - Resets `app.tenant_id` to empty string on `close()`; aborts connection if reset fails
 
 ### 2. Security Configuration Updates
 
 - **JwtSecurityConfig.java** - Registers TenantContextFilter for SaaS mode
 - **DesktopSecurityConfig.java** - Registers TenantContextFilter for desktop mode
 - **SecurityTenantResolver.java** - Synchronizes TenantContext with Hibernate tenant resolution
+  - Returns `TenantIds.DEFAULT_TENANT` during schema validation (no auth context)
+  - Falls back to existing `TenantContext` for non-HTTP execution paths
+
+**Critical wiring details:**
+- `TenantContextFilter` is **not** a `@Component`. It is registered via
+  `SecurityFilterChain.addFilterAfter(..., AnonymousAuthenticationFilter.class)` to avoid double execution.
+- `TenantContextFilter` explicitly ignores `AnonymousAuthenticationToken` (because `isAuthenticated()` is `true` for anonymous).
 
 ### 3. DataSource Configuration
 
-- **editor-service/config/DataSourceConfig.java** - Wraps HikariCP with RLS support
-- **tm-service/config/DataSourceConfig.java** - Wraps HikariCP with RLS support
+- **common-infrastructure/config/RlsDataSourceConfig.java** - Shared SaaS DataSource wiring
+  - Wraps HikariCP with `RlsTenantDataSource`
+  - Exposes a dedicated `@FlywayDataSource` that connects as `app_owner`
+  - Preserves `spring.datasource.hikari.connection-init-sql` to keep the schema `search_path` correct
+  - Activated only for `saas` profile and `catnib.jpa.enabled=true`
 
 ### 4. Database Migrations
 
 **Editor Service (PostgreSQL):**
 
 - `V0__rls_baseline.sql` - Creates app_owner/app_user roles + app schema (idempotent)
+  - Grants schema usage/ownership, default privileges, and enforces `NOBYPASSRLS`
 - `V8__rls_helper_function.sql` - Creates `app.current_tenant_uuid()` fail-closed helper
 - `V9__rls_enable_projects.sql` - Enables RLS on projects table with 2 policies
 
@@ -43,6 +56,7 @@ This implementation adds database-level tenant isolation to the Catnib proof-of-
 - `V12__rls_enable_translation_units.sql` - Enables RLS on translation_units
 - `V13__rls_enable_translation_memory_target_langs.sql` - Enables RLS on ElementCollection table
 - `V14__rls_enable_translation_unit_variants.sql` - Enables RLS on ElementCollection table
+  - ElementCollection policies join to parent tables to enforce tenant isolation
 
 ### 5. Configuration Changes
 
@@ -53,6 +67,8 @@ spring:
   datasource:
     username: app_user          # Changed from 'catnib'
     password: user_password
+    hikari:
+      connection-init-sql: SET search_path TO catnib_editor, public  # or catnib_tm
   flyway:
     user: app_owner             # NEW: Flyway runs as table owner
     password: owner_password
@@ -60,10 +76,22 @@ spring:
 
 ### 6. Docker Infrastructure
 
-- **postgres-init/01-create-roles.sql** - Creates application roles on container startup
-- **docker-compose.yml** - Mounts postgres-init directory
+- **docker-compose.yml** - Boots PostgreSQL with `app_owner` as the bootstrap role
+- **No init scripts**: Roles are created by Flyway V0 baseline migrations (idempotent)
 
-### 7. Comprehensive Test Suite
+### 7. Rollout Guardrails (RLS-Triggered Fixes)
+
+These changes were required once RLS switched runtime DB access from a superuser to `app_user`.
+
+- **WebMvcConfig.java**: Restores LVT-based parameter name discovery (no `-parameters` flag),
+  preventing Spring 7 handler resolution failures after classpath changes.
+- **JpaConfig.java**: Forces `hibernate.hbm2ddl.auto=validate` when `spring.jpa.hibernate.ddl-auto=validate`,
+  preventing unintended DDL at startup under non-owner roles.
+- **Test config isolation**: `application-saas.yml` is now gated by `spring.config.activate.on-profile: test`,
+  and `@BaseSpringBootTest` activates the `test` profile to prevent runtime leakage (Kafka `localhost:9999`,
+  `ddl-auto: create-drop`).
+
+### 8. Comprehensive Test Suite
 
 **Unit Tests:**
 
@@ -93,16 +121,39 @@ spring:
 3. TenantContext.set(tenantId)  [ThreadLocal]
 4. Controller/Repository requests DB connection
 5. RlsTenantDataSource.getConnection():
-   a. Reads TenantContext.getRequired()
+   a. Reads TenantContext.get() (nullable)
    b. Gets connection from pool
-   c. Executes: SELECT set_config('app.tenant_id', '<tenant-uuid>', false)
-   d. Returns wrapped connection
+   c. If tenant is present: executes `SELECT set_config('app.tenant_id', '<tenant-uuid>', false)`
+   d. Returns wrapped connection that resets on close
 6. All SQL queries automatically filtered by RLS policies:
    - SELECT: Only rows where tenant_id = app.current_tenant_uuid()
    - INSERT/UPDATE: Rejected if tenant_id != app.current_tenant_uuid()
-7. Connection.close() → Reset app.tenant_id to '' (empty string)
+7. Connection.close() → Reset app.tenant_id to '' (empty string); abort on reset failure
+   - Empty string is deliberate: custom GUCs can’t be truly unset, and this forces
+     `app.current_tenant_uuid()` to fail closed on the next query.
 8. TenantContext.clear() (in filter's finally block)
 ```
+
+**Fail-closed timing:** Connections can be obtained without a tenant (health checks, migrations).
+The actual failure happens at **query time** via `app.current_tenant_uuid()` if tenant context
+is missing or empty.
+
+**Non-HTTP entry points:** gRPC handlers/background tasks must establish a `SecurityContext`
+(or explicitly set `TenantContext`) before touching the database. Otherwise, RLS will reject
+tenant-owned queries at execution time.
+
+### Tenant Propagation Across Protocols (What is Guaranteed vs Explicit)
+
+- **HTTP (REST):** `TenantContextFilter` extracts `tenant_id` from JWT/desktop auth and sets
+  `TenantContext` for the request thread.
+- **WebSocket → gRPC (authz):** `WebSocketHandshakeInterceptor` extracts tenant/user IDs from the
+  JWT at handshake; `AuthorizationChannelInterceptor` passes them to gRPC; `tm-service`
+  `CheckResourceAccess` builds a synthetic `SecurityContext` and sets `TenantContext` explicitly.
+- **Kafka/EventBus:** **No automatic tenant propagation.** Event handlers must either:
+  - use an event payload that includes `tenant_id` and set `TenantContext`, or
+  - avoid touching tenant-owned tables.
+  Currently, `ResourcePermissionsChangedEvent` includes `tenant_id`, while
+  `TranslationUnitCreatedEvent` does not.
 
 ### RLS Policy Pattern
 
@@ -122,6 +173,10 @@ USING (true) WITH CHECK (true);
 
 ```
 
+**Why app_owner needs an allow-all policy:** `FORCE ROW LEVEL SECURITY` applies even to table
+owners. Flyway runs as `app_owner`, so migrations that touch data require a policy that permits
+all rows.
+
 ## Security Considerations
 
 ### What RLS Protects Against
@@ -136,6 +191,9 @@ USING (true) WITH CHECK (true);
 ❌ **SQL Injection attacks** - Attacker can execute `set_config('app.tenant_id', '<victim-id>', false)`
 ❌ **Compromised app credentials** - If `app_user` password leaks, attacker can set any tenant ID
 ❌ **Application-level authz bugs** - RLS only enforces tenant ID, not user permissions within tenant
+
+**Important:** RLS only protects tables with RLS policies. Every tenant-owned table must have
+RLS enabled (and `app.current_tenant_uuid()` policies) to prevent cross-tenant exposure.
 
 **Conclusion:** RLS is defense-in-depth against programmer error, NOT the primary security boundary.
 
@@ -158,7 +216,8 @@ All tests use `@BaseSpringBootTest` with:
 
 1. Shared PostgreSQL container (Testcontainers singleton pattern)
 2. Custom image with `omni_regex` extension
-3. SecurityTestUtils for tenant context setup
+3. `@WithDefaultSecurityContext` + `SecurityContextTestExecutionListener` for default tenant/user
+   setup (SecurityTestUtils remains for explicit overrides)
 4. TenantContext synchronization in setUp/tearDown
 
 Test coverage includes:
@@ -170,6 +229,11 @@ Test coverage includes:
 - ✅ DEFAULT tenant_id uses helper function
 - ✅ RLS policies verified on all tables
 - ✅ ElementCollection tables use parent-join policies
+- ✅ `RlsTenantDataSource` set/reset behavior (`RlsTenantDataSourceTest`)
+- ✅ TenantContextFilter wiring (`TenantContextFilterTest`)
+- ✅ DDL validate enforcement (`JpaConfigTest`)
+- ✅ MVC parameter name discovery without `-parameters` (`WebMvcConfigTest`)
+- ✅ Test config isolation (`TestConfigIsolationTest`)
 
 ## Documentation Updates
 
@@ -216,7 +280,8 @@ ALTER TABLE translation_units
 
 ### Phase 3 - Code Simplification
 
-Remove manual tenant filtering from repositories (RLS handles it):
+Remove manual tenant filtering **only in Postgres-only repositories** (RLS handles it). Shared
+repository code that runs on SQLite must keep explicit `tenant_id` predicates (or guard by profile):
 
 ```java
 // BEFORE RLS

@@ -903,9 +903,19 @@ Project saved = repository.save(new Project(...));  // tenant_id auto-set from S
 | `desktop` | Fixed `TenantIds.DEFAULT_TENANT` (single-tenant mode) | `DesktopAuthentication` set by `DesktopSecurityFilter` |
 | `saas` | Extracted from JWT `tenant_id` claim | `JwtAuthenticationToken` set by OAuth2 Resource Server |
 
-**Native SQL Warning**
+**Native SQL Warning (Profile-Sensitive)**
 
-> **Important**: Native SQL queries using `JdbcTemplate` bypass Hibernate and do NOT get automatic tenant filtering. You MUST add explicit `AND tenant_id = ?` clauses to every native SQL query. See [AGENTS.md](../AGENTS.md#multi-tenancy-with-hibernate-tenantid) for examples.
+> **Important**: `JdbcTemplate` bypasses Hibernate’s `@TenantId` filters.
+>
+> - **SaaS/PostgreSQL (with RLS)**: native SQL is tenant-filtered **by the database** *only when*
+>   `TenantContext` is set for the thread. If `TenantContext` is missing, queries against
+>   RLS-protected tables fail closed with `app.current_tenant_uuid()` errors (no data leak, but a
+>   runtime failure).
+> - **Desktop/SQLite** or **non-web execution contexts**: you **must** add explicit
+>   `AND tenant_id = ?` clauses because there is no RLS.
+>
+> See [AGENTS.md](../AGENTS.md#multi-tenancy-with-hibernate-tenantid) for examples and guidance on
+> setting `TenantContext` for non-HTTP flows.
 
 **Manual Configuration Warning**
 
@@ -942,6 +952,11 @@ Multi-tenancy tests verify tenant isolation:
 - `SqliteMultiTenancyTest.java` (desktop-bundle)
 - `RlsTenantIsolationTest.java` (editor-service - RLS-specific)
 - `TmServiceRlsTest.java` (tm-service - RLS-specific)
+- `RlsTenantDataSourceTest.java` (common-infrastructure - session variable set/reset)
+- `TenantContextFilterTest.java` (common-infrastructure - auth → TenantContext wiring)
+- `JpaConfigTest.java` (common-infrastructure - ddl-auto validate enforcement)
+- `WebMvcConfigTest.java` (common-infrastructure - parameter name discovery without `-parameters`)
+- `TestConfigIsolationTest.java` (tm-service - test config gating)
 
 #### Row-Level Security (PostgreSQL)
 
@@ -964,19 +979,31 @@ The `TenantContext` exists to bridge the gap between the **web/security layer** 
 
 1. `TenantContextFilter` sets `TenantContext` from authenticated user for every request
 2. `RlsTenantDataSource` sets PostgreSQL session variable `app.tenant_id` on connection checkout
-3. RLS policies automatically add `WHERE tenant_id = app.current_tenant_uuid()` to all queries
-4. Native SQL queries (JdbcTemplate) are tenant-filtered **automatically** by database
+   (only when `TenantContext` is present) and resets it on close
+3. RLS policies enforce `tenant_id = app.current_tenant_uuid()` on **RLS-enabled tables**
+4. Native SQL queries (JdbcTemplate) are tenant-filtered by PostgreSQL RLS **only when**
+   `TenantContext` is set (desktop/SQLite still requires manual filters)
+
+**Fail-closed timing:** Connections can be obtained without a tenant (health checks, migrations).
+The failure happens at **query time** via `app.current_tenant_uuid()` if tenant context is missing.
+
+**Propagation across protocols:**
+- **HTTP (REST):** `TenantContextFilter` sets `TenantContext` from JWT/desktop auth
+- **WebSocket → gRPC (authz):** tenant/user IDs are extracted at handshake and passed explicitly
+- **Kafka/EventBus:** no automatic propagation; handlers must set `TenantContext` if they touch
+  tenant-owned tables
 
 **Benefits:**
 
-- ✅ Database-level defense against cross-tenant data leaks
-- ✅ No manual tenant filtering needed in native SQL (RLS handles it)
+- ✅ Database-level defense against cross-tenant data leaks on RLS-enabled tables
 - ✅ Fail-closed: queries without tenant context are rejected
 - ✅ Defense-in-depth: protects against application bugs
+- ✅ Shared/SQLite repositories can keep explicit filters; RLS is an additional guardrail
 
 **Limitations:**
 
 - PostgreSQL only (SQLite does not support RLS)
+- RLS only protects tables with policies; every tenant-owned table must have RLS enabled
 - **Not a defense against SQL injection** — attacker with SQL injection can set any tenant ID
 - Requires session-level connection pooling (pgBouncer must use session mode, not transaction mode)
 
@@ -1001,10 +1028,17 @@ spring:
   datasource:
     username: app_user
     password: user_password
+    hikari:
+      connection-init-sql: SET search_path TO catnib_editor, public  # or catnib_tm
   flyway:
     user: app_owner
     password: owner_password
 ```
+
+**DataSource wiring:** SaaS services use `RlsDataSourceConfig` in `common-infrastructure`, which:
+- wraps the HikariCP pool with `RlsTenantDataSource`
+- exposes a dedicated `@FlywayDataSource` using `app_owner` credentials
+- preserves `connection-init-sql` so the schema search path stays correct
 
 For implementation details, see [postgres-rls-plan.md](../postgres-rls-plan.md).
 
@@ -2823,6 +2857,12 @@ class MyDesktopTest {
 }
 ```
 
+**Notes:**
+- `@BaseDesktopIntegrationTest` runs `DesktopFlywayInitializer` before context refresh so SQLite
+  migrations run before Hibernate validation.
+- Desktop test data paths are redirected to temp locations to avoid touching `~/.catnib-poc`.
+- Do **not** manually run Flyway or change `spring.jpa.hibernate.ddl-auto` in desktop tests.
+
 ### Singleton Container Pattern (Testcontainers)
 
 PostgreSQL integration tests use the **Singleton Container** pattern via abstract base classes:
@@ -2985,6 +3025,7 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 - Verify Traefik is injecting JWT for WebSocket endpoint: Check `traefik/local-dev.yml` middleware configuration
 - Test JWT injection: `curl -I http://localhost:8888/api/projects` (should see `Authorization` header in backend logs)
 - **JWT must contain required claims**: `tenant_id` and `user_id`
+- **Principal claim**: `user_id` is used as the JWT principal (`sub` is not required in local dev)
 - Verify JWT signature matches the key in Traefik config (`traefik/local-dev.yml`)
 - If using browser WebSocket client, ensure JWT is extracted from cookie or localStorage and added to connection
 - **No fallback to dev mode in SaaS** - unauthenticated connections will be rejected
