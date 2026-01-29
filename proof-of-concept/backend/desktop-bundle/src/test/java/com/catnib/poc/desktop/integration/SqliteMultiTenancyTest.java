@@ -9,9 +9,7 @@ import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -50,22 +48,6 @@ class SqliteMultiTenancyTest {
   @SuppressWarnings("NullAway.Init") // Initialized by JUnit before tests
   static Path tempDir;
 
-  @BeforeAll
-  static void initSchema() {
-    // Run Flyway manually to create schema including tenant_id columns
-    Flyway.configure()
-        .dataSource("jdbc:sqlite:" + tempDir.resolve("editor.db").toAbsolutePath(), "", "")
-        .locations("classpath:db/migration/sqlite/editor")
-        .load()
-        .migrate();
-
-    Flyway.configure()
-        .dataSource("jdbc:sqlite:" + tempDir.resolve("tm.db").toAbsolutePath(), "", "")
-        .locations("classpath:db/migration/sqlite/tm")
-        .load()
-        .migrate();
-  }
-
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
     registry.add(
@@ -74,8 +56,6 @@ class SqliteMultiTenancyTest {
     registry.add(
         "catnib.datasource.contexts.tm-service.url",
         () -> "jdbc:sqlite:" + tempDir.resolve("tm.db"));
-    // Disable automatic schema validation; we run Flyway manually in @BeforeAll
-    registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
   }
 
   @Autowired ProjectRepository repository;

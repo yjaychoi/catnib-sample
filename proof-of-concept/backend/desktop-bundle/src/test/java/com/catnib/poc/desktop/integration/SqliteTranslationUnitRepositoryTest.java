@@ -19,8 +19,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,22 +52,6 @@ class SqliteTranslationUnitRepositoryTest {
   @SuppressWarnings("NullAway.Init") // Initialized by JUnit before tests
   static Path tempDir;
 
-  @BeforeAll
-  static void initSchema() {
-    // Run Flyway manually to create schema including FTS tables
-    Flyway.configure()
-        .dataSource("jdbc:sqlite:" + tempDir.resolve("tm.db").toAbsolutePath(), "", "")
-        .locations("classpath:db/migration/sqlite/tm")
-        .load()
-        .migrate();
-
-    Flyway.configure()
-        .dataSource("jdbc:sqlite:" + tempDir.resolve("editor.db").toAbsolutePath(), "", "")
-        .locations("classpath:db/migration/sqlite/editor")
-        .load()
-        .migrate();
-  }
-
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
     registry.add(
@@ -78,12 +60,6 @@ class SqliteTranslationUnitRepositoryTest {
     registry.add(
         "catnib.datasource.contexts.tm-service.url",
         () -> "jdbc:sqlite:" + tempDir.resolve("tm.db"));
-    registry.add(
-        "catnib.datasource.contexts.tm-service.url",
-        () -> "jdbc:sqlite:" + tempDir.resolve("tm.db"));
-    // Disable automatic schema validation (fails because tables don't exist yet); we run Flyway
-    // manually in @BeforeAll
-    registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
   }
 
   @Autowired TranslationUnitRepository repository;

@@ -3,6 +3,7 @@ package com.catnib.poc.desktop.test;
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.desktop.DesktopBundleApplication;
+import com.catnib.poc.desktop.config.DesktopFlywayInitializer;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -11,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.annotation.AliasFor;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 
 /**
@@ -31,8 +33,15 @@ import org.springframework.test.context.TestPropertySource;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(classes = DesktopBundleApplication.class)
+@ContextConfiguration(initializers = DesktopFlywayInitializer.class)
 @ActiveProfiles(ProfileNames.DESKTOP)
-@TestPropertySource(properties = "spring.main.allow-bean-definition-overriding=true")
+@TestPropertySource(
+    properties = {
+      "spring.main.allow-bean-definition-overriding=true",
+      "catnib.datasource.contexts.editor-service.url=jdbc:sqlite:${java.io.tmpdir}/catnib-tests/editor.db",
+      "catnib.datasource.contexts.tm-service.url=jdbc:sqlite:${java.io.tmpdir}/catnib-tests/tm.db",
+      "catnib.storage.fs.root=${java.io.tmpdir}/catnib-tests/blobs"
+    })
 @WithDefaultSecurityContext
 @Import(DesktopTestConfig.class)
 public @interface BaseDesktopIntegrationTest {

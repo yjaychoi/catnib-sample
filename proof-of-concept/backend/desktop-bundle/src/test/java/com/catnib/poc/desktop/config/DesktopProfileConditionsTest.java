@@ -36,7 +36,6 @@ class DesktopProfileConditionsTest {
     registry.add(
         "catnib.datasource.contexts.tm-service.url",
         () -> "jdbc:sqlite:" + tempDir.resolve("tm.db"));
-    registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
   }
 
   @Autowired private EventBus eventBus;

@@ -373,7 +373,8 @@ The application uses **conditional bean loading** based on profiles:
 
 ### Desktop-Specific Tests
 
-If you are writing a test specifically for the desktop bundle (SQLite), use the `@BaseDesktopIntegrationTest` annotation:
+If you are writing a test specifically for the desktop bundle (SQLite), use the
+`@BaseDesktopIntegrationTest` annotation:
 
 ```java
 // ✅ CORRECT: Automatically configures desktop profile and application class
@@ -381,7 +382,16 @@ If you are writing a test specifically for the desktop bundle (SQLite), use the 
 class MyDesktopTest { ... }
 ```
 
-Do NOT manually configure `@SpringBootTest(classes = DesktopBundleApplication.class)` and `@ActiveProfiles`. Use the meta-annotation.
+Do NOT manually configure `@SpringBootTest(classes = DesktopBundleApplication.class)` and
+`@ActiveProfiles`. Use the meta-annotation.
+
+**Why**: `@BaseDesktopIntegrationTest` ensures `DesktopFlywayInitializer` runs before the
+ApplicationContext refresh so SQLite migrations execute before Hibernate validation. It also
+overrides desktop data paths to temp locations so tests never touch `~/.catnib-poc`.
+
+> [!IMPORTANT]
+> Desktop tests should **not** run Flyway manually or change `spring.jpa.hibernate.ddl-auto`.
+> Rely on `DesktopFlywayInitializer` + `ddl-auto=validate` to catch schema drift.
 
 ### Missing Beans in Desktop Tests
 

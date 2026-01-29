@@ -7,8 +7,6 @@ import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.nio.file.Path;
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,23 +21,9 @@ import org.springframework.test.context.DynamicPropertySource;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class SqliteOptimisticLockingTest {
 
-  @TempDir static Path tempDir;
-
-  @BeforeAll
-  @SuppressWarnings("NullAway")
-  static void initSchema() {
-    Flyway.configure()
-        .dataSource("jdbc:sqlite:" + tempDir.resolve("editor.db").toAbsolutePath(), "", "")
-        .locations("classpath:db/migration/sqlite/editor")
-        .load()
-        .migrate();
-
-    Flyway.configure()
-        .dataSource("jdbc:sqlite:" + tempDir.resolve("tm.db").toAbsolutePath(), "", "")
-        .locations("classpath:db/migration/sqlite/tm")
-        .load()
-        .migrate();
-  }
+  @TempDir
+  @SuppressWarnings("NullAway.Init")
+  static Path tempDir;
 
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
@@ -49,7 +33,6 @@ class SqliteOptimisticLockingTest {
     registry.add(
         "catnib.datasource.contexts.tm-service.url",
         () -> "jdbc:sqlite:" + tempDir.resolve("tm.db"));
-    registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
   }
 
   @Autowired ProjectRepository repository;
