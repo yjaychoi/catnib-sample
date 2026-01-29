@@ -1,35 +1,216 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-01-18
+**Last Updated:** 2026-01-29
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
 
-## 📊 Current State Summary
+## 📊 Summary Table
 
-The Phase 0 proof-of-concept **successfully validates all core architectural assumptions**:
+| Category | Count | Priority |
+|----------|-------|----------|
+| High Priority | 9 | 🔴 |
+| Medium Priority | 13 | 🟠 |
+| Minor (Nitpicks) | 8 | 🟢 |
+| **Total Open** | **30** | — |
 
-| Validation Goal | Status | Key Evidence |
-|-----------------|--------|--------------|
-| Dual-database (SQLite/PostgreSQL) | ✅ | JPA repositories + JdbcTemplate work on both |
-| Per-service storage | ✅ | Separate Flyway migration streams, dual EMF in desktop |
-| Profile-based EventBus abstraction | ✅ | `InMemoryEventBus` / `KafkaEventBus` via `@Conditional` |
-| gRPC inter-service communication | ✅ | In-Process (desktop) & Network (SaaS) |
-| Dual frontend deployment | ✅ | Vite + Electron with profile-based Orval generation |
-| Offset-based pagination | ✅ | `PageOf<T>` with total count for virtualized tables |
-| Multi-mode search (Substring/Regex) | ✅ | `SearchMode` enum with DB-specific implementations |
-| BCP 47 language validation | ✅ | `@Bcp47LanguageCode` constraint annotation |
-| Bulk-first CRUD APIs | ✅ | TranslationUnit create/update/delete in batches |
-| Transaction manager resolution | ✅ | `DesktopTransactionAttributeSourceConfig` for multi-PU |
-| JSpecify null-safety | ✅ | NullAway compile-time enforcement |
+---
 
-All core objectives of Phase 0 have been met. The issues below are refinements and technical debt to address before or during Phase 1.
+## 🔴 High-Priority Issues
+
+### 1. **Background Jobs and Event Handlers Lack Tenant Context Propagation**
+
+**Location:** Kafka/EventBus consumers, JobRunr scheduled jobs
+
+**Issue:** RLS is fail-closed when `TenantContext` is missing. Any event handler or JobRunr job that
+touches tenant-owned tables without setting a tenant will fail at query time. This is correct for
+security but can break background processing workflows.
+
+**Impact:**
+
+- Event handlers may error on first DB access (fail-closed) if they don’t establish tenant context.
+- Scheduled jobs that need to operate across all tenants (e.g., “delete stale resources”) need a
+  safe multi-tenant strategy, not a single global query.
+
+**Fix:**
+
+1. **Introduce explicit tenant scoping helpers** for background work:
+   - `TenantContextRunner.run(tenantId, runnable)`
+   - `TenantContextSupplier.withTenant(tenantId, supplier)`
+2. **Kafka/EventBus handlers**:
+   - If event payload includes `tenant_id` (e.g., `ResourcePermissionsChangedEvent`), set
+     `TenantContext` before DB access.
+   - If an event **requires** DB access but doesn’t include `tenant_id`, add it to the event schema.
+3. **JobRunr scheduled jobs**:
+   - Create two job types:
+     - **TenantScopedJob** — requires `tenant_id`, sets context before DB access.
+     - **SystemJob** — enumerates all tenants, then runs per-tenant operations with
+       `TenantContext` set.
+   - Example strategy for “delete stale resources across all tenants”:
+     1. Query tenant IDs using a safe system registry (non-tenant table or admin service).
+     2. Iterate tenants and execute per-tenant cleanup inside `TenantContextRunner`.
+
+**Goal:** Preserve RLS safety while keeping background processing reliable.
+
+---
+
+### 2. **SecurityTenantResolver Default Tenant Fallback Masks Missing Context**
+
+**Location:** `common-infrastructure/jpa/SecurityTenantResolver.java`
+
+**Issue:** When no `SecurityContext` and no `TenantContext` is present, the resolver returns
+`TenantIds.DEFAULT_TENANT`. This is correct for schema validation, but in non-HTTP background
+code it can silently route JPA operations to the default tenant instead of failing closed.
+
+**Impact:**
+
+- Background jobs or internal service code can read/write the default tenant unintentionally.
+- Missing tenant context is not surfaced early, making bugs harder to detect.
+
+**Fix:**
+
+1. Restrict DEFAULT_TENANT fallback to schema validation only (explicit guard).
+2. For non-validation paths, throw an error if neither `SecurityContext` nor `TenantContext` is set.
+3. Add a test to ensure background JPA usage without context fails fast (not default tenant).
+
+---
+
+### 3. **RLS Coverage Tests Ignore Child Tables Without tenant_id**
+
+**Location:** RLS policy migrations (e.g. `translation_memory_target_langs`, `translation_unit_variants`),
+`EditorServiceRlsTest`, `TmServiceRlsTest`
+
+**Issue:** The automated RLS verification only checks tables that have a `tenant_id` column. Tables
+that **inherit tenant isolation via parent joins** (ElementCollections / join tables) can miss RLS
+policies without failing tests.
+
+**Impact:**
+- A missing policy on a child table can leak cross-tenant data even when parent tables are protected.
+- New join tables added in future services can silently skip RLS coverage.
+
+**Fix:**
+1. Add explicit per-service allowlists of tenant-scoped tables without `tenant_id`.
+2. Extend RLS tests to verify `relrowsecurity` + `app_user` policy exists for each allowlisted table.
+3. Document the requirement in AGENTS.md for any new non-tenant_id table.
+
+---
+
+### 4. **No Shared gRPC Tenant Context Interceptor**
+
+**Location:** gRPC handlers (tm-service), common gRPC infrastructure
+
+**Issue:** There is no reusable gRPC server interceptor that sets `SecurityContext` and
+`TenantContext` from request metadata. Current gRPC handlers that touch the database must remember
+to set context manually.
+
+**Impact:**
+- Easy to forget tenant setup in new gRPC handlers.
+- Background gRPC calls can fail-closed or (with fallback behavior) route to the wrong tenant.
+
+**Fix:**
+1. Add a gRPC `ServerInterceptor` that extracts `tenant_id`/`user_id` metadata and sets both
+   `SecurityContext` + `TenantContext` for the request lifetime.
+2. Require all gRPC handlers to run behind this interceptor.
+3. Add tests that assert tenant context is available inside gRPC handlers.
+
+---
+
+### 5. **RlsTenantDataSource Allows Connections Without TenantContext**
+
+**Location:** `common-infrastructure/rls/RlsTenantDataSource.java`
+
+**Issue:** `getConnection()` calls `TenantContext.get()` (nullable) and allows connections to be
+checked out without setting `app.tenant_id`. This is necessary for Flyway and some startup health
+checks, but it also allows *runtime* JDBC access to succeed without a tenant context.
+
+**Impact:**
+- RLS-protected tables fail closed (good), but **non‑RLS tables** or accidentally unprotected tables
+  can be accessed without a tenant context.
+- Missing tenant context can go unnoticed, making bugs harder to detect.
+
+**Fix:**
+1. Fail fast when `TenantContext` is missing **except** for explicit allowlisted operations
+   (Flyway, health checks, schema validation).
+2. Provide a dedicated “system” DataSource for non-tenant operations instead of bypassing in the
+   main DataSource.
+
+---
+
+### 6. **SecurityAuditorAware Default User Masks Missing Authentication**
+
+**Location:** `common-infrastructure/jpa/SecurityAuditorAware.java`
+
+**Issue:** When no authenticated user is present, auditing uses `UserIds.DEFAULT_USER`. This is
+acceptable for seeding, but it also applies to **runtime background work**, masking missing auth
+and polluting audit trails.
+
+**Impact:**
+- Background jobs may write data attributed to DEFAULT_USER, making audit logs misleading.
+- Missing authentication becomes a silent error instead of a clear failure.
+
+**Fix:**
+1. Restrict DEFAULT_USER fallback to explicit initialization paths.
+2. Require explicit system user context for background jobs.
+3. Add a test to ensure runtime operations without auth fail or require explicit system context.
+
+---
+
+### 7. **RLS Helper Function Grants EXECUTE to PUBLIC**
+
+**Location:** `V8__rls_helper_function.sql` (editor), `V10__rls_helper_function.sql` (tm)
+
+**Issue:** The helper function `app.current_tenant_uuid()` is granted to `PUBLIC`. While access
+still requires schema USAGE, this is broader than necessary and violates least‑privilege.
+
+**Impact:** Any role with USAGE on `app` (now or in the future) can execute tenant‑sensitive
+functions, increasing blast radius if roles are added later.
+
+**Fix:** Replace `GRANT EXECUTE ... TO PUBLIC` with explicit grants to `app_user` and `app_owner`
+only.
+
+---
+
+### 8. **RLS Tests Don’t Validate Policy Predicates**
+
+**Location:** `EditorServiceRlsTest`, `TmServiceRlsTest`, RLS migrations
+
+**Issue:** The tests only verify that an `app_user` policy exists. They do **not** validate that the
+policy `USING` / `WITH CHECK` expressions actually enforce `tenant_id = app.current_tenant_uuid()`.
+A permissive policy (e.g., `USING (true)` or missing `WITH CHECK`) would still pass.
+
+**Impact:**
+- A misconfigured policy could silently allow cross‑tenant reads or writes.
+- Tests give a false sense of coverage.
+
+**Fix:**
+1. Extend tests to assert `pg_policies.qual` and `pg_policies.with_check` contain
+   `app.current_tenant_uuid()` (or the correct parent‑join predicate).
+2. Add explicit checks for child/join tables that don’t have `tenant_id`.
+
+---
+
+### 9. **JWT Missing Required Claims Produces 500 Instead of 401/403**
+
+**Location:** `TenantContextFilter`, `SecurityAuditorAware`, `GlobalExceptionHandler`
+
+**Issue:** If a JWT is missing `tenant_id` or `user_id`, the request is still authenticated, and
+the failure occurs later in `TenantContextFilter` / `SecurityAuditorAware` as an
+`IllegalStateException`. The global handler maps this to a **500**, not an auth error.
+
+**Impact:**
+- Invalid tokens look like server errors instead of authentication failures.
+- Missing tenant claim can lead to inconsistent error behavior across REST/gRPC/WebSocket.
+
+**Fix:**
+1. Validate required claims at authentication time (custom `JwtAuthenticationConverter` or
+   `JwtAuthenticationProvider`).
+2. Map missing/invalid claims to 401/403 with a clear error code.
 
 ---
 
 ## 📋 Medium-Priority Issues
 
-### 1. **Missing Logging Configuration**
+### 10. **Missing Logging Configuration**
 
 **Issue:** No `logback-spring.xml` or custom logging configuration. All logging uses Spring Boot defaults.
 
@@ -43,8 +224,7 @@ All core objectives of Phase 0 have been met. The issues below are refinements a
 
 ---
 
-
-### 2. **No Request/Response Logging**
+### 11. **No Request/Response Logging**
 
 **Issue:** No request logging interceptor for debugging API calls during development.
 
@@ -64,7 +244,7 @@ CommonsRequestLoggingFilter logFilter() {
 
 ---
 
-### 3. **Hard-coded Credentials**
+### 12. **Hard-coded Credentials**
 
 **Location:** `application.yml` files, `docker-compose.yml`
 
@@ -79,7 +259,7 @@ CommonsRequestLoggingFilter logFilter() {
 
 ---
 
-### 4. **No CORS Configuration**
+### 13. **No CORS Configuration**
 
 **Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production SaaS deployment will need it.
 
@@ -105,22 +285,7 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 5. ~~**No Health Indicator for gRPC Connectivity**~~ ✅ **COMPLETED**
-
-**Status:** Fixed in [editor-service/TmGrpcHealthIndicator.java](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/health/TmGrpcHealthIndicator.java) and [realtime-hub/TmGrpcHealthIndicator.java](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/health/TmGrpcHealthIndicator.java)
-
-**Implementation:**
-
-- Custom `HealthIndicator` using lightweight authorization check
-- Active only in SaaS mode (`@Conditional(SaasCondition.class)`)
-- Exposes gRPC connectivity status via `/actuator/health`
-- Tests: `TmGrpcHealthIndicatorTest` in both services
-- Kubernetes readiness probes can now detect broken inter-service links
-
----
-
-
-### 6. **TranslationUnit Data Model Incompatible with Pivot Workflow**
+### 14. **TranslationUnit Data Model Incompatible with Pivot Workflow**
 
 **Location:** `tm-service/domain/tu/TranslationUnit.java`
 
@@ -141,82 +306,7 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 7. ~~**No WebSocket Connection Limits**~~ ✅ **COMPLETED**
-
-**Status:** Fixed in [realtime-hub/infrastructure/WebSocketConnectionRegistry.java](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/WebSocketConnectionRegistry.java)
-
-**Implementation:**
-
-- **Distributed Registry**: Uses `CacheStore` (Redis in SaaS, Caffeine in Desktop) to track active connections
-- **Limit**: Hardcoded to **1 connection per user** to prevent resource exhaustion
-- **Enforcement**: `WebSocketSessionEventListener` rejects new connections if user already has an active session
-- **User Feedback**: Sends STOMP ERROR frame with "Connection limit exceeded" before closing session
-- **Tests**: `WebSocketConnectionRegistryTest` verifies registration logic and cleanup
-
----
-
-### 8. ~~**No Bulk Operation Batch Size Limits**~~ ✅ **COMPLETED**
-
-**Status:** Fixed via `@MaxCollectionSize` validation annotation
-
-**Implementation:**
-
-- **New Annotation**: `@MaxCollectionSize` in `common-infrastructure` validation package
-- **Application**: Applied `@MaxCollectionSize(200)` to:
-  - `CreateTranslationUnitsCommand`
-  - `UpdateTranslationUnitsCommand`
-  - `DeleteTranslationUnitsCommand`
-- **Behavior**: Requests with >200 items are rejected with HTTP 400 `VALIDATION_ERROR`
-- **Tests**: `BulkOperationBatchSizeLimitTest` in `tm-service` verifies 199/200/201 boundary conditions
-
----
-
-### 9. ~~**No Rate Limiting or Request Throttling**~~ ✅ **COMPLETED**
-
-**Status:** Fixed via Traefik configuration in [traefik/local-dev.yml](traefik/local-dev.yml)
-
-**Implementation:**
-
-- **Middleware**: Added `rate-limit-api` and `rate-limit-websocket` middlewares
-- **Limits**:
-  - API: 100 req/s average, burst 50 (per user via `X-User-Id` header extraction)
-  - WebSocket: 10 req/s average, burst 5 (handshake throttling)
-- **Scope**: Applied to all `api` routers (`editor`, `tm`) and `realtime` router
-- **Production**: SaaS deployment uses Redis for distributed rate limiting across Traefik instances
-
----
-
-### 10. ~~**Authorization Cache Has No Active Invalidation**~~ ✅ **COMPLETED**
-
-**Status:** Fixed via `ResourcePermissionsChangedEvent` implementation
-
-**Implementation:**
-
-- New protobuf event: `ResourcePermissionsChangedEvent` in [tm_events.proto](backend/contracts/src/main/proto/tm_events.proto)
-- `DeleteTranslationMemory` use case publishes event when TMs are deleted
-- `EventBusSubscriber.handlePermissionsChanged()` subscribes to the event
-- Calls `CheckResourceAccess.invalidateAuthzCache()` to clear affected entries immediately
-- Tests: `AuthorizationCacheInvalidationTest` in realtime-hub
-
-**Result:** Authorization changes are now reflected immediately instead of waiting for 5-minute TTL expiry.
-
----
-
-
-### 11. ~~**TopicType.parse() Doesn't Validate Resource ID Format**~~ ✅ **COMPLETED**
-
-**Status:** Fixed in [realtime-hub/security/TopicType.java](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java)
-
-**Implementation:**
-
-- **UUID Validation**: `TopicType.parse()` now validates that the resource ID is a valid UUID
-- **Helper Method**: Added `isValidUuid()` helper using `UUID.fromString()`
-- **Behavior**: Invalid UUIDs (e.g. `not-a-uuid`) result in `Optional.empty()`, preventing invalid subscriptions upstream
-- **Tests**: `TopicTypeTest` verifies acceptance of valid UUIDs and rejection of invalid formats
-
----
-
-### 12. **Observability Strategy Not Yet Implemented**
+### 15. **Observability Strategy Not Yet Implemented**
 
 **Location:** All services (backend, realtime-hub, frontend)
 
@@ -275,26 +365,7 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 13. ~~**CheckResourceAccess (realtime-hub) Doesn't Distinguish gRPC Errors**~~ ✅ **COMPLETED**
-
-**Status:** Fixed via `AuthzResult` record with structured error handling
-
-**Implementation:**
-
-- New record type: `AuthzResult` with three states (ALLOWED, DENIED, ERROR) in [realtime-hub/usecase/AuthzResult.java](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/AuthzResult.java)
-- `CheckResourceAccess.canAccessResource()` returns structured result instead of boolean
-- `AuthorizationChannelInterceptor` sends appropriate STOMP ERROR frames:
-  - ALLOWED → subscription succeeds
-  - DENIED → "Access denied: {reason}" (e.g., "User not owner")
-  - ERROR → "Service temporarily unavailable" (503, timeout, UNAVAILABLE)
-- ERROR results are not cached (allows retry when backend recovers)
-- Tests: `CheckResourceAccessTest` covers all three result types
-
-**Result:** Users now see accurate error messages instead of generic "access denied" for service outages.
-
----
-
-### 14. **Desktop Secret Negotiation Adds Startup Latency**
+### 16. **Desktop Secret Negotiation Adds Startup Latency**
 
 **Location:** `desktop-bundle/config/DesktopSecretNegotiator.java`
 
@@ -313,11 +384,136 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
+### 17. **RLS Baseline Migration Hard-Codes Role Passwords Without Rotation Path**
+
+**Location:** `V0__rls_baseline.sql` (editor-service, tm-service)
+
+**Issue:** `app_owner` and `app_user` are created with hard-coded passwords in Flyway migrations.
+If roles already exist with different passwords (shared DB, password rotation), migrations do not
+reconcile, and the application config can drift from DB state.
+
+**Impact:**
+- Non-deterministic startup failures when passwords change outside migrations.
+- No safe password rotation path for production environments.
+
+**Fix:**
+1. Move role creation/passwords to infrastructure provisioning (Terraform/Ansible).
+2. Gate role creation behind a `catnib.rls.bootstrap=true` flag and **document** the one-time use.
+3. Remove hard-coded passwords from migrations after bootstrapping.
+
+---
+
+### 18. **RLS Test Parity Gaps Between Services**
+
+**Location:** `EditorServiceRlsTest`, `TmServiceRlsTest`
+
+**Issue:** The two service test suites are not symmetric. For example:
+- `EditorServiceRlsTest` verifies `app_user` has `NOBYPASSRLS`, but `TmServiceRlsTest` does not.
+- `TmServiceRlsTest` verifies FORCE RLS on all tables, while editor only checks a single table.
+
+**Impact:**
+- Future service additions may copy the weaker test pattern and miss critical RLS guarantees.
+- Inconsistent coverage makes regressions more likely.
+
+**Fix:**
+1. Standardize required RLS assertions across **all** service test classes.
+2. Add a shared test helper or abstract base to enforce parity.
+
+---
+
+### 19. **Composite Foreign Keys Required for Production RLS**
+
+**Location:** PostgreSQL schemas (`catnib_tm`, `catnib_editor`) — FK definitions
+
+**Issue:** FK checks bypass RLS. Without composite FKs on `(tenant_id, id)`, a cross‑tenant reference
+can succeed even if RLS blocks row visibility.
+
+**Impact:**
+- Referential integrity can leak information about other tenants.
+- Cross‑tenant linkage can occur via FK insert/update paths.
+
+**Fix:**
+1. Add unique constraints on `(tenant_id, id)` for parent tables.
+2. Replace single‑column FKs with composite FKs on `(tenant_id, fk_id)`.
+3. Update JPA mappings to composite joins and add indexes.
+
+---
+
+### 20. **RLS Performance Validation Not Enforced**
+
+**Location:** RLS test suite (editor-service / tm-service)
+
+**Issue:** No test asserts index usage under RLS filters. Query plans can regress silently.
+
+**Impact:**
+- RLS could introduce performance degradation without detection.
+
+**Fix:** Add a lightweight perf test using `EXPLAIN (FORMAT JSON, ANALYZE, BUFFERS)` and assert
+tenant index usage (avoid brittle string matching).
+
+---
+
+### 21. **No “JdbcTemplate Before JPA” Coverage**
+
+**Location:** RLS integration tests
+
+**Issue:** There is no dedicated test that exercises native SQL before any JPA access in the same
+request lifecycle. This is the path that depends solely on `TenantContextFilter`.
+
+**Impact:**
+- A regression in filter registration could break native SQL isolation without tests failing.
+
+**Fix:** Add an integration test where a request executes JdbcTemplate first and verify RLS isolation.
+
+---
+
+### 22. **No Connection Pool Recycling Test for Tenant Leakage**
+
+**Location:** RlsTenantDataSource + integration tests
+
+**Issue:** There is no explicit test that reuses pooled connections across different tenants and
+asserts that `app.tenant_id` is reset properly.
+
+**Impact:**
+- A regression in reset/abort logic could leak tenant context between requests.
+
+**Fix:** Add a test that:
+1. Sets tenant A and executes a query.
+2. Clears context and forces connection reuse.
+3. Sets tenant B and verifies no leakage from tenant A.
+
 ---
 
 ## 🔧 Minor Issues (Nitpicks)
 
-### 15. **Electron main.cjs Uses Fixed Timeout**
+### 23. **Postgres-Only Repository Simplification Not Applied**
+
+**Location:** PostgreSQL‑only repositories (if/when split from shared SQLite code)
+
+**Issue:** Shared repositories still include explicit `tenant_id` predicates even though RLS
+already enforces tenant isolation in SaaS mode.
+
+**Impact:** Extra parameters/boilerplate; harder to reason about repository APIs.
+
+**Fix:** When a Postgres‑only repository is introduced, remove explicit `tenant_id` filters there
+and keep them only in shared SQLite code paths.
+
+---
+
+### 24. **No Audit Logging for RLS Violations**
+
+**Location:** PostgreSQL configuration
+
+**Issue:** There is no configured audit trail for RLS policy violations or unexpected cross‑tenant
+query attempts.
+
+**Impact:** Harder to detect tenant‑isolation bugs in production.
+
+**Fix:** Consider enabling `pgaudit` (or equivalent) and log RLS violations in non‑dev environments.
+
+---
+
+### 25. **Electron main.cjs Uses Fixed Timeout**
 
 **Location:** `desktop/electron/main.cjs`
 
@@ -330,7 +526,7 @@ const timeout = parseInt(process.env.BACKEND_TIMEOUT || '30000');
 
 ---
 
-### 16. **No Electron Crash Recovery**
+### 26. **No Electron Crash Recovery**
 
 **Location:** `desktop/electron/main.cjs`
 
@@ -348,7 +544,7 @@ backendProcess.on('exit', (code) => {
 
 ---
 
-### 17. **No Application Name in Log Output**
+### 27. **No Application Name in Log Output**
 
 **Issue:** When running multiple services (SaaS mode), log output doesn't clearly identify which service is logging.
 
@@ -361,7 +557,7 @@ logging:
 
 ---
 
-### 18. **No FTS5 Index Rebuild Strategy**
+### 28. **No FTS5 Index Rebuild Strategy**
 
 **Location:** SQLite FTS5 virtual table migrations
 
@@ -378,7 +574,7 @@ Consider adding a "Maintenance" menu in desktop UI.
 
 ---
 
-### 19. **ProjectDataInitializer Creates Duplicates on Restart Edge Cases**
+### 29. **ProjectDataInitializer Creates Duplicates on Restart Edge Cases**
 
 **Location:** `editor-service/infrastructure/seed/ProjectDataInitializer.java`
 
@@ -396,7 +592,7 @@ if (repository.count() == 0) {
 
 ---
 
-### 20. **Temporary JWT in Traefik Uses Weak Signature**
+### 30. **Temporary JWT in Traefik Uses Weak Signature**
 
 **Location:** `traefik/local-dev.yml`
 
@@ -410,88 +606,3 @@ if (repository.count() == 0) {
 1. Replace middleware with ForwardAuth to authentication proxy
 2. Configure `spring.security.oauth2.resourceserver.jwt.issuer-uri` in all services
 3. Remove `inject-default-jwt` middleware entirely
-
----
-
-### 21. ~~**WebSocket Security Is Permissive in Development Mode**~~ ✅ **COMPLETED**
-
-**Status:** Fixed in [WebSocketHandshakeInterceptor.java](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java)
-
-**Changes:**
-
-- **SaaS Mode**: Now requires JWT authentication via Traefik (already configured in `traefik/local-dev.yml`)
-  - `JwtDecoder` validates JWT signature
-  - Extracts `tenant_id` and `user_id` claims from JWT
-  - Rejects connections with invalid JWT or missing claims (HTTP 403)
-- **Desktop Mode**: Uses `X-Catnib-Desktop-Auth` header (same as REST endpoints)
-- **Removed**: Permissive development mode fallback that allowed unauthenticated connections in SaaS
-- **Tests**: `WebSocketJwtAuthenticationTest` verifies JWT validation at handshake
-
-**Result:** WebSocket connections now require proper authentication in both SaaS and Desktop modes.
-
----
-
-
----
-
-## 📊 Summary Table
-
-| Category | Count | Priority |
-|----------|-------|----------|
-| Medium Priority | 10 (4 completed ✅) | 🟠 |
-| Minor (Nitpicks) | 7 | 🟢 |
-| **Total** | **17 open, 4 completed** | — |
-
-**Completed Issues:**
-
-- ✅ Issue #5: gRPC Health Indicator
-- ✅ Issue #10: Authorization Cache Active Invalidation
-- ✅ Issue #13: Distinguish gRPC Errors from Denials
-- ✅ Issue #21: WebSocket JWT Authentication
-
----
-
-## 🎯 Recommended Action Plan
-
-### Immediate (Before Phase 2)
-
-1. Add bulk operation batch size limits (Issue #8)
-2. ~~Implement authorization cache invalidation (Issue #10)~~ ✅ **COMPLETED**
-3. Add WebSocket connection limits per tenant (Issue #7)
-
-### Early Phase 2
-
-1. Implement OpenTelemetry observability strategy (Issue #12)
-   - Add logging configuration with correlation IDs (resolves Issue #1)
-   - Add authorization metrics (cache hit rate, denial rate)
-   - Add realtime hub operational metrics
-2. ~~Add gRPC Health Indicator using authz check (Issue #5)~~ ✅ **COMPLETED**
-3. Add CORS configuration for SaaS — Traefik or Spring Boot (Issue #4)
-4. Add rate limiting for SaaS deployment (Issue #9)
-5. ~~Distinguish authz errors from denials in realtime hub (Issue #13)~~ ✅ **COMPLETED**
-
-### Phase 2 Ongoing
-
-1. Replace hard-coded credentials with environment variables (Issue #3)
-2. Add request logging for dev profile (Issue #2)
-3. Plan TranslationUnit data model refactoring for pivot workflow (Issue #6)
-4. Implement dead-letter queue for important events
-5. Add resource ID validation in TopicType.parse() (Issue #11)
-
-### When Integrating Real Auth
-
-1. Replace Traefik `inject-default-jwt` with ForwardAuth (Issue #20)
-2. Configure JWT issuer-uri in all services (Issue #20)
-3. ~~Verify WebSocket auth no longer permissive (Issue #21)~~ ✅ **COMPLETED**
-
-### Nice-to-Have
-
-- Electron crash recovery (Issue #16)
-- Configurable Electron timeout (Issue #15)
-- Log pattern standardization (Issue #17)
-- FTS5 index rebuild documentation (Issue #18)
-- Idempotent data initializers (Issue #19)
-
----
-
-
