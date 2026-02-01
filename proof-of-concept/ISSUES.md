@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-01-29
+**Last Updated:** 2026-01-31
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -9,10 +9,10 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 9 | 🔴 |
-| Medium Priority | 13 | 🟠 |
+| High Priority | 10 | 🔴 |
+| Medium Priority | 15 | 🟠 |
 | Minor (Nitpicks) | 8 | 🟢 |
-| **Total Open** | **30** | — |
+| **Total Open** | **33** | — |
 
 ---
 
@@ -219,9 +219,67 @@ the failure occurs later in `TenantContextFilter` / `SecurityAuditorAware` as an
 
 ---
 
+### 10. **Browser WebSocket Auth Cannot Rely on STOMP connectHeaders**
+
+**Location:** WebSocket/STOMP auth flow, README examples, `AuthorizationChannelInterceptor`
+
+**Issue:** Browsers do not send arbitrary headers (like `Authorization`) in the WebSocket handshake.
+Using `connectHeaders` in STOMP.js does **not** make the JWT available to the handshake interceptor.
+This leads to false assumptions about handshake authentication.
+
+**Impact:**
+- Browser clients may connect without a validated identity at handshake time.
+- Auth behavior differs between browser, Node, and Electron clients.
+
+**Fix:**
+1. Pick a browser-safe auth mechanism:
+   - **Cookie-based auth** (recommended): validate JWT in handshake from HttpOnly cookie.
+   - **Query param token** (acceptable for PoC): validate in handshake interceptor, avoid logging token.
+   - **STOMP CONNECT auth**: validate `Authorization` in `ChannelInterceptor` on CONNECT and set session Principal.
+2. Update README + WebSocket docs to reflect the chosen approach.
+3. Add a browser-focused integration test for CONNECT authentication.
+
+---
+
 ## 📋 Medium-Priority Issues
 
-### 10. **Missing Logging Configuration**
+### 11. **Traefik Rate Limiting Is Instance-Local (Not Distributed)**
+
+**Location:** README (gateway/rate-limiting description), Traefik config
+
+**Issue:** Traefik's built-in rate limiting is instance-local unless backed by a shared store/plugin.
+Calling it "distributed" is misleading.
+
+**Impact:**
+- Ops may assume per-user/global limits that aren't actually enforced.
+- Multi-instance deployments can bypass expected rate limits.
+
+**Fix:**
+1. Clarify in README: Traefik rate limiting is per-instance unless explicitly distributed.
+2. If distributed limits are required, evaluate a plugin or move per-user limits into the services.
+
+---
+
+### 12. **Version/Dependency Reality Check Needed**
+
+**Location:** README stack versions, Docker image tags
+
+**Issue:** Several listed versions are aspirational or very new (Java 25, Boot 4.0.0, Postgres 18.1,
+Kafka 4.1.1, Redis 8.4.0). These must be verified against official release notes and available
+Docker image tags.
+
+**Impact:**
+- Risk of referencing non-existent or incompatible versions.
+- Confusion for contributors trying to match local environments.
+
+**Fix:**
+1. Verify each listed version against official release notes and Docker registries.
+2. Pin README to versions that are actually available and compatible.
+3. If desired, keep aspirational targets in a separate "roadmap" section.
+
+---
+
+### 13. **Missing Logging Configuration**
 
 **Issue:** No `logback-spring.xml` or custom logging configuration. All logging uses Spring Boot defaults.
 
@@ -235,7 +293,7 @@ the failure occurs later in `TenantContextFilter` / `SecurityAuditorAware` as an
 
 ---
 
-### 11. **No Request/Response Logging**
+### 14. **No Request/Response Logging**
 
 **Issue:** No request logging interceptor for debugging API calls during development.
 
@@ -255,7 +313,7 @@ CommonsRequestLoggingFilter logFilter() {
 
 ---
 
-### 12. **Hard-coded Credentials**
+### 15. **Hard-coded Credentials**
 
 **Location:** `application.yml` files, `docker-compose.yml`
 
@@ -270,7 +328,7 @@ CommonsRequestLoggingFilter logFilter() {
 
 ---
 
-### 13. **No CORS Configuration**
+### 16. **No CORS Configuration**
 
 **Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production SaaS deployment will need it.
 
@@ -296,7 +354,7 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 14. **TranslationUnit Data Model Incompatible with Pivot Workflow**
+### 17. **TranslationUnit Data Model Incompatible with Pivot Workflow**
 
 **Location:** `tm-service/domain/tu/TranslationUnit.java`
 
@@ -317,7 +375,7 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 15. **Observability Strategy Not Yet Implemented**
+### 18. **Observability Strategy Not Yet Implemented**
 
 **Location:** All services (backend, realtime-hub, frontend)
 
@@ -376,7 +434,7 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 16. **Desktop Secret Negotiation Adds Startup Latency**
+### 19. **Desktop Secret Negotiation Adds Startup Latency**
 
 **Location:** `desktop-bundle/config/DesktopSecretNegotiator.java`
 
@@ -395,7 +453,7 @@ public class CorsConfig implements WebMvcConfigurer {
 
 ---
 
-### 17. **RLS Baseline Migration Hard-Codes Role Passwords Without Rotation Path**
+### 20. **RLS Baseline Migration Hard-Codes Role Passwords Without Rotation Path**
 
 **Location:** `V0__rls_baseline.sql` (editor-service, tm-service)
 
@@ -414,7 +472,7 @@ reconcile, and the application config can drift from DB state.
 
 ---
 
-### 18. **RLS Test Parity Gaps Between Services**
+### 21. **RLS Test Parity Gaps Between Services**
 
 **Location:** `EditorServiceRlsTest`, `TmServiceRlsTest`
 
@@ -432,7 +490,7 @@ reconcile, and the application config can drift from DB state.
 
 ---
 
-### 19. **Composite Foreign Keys Required for Production RLS**
+### 22. **Composite Foreign Keys Required for Production RLS**
 
 **Location:** PostgreSQL schemas (`catnib_tm`, `catnib_editor`) — FK definitions
 
@@ -450,7 +508,7 @@ can succeed even if RLS blocks row visibility.
 
 ---
 
-### 20. **RLS Performance Validation Not Enforced**
+### 23. **RLS Performance Validation Not Enforced**
 
 **Location:** RLS test suite (editor-service / tm-service)
 
@@ -464,7 +522,7 @@ tenant index usage (avoid brittle string matching).
 
 ---
 
-### 21. **No “JdbcTemplate Before JPA” Coverage**
+### 24. **No “JdbcTemplate Before JPA” Coverage**
 
 **Location:** RLS integration tests
 
@@ -478,7 +536,7 @@ request lifecycle. This is the path that depends solely on `TenantContextFilter`
 
 ---
 
-### 22. **No Connection Pool Recycling Test for Tenant Leakage**
+### 25. **No Connection Pool Recycling Test for Tenant Leakage**
 
 **Location:** RlsTenantDataSource + integration tests
 
@@ -497,7 +555,7 @@ asserts that `app.tenant_id` is reset properly.
 
 ## 🔧 Minor Issues (Nitpicks)
 
-### 23. **Postgres-Only Repository Simplification Not Applied**
+### 26. **Postgres-Only Repository Simplification Not Applied**
 
 **Location:** PostgreSQL‑only repositories (if/when split from shared SQLite code)
 
@@ -511,7 +569,7 @@ and keep them only in shared SQLite code paths.
 
 ---
 
-### 24. **No Audit Logging for RLS Violations**
+### 27. **No Audit Logging for RLS Violations**
 
 **Location:** PostgreSQL configuration
 
@@ -524,7 +582,7 @@ query attempts.
 
 ---
 
-### 25. **Electron main.cjs Uses Fixed Timeout**
+### 28. **Electron main.cjs Uses Fixed Timeout**
 
 **Location:** `desktop/electron/main.cjs`
 
@@ -537,7 +595,7 @@ const timeout = parseInt(process.env.BACKEND_TIMEOUT || '30000');
 
 ---
 
-### 26. **No Electron Crash Recovery**
+### 29. **No Electron Crash Recovery**
 
 **Location:** `desktop/electron/main.cjs`
 
@@ -555,7 +613,7 @@ backendProcess.on('exit', (code) => {
 
 ---
 
-### 27. **No Application Name in Log Output**
+### 30. **No Application Name in Log Output**
 
 **Issue:** When running multiple services (SaaS mode), log output doesn't clearly identify which service is logging.
 
@@ -568,7 +626,7 @@ logging:
 
 ---
 
-### 28. **No FTS5 Index Rebuild Strategy**
+### 31. **No FTS5 Index Rebuild Strategy**
 
 **Location:** SQLite FTS5 virtual table migrations
 
@@ -585,7 +643,7 @@ Consider adding a "Maintenance" menu in desktop UI.
 
 ---
 
-### 29. **ProjectDataInitializer Creates Duplicates on Restart Edge Cases**
+### 32. **ProjectDataInitializer Creates Duplicates on Restart Edge Cases**
 
 **Location:** `editor-service/infrastructure/seed/ProjectDataInitializer.java`
 
@@ -603,7 +661,7 @@ if (repository.count() == 0) {
 
 ---
 
-### 30. **Temporary JWT in Traefik Uses Weak Signature**
+### 33. **Temporary JWT in Traefik Uses Weak Signature**
 
 **Location:** `traefik/local-dev.yml`
 
