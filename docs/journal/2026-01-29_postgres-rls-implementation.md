@@ -96,8 +96,8 @@ spring:
 
 These changes were required once RLS switched runtime DB access from a superuser to `app_user`.
 
-- **WebMvcConfig.java**: Restores LVT-based parameter name discovery (no `-parameters` flag),
-  preventing Spring 7 handler resolution failures after classpath changes.
+- **Java compiler `-parameters` flag**: Ensures reflection-based parameter name discovery for MVC
+  and OpenAPI generation (replaces the earlier LVT-based `WebMvcConfig` workaround).
 - **JpaConfig.java**: Forces `hibernate.hbm2ddl.auto=validate` when `spring.jpa.hibernate.ddl-auto=validate`,
   preventing unintended DDL at startup under non-owner roles.
 - **Test config isolation**: `application-saas.yml` is now gated by `spring.config.activate.on-profile: test`,
@@ -251,7 +251,7 @@ Test coverage includes:
 - ✅ `RlsTenantDataSource` set/reset behavior (`RlsTenantDataSourceTest`)
 - ✅ TenantContextFilter wiring (`TenantContextFilterTest`)
 - ✅ DDL validate enforcement (`JpaConfigTest`)
-- ✅ MVC parameter name discovery without `-parameters` (`WebMvcConfigTest`)
+- ✅ MVC/OpenAPI parameter name discovery via `-parameters` compiler flag
 - ✅ Test config isolation (`TestConfigIsolationTest`)
 
 ## Documentation Updates

@@ -82,6 +82,7 @@ subprojects {
 
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
+        options.compilerArgs.add('-parameters')
         options.errorprone {
             // Exclude generated code (gRPC stubs, MapStruct, etc.)
             excludedPaths = '.*/build/generated/.*'

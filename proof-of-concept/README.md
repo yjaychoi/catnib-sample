@@ -955,7 +955,6 @@ Multi-tenancy tests verify tenant isolation:
 - `RlsTenantDataSourceTest.java` (common-infrastructure - session variable set/reset)
 - `TenantContextFilterTest.java` (common-infrastructure - auth → TenantContext wiring)
 - `JpaConfigTest.java` (common-infrastructure - ddl-auto validate enforcement)
-- `WebMvcConfigTest.java` (common-infrastructure - parameter name discovery without `-parameters`)
 - `TestConfigIsolationTest.java` (tm-service - test config gating)
 - `EditorServiceRlsTest.java` / `TmServiceRlsTest.java` also verify that **all tenant_id tables**
   have RLS enabled with an `app_user` policy
