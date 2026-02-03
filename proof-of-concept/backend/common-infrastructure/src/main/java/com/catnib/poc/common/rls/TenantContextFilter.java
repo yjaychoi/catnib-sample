@@ -1,19 +1,17 @@
 package com.catnib.poc.common.rls;
 
-import com.catnib.poc.common.security.DesktopAuthentication;
+import com.catnib.poc.common.security.PrincipalIdsExtractor;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -51,7 +49,12 @@ public class TenantContextFilter extends OncePerRequestFilter {
       if (auth != null
           && auth.isAuthenticated()
           && !(auth instanceof AnonymousAuthenticationToken)) {
-        UUID tenantId = extractTenantId(auth);
+        UUID tenantId = PrincipalIdsExtractor.tenantId(auth);
+        if (tenantId == null) {
+          throw new IllegalStateException(
+              "Authenticated but missing tenant_id. JWT must include tenant_id claim; "
+                  + "DesktopAuthentication must provide tenantId.");
+        }
         TenantContext.set(tenantId);
         log.trace("Set TenantContext to {} for request {}", tenantId, request.getRequestURI());
       } else {
@@ -65,24 +68,5 @@ public class TenantContextFilter extends OncePerRequestFilter {
       TenantContext.clear();
       log.trace("Cleared TenantContext after request");
     }
-  }
-
-  private UUID extractTenantId(Authentication auth) {
-    // Desktop mode
-    if (auth instanceof DesktopAuthentication desktopAuth) {
-      return desktopAuth.getTenantId();
-    }
-
-    // JWT/SaaS mode
-    if (auth.getPrincipal() instanceof Jwt jwt) {
-      @Nullable String tenantId = jwt.getClaimAsString("tenant_id");
-      if (tenantId != null) {
-        return UUID.fromString(tenantId);
-      }
-      throw new IllegalStateException("JWT missing required 'tenant_id' claim");
-    }
-
-    throw new IllegalStateException(
-        "Unsupported authentication type: " + auth.getClass().getName());
   }
 }

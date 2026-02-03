@@ -1,13 +1,15 @@
 package com.catnib.poc.common.security;
 
+import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 /**
  * Authentication token for desktop mode that represents the implicit local user.
@@ -29,7 +31,7 @@ public class DesktopAuthentication implements Authentication {
 
   @Override
   public Collection<? extends GrantedAuthority> getAuthorities() {
-    return Collections.emptyList();
+    return List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER));
   }
 
   @Override

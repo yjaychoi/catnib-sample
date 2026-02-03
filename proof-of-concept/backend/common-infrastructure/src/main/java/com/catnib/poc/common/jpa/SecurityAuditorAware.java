@@ -1,14 +1,12 @@
 package com.catnib.poc.common.jpa;
 
-import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.security.DesktopAuthentication;
+import com.catnib.poc.common.security.PrincipalIdsExtractor;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,10 +18,6 @@ import org.springframework.stereotype.Component;
  *   <li>JWT claims (SaaS mode) - uses "user_id" claim
  *   <li>{@link DesktopAuthentication} (Desktop mode) - uses default user
  * </ul>
- *
- * <p><strong>Data Initialization:</strong> During context startup (seeding, migrations), returns
- * {@link UserIds#DEFAULT_USER}. This is safe since initialization data doesn't require real user
- * attribution.
  *
  * <p><strong>Runtime Operations:</strong> For actual user-initiated operations with auth context,
  * extracts user from security context. Use {@link #getAuthenticatedUser()} for operations that
@@ -43,11 +37,15 @@ public class SecurityAuditorAware implements AuditorAware<UUID> {
   public Optional<UUID> getCurrentAuditor() {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
-      // During data initialization, anonymous requests, or connection pool setup,
-      // return default user - this is safe as these don't need real user attribution
-      return Optional.of(UserIds.DEFAULT_USER);
+      throw new IllegalStateException(
+          "No authenticated user for auditing. For background operations, use "
+              + "PrincipalContext.withPrincipal() or withSystemUserForTenant().");
     }
-    return Optional.of(extractUserId(auth));
+    UUID userId = PrincipalIdsExtractor.userId(auth);
+    if (userId == null) {
+      throw new IllegalStateException("Authenticated but missing user_id");
+    }
+    return Optional.of(userId);
   }
 
   /**
@@ -64,29 +62,10 @@ public class SecurityAuditorAware implements AuditorAware<UUID> {
               + "All operations require authentication. "
               + "For tests, set up SecurityContext with @WithMockUser or SecurityContextHolder.");
     }
-    return extractUserId(auth);
-  }
-
-  private UUID extractUserId(Authentication auth) {
-    // Handle desktop mode authentication
-    if (auth instanceof DesktopAuthentication desktopAuth) {
-      return desktopAuth.getUserId();
+    UUID userId = PrincipalIdsExtractor.userId(auth);
+    if (userId == null) {
+      throw new IllegalStateException("Authenticated but missing user_id");
     }
-
-    // Handle JWT authentication (SaaS mode)
-    if (auth.getPrincipal() instanceof Jwt jwt) {
-      String userId = jwt.getClaimAsString("user_id");
-      if (userId != null) {
-        try {
-          return UUID.fromString(userId);
-        } catch (IllegalArgumentException e) {
-          throw new IllegalStateException("Invalid user_id claim in JWT: " + userId, e);
-        }
-      }
-      throw new IllegalStateException("JWT missing required 'user_id' claim");
-    }
-
-    throw new IllegalStateException(
-        "Unsupported authentication type: " + auth.getClass().getSimpleName());
+    return userId;
   }
 }

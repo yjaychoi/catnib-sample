@@ -9,11 +9,13 @@ import static org.mockito.Mockito.when;
 import com.catnib.poc.common.cache.CacheStore;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
 import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.security.DefaultPrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,13 +34,14 @@ class CheckResourceAccessTest {
 
   private CheckResourceAccess checkResourceAccess;
 
-  private static final String TENANT_ID = "tenant-123";
-  private static final String USER_ID = "user-456";
+  private static final String TENANT_ID = UUID.randomUUID().toString();
+  private static final String USER_ID = UUID.randomUUID().toString();
   private static final String RESOURCE_ID = "resource-789";
 
   @BeforeEach
   void setUp() {
-    checkResourceAccess = new CheckResourceAccess(authorizationCheck, cacheStore);
+    checkResourceAccess =
+        new CheckResourceAccess(authorizationCheck, cacheStore, new DefaultPrincipalContext());
   }
 
   @Test
@@ -282,7 +285,8 @@ class CheckResourceAccessTest {
   @Test
   void shouldWorkWithoutCacheStore() {
     // Given
-    CheckResourceAccess noCacheInstance = new CheckResourceAccess(authorizationCheck, null);
+    CheckResourceAccess noCacheInstance =
+        new CheckResourceAccess(authorizationCheck, null, new DefaultPrincipalContext());
     AccessResponse response = AccessResponse.newBuilder().setAllowed(true).build();
     when(authorizationCheck.apply(any())).thenReturn(response);
 

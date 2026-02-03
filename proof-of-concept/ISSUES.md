@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-01-31
+**Last Updated:** 2026-02-02
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -10,9 +10,9 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 10 | 🔴 |
-| Medium Priority | 15 | 🟠 |
+| Medium Priority | 14 | 🟠 |
 | Minor (Nitpicks) | 8 | 🟢 |
-| **Total Open** | **33** | — |
+| **Total Open** | **32** | — |
 
 ---
 
@@ -20,69 +20,23 @@
 
 ### 1. **Background Jobs and Event Handlers Lack Tenant Context Propagation**
 
-**Location:** Kafka/EventBus consumers, JobRunr scheduled jobs
+**Status:** ✅ Resolved (events) / ✅ JobRunr-compatible
 
-**Issue:** RLS is fail-closed when `TenantContext` is missing. Any event handler or JobRunr job that
-touches tenant-owned tables without setting a tenant will fail at query time. This is correct for
-security but can break background processing workflows.
+**Solution:** Added `tenant_id` to `TranslationUnitCreatedEvent`. Created `TenantAwareEventHandler`
+wrapper.
 
-**Impact:**
-
-- Event handlers may error on first DB access (fail-closed) if they don’t establish tenant context.
-- Scheduled jobs that need to operate across all tenants (e.g., “delete stale resources”) need a
-  safe multi-tenant strategy, not a single global query.
-
-**Fix (minimal-debugging path using PrincipalContext):**
-
-1. **Add a shared `PrincipalContext` interface** (common-infrastructure) that exposes:
-   - `UUID tenantId()` and `UUID userId()`
-   - `void withTenant(UUID tenantId, Runnable)` / `Supplier<T> withTenant(...)`
-   - A safe “no tenant” mode for system jobs (explicit and opt-in)
-2. **Provide two implementations**:
-   - **SaaS**: reads `tenant_id` / `user_id` from `SecurityContextHolder` (JWT claims)
-   - **Desktop**: returns fixed `TenantIds.DEFAULT_TENANT` / `UserIds.DEFAULT_USER`
-3. **Wire entry points to use PrincipalContext (actionable, low-risk changes):**
-   - **HTTP**: `TenantContextFilter` remains the primary source; `PrincipalContext` delegates to it.
-   - **gRPC**: update `CheckResourceAccess` to call `PrincipalContext.withTenant(...)` instead of
-     manually setting `SecurityContext` + `TenantContext`.
-   - **Kafka/EventBus**: create a small wrapper `EventHandlerWithTenant` that takes `tenant_id`
-     from event payload and executes handler via `PrincipalContext.withTenant(...)`.
-   - **JobRunr**: introduce two job types:
-     - **TenantScopedJob** (requires tenant_id; runs via `PrincipalContext.withTenant(...)`)
-     - **SystemJob** (enumerates tenants from a system registry and runs per-tenant)
-4. **Schema/event updates**:
-   - If a handler touches tenant tables, **events must carry `tenant_id`**.
-   - If an event lacks it today, add it to the protobuf schema and migrate producers.
-5. **Tests to lock this down**:
-   - Integration test that Kafka handler fails closed without tenant_id
-   - Integration test that `PrincipalContext.withTenant(...)` sets RLS context before JDBC
-   - JobRunr test for per-tenant iteration (ensures no cross-tenant leakage)
-6. **Compatibility requirement**:
-   - Ensure the design matches the internal evaluation:
-     `docs-internal/journal/2026-01-29_users-tenants-accounts-evaluation.md`
-
-**Goal:** Preserve RLS safety while keeping background processing reliable.
+**JobRunr compatibility:** define job payloads that store `tenant_id` + `user_id` at enqueue time
+and wrap execution with `PrincipalContext.withPrincipal(...)` (system jobs iterate tenants via
+`TenantDirectoryClient`).
 
 ---
 
 ### 2. **SecurityTenantResolver Default Tenant Fallback Masks Missing Context**
 
-**Location:** `common-infrastructure/jpa/SecurityTenantResolver.java`
+**Status:** ✅ Resolved
 
-**Issue:** When no `SecurityContext` and no `TenantContext` is present, the resolver returns
-`TenantIds.DEFAULT_TENANT`. This is correct for schema validation, but in non-HTTP background
-code it can silently route JPA operations to the default tenant instead of failing closed.
-
-**Impact:**
-
-- Background jobs or internal service code can read/write the default tenant unintentionally.
-- Missing tenant context is not surfaced early, making bugs harder to detect.
-
-**Fix:**
-
-1. Restrict DEFAULT_TENANT fallback to schema validation only (explicit guard).
-2. For non-validation paths, throw an error if neither `SecurityContext` nor `TenantContext` is set.
-3. Add a test to ensure background JPA usage without context fails fast (not default tenant).
+**Solution:** `SecurityTenantResolver` only returns UNKNOWN during schema validation (no real data
+access). `SecurityAuditorAware` throws at runtime.
 
 ---
 
@@ -108,61 +62,28 @@ policies without failing tests.
 
 ### 4. **No Shared gRPC Tenant Context Interceptor**
 
-**Location:** gRPC handlers (tm-service), common gRPC infrastructure
+**Status:** ✅ Resolved
 
-**Issue:** There is no reusable gRPC server interceptor that sets `SecurityContext` and
-`TenantContext` from request metadata. Current gRPC handlers that touch the database must remember
-to set context manually.
-
-**Impact:**
-- Easy to forget tenant setup in new gRPC handlers.
-- Background gRPC calls can fail-closed or (with fallback behavior) route to the wrong tenant.
-
-**Fix:**
-1. Add a gRPC `ServerInterceptor` that extracts `tenant_id`/`user_id` metadata and sets both
-   `SecurityContext` + `TenantContext` for the request lifetime.
-2. Require all gRPC handlers to run behind this interceptor.
-3. Add tests that assert tenant context is available inside gRPC handlers.
+**Solution:** Added `TenantPropagatingClientInterceptor` and
+`TenantContextServerInterceptor`.
 
 ---
 
 ### 5. **RlsTenantDataSource Allows Connections Without TenantContext**
 
-**Location:** `common-infrastructure/rls/RlsTenantDataSource.java`
+**Status:** ✅ Resolved
 
-**Issue:** `getConnection()` calls `TenantContext.get()` (nullable) and allows connections to be
-checked out without setting `app.tenant_id`. This is necessary for Flyway and some startup health
-checks, but it also allows *runtime* JDBC access to succeed without a tenant context.
-
-**Impact:**
-- RLS-protected tables fail closed (good), but **non‑RLS tables** or accidentally unprotected tables
-  can be accessed without a tenant context.
-- Missing tenant context can go unnoticed, making bugs harder to detect.
-
-**Fix:**
-1. Fail fast when `TenantContext` is missing **except** for explicit allowlisted operations
-   (Flyway, health checks, schema validation).
-2. Provide a dedicated “system” DataSource for non-tenant operations instead of bypassing in the
-   main DataSource.
+**Solution:** `RlsTenantDataSource` now fails fast when `TenantContext` is missing at runtime,
+with an explicit allowlist for EMF validation (validate-only) and an opt-in debug escape hatch.
 
 ---
 
 ### 6. **SecurityAuditorAware Default User Masks Missing Authentication**
 
-**Location:** `common-infrastructure/jpa/SecurityAuditorAware.java`
+**Status:** ✅ Resolved
 
-**Issue:** When no authenticated user is present, auditing uses `UserIds.DEFAULT_USER`. This is
-acceptable for seeding, but it also applies to **runtime background work**, masking missing auth
-and polluting audit trails.
-
-**Impact:**
-- Background jobs may write data attributed to DEFAULT_USER, making audit logs misleading.
-- Missing authentication becomes a silent error instead of a clear failure.
-
-**Fix:**
-1. Restrict DEFAULT_USER fallback to explicit initialization paths.
-2. Require explicit system user context for background jobs.
-3. Add a test to ensure runtime operations without auth fail or require explicit system context.
+**Solution:** `SecurityAuditorAware` throws without auth. Seeders use
+`withSystemUserForTenant()` with explicit `SYSTEM_USER`.
 
 ---
 
@@ -231,6 +152,15 @@ This leads to false assumptions about handshake authentication.
 - Browser clients may connect without a validated identity at handshake time.
 - Auth behavior differs between browser, Node, and Electron clients.
 
+**Current behavior (local dev):**
+- **Desktop mode:** `DesktopSecurityFilter` is permissive by default (no secret negotiation), so
+  WebSocket handshakes succeed and a `DesktopAuthentication` is set.
+- **SaaS mode via Traefik:** the `inject-default-jwt` middleware adds an `Authorization` header to
+  the WebSocket handshake, so the handshake interceptor sees a JWT even though browsers can’t
+  send custom headers themselves.
+- **Takeaway:** subscriptions working in local dev does **not** validate browser-safe auth for
+  production; it’s the dev wiring that supplies identity.
+
 **Fix:**
 1. Pick a browser-safe auth mechanism:
    - **Cookie-based auth** (recommended): validate JWT in handshake from HttpOnly cookie.
@@ -257,25 +187,6 @@ Calling it "distributed" is misleading.
 **Fix:**
 1. Clarify in README: Traefik rate limiting is per-instance unless explicitly distributed.
 2. If distributed limits are required, evaluate a plugin or move per-user limits into the services.
-
----
-
-### 12. **Version/Dependency Reality Check Needed**
-
-**Location:** README stack versions, Docker image tags
-
-**Issue:** Several listed versions are aspirational or very new (Java 25, Boot 4.0.0, Postgres 18.1,
-Kafka 4.1.1, Redis 8.4.0). These must be verified against official release notes and available
-Docker image tags.
-
-**Impact:**
-- Risk of referencing non-existent or incompatible versions.
-- Confusion for contributors trying to match local environments.
-
-**Fix:**
-1. Verify each listed version against official release notes and Docker registries.
-2. Pin README to versions that are actually available and compatible.
-3. If desired, keep aspirational targets in a separate "roadmap" section.
 
 ---
 

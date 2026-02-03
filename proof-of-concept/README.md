@@ -746,6 +746,7 @@ message TranslationUnitCreatedEvent {
   string source_lang = 3;
   string source_seg = 4;
   repeated Variant variants = 5;
+  string tenant_id = 6;  // Tenant owning the TU
 }
 
 // Cache invalidation event for authorization changes
@@ -836,7 +837,10 @@ Note: Use `@SuppressWarnings("NullAway.Init")` on constructors since Hibernate (
 
 **SecurityTenantResolver**
 
-The `SecurityTenantResolver` component provides the current tenant to Hibernate by extracting from `SecurityContextHolder`:
+The `SecurityTenantResolver` component provides the current tenant to Hibernate by extracting from
+`SecurityContextHolder`. It fails closed at runtime and only returns `TenantIds.UNKNOWN` during
+schema validation. Non-HTTP entry points must set context via `PrincipalContext` or gRPC/event
+interceptors (see [AGENTS.md](../AGENTS.md#principalcontext-pattern)).
 
 ```java
 @Component
@@ -849,30 +853,26 @@ public class SecurityTenantResolver
 
     // 1. Try to get from SecurityContext (Primary Source)
     if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
-      UUID tenantId = extractTenantId(auth);
-      TenantContext.set(tenantId); // Sync to RLS context
+      UUID tenantId = PrincipalIdsExtractor.tenantId(auth);
+      if (tenantId == null) {
+        throw new IllegalStateException("Authenticated but missing tenant_id");
+      }
       return tenantId;
     }
 
-    // 2. Fallback: Check if TenantContext is already set (e.g. by internal service/gRPC)
+    // 2. Fallback: TenantContext already set (internal service/gRPC)
     UUID existingContext = TenantContext.get();
     if (existingContext != null) {
       return existingContext;
     }
 
-    // 3. Final Fallback: Default tenant (for schema validation/startup)
-    return TenantIds.DEFAULT_TENANT;
-  }
+    // 3. Schema validation ONLY
+    if (isEmfValidationPhase()) {
+      return TenantIds.UNKNOWN;
+    }
 
-  private UUID extractTenantId(Authentication auth) {
-    if (auth instanceof DesktopAuthentication desktopAuth) {
-      return desktopAuth.getTenantId();  // DEFAULT_TENANT
-    }
-    if (auth.getPrincipal() instanceof Jwt jwt) {
-      String tenantId = jwt.getClaimAsString("tenant_id");
-      return UUID.fromString(tenantId);
-    }
-    throw new IllegalStateException("Unsupported authentication type");
+    // 4. Runtime without context: fail-closed
+    throw new IllegalStateException("No tenant context at runtime");
   }
 }
 ```
@@ -880,7 +880,8 @@ public class SecurityTenantResolver
 **Usage Pattern**
 
 ```java
-// NO manual tenant setup needed - security context is set by filters
+// HTTP/gRPC contexts set SecurityContext/TenantContext via filters/interceptors
+// Non-HTTP flows must use PrincipalContext.withPrincipal(...)
 
 // SaaS mode: JwtSecurityConfig extracts tenant from JWT claims
 // Desktop mode: DesktopSecurityFilter sets DesktopAuthentication
@@ -908,14 +909,13 @@ Project saved = repository.save(new Project(...));  // tenant_id auto-set from S
 > **Important**: `JdbcTemplate` bypasses Hibernate’s `@TenantId` filters.
 >
 > - **SaaS/PostgreSQL (with RLS)**: native SQL is tenant-filtered **by the database** *only when*
->   `TenantContext` is set for the thread. If `TenantContext` is missing, queries against
->   RLS-protected tables fail closed with `app.current_tenant_uuid()` errors (no data leak, but a
->   runtime failure).
+>   `TenantContext` is set for the thread. If `TenantContext` is missing, the RLS DataSource fails
+>   fast before checkout (no data leak, but a runtime failure).
 > - **Desktop/SQLite** or **non-web execution contexts**: you **must** add explicit
 >   `AND tenant_id = ?` clauses because there is no RLS.
 >
-> See [AGENTS.md](../AGENTS.md#multi-tenancy-with-hibernate-tenantid) for examples and guidance on
-> setting `TenantContext` for non-HTTP flows.
+> See [AGENTS.md](../AGENTS.md#principalcontext-pattern) for examples and guidance on
+> setting context for non-HTTP flows.
 
 **Manual Configuration Warning**
 
@@ -1940,14 +1940,16 @@ The extension is loaded via SQLite's `load_extension()` function in the connecti
 
 #### In-Memory Event Bus
 
-The `InMemoryEventBus` is activated by `@Conditional(DesktopCondition.class)` and provides synchronous event delivery:
+The `InMemoryEventBus` is activated by `@Conditional(DesktopCondition.class)` and provides
+asynchronous event delivery via a fixed thread pool. Ordering is not guaranteed and handlers may
+run concurrently.
 
 ```java
 @Service
 @Conditional(DesktopCondition.class)
 public class InMemoryEventBus implements EventBus {
     // ConcurrentHashMap + CopyOnWriteArrayList for thread-safe pub/sub
-    // Events delivered synchronously on publishing thread
+    // Events delivered asynchronously on a fixed thread pool
 }
 ```
 
@@ -2604,7 +2606,7 @@ curl http://localhost:8085/api/projects
 | Aspect | Desktop Mode | SaaS Mode |
 |--------|-------------|-----------|
 | WebSocket URL | `ws://localhost:8085/ws` | `ws://localhost:8888/realtime/ws` (via Traefik) |
-| Authentication | Shared secret (if enabled) or dev mode | **JWT (required)** - extracted from `Authorization` header |
+| Authentication | Shared secret (if enabled) or dev mode | **JWT (required)** - injected by Traefik in local dev; browser-safe delivery needed in production (see ISSUES.md #10) |
 | JWT Claims | N/A | Requires `tenant_id` and `user_id` claims |
 | Event Bus | InMemoryEventBus | Kafka |
 | Realtime Hub | Bundled in desktop-bundle | Separate service on port 8082 |
@@ -2616,6 +2618,7 @@ curl http://localhost:8085/api/projects
 {
   "type": "TRANSLATION_UNIT_CREATED",
   "timestamp": "2026-01-13T12:34:56Z",
+  "tenantId": "tenant-uuid",
   "tmId": "abc-123",
   "tuId": "def-456",
   "sourceLang": "en",
@@ -2705,6 +2708,7 @@ message TranslationUnitCreatedEvent {
   string source_lang = 3;
   string source_seg = 4;
   repeated Variant variants = 5;
+  string tenant_id = 6;  // Tenant owning the TU
 }
 
 // Event published when resource permissions change.
@@ -2978,11 +2982,8 @@ const client = new Client({
     // brokerURL: 'ws://localhost:8888/realtime/ws',  // SaaS: via Traefik
 
     connectHeaders: {
-        // Desktop mode (if secret negotiation enabled):
-        'X-Catnib-Desktop-Auth': sharedSecret,
-
-        // SaaS mode (required):
-        'Authorization': 'Bearer <jwt-token>'
+        // Desktop mode (if secret negotiation enabled and the client can send headers):
+        'X-Catnib-Desktop-Auth': sharedSecret
     },
     onConnect: () => {
         // Subscribe to TM events (requires authorization)
@@ -2998,6 +2999,10 @@ const client = new Client({
 });
 client.activate();
 ```
+
+> [!NOTE]
+> Browsers cannot send custom headers in the WebSocket handshake. In local SaaS dev, Traefik
+> injects the JWT for you; for production/browser-safe auth options see ISSUES.md #10.
 
 ---
 
@@ -3054,18 +3059,19 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 
 **Desktop mode:**
 
-- If secret negotiation is enabled (`catnib.desktop.secret-negotiation.enabled=true`), ensure frontend includes `X-Catnib-Desktop-Auth` header in STOMP `connectHeaders`
+- If secret negotiation is enabled (`catnib.desktop.secret-negotiation.enabled=true`), ensure the **WebSocket handshake** includes `X-Catnib-Desktop-Auth` (non-browser clients like Electron/wscat can set this header)
+- Browsers cannot send custom handshake headers; keep negotiation disabled for dev browser access or use a browser-safe auth mechanism
 - If disabled (default), no auth required during handshake (development mode)
 
 **SaaS mode:**
 
-- **JWT is required** - ensure `Authorization: Bearer <token>` header is included in WebSocket handshake request
+- **JWT is required** - in local dev use `ws://localhost:8888/realtime/ws` so Traefik injects the `Authorization` header
 - Verify Traefik is injecting JWT for WebSocket endpoint: Check `traefik/local-dev.yml` middleware configuration
 - Test JWT injection: `curl -I http://localhost:8888/api/projects` (should see `Authorization` header in backend logs)
+- Direct browser connections to `ws://localhost:8082/ws` will fail unless a browser-safe auth mechanism is implemented (see ISSUES.md #10)
 - **JWT must contain required claims**: `tenant_id` and `user_id`
 - **Principal claim**: `user_id` is used as the JWT principal (`sub` is not required in local dev)
 - Verify JWT signature matches the key in Traefik config (`traefik/local-dev.yml`)
-- If using browser WebSocket client, ensure JWT is extracted from cookie or localStorage and added to connection
 - **No fallback to dev mode in SaaS** - unauthenticated connections will be rejected
 
 **Common error messages:**

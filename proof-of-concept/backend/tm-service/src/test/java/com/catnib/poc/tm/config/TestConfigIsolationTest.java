@@ -22,6 +22,6 @@ class TestConfigIsolationTest {
 
     assertThat(source.getProperty("spring.config.activate.on-profile")).isEqualTo("test");
     assertThat(source.getProperty("spring.kafka.bootstrap-servers")).isEqualTo("localhost:9999");
-    assertThat(source.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("create-drop");
+    assertThat(source.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
   }
 }

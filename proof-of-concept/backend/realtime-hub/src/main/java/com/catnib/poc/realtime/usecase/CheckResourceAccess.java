@@ -2,9 +2,11 @@ package com.catnib.poc.realtime.usecase;
 
 import com.catnib.poc.common.cache.CacheStore;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
+import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -30,6 +32,7 @@ public class CheckResourceAccess {
 
   private final Function<ResourceAccessRequest, AccessResponse> authorizationCheck;
   private final @Nullable CacheStore<Boolean> authzCacheStore;
+  private final PrincipalContext principalContext;
 
   @Value("${catnib.authz.cache-ttl-seconds:300}")
   private int authzCacheTtlSeconds = 300; // 5 minutes default
@@ -43,9 +46,11 @@ public class CheckResourceAccess {
   @Autowired
   public CheckResourceAccess(
       Function<ResourceAccessRequest, AccessResponse> authorizationCheck,
-      @Autowired(required = false) CacheStore<Boolean> authzCacheStore) {
+      @Autowired(required = false) CacheStore<Boolean> authzCacheStore,
+      PrincipalContext principalContext) {
     this.authorizationCheck = authorizationCheck;
     this.authzCacheStore = authzCacheStore;
+    this.principalContext = principalContext;
     log.info(
         "Authorization cache {}",
         authzCacheStore != null ? "enabled (TTL: " + authzCacheTtlSeconds + "s)" : "disabled");
@@ -78,8 +83,14 @@ public class CheckResourceAccess {
       }
     }
 
-    // Cache miss - call authorization service
-    AuthzResult result = callAuthzService(tenantId, userId, resourceType, resourceId);
+    // Cache miss - call authorization service WITH context set
+    UUID tenantUuid = UUID.fromString(tenantId);
+    UUID userUuid = UUID.fromString(userId);
+    AuthzResult result =
+        principalContext.withPrincipal(
+            tenantUuid,
+            userUuid,
+            () -> callAuthzService(tenantId, userId, resourceType, resourceId));
 
     // Only cache successful results (ALLOWED or DENIED), not ERRORs
     if (authzCacheStore != null && !result.isError()) {

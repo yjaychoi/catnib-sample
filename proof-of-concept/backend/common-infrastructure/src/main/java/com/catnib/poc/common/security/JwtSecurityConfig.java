@@ -60,7 +60,8 @@ public class JwtSecurityConfig {
   }
 
   @Bean
-  public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+  public SecurityFilterChain filterChain(HttpSecurity http, PrincipalContext principalContext)
+      throws Exception {
     return http.csrf(csrf -> csrf.disable()) // TODO(auth): Re-evaluate CSRF for production
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -78,6 +79,8 @@ public class JwtSecurityConfig {
         // ✅ CRITICAL: Add TenantContextFilter AFTER anonymous auth filter
         // This ensures TenantContext is set for every authenticated request
         .addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)
+        // OpenAPI requests must run with system context to avoid RLS failures
+        .addFilterAfter(new OpenApiSystemContextFilter(principalContext), TenantContextFilter.class)
         .exceptionHandling(
             ex ->
                 ex.authenticationEntryPoint(

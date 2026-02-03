@@ -4,6 +4,7 @@ import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import java.util.function.Function;
@@ -23,27 +24,31 @@ import org.springframework.stereotype.Component;
 public class TmGrpcHealthIndicator implements HealthIndicator {
 
   private final Function<ResourceAccessRequest, AccessResponse> authzCheck;
+  private final PrincipalContext principalContext;
 
-  public TmGrpcHealthIndicator(Function<ResourceAccessRequest, AccessResponse> authzCheck) {
+  public TmGrpcHealthIndicator(
+      Function<ResourceAccessRequest, AccessResponse> authzCheck,
+      PrincipalContext principalContext) {
     this.authzCheck = authzCheck;
+    this.principalContext = principalContext;
   }
 
   @Override
   public Health health() {
     try {
-      // Use a well-known test resource for health check
-      ResourceAccessRequest request =
-          ResourceAccessRequest.newBuilder()
-              .setTenantId(TenantIds.SYSTEM.toString())
-              .setUserId(UserIds.DEFAULT_USER.toString())
-              .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
-              .setResourceId("00000000-0000-0000-0000-000000000000") // Non-existent test ID
-              .build();
+      return principalContext.withSystemContext(
+          () -> {
+            ResourceAccessRequest request =
+                ResourceAccessRequest.newBuilder()
+                    .setTenantId(TenantIds.SYSTEM.toString())
+                    .setUserId(UserIds.SYSTEM.toString())
+                    .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
+                    .setResourceId("00000000-0000-0000-0000-000000000000")
+                    .build();
 
-      // Call gRPC service - we don't care about the result, only that it responds
-      var unused = authzCheck.apply(request);
-
-      return Health.up().withDetail("grpc", "TM service reachable").build();
+            var unused = authzCheck.apply(request);
+            return Health.up().withDetail("grpc", "TM service reachable").build();
+          });
 
     } catch (io.grpc.StatusRuntimeException e) {
       return Health.down()

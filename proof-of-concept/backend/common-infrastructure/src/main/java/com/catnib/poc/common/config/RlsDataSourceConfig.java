@@ -93,7 +93,8 @@ public class RlsDataSourceConfig {
   @Bean
   @Primary
   public DataSource dataSource(
-      @Qualifier("internalHikariDataSource") HikariDataSource internalHikariDataSource) {
-    return new RlsTenantDataSource(internalHikariDataSource);
+      @Qualifier("internalHikariDataSource") HikariDataSource internalHikariDataSource,
+      com.catnib.poc.common.rls.RlsTenantContextGuard guard) {
+    return new RlsTenantDataSource(internalHikariDataSource, guard);
   }
 }

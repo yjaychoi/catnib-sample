@@ -1,5 +1,6 @@
 package com.catnib.poc.common.test;
 
+import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.rls.TenantContext;
@@ -69,7 +70,7 @@ public final class SecurityTestUtils {
             jwt,
             java.util.List.of(
                 new org.springframework.security.core.authority.SimpleGrantedAuthority(
-                    "SCOPE_read")));
+                    Authorities.DEFAULT_USER)));
 
     SecurityContext context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(authToken);

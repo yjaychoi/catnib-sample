@@ -86,6 +86,16 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:bootJar
 ```
 
+### Proto Regeneration
+
+After modifying `.proto` files in `contracts/`:
+
+```bash
+./gradlew :contracts:generateProto
+# Or rebuild all:
+./gradlew :contracts:build
+```
+
 ### Running Services
 
 #### Desktop Mode (SQLite, Single JVM)
@@ -103,7 +113,7 @@ cd proof-of-concept/backend
 | **Data Directory** | `~/.catnib-poc/` |
 | **Editor Database** | `~/.catnib-poc/editor.db` (SQLite) |
 | **TM Database** | `~/.catnib-poc/tm.db` (SQLite) |
-| **Event Bus** | InMemoryEventBus (synchronous) |
+| **Event Bus** | InMemoryEventBus (async) |
 | **gRPC Transport** | In-Process (no network ports) |
 | **Flyway Tables** | `flyway_schema_history_editor`, `flyway_schema_history_tm` |
 | **Regex Extension** | sqlean `re` (bundled native library) |

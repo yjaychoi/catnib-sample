@@ -1,5 +1,6 @@
 package com.catnib.poc.common.test;
 
+import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.rls.TenantContext;
@@ -56,7 +57,8 @@ public class SecurityContextTestExecutionListener implements TestExecutionListen
             .build();
 
     JwtAuthenticationToken authToken =
-        new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("SCOPE_read")));
+        new JwtAuthenticationToken(
+            jwt, List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER)));
 
     SecurityContext context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(authToken);

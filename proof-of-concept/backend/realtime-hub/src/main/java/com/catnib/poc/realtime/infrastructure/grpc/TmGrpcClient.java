@@ -3,6 +3,7 @@ package com.catnib.poc.realtime.infrastructure.grpc;
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.grpc.GrpcProperties;
 import com.catnib.poc.common.grpc.InProcessServerNameProvider;
+import com.catnib.poc.common.grpc.TenantPropagatingClientInterceptor;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc;
 import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc.AuthorizationServiceBlockingStub;
@@ -11,12 +12,14 @@ import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import jakarta.annotation.PreDestroy;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -61,28 +64,39 @@ public class TmGrpcClient {
       Environment environment,
       GrpcProperties properties,
       @Autowired(required = false) @Nullable InProcessServerNameProvider nameProvider,
+      @Qualifier("grpcExecutor") @Autowired(required = false) @Nullable Executor grpcExecutor,
+      TenantPropagatingClientInterceptor tenantInterceptor,
       @Value("${tm.grpc.host:localhost}") String host,
       @Value("${tm.grpc.port:50051}") int port) {
     this.properties = properties;
-    this.channel = createChannel(environment, nameProvider, host, port);
+    this.channel =
+        createChannel(environment, nameProvider, grpcExecutor, tenantInterceptor, host, port);
   }
 
   private ManagedChannel createChannel(
       Environment environment,
       @Nullable InProcessServerNameProvider nameProvider,
+      @Nullable Executor grpcExecutor,
+      TenantPropagatingClientInterceptor tenantInterceptor,
       String host,
       int port) {
+    ManagedChannelBuilder<?> builder;
     if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
       if (nameProvider == null) {
         throw new IllegalStateException(
             "InProcessServerNameProvider is required in desktop profile");
       }
+      if (grpcExecutor == null) {
+        throw new IllegalStateException("grpcExecutor bean required for desktop profile");
+      }
       log.info("Creating in-process gRPC channel to TM service");
-      return InProcessChannelBuilder.forName(nameProvider.getServerName()).directExecutor().build();
+      builder =
+          InProcessChannelBuilder.forName(nameProvider.getServerName()).executor(grpcExecutor);
     } else {
       log.info("Creating network gRPC channel to TM service at {}:{}", host, port);
-      return ManagedChannelBuilder.forAddress(host, port).usePlaintext().build();
+      builder = ManagedChannelBuilder.forAddress(host, port).usePlaintext();
     }
+    return builder.intercept(tenantInterceptor).build();
   }
 
   /**

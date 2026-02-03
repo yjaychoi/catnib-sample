@@ -1,12 +1,17 @@
 package com.catnib.poc.tm.api.grpc.authz;
 
+import com.catnib.poc.common.grpc.GrpcRequestValidator;
+import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import com.catnib.poc.tm.dto.authz.ResourceAccessInfo;
 import com.catnib.poc.tm.dto.authz.ResourceAccessQuery;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,33 +29,45 @@ public class AuthorizationGrpcHandler
     extends AuthorizationServiceGrpc.AuthorizationServiceImplBase {
 
   private final CheckResourceAccess checkResourceAccess;
+  private final PrincipalContext principalContext;
 
-  public AuthorizationGrpcHandler(CheckResourceAccess checkResourceAccess) {
+  public AuthorizationGrpcHandler(
+      CheckResourceAccess checkResourceAccess, PrincipalContext principalContext) {
     this.checkResourceAccess = checkResourceAccess;
+    this.principalContext = principalContext;
   }
 
   @Override
   public void canAccessResource(
       ResourceAccessRequest request, StreamObserver<AccessResponse> responseObserver) {
-    // Map proto → DTO
-    ResourceAccessQuery query =
-        new ResourceAccessQuery(
-            request.getUserId(),
-            request.getTenantId(),
-            request.getResourceType(),
-            request.getResourceId());
+    try {
+      UUID contextTenant = principalContext.tenantId();
+      UUID contextUser = principalContext.userId();
+      GrpcRequestValidator.validateContextMatchesRequest(
+          contextTenant, contextUser, request.getTenantId(), request.getUserId());
 
-    // Delegate to use case
-    ResourceAccessInfo result = checkResourceAccess.execute(query);
+      ResourceAccessQuery query =
+          new ResourceAccessQuery(
+              request.getUserId(),
+              request.getTenantId(),
+              request.getResourceType(),
+              request.getResourceId());
 
-    // Map DTO → proto
-    AccessResponse response =
-        AccessResponse.newBuilder()
-            .setAllowed(result.isAllowed())
-            .setReason(result.denyReason())
-            .build();
+      ResourceAccessInfo result = checkResourceAccess.execute(query);
 
-    responseObserver.onNext(response);
-    responseObserver.onCompleted();
+      AccessResponse response =
+          AccessResponse.newBuilder()
+              .setAllowed(result.isAllowed())
+              .setReason(result.denyReason() != null ? result.denyReason() : "")
+              .build();
+
+      responseObserver.onNext(response);
+      responseObserver.onCompleted();
+    } catch (StatusRuntimeException e) {
+      responseObserver.onError(e);
+    } catch (IllegalStateException e) {
+      responseObserver.onError(
+          Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
+    }
   }
 }

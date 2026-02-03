@@ -1,7 +1,9 @@
 package com.catnib.poc.tm.infrastructure.grpc;
 
 import com.catnib.poc.common.SaasCondition;
+import com.catnib.poc.common.grpc.GrpcInterceptors;
 import com.catnib.poc.common.grpc.GrpcProperties;
+import com.catnib.poc.common.grpc.TenantContextServerInterceptor;
 import io.grpc.BindableService;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
@@ -36,21 +38,31 @@ public class GrpcServerRunner implements ApplicationRunner {
   private final List<BindableService> grpcServices;
   private final int port;
   private final GrpcProperties properties;
+  private final TenantContextServerInterceptor tenantInterceptor;
+  private final AuthorizationRequestValidationInterceptor authzInterceptor;
   private @Nullable Server server;
 
   public GrpcServerRunner(
       List<BindableService> grpcServices,
       @Value("${grpc.port:50051}") int port,
-      GrpcProperties properties) {
+      GrpcProperties properties,
+      TenantContextServerInterceptor tenantInterceptor,
+      AuthorizationRequestValidationInterceptor authzInterceptor) {
     this.grpcServices = grpcServices;
     this.port = port;
     this.properties = properties;
+    this.tenantInterceptor = tenantInterceptor;
+    this.authzInterceptor = authzInterceptor;
   }
 
   @Override
   public void run(ApplicationArguments args) throws Exception {
     ServerBuilder<?> builder = ServerBuilder.forPort(port);
-    grpcServices.forEach(builder::addService);
+    grpcServices.forEach(
+        service ->
+            builder.addService(
+                GrpcInterceptors.interceptOrdered(
+                    service.bindService(), List.of(tenantInterceptor, authzInterceptor))));
     server = builder.build().start();
     log.info("gRPC server started on port {}", port);
   }

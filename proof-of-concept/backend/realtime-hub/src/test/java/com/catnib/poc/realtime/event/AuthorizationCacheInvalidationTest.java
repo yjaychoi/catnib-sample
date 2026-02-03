@@ -1,9 +1,12 @@
 package com.catnib.poc.realtime.event;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.event.EventBus;
+import com.catnib.poc.common.event.TenantAwareEventHandler;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import java.util.function.Consumer;
@@ -22,12 +25,17 @@ class AuthorizationCacheInvalidationTest {
   @Mock private EventBus eventBus;
   @Mock private SimpMessagingTemplate messagingTemplate;
   @Mock private CheckResourceAccess checkResourceAccess;
+  @Mock private TenantAwareEventHandler tenantAwareEventHandler;
 
   private EventBusSubscriber subscriber;
 
   @BeforeEach
   void setUp() {
-    subscriber = new EventBusSubscriber(eventBus, messagingTemplate, checkResourceAccess);
+    when(tenantAwareEventHandler.wrapWithSystemUser(any(), any()))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    subscriber =
+        new EventBusSubscriber(
+            eventBus, messagingTemplate, checkResourceAccess, tenantAwareEventHandler);
     // Initialize subscriptions
     subscriber.subscribeToEvents();
   }

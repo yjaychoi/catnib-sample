@@ -38,6 +38,12 @@ spring:
 server:
   port: 8085
 
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 catnib:
   grpc:
     deadline-default: 5s
@@ -70,4 +76,3 @@ catnib:
     secret-negotiation:
       enabled: false
     secret-timeout-seconds: 5
-

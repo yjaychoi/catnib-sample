@@ -26,10 +26,11 @@ public final class TenantIds {
   public static final UUID UNKNOWN = UUID.fromString("00000000-0000-0000-0000-000000000000");
 
   /**
-   * System tenant ID for internal operations and seeded data.
+   * System tenant ID for system-owned records.
    *
    * <p>Use this ID for system-generated records that are not attributed to a specific customer
-   * tenant, such as template data, system configuration, or seed data.
+   * tenant, such as template data or global configuration. Seed data should use {@link
+   * #DEFAULT_TENANT} with {@code UserIds.SYSTEM} for audit clarity.
    */
   public static final UUID SYSTEM = UUID.fromString("00000000-0000-0000-0000-000000000001");
 

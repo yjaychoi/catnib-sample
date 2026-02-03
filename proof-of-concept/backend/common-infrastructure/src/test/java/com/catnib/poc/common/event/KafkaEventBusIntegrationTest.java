@@ -72,6 +72,7 @@ class KafkaEventBusIntegrationTest {
             .setTuId("tu-456")
             .setSourceLang("en")
             .setSourceSeg("Hello world")
+            .setTenantId("tenant-123")
             .build();
     bus.publish(event);
 

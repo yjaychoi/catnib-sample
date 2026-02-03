@@ -1384,7 +1384,7 @@ public final class GrpcRequestValidator {
 
 #### 3.5 Authorization Request Validation Interceptor
 
-**File:** `tm-service/api/grpc/authz/AuthorizationRequestValidationInterceptor.java` (NEW)
+**File:** `tm-service/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java` (NEW)
 
 ```java
 package com.catnib.poc.tm.api.grpc.authz;
@@ -2413,7 +2413,7 @@ After modifying `.proto` files in `contracts/`:
 | `common-infrastructure/tenant/TenantDirectoryClient.java` | Interface |
 | `desktop-bundle/tenant/DesktopTenantDirectoryClient.java` | Desktop impl |
 | `common-infrastructure/tenant/NoopTenantDirectoryClient.java` | SaaS fallback when Accounts disabled |
-| `tm-service/api/grpc/authz/AuthorizationRequestValidationInterceptor.java` | Request vs metadata validation |
+| `tm-service/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java` | Request vs metadata validation |
 
 ### Modified Files
 
@@ -2535,3 +2535,31 @@ After modifying `.proto` files in `contracts/`:
 ---
 
 *Plan ready for implementation.*
+
+---
+
+## Post-Implementation Notes (Deviations / Additions)
+
+- **AuthorizationRequestValidationInterceptor** moved to
+  `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/` to satisfy ArchUnit rule
+  (api classes must not be imported by inner layers). Imports updated in gRPC runners/tests.
+- **OpenApiIntegrationTest** uses Spring Framework 7 `@MockitoBean` (not `@MockBean`), plus
+  `spring.main.lazy-initialization=true`, JPA/Flyway auto-config exclusions, and
+  `catnib.seed.enabled=false` to avoid DB/EntityManager requirements.
+- **Seeders** (`ProjectDataInitializer`, `TranslationMemoryDataInitializer`,
+  `TranslationUnitDataInitializer`) are now gated by `catnib.seed.enabled` (default true) so
+  lightweight tests can disable seeding.
+- **FlywayEmfOrderingTest** now skips when Flyway is disabled or Flyway beans are absent
+  (desktop profile sets `spring.flyway.enabled=false`).
+- **Documentation updates** applied to `AGENTS.md`, `README.md`, `ISSUES.md`, `BUILD_STEPS.md`
+  per plan (PrincipalContext pattern, EventBus concurrency, JobRunr notes, proto regen steps).
+- **RlsDataSourceHealthAutoConfiguration** added to wrap DataSource health checks with
+  `PrincipalContext.withSystemContext()`, preventing `/actuator/health` failures after the
+  RLS hardening (overrides Boot's default db health contributor).
+- **Auto-configuration registration**: `RlsDataSourceHealthAutoConfiguration` is now imported
+  via `CommonInfrastructureAutoConfiguration` (removed from the `AutoConfiguration.imports`
+  file) to keep the module’s auto-config entrypoint centralized.
+- **OpenAPI system context**: Added `OpenApiSystemContextFilter` and registered it in
+  `JwtSecurityConfig` + `DesktopSecurityConfig` to wrap OpenAPI/Swagger requests in
+  `PrincipalContext.withSystemContext()`; also added `springdoc` enablement blocks to each
+  service `application.yml` for explicit config.

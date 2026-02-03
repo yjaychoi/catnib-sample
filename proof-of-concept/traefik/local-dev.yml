@@ -51,6 +51,7 @@ http:
       service: editor-service
       middlewares:
         - strip-editor-prefix
+        - inject-default-jwt
       priority: 100
 
     tm-openapi-router:
@@ -58,6 +59,7 @@ http:
       service: tm-service
       middlewares:
         - strip-tm-prefix
+        - inject-default-jwt
       priority: 100
 
     realtime-openapi-router:
@@ -65,6 +67,7 @@ http:
       service: realtime-hub
       middlewares:
         - strip-realtime-prefix
+        - inject-default-jwt
       priority: 100
 
     # API routers (regular priority)

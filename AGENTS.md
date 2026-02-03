@@ -27,6 +27,8 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [DTO Naming Standard](#dto-naming-standard) | Command/Query/Ref/Summary/Details conventions |
 | [Exception Handling Architecture](#exception-handling-architecture) | Public vs Internal, ArchUnit rules, OpenAPI docs |
 | [Security-Context-Driven Identity](#security-context-driven-identity) | Tenant/user from SecurityContext, JWT/Desktop auth |
+| [PrincipalContext Pattern](#principalcontext-pattern) | Required tenant context for all entry points |
+| [JobRunr Compatibility Notes](#jobrunr-compatibility-notes) | Job metadata + PrincipalContext wrapping |
 | [Protobuf Event Architecture](#protobuf-event-architecture) | Type-safe EventBus, topic derivation, schema evolution |
 | [WebSocket Realtime Hub](#websocket-realtime-hub) | STOMP protocol, gRPC authorization, sealed messages |
 | [gRPC Infrastructure Patterns](#grpc-infrastructure-patterns) | Client/server patterns, ArchUnit enforcement |
@@ -370,6 +372,21 @@ The application uses **conditional bean loading** based on profiles:
 
 > [!IMPORTANT]
 > **Mock Authorization Check**: The `mockAuthorizationCheck()` bean in `TestSecurityConfig` is critical for services with gRPC health indicators. Without it, `TmGrpcHealthIndicator` would fail during application context startup because the real gRPC client isn't available in tests.
+
+### Test Bean Overrides (Spring Framework 7)
+
+Spring Framework 7 replaces Boot 3's `@MockBean` / `@SpyBean` with Mockito overrides:
+
+- Use `@MockitoBean` and `@MockitoSpyBean` from `org.springframework.test.context.bean.override.mockito`
+- `@MockBean` is **not** available in Boot 4
+
+### Disabling Seeders in Lightweight Tests
+
+For tests that don't require DB seed data (e.g., OpenAPI-only contexts), disable seeders:
+
+```
+catnib.seed.enabled=false
+```
 
 ### Desktop-Specific Tests
 
@@ -1033,7 +1050,14 @@ public class StorageException extends RuntimeException {
 
 ### The Pattern
 
-Both `SecurityTenantResolver` and `SecurityAuditorAware` extract identity from Spring Security's `SecurityContext`. When no auth exists (schema validation, connection pool init), resolvers return `TenantIds.DEFAULT_TENANT` / `UserIds.DEFAULT_USER`.
+`SecurityTenantResolver` and `SecurityAuditorAware` extract identity from Spring Security's
+`SecurityContext`. `TenantContext` is a synchronized mirror used only for RLS and is set by
+`TenantContextFilter` (HTTP), `TenantContextServerInterceptor` (gRPC), or
+`PrincipalContext.withPrincipal(...)` for non-web entry points.
+
+**Schema validation only:** During Hibernate `ddl-auto=validate`, `SecurityTenantResolver` returns
+`TenantIds.UNKNOWN`. **Runtime:** Missing tenant/user context throws immediately (fail-closed).
+`SecurityAuditorAware` **always** throws without auth.
 
 ```java
 @Component
@@ -1044,19 +1068,26 @@ public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<U
 
         // 1. Try to get from SecurityContext (Primary Source)
         if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
-            UUID tenantId = extractTenantId(auth);
-            TenantContext.set(tenantId); // Sync to RLS context
+            UUID tenantId = PrincipalIdsExtractor.tenantId(auth);
+            if (tenantId == null) {
+                throw new IllegalStateException("Authenticated but missing tenant_id");
+            }
             return tenantId;
         }
 
-        // 2. Fallback: Check if TenantContext is already set (e.g. by internal service/gRPC)
+        // 2. Fallback: Check if TenantContext is already set (e.g. internal service/gRPC)
         UUID existingContext = TenantContext.get();
         if (existingContext != null) {
             return existingContext;
         }
 
-        // 3. Final Fallback: Default tenant (for schema validation/startup)
-        return TenantIds.DEFAULT_TENANT;
+        // 3. Schema validation ONLY
+        if (isEmfValidationPhase()) {
+            return TenantIds.UNKNOWN;
+        }
+
+        // 4. Runtime without context: fail-closed
+        throw new IllegalStateException("No tenant context at runtime");
     }
 }
 ```
@@ -1070,10 +1101,10 @@ public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<U
 
 ### Critical Rules
 
-1. **Never call `setCurrentTenant()`** — This method no longer exists. Security context is the
-   single source of truth. `TenantContext` is a synchronized mirror for RLS only.
+1. **No DEFAULT_TENANT / DEFAULT_USER fallback at runtime.** Missing context must fail-closed.
 
-2. **Tests must set up SecurityContext** — Use `SecurityTestUtils.setTenant()` or `@WithDefaultSecurityContext`:
+2. **Tests must set up SecurityContext** — Use `SecurityTestUtils.setTenant()` or
+   `@WithDefaultSecurityContext`:
    ```java
    @SpringBootTest
    @WithDefaultSecurityContext  // Automatic setup/teardown
@@ -1085,18 +1116,9 @@ public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<U
    }
    ```
 
-3. **gRPC handlers must create synthetic SecurityContext** — When authz checks need JPA tenant filtering:
-   ```java
-   public ResourceAccessInfo execute(ResourceAccessQuery query) {
-       setSecurityContext(query.tenantId(), query.userId());
-       try {
-           boolean exists = repository.existsById(resourceId);  // @TenantId filters automatically
-           return exists ? allowed() : denied();
-       } finally {
-           SecurityContextHolder.clearContext();  // Always clear in finally
-       }
-   }
-   ```
+3. **Non-HTTP entry points must use PrincipalContext** — gRPC handlers, EventBus listeners, and
+   background jobs should wrap work with `PrincipalContext.withPrincipal(...)` or
+   `withSystemUserForTenant(...)`. Do **not** manually set `SecurityContextHolder` in handlers.
 
 ### RLS TenantContext (SaaS)
 
@@ -1155,6 +1177,79 @@ include:
 **Runbook**: RLS operational steps and verification SQL live in
 `docs/journal/2026-01-29_postgres-rls-implementation.md`. Do not reintroduce
 `postgres-rls-plan.md` or `postgres-rls-fix-plan.md`.
+
+---
+
+## PrincipalContext Pattern
+
+All code that accesses tenant-scoped data MUST have tenant context set.
+
+### Context Sources by Entry Point
+
+| Entry Point | Context Source |
+|-------------|----------------|
+| HTTP REST | TenantContextFilter (from JWT claims / DesktopAuthentication) |
+| gRPC handlers | TenantContextServerInterceptor (from x-tenant-id/x-user-id metadata) |
+| Kafka/EventBus handlers | TenantAwareEventHandler.wrapWithSystemUser() (only for handlers that access tenant data) |
+| Background jobs | PrincipalContext.withSystemUserForTenant() or withPrincipal() |
+| Data seeders | PrincipalContext.withSystemUserForTenant(DEFAULT_TENANT, ...) |
+
+### Runtime Behavior (STRICT)
+
+- **NO silent DEFAULT_TENANT/DEFAULT_USER at runtime**
+- SecurityTenantResolver returns UNKNOWN ONLY during Hibernate schema validation (no real data access)
+- SecurityAuditorAware ALWAYS throws without auth (never returns DEFAULT_USER)
+- Any database write without proper context fails immediately
+- **gRPC client interceptor fails-fast** if tenant or user context is missing
+
+### gRPC Metadata
+
+All gRPC calls MUST include:
+- `x-tenant-id`: Caller's tenant UUID
+- `x-user-id`: Caller's user UUID
+
+Client interceptor fails-fast if context is missing. Server rejects with UNAUTHENTICATED if metadata is missing.
+
+### Event tenant_id Requirement
+
+All events that trigger tenant data access MUST include `tenant_id` field.
+Use `TenantAwareEventHandler.wrapWithSystemUser()` for handlers that access tenant-scoped database tables.
+Broadcast-only handlers (e.g., WebSocket fan-out) that don't access DB do not need wrapping.
+
+### Transaction Boundary Behavior
+
+PrincipalContext uses ThreadLocal state. Do not mix multiple tenant/user contexts inside a single
+transaction. Always wrap the full transaction inside a single PrincipalContext scope.
+
+**Anti-pattern:** Do not call `withPrincipal()` inside a `@Transactional` method. The transaction
+is bound to the outer context; switching context mid-transaction can cause RLS/audit mismatches.
+
+**Recommended:** Start with `withPrincipal()` and invoke `@Transactional` methods inside the
+lambda so the entire transaction runs under a single consistent context.
+
+### Actuator Endpoints
+
+Actuator endpoints that access tenant-scoped data MUST set context explicitly (use SYSTEM context
+unless a tenant-specific check is required).
+
+### OpenAPI / Swagger Endpoints
+
+OpenAPI generation should not access tenant data. If it does (directly or indirectly), ensure
+requests run under SYSTEM context (see `OpenApiSystemContextFilter`) or require authentication
+so a tenant context is always present.
+
+### Desktop EventBus Concurrency
+
+`InMemoryEventBus` delivers events asynchronously via a thread pool. Ordering is not guaranteed,
+and handlers may run concurrently. Use a single-threaded executor if strict ordering is required.
+
+## JobRunr Compatibility Notes
+
+Job metadata pattern:
+- At enqueue time, capture `tenant_id` + `user_id` from `PrincipalContext` and store with the job.
+- At execution time, wrap job execution with `PrincipalContext.withPrincipal(tenantId, userId, ...)`.
+- System jobs iterate via `TenantDirectoryClient.listActiveTenantIds()` and run with
+  `PrincipalContext.withSystemUserForTenant(tenantId, ...)` (SYSTEM user, tenant-scoped).
 
 ---
 
@@ -1289,7 +1384,7 @@ The Realtime Hub subscribes to this event and invalidates the corresponding `Aut
 
 ### WebSocket JWT Authentication
 
-**SaaS Mode:** WebSocket connections require JWT authentication just like REST APIs. Traefik injects the JWT via the `inject-default-jwt` middleware.
+**SaaS Mode:** WebSocket connections require JWT authentication just like REST APIs. In local dev, Traefik injects the JWT via the `inject-default-jwt` middleware.
 
 ```java
 // WebSocketHandshakeInterceptor validates JWT at handshake time
@@ -1314,7 +1409,20 @@ public boolean beforeHandshake(ServerHttpRequest request, ...) {
 }
 ```
 
+> [!CAUTION]
+> Browsers **cannot** send custom headers (like `Authorization`) during the WebSocket handshake.
+> `connectHeaders` in STOMP.js only apply after the handshake and will NOT be visible to the
+> `WebSocketHandshakeInterceptor`. This is the core warning in ISSUES.md #10.
+
+**Production / Browser-Safe Options (pick one):**
+1. **HttpOnly cookie JWT** read during handshake.
+2. **Query param token** (`/ws?token=...`) read during handshake.
+3. **STOMP CONNECT auth** validated in `AuthorizationChannelInterceptor`, with session `Principal`
+   set after CONNECT (handshake remains unauthenticated).
+
 **Desktop Mode:** Uses `X-Catnib-Desktop-Auth` header with optional secret negotiation (same as REST endpoints).
+Browsers cannot set this header in the handshake; keep negotiation disabled for dev browser access or
+use a browser-safe mechanism above.
 
 > [!IMPORTANT]
 > **Development Mode Fallback Removed**: The permissive development mode that allowed unauthenticated WebSocket connections in SaaS has been removed. All connections must now provide valid authentication.

@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.jpa.SecurityTenantResolver;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -24,11 +25,13 @@ class RlsTenantDataSourceTest {
   @Mock private PreparedStatement preparedStatement;
 
   private RlsTenantDataSource rlsDataSource;
+  private RlsTenantContextGuard guard;
 
   @BeforeEach
   @SuppressWarnings("NullAway.Init")
   void setUp() throws SQLException {
-    rlsDataSource = new RlsTenantDataSource(delegateDataSource);
+    guard = new RlsTenantContextGuard(false);
+    rlsDataSource = new RlsTenantDataSource(delegateDataSource, guard);
   }
 
   @AfterEach
@@ -70,5 +73,36 @@ class RlsTenantDataSourceTest {
     verify(connection).prepareStatement("SELECT set_config('app.tenant_id', '', false)");
     // execute() called twice: once for set, once for reset
     // We could verify order but simple verification is likely enough for now
+  }
+
+  @Test
+  void shouldThrowWhenTenantMissingAndNotAllowed() {
+    TenantContext.clear();
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalStateException.class, () -> rlsDataSource.getConnection());
+  }
+
+  @Test
+  void shouldAllowMissingTenantWhenGuardAllows() throws SQLException {
+    RlsTenantDataSource allowed =
+        new RlsTenantDataSource(delegateDataSource, new RlsTenantContextGuard(true));
+    when(delegateDataSource.getConnection()).thenReturn(connection);
+    when(connection.prepareStatement(anyString())).thenReturn(preparedStatement);
+
+    Connection conn = allowed.getConnection();
+    conn.close();
+  }
+
+  @Test
+  void shouldAllowMissingTenantDuringEmfValidation() throws SQLException {
+    SecurityTenantResolver.enterEmfBuild("testEmf", "validate");
+    try {
+      when(delegateDataSource.getConnection()).thenReturn(connection);
+      when(connection.prepareStatement(anyString())).thenReturn(preparedStatement);
+      Connection conn = rlsDataSource.getConnection();
+      conn.close();
+    } finally {
+      SecurityTenantResolver.exitEmfBuild("testEmf");
+    }
   }
 }

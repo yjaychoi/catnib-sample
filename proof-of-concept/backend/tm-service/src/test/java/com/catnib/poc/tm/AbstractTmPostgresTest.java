@@ -31,8 +31,8 @@ public abstract class AbstractTmPostgresTest {
     registry.add("spring.flyway.user", postgres::getUsername);
     registry.add("spring.flyway.password", postgres::getPassword);
 
-    // Disable Hibernate schema validation during tests to avoid RLS errors during startup
-    registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
+    // Enforce validate-only to exercise EMF validation fallback paths
+    registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
 
     registry.add("spring.flyway.schemas", () -> "catnib_tm");
     registry.add("spring.flyway.create-schemas", () -> true);

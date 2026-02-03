@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.flyway.autoconfigure.FlywayDataSource;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -271,16 +272,14 @@ class EditorServiceRlsTest extends AbstractEditorPostgresTest {
       TenantContext.clear();
 
       // Attempt to query without tenant context
-      // Should fail because app.current_tenant_uuid() will throw
+      // Should fail fast before checkout to avoid leaking connections
       assertThatThrownBy(() -> jdbcTemplate.queryForList("SELECT * FROM catnib_editor.projects"))
-          .isInstanceOf(Exception.class)
+          .isInstanceOf(CannotGetJdbcConnectionException.class)
+          .hasCauseInstanceOf(IllegalStateException.class)
           .satisfies(
               ex ->
-                  assertThat(ex.getMessage())
-                      .containsAnyOf(
-                          "app.tenant_id is not set",
-                          "tenant context required",
-                          "invalid input syntax"));
+                  assertThat(ex.getCause())
+                      .hasMessageContaining("No TenantContext set for RLS-protected datasource"));
     }
   }
 

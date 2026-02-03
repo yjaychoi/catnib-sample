@@ -3,6 +3,7 @@ package com.catnib.poc.tm.usecase.tu;
 import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
+import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -42,14 +43,17 @@ public class CreateTranslationUnits {
   private final TranslationMemoryRepository tmRepository;
   private final TranslationUnitRepository tuRepository;
   private final EventBus eventBus;
+  private final PrincipalContext principalContext;
 
   public CreateTranslationUnits(
       TranslationMemoryRepository tmRepository,
       TranslationUnitRepository tuRepository,
-      EventBus eventBus) {
+      EventBus eventBus,
+      PrincipalContext principalContext) {
     this.tmRepository = tmRepository;
     this.tuRepository = tuRepository;
     this.eventBus = eventBus;
+    this.principalContext = principalContext;
   }
 
   /**
@@ -121,6 +125,7 @@ public class CreateTranslationUnits {
 
   private void publishCreatedEvents(UUID tmId, List<TranslationUnit> savedUnits) {
     String tmIdString = tmId.toString();
+    String tenantId = principalContext.tenantId().toString();
 
     for (TranslationUnit tu : savedUnits) {
       TranslationUnitCreatedEvent event =
@@ -129,6 +134,7 @@ public class CreateTranslationUnits {
               .setTuId(tu.getId().toString())
               .setSourceLang(tu.getSourceLang())
               .setSourceSeg(tu.getSourceSeg())
+              .setTenantId(tenantId)
               .addAllVariants(
                   tu.getVariants().stream()
                       .map(

@@ -5,22 +5,33 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.rls.TenantContext;
+import com.catnib.poc.common.security.DefaultPrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.util.function.Function;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.health.contributor.Health;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 class TmGrpcHealthIndicatorTest {
+
+  @AfterEach
+  void tearDown() {
+    SecurityContextHolder.clearContext();
+    TenantContext.clear();
+  }
 
   @Test
   void healthUpWhenServiceReachable() {
     Function<ResourceAccessRequest, AccessResponse> authzCheck = mock(Function.class);
     when(authzCheck.apply(any())).thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
 
-    TmGrpcHealthIndicator indicator = new TmGrpcHealthIndicator(authzCheck);
+    TmGrpcHealthIndicator indicator =
+        new TmGrpcHealthIndicator(authzCheck, new DefaultPrincipalContext());
     Health health = indicator.health();
 
     assertThat(health.getStatus()).isEqualTo(org.springframework.boot.health.contributor.Status.UP);
@@ -32,7 +43,8 @@ class TmGrpcHealthIndicatorTest {
     Function<ResourceAccessRequest, AccessResponse> authzCheck = mock(Function.class);
     when(authzCheck.apply(any())).thenThrow(new StatusRuntimeException(Status.UNAVAILABLE));
 
-    TmGrpcHealthIndicator indicator = new TmGrpcHealthIndicator(authzCheck);
+    TmGrpcHealthIndicator indicator =
+        new TmGrpcHealthIndicator(authzCheck, new DefaultPrincipalContext());
     Health health = indicator.health();
 
     assertThat(health.getStatus())
@@ -46,7 +58,8 @@ class TmGrpcHealthIndicatorTest {
     Function<ResourceAccessRequest, AccessResponse> authzCheck = mock(Function.class);
     when(authzCheck.apply(any())).thenThrow(new RuntimeException("Unexpected error"));
 
-    TmGrpcHealthIndicator indicator = new TmGrpcHealthIndicator(authzCheck);
+    TmGrpcHealthIndicator indicator =
+        new TmGrpcHealthIndicator(authzCheck, new DefaultPrincipalContext());
     Health health = indicator.health();
 
     assertThat(health.getStatus())

@@ -19,7 +19,7 @@ import org.springframework.jdbc.datasource.AbstractDataSource;
  *
  * <ol>
  *   <li>Application requests connection
- *   <li>Get tenant from TenantContext.getRequired() BEFORE checkout (prevent leak)
+ *   <li>Get tenant from TenantContext BEFORE checkout (prevent leak)
  *   <li>Get real connection from delegate DataSource
  *   <li>Execute: SELECT set_config('app.tenant_id', ?, false)
  *   <li>Return proxied connection
@@ -27,7 +27,7 @@ import org.springframework.jdbc.datasource.AbstractDataSource;
  * </ol>
  *
  * <p><b>CRITICAL:</b> Tenant is fetched BEFORE getConnection() to avoid connection leaks if tenant
- * is missing.
+ * is missing. Missing tenant is only allowed during EMF validation or explicit debug override.
  *
  * <p><b>CRITICAL:</b> Failed reset aborts connection instead of returning to pool to prevent tenant
  * leakage.
@@ -42,16 +42,21 @@ public class RlsTenantDataSource extends AbstractDataSource {
   private static final Logger log = LoggerFactory.getLogger(RlsTenantDataSource.class);
 
   private final DataSource delegate;
+  private final RlsTenantContextGuard guard;
 
-  public RlsTenantDataSource(DataSource delegate) {
+  public RlsTenantDataSource(DataSource delegate, RlsTenantContextGuard guard) {
     this.delegate = delegate;
+    this.guard = guard;
   }
 
   @Override
   public Connection getConnection() throws SQLException {
-    // Get tenant (nullable) - allow connection even if missing (for health
-    // checks/migrations/startup)
     UUID tenantId = TenantContext.get();
+    if (tenantId == null && !guard.isMissingTenantAllowed()) {
+      throw new IllegalStateException(
+          "No TenantContext set for RLS-protected datasource. "
+              + "Ensure TenantContextFilter, gRPC interceptor, or PrincipalContext has set context.");
+    }
 
     Connection real = delegate.getConnection();
     try {
@@ -72,6 +77,11 @@ public class RlsTenantDataSource extends AbstractDataSource {
   @Override
   public Connection getConnection(String username, String password) throws SQLException {
     UUID tenantId = TenantContext.get();
+    if (tenantId == null && !guard.isMissingTenantAllowed()) {
+      throw new IllegalStateException(
+          "No TenantContext set for RLS-protected datasource. "
+              + "Ensure TenantContextFilter, gRPC interceptor, or PrincipalContext has set context.");
+    }
 
     Connection real = delegate.getConnection(username, password);
     try {

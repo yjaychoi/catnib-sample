@@ -1,6 +1,7 @@
 package com.catnib.poc.realtime.event;
 
 import com.catnib.poc.common.event.EventBus;
+import com.catnib.poc.common.event.TenantAwareEventHandler;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
@@ -43,24 +44,31 @@ public class EventBusSubscriber {
   private final EventBus eventBus;
   private final SimpMessagingTemplate messagingTemplate;
   private final CheckResourceAccess checkResourceAccess;
+  private final TenantAwareEventHandler tenantAwareHandler;
 
   public EventBusSubscriber(
       EventBus eventBus,
       SimpMessagingTemplate messagingTemplate,
-      CheckResourceAccess checkResourceAccess) {
+      CheckResourceAccess checkResourceAccess,
+      TenantAwareEventHandler tenantAwareHandler) {
     this.eventBus = eventBus;
     this.messagingTemplate = messagingTemplate;
     this.checkResourceAccess = checkResourceAccess;
+    this.tenantAwareHandler = tenantAwareHandler;
   }
 
   @PostConstruct
   public void subscribeToEvents() {
     eventBus.subscribe(TranslationUnitCreatedEvent.class, this::handleTuCreated);
-    eventBus.subscribe(ResourcePermissionsChangedEvent.class, this::handlePermissionsChanged);
+    eventBus.subscribe(
+        ResourcePermissionsChangedEvent.class,
+        tenantAwareHandler.wrapWithSystemUser(
+            this::handlePermissionsChangedWithContext,
+            ResourcePermissionsChangedEvent::getTenantId));
     log.info("EventBusSubscriber initialized - listening for domain events");
   }
 
-  private void handlePermissionsChanged(ResourcePermissionsChangedEvent event) {
+  private void handlePermissionsChangedWithContext(ResourcePermissionsChangedEvent event) {
     log.info(
         "Received permission change event for {}/{} (Tenant: {})",
         event.getResourceType(),

@@ -22,6 +22,9 @@ message TranslationUnitCreatedEvent {
   // Target language variants
   repeated Variant variants = 5;
 
+  // Tenant ID owning the translation unit
+  string tenant_id = 6;
+
   message Variant {
     string target_lang = 1;
     string target_seg = 2;

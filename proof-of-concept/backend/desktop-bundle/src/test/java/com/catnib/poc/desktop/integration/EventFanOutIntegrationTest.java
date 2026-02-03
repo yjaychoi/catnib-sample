@@ -64,6 +64,7 @@ class EventFanOutIntegrationTest {
             .setTuId("tu-456")
             .setSourceLang("en")
             .setSourceSeg("Hello world")
+            .setTenantId("tenant-123")
             .build();
     eventBus.publish(event);
 
@@ -91,6 +92,7 @@ class EventFanOutIntegrationTest {
             .setTuId("tu-broadcast")
             .setSourceLang("en")
             .setSourceSeg("Broadcast test")
+            .setTenantId("tenant-broadcast")
             .build();
     eventBus.publish(event);
 

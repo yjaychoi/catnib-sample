@@ -1,17 +1,21 @@
 package com.catnib.poc.tm.infrastructure.grpc;
 
 import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.grpc.GrpcInterceptors;
 import com.catnib.poc.common.grpc.GrpcProperties;
 import com.catnib.poc.common.grpc.InProcessServerNameProvider;
+import com.catnib.poc.common.grpc.TenantContextServerInterceptor;
 import io.grpc.BindableService;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessServerBuilder;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -47,22 +51,40 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
   private final List<BindableService> grpcServices;
   private final GrpcProperties properties;
   private final InProcessServerNameProvider nameProvider;
+  private final TenantContextServerInterceptor tenantInterceptor;
+  private final AuthorizationRequestValidationInterceptor authzInterceptor;
+  private final @Nullable Executor grpcExecutor;
   private @Nullable Server server;
 
   public InProcessGrpcServerRunner(
       List<BindableService> grpcServices,
       GrpcProperties properties,
-      InProcessServerNameProvider nameProvider) {
+      InProcessServerNameProvider nameProvider,
+      TenantContextServerInterceptor tenantInterceptor,
+      AuthorizationRequestValidationInterceptor authzInterceptor,
+      @Qualifier("grpcExecutor") @Nullable Executor grpcExecutor) {
     this.grpcServices = grpcServices;
     this.properties = properties;
     this.nameProvider = nameProvider;
+    this.tenantInterceptor = tenantInterceptor;
+    this.authzInterceptor = authzInterceptor;
+    this.grpcExecutor = grpcExecutor;
   }
 
   @Override
   public void run(ApplicationArguments args) throws Exception {
     String serverName = nameProvider.getServerName();
-    InProcessServerBuilder builder = InProcessServerBuilder.forName(serverName).directExecutor();
-    grpcServices.forEach(builder::addService);
+    InProcessServerBuilder builder = InProcessServerBuilder.forName(serverName);
+    if (grpcExecutor != null) {
+      builder.executor(grpcExecutor);
+    } else {
+      builder.directExecutor();
+    }
+    grpcServices.forEach(
+        service ->
+            builder.addService(
+                GrpcInterceptors.interceptOrdered(
+                    service.bindService(), List.of(tenantInterceptor, authzInterceptor))));
     server = builder.build().start();
     log.info("In-process gRPC server started with name: {}", serverName);
   }

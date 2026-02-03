@@ -28,13 +28,16 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class DesktopSecurityConfig {
 
   @Bean
-  public SecurityFilterChain filterChain(HttpSecurity http, DesktopSecurityFilter filter)
+  public SecurityFilterChain filterChain(
+      HttpSecurity http, DesktopSecurityFilter filter, PrincipalContext principalContext)
       throws Exception {
     return http.csrf(csrf -> csrf.disable())
         .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class)
         // ✅ CRITICAL: Add TenantContextFilter AFTER anonymous auth filter
         // This ensures TenantContext is set for every authenticated request
         .addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)
+        // OpenAPI requests must run with system context to avoid RLS failures
+        .addFilterAfter(new OpenApiSystemContextFilter(principalContext), TenantContextFilter.class)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())

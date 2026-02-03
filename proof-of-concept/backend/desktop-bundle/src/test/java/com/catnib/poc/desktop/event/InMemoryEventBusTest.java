@@ -34,6 +34,7 @@ class InMemoryEventBusTest {
             .setTuId("tu-456")
             .setSourceLang("en")
             .setSourceSeg("Hello world")
+            .setTenantId("tenant-123")
             .build();
     bus.publish(event);
 
@@ -80,6 +81,7 @@ class InMemoryEventBusTest {
             .setTuId("tu-456")
             .setSourceLang("en")
             .setSourceSeg("Test")
+            .setTenantId("tenant-123")
             .build();
 
     // Using assertDoesNotThrow to verify execution continues
@@ -113,6 +115,7 @@ class InMemoryEventBusTest {
             .setTuId("tu-789")
             .setSourceLang("en")
             .setSourceSeg("hello")
+            .setTenantId("tenant-456")
             .build();
     bus.publish(event);
 
@@ -145,6 +148,7 @@ class InMemoryEventBusTest {
             .setTuId("tu-456")
             .setSourceLang("en")
             .setSourceSeg("Test")
+            .setTenantId("tenant-123")
             .build();
 
     long startTime = System.currentTimeMillis();
