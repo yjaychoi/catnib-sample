@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
@@ -32,6 +33,7 @@ import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -70,6 +72,7 @@ class RealtimeEventFlowIntegrationTest {
   private WebSocketStompClient stompClient;
   private StompSession stompSession;
   private TranslationMemory testTm;
+  private ThreadPoolTaskScheduler taskScheduler;
 
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
@@ -91,6 +94,11 @@ class RealtimeEventFlowIntegrationTest {
     stompClient = new WebSocketStompClient(new StandardWebSocketClient());
     // JacksonJsonMessageConverter auto-discovers JavaTimeModule from classpath
     stompClient.setMessageConverter(new JacksonJsonMessageConverter());
+    taskScheduler = new ThreadPoolTaskScheduler();
+    taskScheduler.setThreadNamePrefix("stomp-receipts-");
+    taskScheduler.initialize();
+    stompClient.setTaskScheduler(taskScheduler);
+    stompClient.setReceiptTimeLimit(3_000);
 
     // Connect to WebSocket endpoint
     String url = "ws://localhost:" + port + "/ws";
@@ -110,6 +118,7 @@ class RealtimeEventFlowIntegrationTest {
                   }
                 })
             .get(5, TimeUnit.SECONDS);
+    stompSession.setAutoReceipt(true);
   }
 
   @AfterEach
@@ -120,6 +129,9 @@ class RealtimeEventFlowIntegrationTest {
     if (stompClient != null) {
       stompClient.stop();
     }
+    if (taskScheduler != null) {
+      taskScheduler.shutdown();
+    }
   }
 
   @Test
@@ -129,7 +141,7 @@ class RealtimeEventFlowIntegrationTest {
     String tmId = testTm.getId().toString();
     BlockingQueue<TranslationUnitCreatedMessage> receivedMessages = new LinkedBlockingQueue<>();
 
-    stompSession.subscribe(
+    subscribeAndAwait(
         "/topic/tm/" + tmId,
         new StompFrameHandler() {
           @Override
@@ -144,9 +156,6 @@ class RealtimeEventFlowIntegrationTest {
             }
           }
         });
-
-    // Give subscription time to establish
-    Thread.sleep(100);
 
     // Act: Create a translation unit
     CreateTranslationUnitsCommand command =
@@ -173,7 +182,7 @@ class RealtimeEventFlowIntegrationTest {
     BlockingQueue<TranslationUnitCreatedMessage> subscriber2 = new LinkedBlockingQueue<>();
 
     // Two subscriptions to same topic
-    stompSession.subscribe(
+    subscribeAndAwait(
         "/topic/tm/" + tmId,
         new StompFrameHandler() {
           @Override
@@ -189,7 +198,7 @@ class RealtimeEventFlowIntegrationTest {
           }
         });
 
-    stompSession.subscribe(
+    subscribeAndAwait(
         "/topic/tm/" + tmId,
         new StompFrameHandler() {
           @Override
@@ -205,8 +214,6 @@ class RealtimeEventFlowIntegrationTest {
           }
         });
 
-    Thread.sleep(100);
-
     // Create TU
     CreateTranslationUnitsCommand command =
         new CreateTranslationUnitsCommand(
@@ -221,5 +228,18 @@ class RealtimeEventFlowIntegrationTest {
     assertThat(msg1).isNotNull();
     assertThat(msg2).isNotNull();
     assertThat(msg1.tmId()).isEqualTo(msg2.tmId());
+  }
+
+  private void subscribeAndAwait(String destination, StompFrameHandler handler) throws Exception {
+    StompHeaders headers = new StompHeaders();
+    headers.setDestination(destination);
+    headers.setReceipt("sub-" + java.util.UUID.randomUUID());
+    StompSession.Subscription subscription = stompSession.subscribe(headers, handler);
+    CountDownLatch receiptLatch = new CountDownLatch(1);
+    subscription.addReceiptTask(receiptLatch::countDown);
+    subscription.addReceiptLostTask(() -> receiptLatch.countDown());
+    assertThat(receiptLatch.await(4, TimeUnit.SECONDS))
+        .as("Subscription receipt for %s", destination)
+        .isTrue();
   }
 }

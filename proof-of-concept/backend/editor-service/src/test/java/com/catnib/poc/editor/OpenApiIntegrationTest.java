@@ -8,8 +8,10 @@ import com.catnib.poc.editor.usecase.project.GetProject;
 import com.catnib.poc.editor.usecase.project.ListProjects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -46,6 +48,8 @@ class OpenApiIntegrationTest {
   @MockitoBean
   private ListProjects listProjects;
 
+  @Autowired private ApplicationContext applicationContext;
+
   @LocalServerPort private int port;
 
   private WebTestClient webTestClient;
@@ -65,6 +69,11 @@ class OpenApiIntegrationTest {
         .isOk()
         .expectBody(String.class)
         .value(body -> assertThat(body).contains("openapi"));
+  }
+
+  @Test
+  void openApiDoesNotRequireDataSource() {
+    assertThat(applicationContext.getBeansOfType(javax.sql.DataSource.class)).isEmpty();
   }
 
   @Test

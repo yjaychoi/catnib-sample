@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-02-02
+**Last Updated:** 2026-02-03
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -9,10 +9,10 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 10 | 🔴 |
-| Medium Priority | 14 | 🟠 |
+| High Priority | 3 | 🔴 |
+| Medium Priority | 10 | 🟠 |
 | Minor (Nitpicks) | 8 | 🟢 |
-| **Total Open** | **32** | — |
+| **Total Open** | **21** | — |
 
 ---
 
@@ -45,6 +45,8 @@ access). `SecurityAuditorAware` throws at runtime.
 **Location:** RLS policy migrations (e.g. `translation_memory_target_langs`, `translation_unit_variants`),
 `EditorServiceRlsTest`, `TmServiceRlsTest`
 
+**Status:** ✅ Resolved
+
 **Issue:** The automated RLS verification only checks tables that have a `tenant_id` column. Tables
 that **inherit tenant isolation via parent joins** (ElementCollections / join tables) can miss RLS
 policies without failing tests.
@@ -53,10 +55,10 @@ policies without failing tests.
 - A missing policy on a child table can leak cross-tenant data even when parent tables are protected.
 - New join tables added in future services can silently skip RLS coverage.
 
-**Fix:**
-1. Add explicit per-service allowlists of tenant-scoped tables without `tenant_id`.
-2. Extend RLS tests to verify `relrowsecurity` + `app_user` policy exists for each allowlisted table.
-3. Document the requirement in AGENTS.md for any new non-tenant_id table.
+**Solution:**
+1. Added per-service child-table allowlists with shared `RlsPolicyAssertions`.
+2. RLS tests now verify RLS enabled + app_user policy + predicate fragments for each child table.
+3. Documented child-table allowlists in AGENTS.md.
 
 ---
 
@@ -106,6 +108,8 @@ only.
 
 **Location:** `EditorServiceRlsTest`, `TmServiceRlsTest`, RLS migrations
 
+**Status:** ✅ Resolved
+
 **Issue:** The tests only verify that an `app_user` policy exists. They do **not** validate that the
 policy `USING` / `WITH CHECK` expressions actually enforce `tenant_id = app.current_tenant_uuid()`.
 A permissive policy (e.g., `USING (true)` or missing `WITH CHECK`) would still pass.
@@ -114,10 +118,9 @@ A permissive policy (e.g., `USING (true)` or missing `WITH CHECK`) would still p
 - A misconfigured policy could silently allow cross‑tenant reads or writes.
 - Tests give a false sense of coverage.
 
-**Fix:**
-1. Extend tests to assert `pg_policies.qual` and `pg_policies.with_check` contain
-   `app.current_tenant_uuid()` (or the correct parent‑join predicate).
-2. Add explicit checks for child/join tables that don’t have `tenant_id`.
+**Solution:**
+1. Added predicate fragment assertions for `qual` and `with_check` via shared `RlsPolicyAssertions`.
+2. Child/join tables are verified with parent-join predicate fragments.
 
 ---
 
@@ -387,6 +390,8 @@ reconcile, and the application config can drift from DB state.
 
 **Location:** `EditorServiceRlsTest`, `TmServiceRlsTest`
 
+**Status:** ✅ Resolved
+
 **Issue:** The two service test suites are not symmetric. For example:
 - `EditorServiceRlsTest` verifies `app_user` has `NOBYPASSRLS`, but `TmServiceRlsTest` does not.
 - `TmServiceRlsTest` verifies FORCE RLS on all tables, while editor only checks a single table.
@@ -395,9 +400,9 @@ reconcile, and the application config can drift from DB state.
 - Future service additions may copy the weaker test pattern and miss critical RLS guarantees.
 - Inconsistent coverage makes regressions more likely.
 
-**Fix:**
-1. Standardize required RLS assertions across **all** service test classes.
-2. Add a shared test helper or abstract base to enforce parity.
+**Solution:**
+1. Standardized RLS assertions via shared `RlsPolicyAssertions`.
+2. Both services now run the same baseline matrix and NOBYPASSRLS checks.
 
 ---
 
@@ -423,13 +428,15 @@ can succeed even if RLS blocks row visibility.
 
 **Location:** RLS test suite (editor-service / tm-service)
 
+**Status:** ✅ Resolved
+
 **Issue:** No test asserts index usage under RLS filters. Query plans can regress silently.
 
 **Impact:**
 - RLS could introduce performance degradation without detection.
 
-**Fix:** Add a lightweight perf test using `EXPLAIN (FORMAT JSON, ANALYZE, BUFFERS)` and assert
-tenant index usage (avoid brittle string matching).
+**Solution:** Added an `EXPLAIN (FORMAT JSON)` guard that asserts tenant filter presence and index
+scan usage when sequential scans are disabled.
 
 ---
 
@@ -437,13 +444,16 @@ tenant index usage (avoid brittle string matching).
 
 **Location:** RLS integration tests
 
+**Status:** ✅ Resolved
+
 **Issue:** There is no dedicated test that exercises native SQL before any JPA access in the same
 request lifecycle. This is the path that depends solely on `TenantContextFilter`.
 
 **Impact:**
 - A regression in filter registration could break native SQL isolation without tests failing.
 
-**Fix:** Add an integration test where a request executes JdbcTemplate first and verify RLS isolation.
+**Solution:** Added an HTTP integration test that runs JdbcTemplate before JPA within a single
+request, using a JWT-driven tenant context.
 
 ---
 
@@ -451,16 +461,16 @@ request lifecycle. This is the path that depends solely on `TenantContextFilter`
 
 **Location:** RlsTenantDataSource + integration tests
 
+**Status:** ✅ Resolved
+
 **Issue:** There is no explicit test that reuses pooled connections across different tenants and
 asserts that `app.tenant_id` is reset properly.
 
 **Impact:**
 - A regression in reset/abort logic could leak tenant context between requests.
 
-**Fix:** Add a test that:
-1. Sets tenant A and executes a query.
-2. Clears context and forces connection reuse.
-3. Sets tenant B and verifies no leakage from tenant A.
+**Solution:** Added a single-connection pool integration test that verifies tenant context does
+not leak across connection reuse.
 
 ---
 
@@ -586,3 +596,31 @@ if (repository.count() == 0) {
 1. Replace middleware with ForwardAuth to authentication proxy
 2. Configure `spring.security.oauth2.resourceserver.jwt.issuer-uri` in all services
 3. Remove `inject-default-jwt` middleware entirely
+
+---
+
+### 34. **EventBus TenantAware Handler Registration Not Enforced**
+
+**Location:** EventBus subscribers (realtime-hub) and future handler registration sites
+
+**Status:** ✅ Resolved
+
+**Issue:** There was no guard ensuring tenant-scoped EventBus handlers are registered via
+`TenantAwareEventHandler`, which could lead to handlers accessing tenant data without context.
+
+**Solution:** Added a `@TenantScopedEventHandler` annotation and an ArchUnit guard that enforces
+registration via `TenantAwareEventHandler.wrapWithSystemUser(...)`.
+
+---
+
+### 35. **OpenAPI Endpoints Could Regress to Require Auth or DB Access**
+
+**Location:** OpenAPI integration tests
+
+**Status:** ✅ Resolved
+
+**Issue:** Without a guard, `/v3/api-docs` could silently start requiring authentication or DB
+access after RLS hardening.
+
+**Solution:** Added a no-auth/no-DB guard to OpenAPI integration tests (no DataSource present while
+OpenAPI remains accessible).

@@ -1173,6 +1173,12 @@ include:
 1. **RLS coverage check** — “All tenant_id tables have RLS enabled with app_user policy”
 2. **Role wiring check** — runtime `DataSource` uses `spring.datasource.username`, and the
    `@FlywayDataSource` uses `spring.flyway.user` (these must be different)
+3. **Policy predicate check** — `pg_policies.qual` and `pg_policies.with_check` must include
+   `app.current_tenant_uuid()` (or the correct parent-join predicate for child tables)
+4. **Child-table allowlist** — explicitly list ElementCollection / join tables without `tenant_id`
+   and verify RLS enabled + app_user policy + predicate fragments
+5. **Shared assertions** — use `RlsPolicyAssertions` (test fixtures) for predicate fragments,
+   child-table checks, and baseline policy validation
 
 **Runbook**: RLS operational steps and verification SQL live in
 `docs/journal/2026-01-29_postgres-rls-implementation.md`. Do not reintroduce
@@ -1237,6 +1243,9 @@ unless a tenant-specific check is required).
 OpenAPI generation should not access tenant data. If it does (directly or indirectly), ensure
 requests run under SYSTEM context (see `OpenApiSystemContextFilter`) or require authentication
 so a tenant context is always present.
+
+**Guardrail:** `/v3/api-docs` must remain accessible without auth in test contexts and must not
+require a `DataSource` (OpenAPI-only tests should run with DB auto-config disabled).
 
 ### Desktop EventBus Concurrency
 
@@ -1449,7 +1458,10 @@ public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
 **Event Types:**
 1. Define protobuf message in `contracts/src/main/proto/`
 2. Publish from domain service: `eventBus.publish(event)`
-3. Add subscription in hub's `EventBusSubscriber`: `eventBus.subscribe(MyEvent.class, this::handleMyEvent)`
+3. Add subscription in hub's `EventBusSubscriber`:
+   - Pure fan-out: `eventBus.subscribe(MyEvent.class, this::handleMyEvent)`
+   - Tenant-scoped data access: annotate handler with `@TenantScopedEventHandler` and register via
+     `tenantAwareHandler.wrapWithSystemUser(...)`
 4. Create sealed WebSocket message: `public record MyEventMessage(...) implements RealtimeMessage {}`
 5. Add to `@JsonSubTypes` on `RealtimeMessage` interface
 

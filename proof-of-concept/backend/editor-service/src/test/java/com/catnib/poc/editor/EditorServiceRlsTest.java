@@ -5,11 +5,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.RlsPolicyAssertions;
 import com.catnib.poc.common.test.SecurityTestUtils;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
@@ -22,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.flyway.autoconfigure.FlywayDataSource;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -65,11 +74,14 @@ class EditorServiceRlsTest extends AbstractEditorPostgresTest {
 
   @Autowired @FlywayDataSource DataSource flywayDataSource;
 
+  private RlsPolicyAssertions rlsAssertions;
+
   private UUID projectTenantA;
   private UUID projectTenantB;
 
   @BeforeEach
   void setUp() {
+    rlsAssertions = new RlsPolicyAssertions(jdbcTemplate);
     // Create a project in Tenant A
     SecurityTestUtils.setTenant(TENANT_A);
     TenantContext.set(TENANT_A); // Ensure TenantContext is also set
@@ -288,80 +300,34 @@ class EditorServiceRlsTest extends AbstractEditorPostgresTest {
   class RlsPolicyVerificationTests {
 
     @Test
-    @DisplayName("Verify projects table has RLS enabled")
-    void verifyRlsEnabled() {
-      Boolean rlsEnabled =
-          jdbcTemplate.queryForObject(
-              "SELECT relrowsecurity FROM pg_class WHERE relname = 'projects'", Boolean.class);
-
-      assertThat(rlsEnabled).isTrue();
+    @DisplayName("Verify standard RLS baseline for projects")
+    void verifyStandardRlsBaseline() {
+      rlsAssertions.assertStandardRlsBaseline("catnib_editor", List.of("projects"), List.of());
     }
 
     @Test
-    @DisplayName("Verify FORCE RLS is enabled (applies to table owner)")
-    void verifyForceRlsEnabled() {
-      Boolean forceRls =
-          jdbcTemplate.queryForObject(
-              "SELECT relforcerowsecurity FROM pg_class WHERE relname = 'projects'", Boolean.class);
-
-      assertThat(forceRls).isTrue();
+    @DisplayName("Verify projects policy predicates enforce tenant isolation")
+    void verifyPolicyPredicates() {
+      rlsAssertions.assertPolicyPredicateContains(
+          "catnib_editor", "projects", RlsPolicyAssertions.directTenantPolicy());
     }
 
     @Test
     @DisplayName("Verify app_user has NOBYPASSRLS")
     void verifyAppUserNoBypassRls() {
-      Boolean canBypassRls =
-          jdbcTemplate.queryForObject(
-              "SELECT rolbypassrls FROM pg_roles WHERE rolname = 'app_user'", Boolean.class);
-
-      assertThat(canBypassRls).isFalse();
+      rlsAssertions.assertAppUserNoBypassRls();
     }
 
     @Test
     @DisplayName("Verify tenant_id column has DEFAULT using helper function")
     void verifyTenantIdDefault() {
-      String defaultExpr =
-          jdbcTemplate.queryForObject(
-              "SELECT pg_get_expr(d.adbin, d.adrelid) "
-                  + "FROM pg_catalog.pg_attribute a "
-                  + "JOIN pg_catalog.pg_class c ON a.attrelid = c.oid "
-                  + "LEFT JOIN pg_catalog.pg_attrdef d ON (a.attrelid, a.attnum) = (d.adrelid, d.adnum) "
-                  + "WHERE c.relname = 'projects' "
-                  + "AND a.attname = 'tenant_id'",
-              String.class);
-
-      assertThat(defaultExpr).contains("app.current_tenant_uuid()");
+      rlsAssertions.assertTenantIdDefault("catnib_editor", "projects");
     }
 
     @Test
     @DisplayName("All tenant_id tables have RLS enabled with app_user policy")
     void verifyTenantIdTablesHaveRlsPolicy() {
-      String sql =
-          """
-          SELECT n.nspname AS schema_name, c.relname AS table_name
-          FROM pg_class c
-          JOIN pg_namespace n ON n.oid = c.relnamespace
-          JOIN pg_attribute a ON a.attrelid = c.oid
-          WHERE c.relkind = 'r'
-            AND n.nspname = 'catnib_editor'
-            AND a.attname = 'tenant_id'
-            AND NOT a.attisdropped
-            AND (
-              c.relrowsecurity IS NOT TRUE
-              OR NOT EXISTS (
-                SELECT 1
-                FROM pg_policies p
-                WHERE p.schemaname = n.nspname
-                  AND p.tablename = c.relname
-                  AND p.roles @> ARRAY['app_user']::name[]
-              )
-            )
-          """;
-
-      List<Map<String, @Nullable Object>> missing = jdbcTemplate.queryForList(sql);
-      assertThat(missing)
-          .as("Tenant-owned tables missing RLS/app_user policy: %s", missing)
-          .isEmpty();
+      rlsAssertions.assertTenantIdTablesHaveRlsPolicy("catnib_editor");
     }
 
     @Test
@@ -378,5 +344,91 @@ class EditorServiceRlsTest extends AbstractEditorPostgresTest {
 
       assertThat(flywayUser).isNotEqualTo(runtimeUser);
     }
+  }
+
+  @Nested
+  @DisplayName("RLS Performance Guardrails")
+  class RlsPerformanceTests {
+
+    @Test
+    @DisplayName("Tenant filter plan uses index when seqscan disabled")
+    void tenantFilterUsesIndex() throws Exception {
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+
+      String planJson =
+          jdbcTemplate.execute(
+              (ConnectionCallback<String>)
+                  connection -> {
+                    try (Statement statement = connection.createStatement()) {
+                      statement.execute("SET enable_seqscan = off");
+                      try (ResultSet rs =
+                          statement.executeQuery(
+                              "EXPLAIN (FORMAT JSON) SELECT * FROM catnib_editor.projects")) {
+                        rs.next();
+                        return rs.getString(1);
+                      } finally {
+                        statement.execute("SET enable_seqscan = on");
+                      }
+                    }
+                  });
+
+      ObjectMapper mapper = new ObjectMapper();
+      List<Map<String, Object>> planRoot = mapper.readValue(planJson, new TypeReference<>() {});
+      Map<String, Object> planContainer = planRoot.get(0);
+      Object plan = Objects.requireNonNull(planContainer.get("Plan"), "Plan");
+
+      assertThat(planContainsPredicate(plan, "tenant_id")).isTrue();
+      assertThat(planContainsPredicate(plan, "app.current_tenant_uuid")).isTrue();
+
+      Set<String> indexNodeTypes = Set.of("Index Scan", "Index Only Scan", "Bitmap Index Scan");
+      assertThat(planContainsNodeType(plan, indexNodeTypes)).isTrue();
+      assertThat(planContainsNodeType(plan, Set.of("Seq Scan"))).isFalse();
+    }
+  }
+
+  private static boolean planContainsPredicate(@Nullable Object node, String fragment) {
+    String normalizedFragment = fragment.toLowerCase(Locale.ROOT);
+    if (node instanceof Map<?, ?> map) {
+      Object filter = map.get("Filter");
+      if (filter != null
+          && filter.toString().toLowerCase(Locale.ROOT).contains(normalizedFragment)) {
+        return true;
+      }
+      Object indexCond = map.get("Index Cond");
+      if (indexCond != null
+          && indexCond.toString().toLowerCase(Locale.ROOT).contains(normalizedFragment)) {
+        return true;
+      }
+      Object plans = map.get("Plans");
+      return planContainsPredicate(plans, fragment);
+    }
+    if (node instanceof List<?> list) {
+      for (Object entry : list) {
+        if (planContainsPredicate(entry, fragment)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static boolean planContainsNodeType(@Nullable Object node, Set<String> nodeTypes) {
+    if (node instanceof Map<?, ?> map) {
+      Object nodeType = map.get("Node Type");
+      if (nodeType != null && nodeTypes.contains(nodeType.toString())) {
+        return true;
+      }
+      Object plans = map.get("Plans");
+      return planContainsNodeType(plans, nodeTypes);
+    }
+    if (node instanceof List<?> list) {
+      for (Object entry : list) {
+        if (planContainsNodeType(entry, nodeTypes)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 }

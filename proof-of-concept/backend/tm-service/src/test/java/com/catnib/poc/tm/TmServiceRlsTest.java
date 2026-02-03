@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.RlsPolicyAssertions;
 import com.catnib.poc.common.test.SecurityTestUtils;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -56,11 +57,14 @@ class TmServiceRlsTest extends AbstractTmPostgresTest {
 
   @Autowired @FlywayDataSource DataSource flywayDataSource;
 
+  private RlsPolicyAssertions rlsAssertions;
+
   private UUID tmTenantA;
   private UUID tmTenantB;
 
   @BeforeEach
   void setUp() {
+    rlsAssertions = new RlsPolicyAssertions(jdbcTemplate);
     // Create TM in Tenant A
     SecurityTestUtils.setTenant(TENANT_A);
     TenantContext.set(TENANT_A);
@@ -226,88 +230,51 @@ class TmServiceRlsTest extends AbstractTmPostgresTest {
   class RlsPolicyVerificationTests {
 
     @Test
-    @DisplayName("Verify all TM tables have RLS enabled")
-    void verifyAllTablesHaveRls() {
-      List<String> tables =
+    @DisplayName("Verify standard RLS baseline across TM tables")
+    void verifyStandardRlsBaseline() {
+      rlsAssertions.assertStandardRlsBaseline(
+          "catnib_tm",
+          List.of("translation_memories", "translation_units"),
           List.of(
-              "translation_memories",
-              "translation_memory_target_langs",
-              "translation_units",
-              "translation_unit_variants");
-
-      for (String table : tables) {
-        Boolean rlsEnabled =
-            jdbcTemplate.queryForObject(
-                "SELECT relrowsecurity FROM pg_class WHERE relname = ?", Boolean.class, table);
-
-        assertThat(rlsEnabled).as("Table %s should have RLS enabled", table).isTrue();
-      }
+              new RlsPolicyAssertions.ChildTableExpectation(
+                  "translation_memory_target_langs", "translation_memories"),
+              new RlsPolicyAssertions.ChildTableExpectation(
+                  "translation_unit_variants", "translation_units")));
     }
 
     @Test
-    @DisplayName("Verify FORCE RLS on all tables")
-    void verifyForceRlsOnAllTables() {
-      List<String> tables =
-          List.of(
-              "translation_memories",
-              "translation_memory_target_langs",
-              "translation_units",
-              "translation_unit_variants");
-
-      for (String table : tables) {
-        Boolean forceRls =
-            jdbcTemplate.queryForObject(
-                "SELECT relforcerowsecurity FROM pg_class WHERE relname = ?", Boolean.class, table);
-
-        assertThat(forceRls).as("Table %s should have FORCE RLS enabled", table).isTrue();
-      }
+    @DisplayName("Verify app_user has NOBYPASSRLS")
+    void verifyAppUserNoBypassRls() {
+      rlsAssertions.assertAppUserNoBypassRls();
     }
 
     @Test
     @DisplayName("Verify tenant_id DEFAULT on translation_memories")
     void verifyTenantIdDefault() {
-      String defaultExpr =
-          jdbcTemplate.queryForObject(
-              "SELECT pg_get_expr(d.adbin, d.adrelid) "
-                  + "FROM pg_catalog.pg_attribute a "
-                  + "JOIN pg_catalog.pg_class c ON a.attrelid = c.oid "
-                  + "LEFT JOIN pg_catalog.pg_attrdef d ON (a.attrelid, a.attnum) = (d.adrelid, d.adnum) "
-                  + "WHERE c.relname = 'translation_memories' "
-                  + "AND a.attname = 'tenant_id'",
-              String.class);
-
-      assertThat(defaultExpr).contains("app.current_tenant_uuid()");
+      rlsAssertions.assertTenantIdDefault("catnib_tm", "translation_memories");
     }
 
     @Test
     @DisplayName("All tenant_id tables have RLS enabled with app_user policy")
     void verifyTenantIdTablesHaveRlsPolicy() {
-      String sql =
-          """
-          SELECT n.nspname AS schema_name, c.relname AS table_name
-          FROM pg_class c
-          JOIN pg_namespace n ON n.oid = c.relnamespace
-          JOIN pg_attribute a ON a.attrelid = c.oid
-          WHERE c.relkind = 'r'
-            AND n.nspname = 'catnib_tm'
-            AND a.attname = 'tenant_id'
-            AND NOT a.attisdropped
-            AND (
-              c.relrowsecurity IS NOT TRUE
-              OR NOT EXISTS (
-                SELECT 1
-                FROM pg_policies p
-                WHERE p.schemaname = n.nspname
-                  AND p.tablename = c.relname
-                  AND p.roles @> ARRAY['app_user']::name[]
-              )
-            )
-          """;
+      rlsAssertions.assertTenantIdTablesHaveRlsPolicy("catnib_tm");
+    }
 
-      List<Map<String, @Nullable Object>> missing = jdbcTemplate.queryForList(sql);
-      assertThat(missing)
-          .as("Tenant-owned tables missing RLS/app_user policy: %s", missing)
-          .isEmpty();
+    @Test
+    @DisplayName("Verify policy predicates for tenant-owned and child tables")
+    void verifyPolicyPredicates() {
+      rlsAssertions.assertPolicyPredicateContains(
+          "catnib_tm", "translation_memories", RlsPolicyAssertions.directTenantPolicy());
+      rlsAssertions.assertPolicyPredicateContains(
+          "catnib_tm", "translation_units", RlsPolicyAssertions.directTenantPolicy());
+      rlsAssertions.assertPolicyPredicateContains(
+          "catnib_tm",
+          "translation_memory_target_langs",
+          RlsPolicyAssertions.childTablePolicy("translation_memories"));
+      rlsAssertions.assertPolicyPredicateContains(
+          "catnib_tm",
+          "translation_unit_variants",
+          RlsPolicyAssertions.childTablePolicy("translation_units"));
     }
 
     @Test

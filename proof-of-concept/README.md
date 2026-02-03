@@ -341,7 +341,10 @@ proof-of-concept/
 │   │               └── V5__add_version_to_projects.sql
 │   │   ├── src/test/java/com/catnib/poc/editor/
 │   │   │   ├── AbstractEditorPostgresTest.java           # Singleton container base class
-│   │   │   ├── OpenApiIntegrationTest.java               # H2 in-memory OpenAPI test
+│   │   │   ├── EditorServiceJdbcFirstRlsHttpTest.java     # JdbcTemplate-before-JPA RLS guard
+│   │   │   ├── EditorServiceRlsConnectionReuseTest.java   # Single-connection pool leak guard
+│   │   │   ├── EditorServiceRlsTest.java                 # RLS policy + tenant isolation tests
+│   │   │   ├── OpenApiIntegrationTest.java               # No-DB OpenAPI guard test
 │   │   │   ├── PostgresFlywayIntegrationTest.java        # Flyway + REST workflow
 │   │   │   ├── PostgresJpaAuditTest.java                 # Audit fields verification
 │   │   │   ├── PostgresMultiTenancyTest.java             # Tenant isolation tests

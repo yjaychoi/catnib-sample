@@ -2,6 +2,7 @@ package com.catnib.poc.realtime.event;
 
 import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.event.TenantAwareEventHandler;
+import com.catnib.poc.common.event.TenantScopedEventHandler;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
@@ -68,6 +69,7 @@ public class EventBusSubscriber {
     log.info("EventBusSubscriber initialized - listening for domain events");
   }
 
+  @TenantScopedEventHandler
   private void handlePermissionsChangedWithContext(ResourcePermissionsChangedEvent event) {
     log.info(
         "Received permission change event for {}/{} (Tenant: {})",
