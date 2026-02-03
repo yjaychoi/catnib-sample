@@ -8,7 +8,6 @@ springBoot {
 
 dependencies {
     implementation project(':common-infrastructure')
-    implementation project(':contracts')
 
     // WebSocket with STOMP for real-time client communication
     implementation 'org.springframework.boot:spring-boot-starter-websocket'

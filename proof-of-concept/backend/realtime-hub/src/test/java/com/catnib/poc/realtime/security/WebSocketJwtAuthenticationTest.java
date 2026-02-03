@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
 import java.util.HashMap;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -44,19 +45,8 @@ class WebSocketJwtAuthenticationTest {
 
     // Create interceptor with mocked dependencies
     interceptor = new WebSocketHandshakeInterceptor();
-    // Use reflection to inject mocks (since @Autowired is optional)
-    try {
-      var jwtField = WebSocketHandshakeInterceptor.class.getDeclaredField("jwtDecoder");
-      jwtField.setAccessible(true);
-      jwtField.set(interceptor, jwtDecoder);
-
-      var desktopField =
-          WebSocketHandshakeInterceptor.class.getDeclaredField("desktopSecurityFilter");
-      desktopField.setAccessible(true);
-      desktopField.set(interceptor, desktopSecurityFilter);
-    } catch (Exception e) {
-      throw new RuntimeException("Failed to inject mocks", e);
-    }
+    injectField("jwtDecoder", jwtDecoder);
+    injectField("desktopSecurityFilter", desktopSecurityFilter);
   }
 
   @Nested
@@ -184,6 +174,28 @@ class WebSocketJwtAuthenticationTest {
       assertThat(result).isFalse();
       assertThat(attributes).isEmpty();
     }
+
+    @Test
+    void shouldAcceptJwtFromCookie() {
+      String token = "cookie-token";
+      Jwt jwt =
+          Jwt.withTokenValue(token)
+              .header("alg", "HS256")
+              .claim("tenant_id", "cookie-tenant")
+              .claim("user_id", "cookie-user")
+              .build();
+
+      HttpHeaders headers = new HttpHeaders();
+      headers.add(HttpHeaders.COOKIE, "catnib_auth=" + token);
+      when(request.getHeaders()).thenReturn(headers);
+      when(jwtDecoder.decode(token)).thenReturn(jwt);
+
+      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
+
+      assertThat(result).isTrue();
+      assertThat(attributes).containsEntry("tenantId", "cookie-tenant");
+      assertThat(attributes).containsEntry("userId", "cookie-user");
+    }
   }
 
   @Nested
@@ -273,6 +285,18 @@ class WebSocketJwtAuthenticationTest {
       assertThat(result).isFalse();
       assertThat(attributes).isEmpty();
     }
+
+    @Test
+    void shouldAllowHandshakeWhenJwtConfiguredAndNoDesktopFilter() {
+      HttpHeaders headers = new HttpHeaders();
+      when(request.getHeaders()).thenReturn(headers);
+      injectField("desktopSecurityFilter", null);
+
+      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
+
+      assertThat(result).isTrue();
+      assertThat(attributes).containsEntry(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR, true);
+    }
   }
 
   @Nested
@@ -304,6 +328,16 @@ class WebSocketJwtAuthenticationTest {
       // Should use JWT claims, not desktop defaults
       assertThat(attributes).containsEntry("tenantId", "jwt-tenant");
       assertThat(attributes).containsEntry("userId", "jwt-user");
+    }
+  }
+
+  private void injectField(String name, @Nullable Object value) {
+    try {
+      var field = WebSocketHandshakeInterceptor.class.getDeclaredField(name);
+      field.setAccessible(true);
+      field.set(interceptor, value);
+    } catch (Exception e) {
+      throw new RuntimeException("Failed to inject mocks", e);
     }
   }
 }

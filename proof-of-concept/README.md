@@ -35,7 +35,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **WebSocket realtime communication works** — STOMP protocol with gRPC-based authorization for subscriptions
 - ✅ **Traefik API gateway works** — Path-based routing without service prefixes, preserving OpenAPI/client parity
 - ✅ **Security-context-driven multi-tenancy works** — Tenant/user extracted from authentication, eliminating manual ThreadLocal management
-- ✅ **Distributed Rate Limiting** — Traefik-based rate limiting for APIs and WebSocket handshakes (SaaS profile)
+- ✅ **Rate Limiting** — Traefik-based rate limiting for APIs and WebSocket handshakes (SaaS profile). Note: per-instance only (see ISSUES.md #11).
 - ✅ **Robust Connection Management** — Per-user WebSocket connection limits and strict validation
 
 ### Production Roadmap
@@ -74,68 +74,73 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 
 ## Architecture
 
-### High-Level Architecture
+### High-Level Architecture (SaaS)
 
+```mermaid
+flowchart TB
+  subgraph Frontend
+    SPA["React SPA<br>(Browser)<br>Port 5173"]
+  end
+
+  subgraph SaaS["SaaS Mode (separate JVMs)"]
+    Traefik["Traefik<br>:8888<br>(Gateway)"]
+    Editor["Editor Service<br>Port 8083<br>REST API"]
+    TM["TM Service<br>Port 8081<br>gRPC :50051"]
+    Hub["Realtime Hub<br>Port 8082<br>WebSocket/STOMP"]
+    Traefik --> Editor
+    Editor -- gRPC --> TM
+    Hub -- gRPC --> TM
+    Traefik --> Hub
+  end
+
+  subgraph Infra["Infrastructure (SaaS)"]
+    Postgres["PostgreSQL<br>:5432<br>(schemas)"]
+    Kafka["Kafka<br>:29092<br>EventBus"]
+    Redis["Redis<br>:6379<br>CacheStore"]
+    S3["S3 / LocalStack<br>:4566<br>BlobStore"]
+  end
+
+  SPA -- "HTTP/WS (via Traefik in SaaS)" --> Traefik
+
+  Editor --> Postgres
+  TM --> Postgres
+  Hub --> Redis
+  TM --> Kafka
+  Hub --> Kafka
+  Editor --> S3
+  TM --> S3
 ```
-┌──────────────────────────────────────────────────────────────────────┐
-│                         FRONTEND                                     │
-│  ┌─────────────────┐   ┌────────────────┐                            │
-│  │  React SPA      │   │  Electron      │                            │
-│  │  (Browser)      │   │  Wrapper       │                            │
-│  │  Port 5173      │   │  (Embeds JAR)  │                            │
-│  └────────┬────────┘   └───────┬────────┘                            │
-└───────────┼────────────────────┼─────────────────────────────────────┘
-            │ HTTP/WS           │ HTTP/WS (Electron loads Vite
-            │ (via Traefik      │ dev server or dist/)
-            │  in SaaS)         │
-            ▼                    ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│                   BACKEND SERVICES                                   │
-│                                                                      │
-│  SaaS Mode (separate JVMs):                                          │
-│  ┌────────────┐   ┌──────────────────┐    ┌──────────────────┐      │
-│  │  Traefik   │──▶│  Editor Service  │───▶│   TM Service     │      │
-│  │  :8888     │   │  Port 8083       │gRPC│   Port 8081      │      │
-│  │  (Gateway) │   │  REST API        │    │   gRPC :50051    │      │
-│  └──────┬─────┘   └────────┬─────────┘    └────────┬─────────┘      │
-│         │                  │                       │                │
-│         │         ┌────────┴───────────────────────┘                │
-│         │         │  (services connect to all below)                │
-│         │         ▼                                                 │
-│         │    ┌────────────┐ ┌────────────┐ ┌────────────┐          │
-│         │    │ PostgreSQL │ │   Kafka    │ │   Redis    │          │
-│         │    │   :5432    │ │   :29092   │ │   :6379    │          │
-│         │    │  (schemas) │ │ EventBus   │ │ CacheStore │          │
-│         │    └────────────┘ └──────┬─────┘ └────────────┘          │
-│         │                          │                                │
-│         │                  ┌───────▼───────┐                        │
-│         └─────────────────▶│ Realtime Hub  │                        │
-│                            │  Port 8082    │                        │
-│                            │  WebSocket/   │                        │
-│                            │  STOMP        │                        │
-│                            └───────────────┘                        │
-│                                                                     │
-│  Desktop Mode (single JVM):                                         │
-│  ┌──────────────────────────────────────────────────┐               │
-│  │  Desktop Bundle (Port 8085)                      │               │
-│  │  ├── Editor Service components                   │               │
-│  │  │   └── In-Process gRPC client ────┐            │               │
-│  │  ├── TM Service components          │            │               │
-│  │  │   └── In-Process gRPC server ◄───┼────┐       │               │
-│  │  ├── Realtime Hub components         │    │       │               │
-│  │  │   ├── WebSocket/STOMP endpoint    │    │       │               │
-│  │  │   └── In-Process gRPC client ─────┘    │       │               │
-│  │  ├── InMemoryEventBus (async pub/sub)     │       │               │
-│  │  ├── CaffeineCacheStore                   │       │               │
-│  │  └── FileSystemBlobStore                  │       │               │
-│  └────────┬─────────────────────┬─────────────┘       │               │
-│           ▼                     ▼                     │               │
-│  ┌──────────────────┐  ┌──────────────────┐          │               │
-│  │  ~/.catnib-poc/  │  │  ~/.catnib-poc/  │          │               │
-│  │  editor.db       │  │  tm.db           │          │               │
-│  │  (SQLite)        │  │  (SQLite)        │          │               │
-│  └──────────────────┘  └──────────────────┘          │               │
-└──────────────────────────────────────────────────────────────────────┘
+
+### High-Level Architecture (Desktop)
+
+```mermaid
+flowchart TB
+  subgraph Frontend
+    Electron["Electron Wrapper<br>(Embeds JAR)"]
+  end
+
+  subgraph Desktop["Desktop Mode (single JVM)"]
+    DesktopBundle["Desktop Bundle<br>Port 8085"]
+    EditorComp["Editor Service components<br>- In-process gRPC client"]
+    TMComp["TM Service components<br>- In-process gRPC server"]
+    HubComp["Realtime Hub components<br>- WebSocket/STOMP endpoint<br>- In-process gRPC client"]
+    MemBus["InMemoryEventBus<br>(async pub/sub)"]
+    Caffeine["CaffeineCacheStore"]
+    FileStore["FileSystemBlobStore"]
+    EditorDB["~/.catnib-poc/editor.db<br>(SQLite)"]
+    TMDB["~/.catnib-poc/tm.db<br>(SQLite)"]
+
+    DesktopBundle --> EditorComp
+    DesktopBundle --> TMComp
+    DesktopBundle --> HubComp
+    DesktopBundle --> MemBus
+    DesktopBundle --> Caffeine
+    DesktopBundle --> FileStore
+    DesktopBundle --> EditorDB
+    DesktopBundle --> TMDB
+  end
+
+  Electron -- "HTTP/WS (Electron loads Vite dev server or dist/)" --> DesktopBundle
 ```
 
 ### Deployment Profiles
@@ -162,7 +167,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 12. **Composed Annotations** — Reduce boilerplate with purpose-specific annotations like `@ProjectRestController` (combines `@RestController`, `@RequestMapping`, `@Tag`)
 13. **Generic Exception Handling** — `GlobalExceptionHandler` maps shared `ResourceNotFoundException` to 404s, avoiding entity-specific exception classes
 14. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
-15. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations` (see `AGENTS.md`)
+15. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations`
 16. **Offset-Based Pagination** — `PageOf` record provides position-aware pagination with total count, compatible with virtualized table frameworks (TanStack, AG Grid, MUI X)
 17. **SQLite Repository Transaction Managers** — SQLite repositories use `@Transactional("qualifier")` at class level; use cases use plain `@Transactional` (desktop bundle auto-inherits qualifier)
 18. **BCP 47 Language Validation** — `@Bcp47LanguageCode` constraint validates `language` or `language-region` format using regex + `Locale.forLanguageTag()`
@@ -179,7 +184,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 29. **Desktop Secret Negotiation** — Electron/JVM negotiate shared secret via stdin/stdout protocol; prevents environment variable exposure to local processes
 30. **gRPC Health Indicators** — Custom `HealthIndicator` implementations verify gRPC connectivity in SaaS mode using lightweight authorization checks; exposes service health via `/actuator/health` for Kubernetes readiness probes
 31. **WebSocket Connection Limits** — `WebSocketConnectionRegistry` enforces per-user connection limits (1 per user) using distributed cache (Redis/Caffeine)
-32. **Distributed Rate Limiting** — Traefik middleware enforces API (100 req/s) and WebSocket (10 req/s) rate limits per user in SaaS mode
+32. **Rate Limiting** — Traefik middleware enforces API (100 req/s) and WebSocket (10 req/s) rate limits per user in SaaS mode (per-instance only; see ISSUES.md #11)
 
 ---
 
@@ -554,22 +559,24 @@ proof-of-concept/
 
 ### Dependency Hierarchy
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                       DEPENDENCY FLOW                           │
-│                                                                 │
-│  common-infrastructure ◄─────┐                                  │
-│  (Spring Boot foundation)    │                                  │
-│                              │ implementation                   │
-│  contracts ◄─────────────────┼─────────────┐                    │
-│  (gRPC stubs + transports)   │             │                    │
-│                              │             │ implementation     │
-│  editor-service ◄────────────┼─────────────┤                    │
-│  tm-service ◄────────────────┘             │                    │
-│                                            │                    │
-│  desktop-bundle ◄──────────────────────────┘                    │
-│  (Aggregates all for single JVM)                                │
-└─────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+  CI["common-infrastructure<br>(Spring Boot foundation)"]
+  Contracts["contracts<br>(gRPC stubs + transports)"]
+  Editor["editor-service"]
+  TM["tm-service"]
+  Hub["realtime-hub"]
+  Desktop["desktop-bundle<br>(Aggregates all for single JVM)"]
+
+  Editor --> CI
+  TM --> CI
+  Hub --> CI
+
+  CI --> Contracts
+
+  Desktop --> Editor
+  Desktop --> TM
+  Desktop --> Hub
 ```
 
 ### Centralized Dependencies
@@ -578,8 +585,8 @@ Dependencies are centralized in upstream modules to avoid redundancy:
 
 | Module | Exposes via `api` | Reason |
 |--------|-------------------|--------|
-| `common-infrastructure` | JPA, Flyway, JDBC, Web, Validation, Actuator, OpenAPI | Foundation for all services |
-| `contracts` | gRPC stubs, `grpc-netty`, `grpc-inprocess` | All consumers need both network and in-process transports |
+| `common-infrastructure` | JPA, Flyway, JDBC, Web, Validation, Actuator, OpenAPI, `contracts` | Foundation for all services |
+| `contracts` | gRPC stubs, `grpc-netty`, `grpc-inprocess` | Exposed transitively via `common-infrastructure` |
 
 ### Why gRPC Transports in Contracts?
 
@@ -587,7 +594,7 @@ All gRPC consumers run in **both** deployment modes:
 - **SaaS**: Network transport via `grpc-netty`
 - **Desktop**: In-process transport via `grpc-inprocess`
 
-Centralizing in `contracts` eliminates duplicate declarations in `editor-service` and `tm-service`.
+Centralizing via `common-infrastructure` eliminates duplicate declarations in `editor-service`, `tm-service`, and `realtime-hub`.
 
 ### Module Responsibility
 
@@ -709,7 +716,7 @@ public class CommonInfrastructureAutoConfiguration {
 }
 ```
 
-See [AGENTS.md](../../AGENTS.md#spring-boot-initialization-order--component-scanning) for detailed explanation.
+The ordering is enforced with `@AutoConfigureBefore(...)` so the manual bean exists before Jackson auto-config runs.
 
 #### EventBus System
 
@@ -843,7 +850,7 @@ Note: Use `@SuppressWarnings("NullAway.Init")` on constructors since Hibernate (
 The `SecurityTenantResolver` component provides the current tenant to Hibernate by extracting from
 `SecurityContextHolder`. It fails closed at runtime and only returns `TenantIds.UNKNOWN` during
 schema validation. Non-HTTP entry points must set context via `PrincipalContext` or gRPC/event
-interceptors (see [AGENTS.md](../AGENTS.md#principalcontext-pattern)).
+interceptors.
 
 ```java
 @Component
@@ -917,8 +924,8 @@ Project saved = repository.save(new Project(...));  // tenant_id auto-set from S
 > - **Desktop/SQLite** or **non-web execution contexts**: you **must** add explicit
 >   `AND tenant_id = ?` clauses because there is no RLS.
 >
-> See [AGENTS.md](../AGENTS.md#principalcontext-pattern) for examples and guidance on
-> setting context for non-HTTP flows.
+> For non-HTTP flows, always set context explicitly via `PrincipalContext` (or the gRPC/event
+> interceptors) before touching tenant-scoped data.
 
 **Manual Configuration Warning**
 
@@ -998,7 +1005,7 @@ The failure happens at **query time** via `app.current_tenant_uuid()` if tenant 
 
 **Propagation across protocols:**
 - **HTTP (REST):** `TenantContextFilter` sets `TenantContext` from JWT/desktop auth
-- **WebSocket → gRPC (authz):** tenant/user IDs are extracted at handshake and passed explicitly
+- **WebSocket → gRPC (authz):** tenant/user IDs are extracted at handshake (cookie/header) or on STOMP CONNECT and passed explicitly
 - **Kafka/EventBus:** no automatic propagation; handlers must set `TenantContext` if they touch
   tenant-owned tables
 
@@ -2609,11 +2616,14 @@ curl http://localhost:8085/api/projects
 | Aspect | Desktop Mode | SaaS Mode |
 |--------|-------------|-----------|
 | WebSocket URL | `ws://localhost:8085/ws` | `ws://localhost:8888/realtime/ws` (via Traefik) |
-| Authentication | Shared secret (if enabled) or dev mode | **JWT (required)** - injected by Traefik in local dev; browser-safe delivery needed in production (see ISSUES.md #10) |
+| Authentication | Shared secret (if enabled) or dev mode | **JWT (required)** — HttpOnly cookie at handshake (primary) or `Authorization` on STOMP CONNECT (fallback). Traefik injects Authorization in local dev. |
 | JWT Claims | N/A | Requires `tenant_id` and `user_id` claims |
 | Event Bus | InMemoryEventBus | Kafka |
 | Realtime Hub | Bundled in desktop-bundle | Separate service on port 8082 |
 | Health Check | Built-in (in-process gRPC) | Custom `TmGrpcHealthIndicator` verifies gRPC connectivity |
+
+**SaaS Cookie Auth:**
+- Auth cookie name is configurable via `catnib.websocket.auth.cookie-name` (default: `catnib_auth`).
 
 **Message Format:**
 
@@ -2986,7 +2996,9 @@ const client = new Client({
 
     connectHeaders: {
         // Desktop mode (if secret negotiation enabled and the client can send headers):
-        'X-Catnib-Desktop-Auth': sharedSecret
+        'X-Catnib-Desktop-Auth': sharedSecret,
+        // SaaS fallback (if no auth cookie is available):
+        // 'Authorization': `Bearer ${jwt}`
     },
     onConnect: () => {
         // Subscribe to TM events (requires authorization)
@@ -3004,8 +3016,9 @@ client.activate();
 ```
 
 > [!NOTE]
-> Browsers cannot send custom headers in the WebSocket handshake. In local SaaS dev, Traefik
-> injects the JWT for you; for production/browser-safe auth options see ISSUES.md #10.
+> Browsers cannot send custom headers in the WebSocket handshake. For SaaS, use a
+> JWT cookie (preferred) or pass `Authorization` in the STOMP CONNECT headers as a fallback.
+> In local dev, Traefik injects the Authorization header for you.
 
 ---
 
@@ -3054,7 +3067,7 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 **SaaS mode:**
 - Ensure realtime-hub is running on port 8082
 - Check health endpoint: `curl http://localhost:8082/actuator/health`
-- WebSocket available at `ws://localhost:8082/ws` (direct) or `ws://localhost:8888/realtime/ws` (via Traefik)
+- WebSocket available at `ws://localhost:8082/ws` (direct; requires auth cookie or CONNECT `Authorization`) or `ws://localhost:8888/realtime/ws` (via Traefik)
 - Check Traefik routing: `docker compose logs traefik`
 - **Recommended**: Use Traefik URL for consistency with production routing
 
@@ -3068,10 +3081,11 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 
 **SaaS mode:**
 
-- **JWT is required** - in local dev use `ws://localhost:8888/realtime/ws` so Traefik injects the `Authorization` header
+- **JWT is required** - use an HttpOnly auth cookie (preferred) or supply `Authorization` in the STOMP CONNECT headers
+- In local dev, use `ws://localhost:8888/realtime/ws` so Traefik injects the `Authorization` header
 - Verify Traefik is injecting JWT for WebSocket endpoint: Check `traefik/local-dev.yml` middleware configuration
 - Test JWT injection: `curl -I http://localhost:8888/api/projects` (should see `Authorization` header in backend logs)
-- Direct browser connections to `ws://localhost:8082/ws` will fail unless a browser-safe auth mechanism is implemented (see ISSUES.md #10)
+- Direct browser connections to `ws://localhost:8082/ws` work if a valid cookie is present or CONNECT auth is provided
 - **JWT must contain required claims**: `tenant_id` and `user_id`
 - **Principal claim**: `user_id` is used as the JWT principal (`sub` is not required in local dev)
 - Verify JWT signature matches the key in Traefik config (`traefik/local-dev.yml`)
@@ -3082,6 +3096,8 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 - `"Missing user/tenant in session"` - JWT missing required claims
 - `"JWT missing required claims (tenant_id, user_id)"` - JWT decoded but claims not present
 - `"Failed to validate JWT for WebSocket handshake"` - Invalid JWT signature or malformed token
+- `"Missing Authorization header"` - STOMP CONNECT was required but no token was supplied
+- `"Invalid Authorization header"` - STOMP CONNECT header was not Bearer token format
 
 #### "Invalid regex pattern" (HTTP 400)
 

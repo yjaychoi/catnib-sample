@@ -13,11 +13,14 @@ import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 /**
  * Unit tests for AuthorizationChannelInterceptor.
@@ -30,12 +33,15 @@ class AuthorizationChannelInterceptorTest {
   private AuthorizationChannelInterceptor interceptor;
   private CheckResourceAccess checkResourceAccess;
   private MessageChannel channel;
+  private JwtDecoder jwtDecoder;
 
   @BeforeEach
   void setUp() {
     checkResourceAccess = mock(CheckResourceAccess.class);
     interceptor = new AuthorizationChannelInterceptor(checkResourceAccess);
     channel = mock(MessageChannel.class);
+    jwtDecoder = mock(JwtDecoder.class);
+    injectField("jwtDecoder", jwtDecoder);
   }
 
   @Nested
@@ -183,6 +189,58 @@ class AuthorizationChannelInterceptorTest {
       assertThat(resultAccessor).isNotNull();
       assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
       assertThat(resultAccessor.getMessage()).contains("Service temporarily unavailable");
+    }
+
+    @Test
+    void authenticatesConnectWhenAuthPending() {
+      String token = "connect-token";
+      Jwt jwt =
+          Jwt.withTokenValue(token)
+              .header("alg", "none")
+              .claim("tenant_id", "tenant-456")
+              .claim("user_id", "user-123")
+              .build();
+      when(jwtDecoder.decode(token)).thenReturn(jwt);
+
+      StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+      Map<String, Object> sessionAttrs = new HashMap<>();
+      sessionAttrs.put(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR, true);
+      accessor.setSessionAttributes(sessionAttrs);
+      accessor.addNativeHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+      Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+      Message<?> result = interceptor.preSend(message, channel);
+
+      assertThat(result).isNotNull();
+      assertThat(sessionAttrs)
+          .containsEntry(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, "tenant-456")
+          .containsEntry(WebSocketHandshakeInterceptor.USER_ID_ATTR, "user-123");
+      assertThat(sessionAttrs).doesNotContainKey(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR);
+    }
+
+    @Test
+    void rejectsConnectWhenAuthPendingAndMissingAuthorization() {
+      StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+      Map<String, Object> sessionAttrs = new HashMap<>();
+      sessionAttrs.put(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR, true);
+      accessor.setSessionAttributes(sessionAttrs);
+      Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+      Message<?> result = interceptor.preSend(message, channel);
+
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("Missing Authorization header");
+    }
+  }
+
+  private void injectField(String name, Object value) {
+    try {
+      var field = AuthorizationChannelInterceptor.class.getDeclaredField(name);
+      field.setAccessible(true);
+      field.set(interceptor, value);
+    } catch (Exception e) {
+      throw new RuntimeException(e);
     }
   }
 }

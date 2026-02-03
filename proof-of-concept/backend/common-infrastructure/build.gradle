@@ -33,7 +33,7 @@ dependencies {
     // Messaging (SaaS only)
     implementation 'org.springframework.boot:spring-boot-starter-kafka'
 
-    // Protobuf for type-safe EventBus messages (version from root build.gradle)
+    // Protobuf + gRPC stubs (version from root build.gradle)
     api project(':contracts')
     implementation "com.google.protobuf:protobuf-java-util:${rootProject.versions.protobuf}"
     implementation 'com.google.guava:guava'  // Version managed by Spring Boot BOM

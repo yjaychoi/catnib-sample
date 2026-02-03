@@ -249,14 +249,17 @@ Browser SUBSCRIBE /topic/tm/123 → Traefik:8888 → Realtime Hub:8082 → Autho
 
 **WebSocket JWT Authentication (SaaS):**
 
-1. Set breakpoints in `WebSocketHandshakeInterceptor.beforeHandshake()`
+1. Set breakpoints in `WebSocketHandshakeInterceptor.beforeHandshake()` and `AuthorizationChannelInterceptor.preSend()`
 2. Connect WebSocket client from browser via Traefik gateway
 3. Step through JWT validation:
-   - Traefik injects `Authorization: Bearer <jwt>` header via `inject-default-jwt` middleware
+   - Traefik injects `Authorization: Bearer <jwt>` header via `inject-default-jwt` middleware **or**
+     the browser sends an HttpOnly auth cookie
    - `JwtDecoder.decode()` validates JWT signature
    - Extract `tenant_id` and `user_id` claims from JWT
    - Store in WebSocket session attributes for later use by `AuthorizationChannelInterceptor`
-4. Verify: Invalid JWT or missing claims → handshake rejected with HTTP 403
+4. If no token is available at handshake, the session is marked auth-pending and
+   `AuthorizationChannelInterceptor` authenticates on STOMP CONNECT using `Authorization` header.
+5. Verify: Invalid JWT or missing claims → handshake rejected or CONNECT returns a STOMP ERROR
 
 **gRPC Health Indicators (SaaS only):**
 

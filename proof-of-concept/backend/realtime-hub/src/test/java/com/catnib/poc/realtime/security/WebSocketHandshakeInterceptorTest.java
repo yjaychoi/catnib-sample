@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
 import java.util.HashMap;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -46,19 +47,8 @@ class WebSocketHandshakeInterceptorTest {
     headers = new HttpHeaders();
     when(request.getHeaders()).thenReturn(headers);
 
-    // Inject mocks via reflection
-    try {
-      var jwtField = WebSocketHandshakeInterceptor.class.getDeclaredField("jwtDecoder");
-      jwtField.setAccessible(true);
-      jwtField.set(interceptor, jwtDecoder);
-
-      var desktopField =
-          WebSocketHandshakeInterceptor.class.getDeclaredField("desktopSecurityFilter");
-      desktopField.setAccessible(true);
-      desktopField.set(interceptor, desktopSecurityFilter);
-    } catch (Exception e) {
-      throw new RuntimeException(e);
-    }
+    injectField("jwtDecoder", jwtDecoder);
+    injectField("desktopSecurityFilter", desktopSecurityFilter);
   }
 
   @Nested
@@ -85,6 +75,26 @@ class WebSocketHandshakeInterceptorTest {
     }
 
     @Test
+    void allowsRequestWithJwtCookie() {
+      String token = "cookie-jwt-token";
+      headers.add(HttpHeaders.COOKIE, "catnib_auth=" + token);
+
+      Jwt jwt =
+          Jwt.withTokenValue(token)
+              .header("alg", "none")
+              .claim("tenant_id", "tenant-cookie")
+              .claim("user_id", "user-cookie")
+              .build();
+      when(jwtDecoder.decode(token)).thenReturn(jwt);
+
+      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
+
+      assertThat(result).isTrue();
+      assertThat(attributes).containsEntry("userId", "user-cookie");
+      assertThat(attributes).containsEntry("tenantId", "tenant-cookie");
+    }
+
+    @Test
     void allowsRequestWithDesktopAuthHeader() {
       headers.add("X-Catnib-Desktop-Auth", "shared-secret");
       when(desktopSecurityFilter.getExpectedSecret()).thenReturn("shared-secret");
@@ -105,6 +115,17 @@ class WebSocketHandshakeInterceptorTest {
 
       assertThat(result).isFalse();
       assertThat(attributes).isEmpty();
+    }
+
+    @Test
+    void allowsHandshakeWithoutTokenWhenJwtConfigured() {
+      // No headers, SaaS mode (no desktop filter)
+      injectField("desktopSecurityFilter", null);
+
+      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
+
+      assertThat(result).isTrue();
+      assertThat(attributes).containsEntry(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR, true);
     }
 
     @Test
@@ -148,6 +169,16 @@ class WebSocketHandshakeInterceptorTest {
       // afterHandshake is a no-op, just verify it doesn't throw
       interceptor.afterHandshake(request, response, wsHandler, null);
       interceptor.afterHandshake(request, response, wsHandler, new RuntimeException("test"));
+    }
+  }
+
+  private void injectField(String name, @Nullable Object value) {
+    try {
+      var field = WebSocketHandshakeInterceptor.class.getDeclaredField(name);
+      field.setAccessible(true);
+      field.set(interceptor, value);
+    } catch (Exception e) {
+      throw new RuntimeException(e);
     }
   }
 }

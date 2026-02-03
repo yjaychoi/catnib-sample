@@ -9,10 +9,10 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 3 | 🔴 |
+| High Priority | 2 | 🔴 |
 | Medium Priority | 10 | 🟠 |
 | Minor (Nitpicks) | 8 | 🟢 |
-| **Total Open** | **21** | — |
+| **Total Open** | **20** | — |
 
 ---
 
@@ -145,6 +145,8 @@ the failure occurs later in `TenantContextFilter` / `SecurityAuditorAware` as an
 
 ### 10. **Browser WebSocket Auth Cannot Rely on STOMP connectHeaders**
 
+**Status:** ✅ Resolved
+
 **Location:** WebSocket/STOMP auth flow, README examples, `AuthorizationChannelInterceptor`
 
 **Issue:** Browsers do not send arbitrary headers (like `Authorization`) in the WebSocket handshake.
@@ -159,18 +161,15 @@ This leads to false assumptions about handshake authentication.
 - **Desktop mode:** `DesktopSecurityFilter` is permissive by default (no secret negotiation), so
   WebSocket handshakes succeed and a `DesktopAuthentication` is set.
 - **SaaS mode via Traefik:** the `inject-default-jwt` middleware adds an `Authorization` header to
-  the WebSocket handshake, so the handshake interceptor sees a JWT even though browsers can’t
-  send custom headers themselves.
-- **Takeaway:** subscriptions working in local dev does **not** validate browser-safe auth for
-  production; it’s the dev wiring that supplies identity.
+  the WebSocket handshake. Handshakes can also authenticate via HttpOnly cookie, or fall back to
+  STOMP CONNECT `Authorization` when the handshake has no token.
 
 **Fix:**
-1. Pick a browser-safe auth mechanism:
-   - **Cookie-based auth** (recommended): validate JWT in handshake from HttpOnly cookie.
-   - **Query param token** (acceptable for PoC): validate in handshake interceptor, avoid logging token.
-   - **STOMP CONNECT auth**: validate `Authorization` in `ChannelInterceptor` on CONNECT and set session Principal.
-2. Update README + WebSocket docs to reflect the chosen approach.
-3. Add a browser-focused integration test for CONNECT authentication.
+1. **Cookie-based JWT** is now the primary browser-safe path. `WebSocketHandshakeInterceptor`
+   reads the configured auth cookie (`catnib.websocket.auth.cookie-name`) and validates the JWT.
+2. **STOMP CONNECT `Authorization`** is supported as a fallback when no token is available at
+   handshake time. The session is marked auth-pending during handshake and authenticated on CONNECT.
+3. README + WebSocket docs updated, and CONNECT authentication tests added.
 
 ---
 
@@ -231,7 +230,7 @@ CommonsRequestLoggingFilter logFilter() {
 
 **Location:** `application.yml` files, `docker-compose.yml`
 
-**Issue:** Database credentials are hard-coded (`catnib`/`secret`).
+**Issue:** Database credentials are hard-coded (e.g., `app_owner`/`owner_password`, `app_user`/`user_password`).
 
 **Impact:** Security risk if patterns are copied to production
 

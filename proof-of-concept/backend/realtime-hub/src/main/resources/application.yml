@@ -60,3 +60,6 @@ catnib:
       default-ttl: PT1H
       strong-write-min-replicas: 1
       strong-write-timeout: PT5S
+  websocket:
+    auth:
+      cookie-name: catnib_auth

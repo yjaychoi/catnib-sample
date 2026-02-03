@@ -3,16 +3,20 @@ package com.catnib.poc.realtime.security;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 
@@ -22,8 +26,10 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
  * <p>Extracts user and tenant IDs from the authentication context and stores them in WebSocket
  * session attributes for later use by the channel interceptor.
  *
- * <p><strong>SaaS Mode:</strong> Validates JWT from the Authorization header (injected by Traefik)
- * and extracts tenant_id and user_id claims.
+ * <p><strong>SaaS Mode:</strong> Validates JWT from the Authorization header or from a configured
+ * auth cookie and extracts tenant_id and user_id claims. If no token is available at handshake
+ * time, the connection is allowed but marked as auth-pending and must authenticate on STOMP
+ * CONNECT.
  *
  * <p><strong>Desktop Mode:</strong> Validates the X-Catnib-Desktop-Auth header against the expected
  * secret from {@link DesktopSecurityFilter}.
@@ -35,6 +41,11 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
   public static final String USER_ID_ATTR = "userId";
   public static final String TENANT_ID_ATTR = "tenantId";
+  public static final String AUTH_PENDING_ATTR = "authPending";
+
+  private static final String DESKTOP_AUTH_HEADER = "X-Catnib-Desktop-Auth";
+  private static final String BEARER_PREFIX = "Bearer ";
+  private static final String DEFAULT_AUTH_COOKIE_NAME = "catnib_auth";
 
   @Autowired(required = false)
   private @Nullable DesktopSecurityFilter desktopSecurityFilter;
@@ -42,37 +53,32 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
   @Autowired(required = false)
   private @Nullable JwtDecoder jwtDecoder;
 
+  @Value("${catnib.websocket.auth.cookie-name:" + DEFAULT_AUTH_COOKIE_NAME + "}")
+  private String authCookieName = DEFAULT_AUTH_COOKIE_NAME;
+
   @Override
   public boolean beforeHandshake(
       ServerHttpRequest request,
       ServerHttpResponse response,
       WebSocketHandler wsHandler,
       Map<String, Object> attributes) {
-    // SaaS mode: Extract real JWT claims
-    String auth = request.getHeaders().getFirst("Authorization");
-    if (auth != null && auth.startsWith("Bearer ")) {
+    HttpHeaders headers = request.getHeaders();
+
+    // SaaS mode: Extract real JWT claims from Authorization header
+    String auth = headers.getFirst(HttpHeaders.AUTHORIZATION);
+    if (StringUtils.hasText(auth)) {
+      if (!auth.startsWith(BEARER_PREFIX)) {
+        log.warn("Invalid Authorization header format for WebSocket handshake");
+        return false;
+      }
       if (jwtDecoder == null) {
         log.warn("JWT Authorization header present but no JwtDecoder configured");
         return false;
       }
 
       try {
-        String token = auth.substring(7); // Remove "Bearer " prefix
-        Jwt jwt = jwtDecoder.decode(token);
-
-        // Extract required claims
-        String tenantId = jwt.getClaimAsString("tenant_id");
-        String userId = jwt.getClaimAsString("user_id");
-
-        if (tenantId == null || userId == null) {
-          log.warn("JWT missing required claims (tenant_id, user_id)");
-          return false;
-        }
-
-        attributes.put(TENANT_ID_ATTR, tenantId);
-        attributes.put(USER_ID_ATTR, userId);
-        log.debug("WebSocket authenticated via JWT: tenant={}, user={}", tenantId, userId);
-        return true;
+        String token = auth.substring(BEARER_PREFIX.length());
+        return authenticateJwt(token, attributes);
 
       } catch (Exception e) {
         log.warn("Failed to validate JWT for WebSocket handshake: {}", e.getMessage());
@@ -80,8 +86,23 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
       }
     }
 
+    // SaaS mode: JWT from auth cookie
+    @Nullable String cookieToken = extractTokenFromCookies(headers);
+    if (cookieToken != null) {
+      if (jwtDecoder == null) {
+        log.warn("JWT cookie present but no JwtDecoder configured");
+        return false;
+      }
+      try {
+        return authenticateJwt(cookieToken, attributes);
+      } catch (Exception e) {
+        log.warn("Failed to validate JWT cookie for WebSocket handshake: {}", e.getMessage());
+        return false;
+      }
+    }
+
     // Desktop mode: Check desktop auth header
-    String desktopAuth = request.getHeaders().getFirst("X-Catnib-Desktop-Auth");
+    String desktopAuth = headers.getFirst(DESKTOP_AUTH_HEADER);
     if (desktopAuth != null) {
       // Validate desktop secret if filter is available
       if (desktopSecurityFilter != null) {
@@ -108,6 +129,13 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
       return true;
     }
 
+    // SaaS mode: allow handshake without token but require STOMP CONNECT auth
+    if (jwtDecoder != null && desktopSecurityFilter == null) {
+      attributes.put(AUTH_PENDING_ATTR, true);
+      log.debug("WebSocket handshake allowed without token; awaiting STOMP CONNECT auth");
+      return true;
+    }
+
     // No valid auth - reject handshake
     log.warn("WebSocket handshake rejected: no valid authentication");
     return false;
@@ -120,5 +148,61 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
       WebSocketHandler wsHandler,
       @Nullable Exception exception) {
     // No-op
+  }
+
+  private boolean authenticateJwt(String token, Map<String, Object> attributes) {
+    if (jwtDecoder == null) {
+      log.warn("JWT token provided but no JwtDecoder configured");
+      return false;
+    }
+
+    Jwt jwt = jwtDecoder.decode(token);
+
+    String tenantId = jwt.getClaimAsString("tenant_id");
+    String userId = jwt.getClaimAsString("user_id");
+
+    if (tenantId == null || userId == null) {
+      log.warn("JWT missing required claims (tenant_id, user_id)");
+      return false;
+    }
+
+    attributes.put(TENANT_ID_ATTR, tenantId);
+    attributes.put(USER_ID_ATTR, userId);
+    attributes.remove(AUTH_PENDING_ATTR);
+    log.debug("WebSocket authenticated via JWT: tenant={}, user={}", tenantId, userId);
+    return true;
+  }
+
+  private @Nullable String extractTokenFromCookies(HttpHeaders headers) {
+    List<String> cookieHeaders = headers.get(HttpHeaders.COOKIE);
+    if (cookieHeaders == null || cookieHeaders.isEmpty()) {
+      return null;
+    }
+
+    for (String header : cookieHeaders) {
+      if (!StringUtils.hasText(header)) {
+        continue;
+      }
+      int start = 0;
+      int length = header.length();
+      while (start < length) {
+        int end = header.indexOf(';', start);
+        if (end < 0) {
+          end = length;
+        }
+        String cookie = header.substring(start, end).trim();
+        int equalsIndex = cookie.indexOf('=');
+        if (equalsIndex > 0) {
+          String name = cookie.substring(0, equalsIndex).trim();
+          if (authCookieName.equals(name)) {
+            String value = cookie.substring(equalsIndex + 1).trim();
+            return StringUtils.hasText(value) ? value : null;
+          }
+        }
+        start = end + 1;
+      }
+    }
+
+    return null;
   }
 }

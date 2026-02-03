@@ -221,7 +221,7 @@ Before adding a dependency to a submodule, check if it's already exposed via `ap
 
 | Module | Exposes via `api` |
 |--------|-------------------|
-| `common-infrastructure` | JPA, Flyway, JDBC, Web, Validation, Actuator, Swagger, OpenAPI |
+| `common-infrastructure` | JPA, Flyway, JDBC, Web, Validation, Actuator, Swagger, OpenAPI, `contracts` |
 | `contracts` | gRPC stubs (`grpc-protobuf`, `grpc-stub`), transports (`grpc-netty`, `grpc-inprocess`) |
 
 > [!CAUTION]
@@ -229,11 +229,11 @@ Before adding a dependency to a submodule, check if it's already exposed via `ap
 
 **Module Hierarchy:**
 ```
+contracts (gRPC API + transports)
+     ↓ api
 common-infrastructure (foundation)
      ↓ implementation
 editor-service / tm-service / realtime-hub
-     ↓ implementation (also depends on contracts)
-contracts (gRPC API + transports)
      ↓ implementation
 desktop-bundle (aggregator)
 ```
@@ -1393,48 +1393,29 @@ The Realtime Hub subscribes to this event and invalidates the corresponding `Aut
 
 ### WebSocket JWT Authentication
 
-**SaaS Mode:** WebSocket connections require JWT authentication just like REST APIs. In local dev, Traefik injects the JWT via the `inject-default-jwt` middleware.
+**SaaS Mode:** WebSocket connections require JWT authentication just like REST APIs. In local dev,
+Traefik injects the JWT via the `inject-default-jwt` middleware.
 
-```java
-// WebSocketHandshakeInterceptor validates JWT at handshake time
-public boolean beforeHandshake(ServerHttpRequest request, ...) {
-    String auth = request.getHeaders().getFirst("Authorization");
-    if (auth != null && auth.startsWith("Bearer ")) {
-        String token = auth.substring(7);
-        Jwt jwt = jwtDecoder.decode(token);  // Validates signature
-
-        String tenantId = jwt.getClaimAsString("tenant_id");
-        String userId = jwt.getClaimAsString("user_id");
-
-        if (tenantId == null || userId == null) {
-            return false;  // Reject - missing required claims
-        }
-
-        attributes.put("tenantId", tenantId);
-        attributes.put("userId", userId);
-        return true;
-    }
-    // ... fallback to desktop auth or reject
-}
-```
+**Handshake + CONNECT behavior:**
+1. **Handshake**: `WebSocketHandshakeInterceptor` accepts JWT from the `Authorization` header or
+   from the configured auth cookie (`catnib.websocket.auth.cookie-name`).
+2. **Auth-pending**: If no token is available at handshake time, the session is marked
+   `authPending` and must authenticate on STOMP CONNECT.
+3. **CONNECT**: `AuthorizationChannelInterceptor` validates the `Authorization` header on CONNECT
+   and sets the session’s tenant/user attributes.
 
 > [!CAUTION]
 > Browsers **cannot** send custom headers (like `Authorization`) during the WebSocket handshake.
-> `connectHeaders` in STOMP.js only apply after the handshake and will NOT be visible to the
-> `WebSocketHandshakeInterceptor`. This is the core warning in ISSUES.md #10.
+> Use a **JWT cookie** for the handshake (preferred) or send `Authorization` in the STOMP CONNECT
+> headers as a fallback.
 
-**Production / Browser-Safe Options (pick one):**
-1. **HttpOnly cookie JWT** read during handshake.
-2. **Query param token** (`/ws?token=...`) read during handshake.
-3. **STOMP CONNECT auth** validated in `AuthorizationChannelInterceptor`, with session `Principal`
-   set after CONNECT (handshake remains unauthenticated).
-
-**Desktop Mode:** Uses `X-Catnib-Desktop-Auth` header with optional secret negotiation (same as REST endpoints).
-Browsers cannot set this header in the handshake; keep negotiation disabled for dev browser access or
-use a browser-safe mechanism above.
+**Desktop Mode:** Uses `X-Catnib-Desktop-Auth` header with optional secret negotiation (same as REST
+endpoints). Browsers cannot set this header in the handshake; keep negotiation disabled for dev
+browser access or use the browser-safe SaaS mechanisms above.
 
 > [!IMPORTANT]
-> **Development Mode Fallback Removed**: The permissive development mode that allowed unauthenticated WebSocket connections in SaaS has been removed. All connections must now provide valid authentication.
+> **No SaaS dev-mode fallback**: unauthenticated sessions cannot subscribe. If handshake is
+> auth-pending, CONNECT must provide a valid token or the connection is rejected with STOMP ERROR.
 
 ### WebSocket Message Types
 

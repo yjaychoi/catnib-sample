@@ -7,6 +7,8 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -14,10 +16,13 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 /**
- * Intercepts STOMP SUBSCRIBE commands to authorize resource access.
+ * Intercepts STOMP CONNECT and SUBSCRIBE commands to authorize resource access.
  *
  * <p>Topic patterns supported (via {@link TopicType}):
  *
@@ -26,15 +31,20 @@ import org.springframework.stereotype.Component;
  *   <li>{@code /topic/document/{documentId}} - Document events
  * </ul>
  *
- * <p>For each subscription, calls the tm-service AuthorizationService via gRPC to verify the user
- * has access to the requested resource.
+ * <p>CONNECT is used to complete authentication when the handshake was auth-pending (browser-safe
+ * auth). SUBSCRIBE calls the tm-service AuthorizationService via gRPC to verify the user has access
+ * to the requested resource.
  */
 @Component
 public class AuthorizationChannelInterceptor implements ChannelInterceptor {
 
   private static final Logger log = LoggerFactory.getLogger(AuthorizationChannelInterceptor.class);
+  private static final String BEARER_PREFIX = "Bearer ";
 
   private final CheckResourceAccess checkResourceAccess;
+
+  @Autowired(required = false)
+  private @Nullable JwtDecoder jwtDecoder;
 
   public AuthorizationChannelInterceptor(CheckResourceAccess checkResourceAccess) {
     this.checkResourceAccess = checkResourceAccess;
@@ -45,7 +55,15 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     StompHeaderAccessor accessor =
         MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
 
-    if (accessor == null || accessor.getCommand() != StompCommand.SUBSCRIBE) {
+    if (accessor == null) {
+      return message;
+    }
+
+    if (accessor.getCommand() == StompCommand.CONNECT) {
+      return handleConnect(accessor, message);
+    }
+
+    if (accessor.getCommand() != StompCommand.SUBSCRIBE) {
       return message;
     }
 
@@ -114,6 +132,55 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     return message;
   }
 
+  private @Nullable Message<?> handleConnect(StompHeaderAccessor accessor, Message<?> message) {
+    Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
+    if (sessionAttributes == null) {
+      log.warn("CONNECT without session attributes");
+      return createErrorMessage(accessor.getSessionId(), "Missing session attributes", null);
+    }
+
+    boolean authPending =
+        Boolean.TRUE.equals(sessionAttributes.get(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR));
+    if (!authPending) {
+      return message;
+    }
+
+    String authHeader = accessor.getFirstNativeHeader(HttpHeaders.AUTHORIZATION);
+    if (!StringUtils.hasText(authHeader)) {
+      log.warn("CONNECT missing Authorization header");
+      return createErrorMessage(accessor.getSessionId(), "Missing Authorization header", null);
+    }
+    if (!authHeader.startsWith(BEARER_PREFIX)) {
+      log.warn("CONNECT Authorization header not Bearer");
+      return createErrorMessage(accessor.getSessionId(), "Invalid Authorization header", null);
+    }
+    if (jwtDecoder == null) {
+      log.warn("CONNECT received Authorization header but JwtDecoder is not configured");
+      return createErrorMessage(
+          accessor.getSessionId(), "Authentication service unavailable", null);
+    }
+
+    String token = authHeader.substring(BEARER_PREFIX.length());
+    try {
+      Jwt jwt = jwtDecoder.decode(token);
+      String tenantId = jwt.getClaimAsString("tenant_id");
+      String userId = jwt.getClaimAsString("user_id");
+      if (!StringUtils.hasText(tenantId) || !StringUtils.hasText(userId)) {
+        log.warn("CONNECT JWT missing required claims");
+        return createErrorMessage(accessor.getSessionId(), "JWT missing required claims", null);
+      }
+
+      sessionAttributes.put(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, tenantId);
+      sessionAttributes.put(WebSocketHandshakeInterceptor.USER_ID_ATTR, userId);
+      sessionAttributes.remove(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR);
+      log.debug("WebSocket authenticated via STOMP CONNECT: tenant={}, user={}", tenantId, userId);
+      return message;
+    } catch (Exception e) {
+      log.warn("CONNECT JWT validation failed: {}", e.getMessage());
+      return createErrorMessage(accessor.getSessionId(), "Invalid JWT", null);
+    }
+  }
+
   /**
    * Creates a STOMP ERROR message to send to the client.
    *
@@ -123,10 +190,12 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
    * @return ERROR message
    */
   private Message<?> createErrorMessage(
-      @Nullable String sessionId, String errorMessage, String destination) {
+      @Nullable String sessionId, String errorMessage, @Nullable String destination) {
     StompHeaderAccessor errorHeaders = StompHeaderAccessor.create(StompCommand.ERROR);
     errorHeaders.setMessage(errorMessage);
-    errorHeaders.setDestination(destination);
+    if (destination != null) {
+      errorHeaders.setDestination(destination);
+    }
     if (sessionId != null) {
       errorHeaders.setSessionId(sessionId);
     }
