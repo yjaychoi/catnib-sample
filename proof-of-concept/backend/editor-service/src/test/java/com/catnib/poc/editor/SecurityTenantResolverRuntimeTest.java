@@ -57,7 +57,7 @@ class SecurityTenantResolverRuntimeTest {
             .build();
     JwtAuthenticationToken auth =
         new JwtAuthenticationToken(
-            jwt, List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER)));
+            jwt, List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ)));
     SecurityContextHolder.getContext().setAuthentication(auth);
 
     assertThatThrownBy(resolver::resolveCurrentTenantIdentifier)

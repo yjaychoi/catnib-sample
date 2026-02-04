@@ -124,8 +124,8 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
     private void setSecurityContext(UUID tenantId, UUID userId) {
       List<GrantedAuthority> authorities =
           userId.equals(UserIds.SYSTEM)
-              ? List.of(new SimpleGrantedAuthority(Authorities.SYSTEM))
-              : List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER));
+              ? List.of(new SimpleGrantedAuthority(Authorities.SCOPE_SYSTEM))
+              : List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ));
       SecurityContext ctx = SecurityContextHolder.createEmptyContext();
       ctx.setAuthentication(new InternalPrincipalAuthentication(tenantId, userId, authorities));
       SecurityContextHolder.setContext(ctx);

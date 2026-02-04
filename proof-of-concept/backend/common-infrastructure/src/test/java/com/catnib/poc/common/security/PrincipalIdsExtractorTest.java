@@ -20,7 +20,7 @@ class PrincipalIdsExtractorTest {
     UUID userId = UUID.randomUUID();
     InternalPrincipalAuthentication auth =
         new InternalPrincipalAuthentication(
-            tenantId, userId, List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER)));
+            tenantId, userId, List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ)));
 
     assertThat(PrincipalIdsExtractor.tenantId(auth)).isEqualTo(tenantId);
     assertThat(PrincipalIdsExtractor.userId(auth)).isEqualTo(userId);
@@ -47,7 +47,7 @@ class PrincipalIdsExtractorTest {
             .build();
     JwtAuthenticationToken auth =
         new JwtAuthenticationToken(
-            jwt, List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER)));
+            jwt, List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ)));
 
     assertThat(PrincipalIdsExtractor.tenantId(auth)).isEqualTo(tenantId);
     assertThat(PrincipalIdsExtractor.userId(auth)).isEqualTo(userId);
@@ -65,7 +65,7 @@ class PrincipalIdsExtractorTest {
             .build();
     JwtAuthenticationToken auth =
         new JwtAuthenticationToken(
-            jwt, List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER)));
+            jwt, List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ)));
 
     assertThatThrownBy(() -> PrincipalIdsExtractor.tenantId(auth))
         .isInstanceOf(IllegalStateException.class)

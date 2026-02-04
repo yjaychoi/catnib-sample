@@ -101,9 +101,9 @@ public static final UUID DEFAULT_USER = UUID.fromString("00000000-0000-0000-0000
 
 ```java
 // Authorities.java - NEW (common-infrastructure)
-public static final String UNKNOWN = "SCOPE_unknown";
-public static final String SYSTEM = "SCOPE_system";
-public static final String DEFAULT_USER = "SCOPE_read"; // matches existing test scopes
+public static final String SCOPE_ANONYMOUS = "SCOPE_anonymous";
+public static final String SCOPE_SYSTEM = "SCOPE_system";
+public static final String SCOPE_READ = "SCOPE_read"; // matches existing test scopes
 ```
 
 **Usage in new code:**
@@ -113,7 +113,7 @@ public static final String DEFAULT_USER = "SCOPE_read"; // matches existing test
 - `TenantIds.DEFAULT_TENANT` / `UserIds.DEFAULT_USER` - desktop mode implicit tenant/user
 - `TenantIds.UNKNOWN` - for EMF schema validation fallback (no real data access)
 - `UserIds.UNKNOWN` - legacy/sentinel; not used by new flows
-- `Authorities.SYSTEM` / `Authorities.DEFAULT_USER` - centralized authority names (no magic strings)
+- `Authorities.SCOPE_SYSTEM` / `Authorities.SCOPE_READ` - centralized authority names (no magic strings)
 
 **Rationale:** All required ID constants already exist. UNKNOWN distinguishes "schema validation with no real context" from DEFAULT_TENANT which is for real data visibility. Authority names are centralized (TenantIds/UserIds-style) to avoid magic strings.
 
@@ -336,8 +336,8 @@ public class DefaultPrincipalContext implements PrincipalContext {
     private void setSecurityContext(UUID tenantId, UUID userId) {
         List<GrantedAuthority> authorities =
             userId.equals(UserIds.SYSTEM)
-                ? List.of(new SimpleGrantedAuthority(Authorities.SYSTEM))
-                : List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER));
+                ? List.of(new SimpleGrantedAuthority(Authorities.SCOPE_SYSTEM))
+                : List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ));
         SecurityContext ctx = SecurityContextHolder.createEmptyContext();
         ctx.setAuthentication(new InternalPrincipalAuthentication(tenantId, userId, authorities));
         SecurityContextHolder.setContext(ctx);
@@ -363,13 +363,13 @@ package com.catnib.poc.common;
 public final class Authorities {
 
   /** Unknown/placeholder authority (rarely used). */
-  public static final String UNKNOWN = "SCOPE_unknown";
+  public static final String SCOPE_ANONYMOUS = "SCOPE_anonymous";
 
   /** System authority for internal service/system operations. */
-  public static final String SYSTEM = "SCOPE_system";
+  public static final String SCOPE_SYSTEM = "SCOPE_system";
 
   /** Default user authority (matches existing test scopes). */
-  public static final String DEFAULT_USER = "SCOPE_read";
+  public static final String SCOPE_READ = "SCOPE_read";
 
   private Authorities() {
     // Utility class
@@ -384,7 +384,7 @@ Return a non-empty authority collection using the centralized constants:
 ```java
 @Override
 public Collection<? extends GrantedAuthority> getAuthorities() {
-  return List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER));
+  return List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ));
 }
 ```
 
@@ -399,7 +399,7 @@ add a single mapper that translates external roles → internal `Authorities`.
 
 **Update test fixtures**
 
-Replace `new SimpleGrantedAuthority("SCOPE_read")` with `Authorities.DEFAULT_USER`
+Replace `new SimpleGrantedAuthority("SCOPE_read")` with `Authorities.SCOPE_READ`
 in `SecurityTestUtils` and `SecurityContextTestExecutionListener`.
 
 ---
@@ -1323,8 +1323,8 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
         private void setSecurityContext(UUID tenantId, UUID userId) {
             List<GrantedAuthority> authorities =
                 userId.equals(UserIds.SYSTEM)
-                    ? List.of(new SimpleGrantedAuthority(Authorities.SYSTEM))
-                    : List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER));
+                    ? List.of(new SimpleGrantedAuthority(Authorities.SCOPE_SYSTEM))
+                    : List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ));
             SecurityContext ctx = SecurityContextHolder.createEmptyContext();
             ctx.setAuthentication(new InternalPrincipalAuthentication(tenantId, userId, authorities));
             SecurityContextHolder.setContext(ctx);
@@ -2438,7 +2438,7 @@ After modifying `.proto` files in `contracts/`:
 | `realtime-hub/event/EventBusSubscriber.java` | Use TenantAwareEventHandler |
 | `editor-service/infrastructure/health/TmGrpcHealthIndicator.java` | Wrap in withSystemContext(); use UserIds.SYSTEM |
 | `realtime-hub/infrastructure/health/TmGrpcHealthIndicator.java` | Wrap in withSystemContext(); use UserIds.SYSTEM |
-| `common-infrastructure/security/DesktopAuthentication.java` | Return Authorities.DEFAULT_USER instead of empty list |
+| `common-infrastructure/security/DesktopAuthentication.java` | Return Authorities.SCOPE_READ instead of empty list |
 | `common-infrastructure/security/JwtSecurityConfig.java` | Reference Authorities constants for any authority checks/mapping |
 | `common-infrastructure/TenantIds.java` | Clarify Javadoc: SYSTEM is for system-owned records (seed data uses DEFAULT_TENANT + SYSTEM user) |
 | `common-infrastructure/tenant/GrpcTenantDirectoryClient.java` | Guard with `catnib.accounts.enabled`; avoid runtime throw unless explicitly enabled |

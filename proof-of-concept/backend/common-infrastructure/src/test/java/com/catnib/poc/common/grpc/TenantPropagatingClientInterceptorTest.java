@@ -83,7 +83,7 @@ class TenantPropagatingClientInterceptorTest {
     SecurityContextHolder.getContext()
         .setAuthentication(
             new JwtAuthenticationToken(
-                jwt, java.util.List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER))));
+                jwt, java.util.List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ))));
 
     ClientCall<String, String> call =
         interceptor.interceptCall(method, CallOptions.DEFAULT, channel);
@@ -111,7 +111,7 @@ class TenantPropagatingClientInterceptorTest {
     SecurityContextHolder.getContext()
         .setAuthentication(
             new JwtAuthenticationToken(
-                jwt, java.util.List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER))));
+                jwt, java.util.List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ))));
 
     ClientCall<String, String> call =
         interceptor.interceptCall(method, CallOptions.DEFAULT, channel);

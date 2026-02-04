@@ -10,9 +10,9 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 2 | 🔴 |
-| Medium Priority | 10 | 🟠 |
+| Medium Priority | 11 | 🟠 |
 | Minor (Nitpicks) | 8 | 🟢 |
-| **Total Open** | **20** | — |
+| **Total Open** | **21** | — |
 
 ---
 
@@ -470,6 +470,28 @@ asserts that `app.tenant_id` is reset properly.
 
 **Solution:** Added a single-connection pool integration test that verifies tenant context does
 not leak across connection reuse.
+
+---
+
+### 36. **RBAC Authority Mapping Strategy Is Undefined (Scopes vs Roles)**
+
+**Location:** Security configuration + authority constants
+
+**Issue:** The application currently treats OAuth2 scopes as authorities (`SCOPE_*`) but does not
+define a long-term RBAC strategy or mapping between token claims and authorization rules. There is
+no consistent policy for when to use role-style authorities vs scope/permission authorities, and
+no enforced mapping that guarantees future tokens align with access control expectations.
+
+**Impact:**
+- Future auth integration can silently drift (tokens emit roles, app expects scopes).
+- Authorization rules may be inconsistent across REST/gRPC/WebSocket paths.
+- Harder to reason about permission boundaries without a declared authority model.
+
+**Fix:**
+1. Decide and document the authority model (role-style vs scope/permission-style).
+2. Implement a single authoritative mapping from token claims to `GrantedAuthority`.
+3. Add explicit authorization rules (HTTP + method-level) based on the chosen model.
+4. Update tests and fixtures to use the same mapping rules.
 
 ---
 

@@ -58,7 +58,7 @@ public class SecurityContextTestExecutionListener implements TestExecutionListen
 
     JwtAuthenticationToken authToken =
         new JwtAuthenticationToken(
-            jwt, List.of(new SimpleGrantedAuthority(Authorities.DEFAULT_USER)));
+            jwt, List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ)));
 
     SecurityContext context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(authToken);

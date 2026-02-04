@@ -70,7 +70,7 @@ public final class SecurityTestUtils {
             jwt,
             java.util.List.of(
                 new org.springframework.security.core.authority.SimpleGrantedAuthority(
-                    Authorities.DEFAULT_USER)));
+                    Authorities.SCOPE_READ)));
 
     SecurityContext context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(authToken);

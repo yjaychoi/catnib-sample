@@ -1,21 +1,26 @@
 package com.catnib.poc.common;
 
 /**
- * Well-known authority names for internal and default access.
+ * Well-known authority names for internal/system access.
  *
- * <p>Centralizes all authority strings to avoid magic values in code and tests. Mirrors the
- * TenantIds/UserIds convention (SYSTEM/DEFAULT/UNKNOWN).
+ * <p>Centralizes all authority strings to avoid magic values in code and tests.
+ *
+ * <p><strong>Convention:</strong> Use OAuth2 scope-style authorities with the {@code SCOPE_}
+ * prefix, matching Spring Security's {@link
+ * org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter}
+ * configuration in {@code JwtSecurityConfig}. This keeps internal contexts aligned with JWT-derived
+ * authorities and avoids role/authority conflation.
  */
 public final class Authorities {
 
-  /** Unknown/placeholder authority (rarely used). */
-  public static final String UNKNOWN = "SCOPE_unknown";
+  /** Anonymous/placeholder authority (rarely used). */
+  public static final String SCOPE_ANONYMOUS = "SCOPE_anonymous";
 
   /** System authority for internal service/system operations. */
-  public static final String SYSTEM = "SCOPE_system";
+  public static final String SCOPE_SYSTEM = "SCOPE_system";
 
-  /** Default user authority (matches existing test scopes). */
-  public static final String DEFAULT_USER = "SCOPE_read";
+  /** Default user authority for authenticated users in tests/desktop mode. */
+  public static final String SCOPE_READ = "SCOPE_read";
 
   private Authorities() {
     // Utility class
