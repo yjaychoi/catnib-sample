@@ -3,6 +3,7 @@ package com.catnib.poc.common.web;
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
+import com.catnib.poc.common.security.AuthErrorCodes;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
@@ -62,6 +63,18 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
           null,
           EXAMPLE_TIMESTAMP);
 
+  /** Example for unauthorized errors (401 Unauthorized). */
+  public static final ErrorResponse UNAUTHORIZED_ERROR_EXAMPLE =
+      new ErrorResponse(
+          AuthErrorCodes.AUTH_MISSING_CLAIMS,
+          "JWT missing required claims (tenant_id, user_id)",
+          null,
+          EXAMPLE_TIMESTAMP);
+
+  /** Example for forbidden errors (403 Forbidden). */
+  public static final ErrorResponse FORBIDDEN_ERROR_EXAMPLE =
+      new ErrorResponse(AuthErrorCodes.AUTH_FORBIDDEN, "Forbidden", null, EXAMPLE_TIMESTAMP);
+
   @Override
   public void customise(OpenAPI openApi) {
     // Add reusable response components
@@ -91,6 +104,15 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
         .addResponses(
             "InvalidRegexError",
             createErrorResponse("Invalid regex pattern", INVALID_REGEX_ERROR_EXAMPLE));
+
+    openApi
+        .getComponents()
+        .addResponses(
+            "UnauthorizedError", createErrorResponse("Unauthorized", UNAUTHORIZED_ERROR_EXAMPLE));
+
+    openApi
+        .getComponents()
+        .addResponses("ForbiddenError", createErrorResponse("Forbidden", FORBIDDEN_ERROR_EXAMPLE));
 
     // Inject examples into all operation responses
     if (openApi.getPaths() != null) {
@@ -123,6 +145,18 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
     ApiResponse response400 = operation.getResponses().get("400");
     if (response400 != null) {
       injectExampleIntoResponse(response400, VALIDATION_ERROR_EXAMPLE);
+    }
+
+    // Inject 401 example (unauthorized)
+    ApiResponse response401 = operation.getResponses().get("401");
+    if (response401 != null) {
+      injectExampleIntoResponse(response401, UNAUTHORIZED_ERROR_EXAMPLE);
+    }
+
+    // Inject 403 example (forbidden)
+    ApiResponse response403 = operation.getResponses().get("403");
+    if (response403 != null) {
+      injectExampleIntoResponse(response403, FORBIDDEN_ERROR_EXAMPLE);
     }
   }
 

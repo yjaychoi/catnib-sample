@@ -2,6 +2,7 @@ package com.catnib.poc.realtime.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.security.DesktopSecurityFilter;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -98,6 +100,7 @@ class WebSocketJwtAuthenticationTest {
       // Then
       assertThat(result).isFalse();
       assertThat(attributes).isEmpty();
+      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -121,6 +124,7 @@ class WebSocketJwtAuthenticationTest {
       // Then
       assertThat(result).isFalse();
       assertThat(attributes).isEmpty();
+      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -139,6 +143,7 @@ class WebSocketJwtAuthenticationTest {
       // Then
       assertThat(result).isFalse();
       assertThat(attributes).isEmpty();
+      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -157,6 +162,7 @@ class WebSocketJwtAuthenticationTest {
       // Then
       assertThat(result).isFalse();
       assertThat(attributes).isEmpty();
+      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -173,6 +179,7 @@ class WebSocketJwtAuthenticationTest {
       // Then
       assertThat(result).isFalse();
       assertThat(attributes).isEmpty();
+      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -232,6 +239,7 @@ class WebSocketJwtAuthenticationTest {
       // Then
       assertThat(result).isFalse();
       assertThat(attributes).isEmpty();
+      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -284,6 +292,7 @@ class WebSocketJwtAuthenticationTest {
       // Then
       assertThat(result).isFalse();
       assertThat(attributes).isEmpty();
+      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
     }
 
     @Test

@@ -71,7 +71,10 @@ class AuthorizationChannelInterceptorTest {
       Message<?> result = interceptor.preSend(message, channel);
 
       // Unknown topics should be rejected by default for security
-      assertThat(result).isNull();
+      assertThat(result).isNotNull();
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("Invalid destination");
     }
 
     @Test
@@ -128,7 +131,10 @@ class AuthorizationChannelInterceptorTest {
 
       Message<?> result = interceptor.preSend(message, channel);
 
-      assertThat(result).isNull();
+      assertThat(result).isNotNull();
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("Missing session attributes");
     }
 
     @Test
@@ -143,7 +149,27 @@ class AuthorizationChannelInterceptorTest {
 
       Message<?> result = interceptor.preSend(message, channel);
 
-      assertThat(result).isNull();
+      assertThat(result).isNotNull();
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("Unauthenticated WebSocket session");
+    }
+
+    @Test
+    void rejectsSubscribeWhenAuthPending() {
+      StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+      accessor.setDestination("/topic/tm/test-id");
+      Map<String, Object> sessionAttrs = new HashMap<>();
+      sessionAttrs.put(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR, true);
+      accessor.setSessionAttributes(sessionAttrs);
+      Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+      Message<?> result = interceptor.preSend(message, channel);
+
+      assertThat(result).isNotNull();
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("CONNECT with Authorization required");
     }
 
     @Test

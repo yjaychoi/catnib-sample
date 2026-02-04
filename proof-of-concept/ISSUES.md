@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-02-03
+**Last Updated:** 2026-02-04
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -128,18 +128,20 @@ A permissive policy (e.g., `USING (true)` or missing `WITH CHECK`) would still p
 
 **Location:** `TenantContextFilter`, `SecurityAuditorAware`, `GlobalExceptionHandler`
 
-**Issue:** If a JWT is missing `tenant_id` or `user_id`, the request is still authenticated, and
-the failure occurs later in `TenantContextFilter` / `SecurityAuditorAware` as an
-`IllegalStateException`. The global handler maps this to a **500**, not an auth error.
+**Issue:** If a JWT is missing `tenant_id` or `user_id`, the request was still authenticated, and
+the failure occurred later in `TenantContextFilter` / `SecurityAuditorAware` as an
+`IllegalStateException`. The global handler mapped this to a **500**, not an auth error.
 
 **Impact:**
 - Invalid tokens look like server errors instead of authentication failures.
 - Missing tenant claim can lead to inconsistent error behavior across REST/gRPC/WebSocket.
 
+**Status:** ✅ Resolved
+
 **Fix:**
-1. Validate required claims at authentication time (custom `JwtAuthenticationConverter` or
-   `JwtAuthenticationProvider`).
-2. Map missing/invalid claims to 401/403 with a clear error code.
+1. Required `tenant_id` and `user_id` claims are validated at authentication time (UUID format).
+2. Missing/invalid claims return JSON 401 with `AUTH_MISSING_CLAIMS` / `AUTH_INVALID_TOKEN`.
+3. Access denied returns JSON 403 with `AUTH_FORBIDDEN`.
 
 ---
 

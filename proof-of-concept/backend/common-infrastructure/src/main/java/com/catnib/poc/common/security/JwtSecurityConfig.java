@@ -2,6 +2,8 @@ package com.catnib.poc.common.security;
 
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.rls.TenantContextFilter;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.context.annotation.Bean;
@@ -10,7 +12,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
@@ -39,8 +44,15 @@ public class JwtSecurityConfig {
   public JwtDecoder jwtDecoder() {
     // Temporary secret key for local development (matches Traefik local-dev.yml)
     String secret = "temporary-signature-for-local-development-only-do-not-use-in-production";
-    SecretKey key = new SecretKeySpec(secret.getBytes(), "HmacSHA256");
-    return NimbusJwtDecoder.withSecretKey(key).build();
+    SecretKey key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key).build();
+
+    OAuth2TokenValidator<org.springframework.security.oauth2.jwt.Jwt> validator =
+        new DelegatingOAuth2TokenValidator<>(
+            JwtValidators.createDefault(), new RequiredJwtClaimsValidator());
+    decoder.setJwtValidator(validator);
+
+    return decoder;
   }
 
   @Bean
@@ -55,13 +67,16 @@ public class JwtSecurityConfig {
     converter.setJwtGrantedAuthoritiesConverter(grantedAuthoritiesConverter);
     // Use "user_id" claim as the principal name instead of "sub"
     // This prevents NPE in WebSocket registry if "sub" is missing
-    converter.setPrincipalClaimName("user_id");
+    converter.setPrincipalClaimName(JwtClaims.USER_ID);
     return converter;
   }
 
   @Bean
-  public SecurityFilterChain filterChain(HttpSecurity http, PrincipalContext principalContext)
+  public SecurityFilterChain filterChain(
+      HttpSecurity http, PrincipalContext principalContext, ObjectMapper objectMapper)
       throws Exception {
+    AuthErrorResponseWriter errorWriter = new AuthErrorResponseWriter(objectMapper);
+
     return http.csrf(csrf -> csrf.disable()) // TODO(auth): Re-evaluate CSRF for production
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -75,22 +90,19 @@ public class JwtSecurityConfig {
                     .authenticated())
         .oauth2ResourceServer(
             oauth2 ->
-                oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+                oauth2
+                    .authenticationEntryPoint(
+                        (request, response, authException) ->
+                            errorWriter.writeAuthenticationError(response, authException))
+                    .accessDeniedHandler(
+                        (request, response, accessDeniedException) ->
+                            errorWriter.writeAccessDeniedError(response, accessDeniedException))
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
         // ✅ CRITICAL: Add TenantContextFilter AFTER anonymous auth filter
         // This ensures TenantContext is set for every authenticated request
         .addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)
         // OpenAPI requests must run with system context to avoid RLS failures
         .addFilterAfter(new OpenApiSystemContextFilter(principalContext), TenantContextFilter.class)
-        .exceptionHandling(
-            ex ->
-                ex.authenticationEntryPoint(
-                        (request, response, authException) -> {
-                          response.sendError(401, "Unauthorized");
-                        })
-                    .accessDeniedHandler(
-                        (request, response, accessDeniedException) -> {
-                          response.sendError(403, "Forbidden");
-                        }))
         .build();
   }
 }

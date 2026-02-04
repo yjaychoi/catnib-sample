@@ -1,5 +1,6 @@
 package com.catnib.poc.realtime.security;
 
+import com.catnib.poc.common.security.JwtClaims;
 import com.catnib.poc.realtime.usecase.AuthzResult;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import java.util.Map;
@@ -70,14 +71,22 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     String destination = accessor.getDestination();
     if (destination == null) {
       log.warn("SUBSCRIBE without destination");
-      return null; // Reject
+      return createErrorMessage(accessor.getSessionId(), "Missing destination", null);
     }
 
     // Extract session attributes (set during handshake)
     Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
     if (sessionAttributes == null) {
       log.warn("No session attributes for SUBSCRIBE to {}", destination);
-      return null;
+      return createErrorMessage(accessor.getSessionId(), "Missing session attributes", destination);
+    }
+
+    boolean authPending =
+        Boolean.TRUE.equals(sessionAttributes.get(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR));
+    if (authPending) {
+      log.warn("SUBSCRIBE attempted before authentication (authPending) for {}", destination);
+      return createErrorMessage(
+          accessor.getSessionId(), "CONNECT with Authorization required", destination);
     }
 
     String userId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.USER_ID_ATTR);
@@ -85,7 +94,8 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
 
     if (userId == null || tenantId == null) {
       log.warn("Missing user/tenant in session for SUBSCRIBE to {}", destination);
-      return null;
+      return createErrorMessage(
+          accessor.getSessionId(), "Unauthenticated WebSocket session", destination);
     }
 
     // Parse the topic using type-safe registry
@@ -93,7 +103,7 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     if (topicInfo.isEmpty()) {
       // Unknown topic pattern - reject for security
       log.warn("Rejected SUBSCRIBE to unknown topic pattern: {}", destination);
-      return null;
+      return createErrorMessage(accessor.getSessionId(), "Invalid destination", destination);
     }
 
     String resourceType = topicInfo.get().type().resourceType();
@@ -163,8 +173,8 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     String token = authHeader.substring(BEARER_PREFIX.length());
     try {
       Jwt jwt = jwtDecoder.decode(token);
-      String tenantId = jwt.getClaimAsString("tenant_id");
-      String userId = jwt.getClaimAsString("user_id");
+      String tenantId = jwt.getClaimAsString(JwtClaims.TENANT_ID);
+      String userId = jwt.getClaimAsString(JwtClaims.USER_ID);
       if (!StringUtils.hasText(tenantId) || !StringUtils.hasText(userId)) {
         log.warn("CONNECT JWT missing required claims");
         return createErrorMessage(accessor.getSessionId(), "JWT missing required claims", null);

@@ -67,12 +67,24 @@ Behavior order:
 5. **SaaS auth-pending** (if no token and SaaS mode)
 6. **Reject** otherwise
 
+**Failure semantics:**
+- Handshake rejections now set HTTP status **401 Unauthorized** to make failures explicit for
+  clients and proxies.
+
 ### CONNECT Authentication
 
 If a session is marked auth-pending:
 - Require `Authorization: Bearer <token>` in STOMP CONNECT
 - Validate JWT, populate `tenantId`/`userId`, clear auth-pending
 - On failure, return STOMP ERROR
+
+### SUBSCRIBE Failure Semantics
+
+SUBSCRIBE now returns STOMP ERROR frames (instead of silent drops) for:
+- Missing session attributes
+- Missing tenant/user in session
+- `authPending` sessions (CONNECT required first)
+- Unknown/invalid destinations
 
 ---
 

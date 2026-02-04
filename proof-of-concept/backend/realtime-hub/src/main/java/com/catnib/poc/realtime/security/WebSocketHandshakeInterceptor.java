@@ -3,6 +3,7 @@ package com.catnib.poc.realtime.security;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
+import com.catnib.poc.common.security.JwtClaims;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -11,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -69,20 +71,20 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
     if (StringUtils.hasText(auth)) {
       if (!auth.startsWith(BEARER_PREFIX)) {
         log.warn("Invalid Authorization header format for WebSocket handshake");
-        return false;
+        return rejectUnauthorized(response);
       }
       if (jwtDecoder == null) {
         log.warn("JWT Authorization header present but no JwtDecoder configured");
-        return false;
+        return rejectUnauthorized(response);
       }
 
       try {
         String token = auth.substring(BEARER_PREFIX.length());
-        return authenticateJwt(token, attributes);
+        return authenticateJwt(token, attributes, response);
 
       } catch (Exception e) {
         log.warn("Failed to validate JWT for WebSocket handshake: {}", e.getMessage());
-        return false;
+        return rejectUnauthorized(response);
       }
     }
 
@@ -91,13 +93,13 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
     if (cookieToken != null) {
       if (jwtDecoder == null) {
         log.warn("JWT cookie present but no JwtDecoder configured");
-        return false;
+        return rejectUnauthorized(response);
       }
       try {
-        return authenticateJwt(cookieToken, attributes);
+        return authenticateJwt(cookieToken, attributes, response);
       } catch (Exception e) {
         log.warn("Failed to validate JWT cookie for WebSocket handshake: {}", e.getMessage());
-        return false;
+        return rejectUnauthorized(response);
       }
     }
 
@@ -110,7 +112,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
         // If secret is set, validate it; if null (dev mode), allow any value
         if (expectedSecret != null && !expectedSecret.equals(desktopAuth)) {
           log.warn("Invalid desktop auth secret");
-          return false;
+          return rejectUnauthorized(response);
         }
       }
       // Desktop mode - use default tenant/user
@@ -138,7 +140,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
     // No valid auth - reject handshake
     log.warn("WebSocket handshake rejected: no valid authentication");
-    return false;
+    return rejectUnauthorized(response);
   }
 
   @Override
@@ -150,20 +152,21 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
     // No-op
   }
 
-  private boolean authenticateJwt(String token, Map<String, Object> attributes) {
+  private boolean authenticateJwt(
+      String token, Map<String, Object> attributes, ServerHttpResponse response) {
     if (jwtDecoder == null) {
       log.warn("JWT token provided but no JwtDecoder configured");
-      return false;
+      return rejectUnauthorized(response);
     }
 
     Jwt jwt = jwtDecoder.decode(token);
 
-    String tenantId = jwt.getClaimAsString("tenant_id");
-    String userId = jwt.getClaimAsString("user_id");
+    String tenantId = jwt.getClaimAsString(JwtClaims.TENANT_ID);
+    String userId = jwt.getClaimAsString(JwtClaims.USER_ID);
 
     if (tenantId == null || userId == null) {
       log.warn("JWT missing required claims (tenant_id, user_id)");
-      return false;
+      return rejectUnauthorized(response);
     }
 
     attributes.put(TENANT_ID_ATTR, tenantId);
@@ -204,5 +207,10 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
     }
 
     return null;
+  }
+
+  private boolean rejectUnauthorized(ServerHttpResponse response) {
+    response.setStatusCode(HttpStatus.UNAUTHORIZED);
+    return false;
   }
 }
