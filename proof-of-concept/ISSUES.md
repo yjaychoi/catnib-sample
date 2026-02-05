@@ -9,10 +9,10 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 2 | 🔴 |
-| Medium Priority | 11 | 🟠 |
+| High Priority | 0 | 🔴 |
+| Medium Priority | 9 | 🟠 |
 | Minor (Nitpicks) | 8 | 🟢 |
-| **Total Open** | **21** | — |
+| **Total Open** | **17** | — |
 
 ---
 
@@ -99,7 +99,9 @@ still requires schema USAGE, this is broader than necessary and violates least�
 **Impact:** Any role with USAGE on `app` (now or in the future) can execute tenant‑sensitive
 functions, increasing blast radius if roles are added later.
 
-**Fix:** Replace `GRANT EXECUTE ... TO PUBLIC` with explicit grants to `app_user` and `app_owner`
+**Status:** ✅ Resolved
+
+**Fix:** Replaced `GRANT EXECUTE ... TO PUBLIC` with explicit grants to `app_user` and `app_owner`
 only.
 
 ---
@@ -380,10 +382,12 @@ reconcile, and the application config can drift from DB state.
 - Non-deterministic startup failures when passwords change outside migrations.
 - No safe password rotation path for production environments.
 
+**Status:** ✅ Resolved
+
 **Fix:**
-1. Move role creation/passwords to infrastructure provisioning (Terraform/Ansible).
-2. Gate role creation behind a `catnib.rls.bootstrap=true` flag and **document** the one-time use.
-3. Remove hard-coded passwords from migrations after bootstrapping.
+1. Removed role creation from Flyway; V0 migrations now verify roles exist and fail fast.
+2. Added Postgres init SQL for dev-only role bootstrap (`docker-entrypoint-initdb.d`).
+3. Documented Terraform/Ansible handoff for real environments.
 
 ---
 
@@ -418,10 +422,12 @@ can succeed even if RLS blocks row visibility.
 - Referential integrity can leak information about other tenants.
 - Cross‑tenant linkage can occur via FK insert/update paths.
 
+**Status:** ✅ Resolved
+
 **Fix:**
-1. Add unique constraints on `(tenant_id, id)` for parent tables.
-2. Replace single‑column FKs with composite FKs on `(tenant_id, fk_id)`.
-3. Update JPA mappings to composite joins and add indexes.
+1. Added `UNIQUE (tenant_id, id)` on parent tables.
+2. Replaced single‑column FKs with composite FKs on `(tenant_id, fk_id)`.
+3. Updated JPA mappings + migrations (PostgreSQL and SQLite) and added composite indexes.
 
 ---
 

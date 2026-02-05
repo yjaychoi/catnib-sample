@@ -12,6 +12,8 @@ services:
       - "5432:5432"
     volumes:
       - catnib_pg_data:/var/lib/postgresql
+      # DEV ONLY: role bootstrap SQL. Replace with Terraform/Ansible provisioning.
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
 
   kafka:
     image: apache/kafka:4.1.1

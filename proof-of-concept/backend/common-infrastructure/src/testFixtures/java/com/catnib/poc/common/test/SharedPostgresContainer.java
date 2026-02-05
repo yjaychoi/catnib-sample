@@ -1,12 +1,15 @@
 package com.catnib.poc.common.test;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
 
 /**
  * Shared PostgreSQL container for integration testing.
@@ -19,6 +22,7 @@ import org.testcontainers.utility.DockerImageName;
 public final class SharedPostgresContainer extends PostgreSQLContainer<SharedPostgresContainer> {
 
   private static final String DOCKERFILE_NAME = "Dockerfile.postgres";
+  private static final String POSTGRES_INIT_SQL = "postgres-init/010_create_app_roles.sql";
 
   private static @Nullable SharedPostgresContainer container;
 
@@ -29,16 +33,26 @@ public final class SharedPostgresContainer extends PostgreSQLContainer<SharedPos
   /** Returns the singleton container instance, starting it if necessary. */
   public static synchronized SharedPostgresContainer getInstance() {
     if (container == null) {
-      String customImage = buildImage();
+      File dockerfile = findDockerfile();
+      String customImage = buildImage(dockerfile);
+      Path dockerfileDir =
+          Objects.requireNonNull(
+              dockerfile.toPath().getParent(), "Dockerfile.postgres must have a parent directory");
+      Path initSql = findPostgresInitSql(dockerfileDir);
       container = new SharedPostgresContainer(customImage);
-      container.withDatabaseName("catnib_test").withUsername("test").withPassword("test");
+      container
+          .withDatabaseName("catnib_test")
+          .withUsername("app_owner")
+          .withPassword("owner_password");
+      container.withCopyFileToContainer(
+          MountableFile.forHostPath(initSql),
+          "/docker-entrypoint-initdb.d/010_create_app_roles.sql");
       container.start();
     }
     return container;
   }
 
-  private static String buildImage() {
-    File dockerfile = findDockerfile();
+  private static String buildImage(File dockerfile) {
     return new ImageFromDockerfile("catnib-postgres-test", false)
         .withFileFromPath("Dockerfile", dockerfile.toPath())
         .get();
@@ -58,5 +72,14 @@ public final class SharedPostgresContainer extends PostgreSQLContainer<SharedPos
             + DOCKERFILE_NAME
             + " in any parent directory of "
             + Paths.get(".").toAbsolutePath());
+  }
+
+  private static Path findPostgresInitSql(Path dockerfileDir) {
+    Path initSql = dockerfileDir.resolve(POSTGRES_INIT_SQL);
+    if (Files.exists(initSql)) {
+      return initSql;
+    }
+    throw new IllegalStateException(
+        "Could not find " + POSTGRES_INIT_SQL + " relative to " + dockerfileDir.toAbsolutePath());
   }
 }

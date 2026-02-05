@@ -62,7 +62,10 @@ public class TranslationMemory extends BaseEntity {
   @ElementCollection
   @CollectionTable(
       name = "translation_memory_target_langs",
-      joinColumns = @JoinColumn(name = "tm_id"))
+      joinColumns = {
+        @JoinColumn(name = "tm_id", referencedColumnName = "id"),
+        @JoinColumn(name = "tenant_id", referencedColumnName = "tenant_id")
+      })
   @Column(name = "target_lang")
   private Set<String> targetLangs = new HashSet<>();
 

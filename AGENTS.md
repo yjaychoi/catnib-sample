@@ -899,6 +899,18 @@ All entities extending `BaseEntity` require database columns for auditing, multi
 
 ### Migration Templates
 
+**Preferred for new tables (include tenant_id at creation):**
+```sql
+CREATE TABLE your_table (
+  id UUID PRIMARY KEY,
+  tenant_id UUID NOT NULL,
+  -- other columns...
+  UNIQUE (tenant_id, id)
+);
+CREATE INDEX idx_your_table_tenant_id ON your_table(tenant_id);
+```
+
+**Legacy backfill (only when adding tenant_id to existing tables):**
 **PostgreSQL:**
 ```sql
 ALTER TABLE your_table ADD COLUMN tenant_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';
@@ -907,11 +919,71 @@ ALTER TABLE your_table ALTER COLUMN tenant_id DROP DEFAULT;
 CREATE INDEX idx_your_table_tenant_id ON your_table(tenant_id);
 ```
 
+**Legacy backfill (only when adding tenant_id to existing tables):**
 **SQLite:**
 ```sql
 ALTER TABLE your_table ADD COLUMN tenant_id BLOB(16) NOT NULL DEFAULT X'00000000000000000000000000000000';
 UPDATE your_table SET tenant_id = X'00000000000000000000000000000001';
 CREATE INDEX idx_your_table_tenant_id ON your_table(tenant_id);
+```
+
+### Composite FK Requirement (RLS Safety)
+
+Foreign key checks bypass RLS. To prevent cross-tenant FK leakage:
+- **Parent tables** referenced by FKs must define `UNIQUE (tenant_id, id)` (even if `id` is PK).
+- **Child tables** must include `tenant_id` and use **composite FKs** on `(tenant_id, fk_id)`.
+- **ElementCollection / join tables** must include `tenant_id` in the PK and FK.
+
+Example (PostgreSQL):
+```sql
+CREATE TABLE child_table (
+  tenant_id UUID NOT NULL,
+  parent_id UUID NOT NULL,
+  -- ...
+  FOREIGN KEY (tenant_id, parent_id) REFERENCES parent_table(tenant_id, id)
+);
+```
+
+**JPA mapping pattern (required):**
+- Use `@JoinColumns` and include `tenant_id`.
+- When `tenant_id` is defined in `BaseEntity`, mark the tenant join column
+  `insertable=false, updatable=false`.
+- Keep a scalar FK column on the child entity (e.g., `tmId`) so Hibernate can insert/update the
+  FK while the association join columns are non-insertable.
+
+Example:
+```java
+@Entity
+public class Child extends BaseEntity {
+  @Id private UUID id = UUID.randomUUID();
+
+  @Column(name = "parent_id", nullable = false)
+  private UUID parentId;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumns({
+    @JoinColumn(
+        name = "parent_id",
+        referencedColumnName = "id",
+        insertable = false,
+        updatable = false),
+    @JoinColumn(
+        name = "tenant_id",
+        referencedColumnName = "tenant_id",
+        insertable = false,
+        updatable = false)
+  })
+  private Parent parent;
+}
+
+@ElementCollection
+@CollectionTable(
+    name = "child_variants",
+    joinColumns = {
+      @JoinColumn(name = "child_id", referencedColumnName = "id"),
+      @JoinColumn(name = "tenant_id", referencedColumnName = "tenant_id")
+    })
+private Set<Variant> variants;
 ```
 
 ---
@@ -1152,6 +1224,15 @@ All SaaS services use the shared config:
 **Do NOT** reintroduce per-service `DataSourceConfig` classes. Centralize SaaS DataSource wiring in
 `RlsDataSourceConfig` only.
 
+### RLS Role Provisioning (No Flyway)
+
+- **Do NOT** create `app_owner` / `app_user` in Flyway migrations.
+- V0 baseline migrations **only verify** roles exist and fail fast if missing.
+- **Dev**: roles are created by Postgres init SQL (`docker-entrypoint-initdb.d`).
+- **Prod**: roles must be provisioned by Terraform/Ansible (or equivalent).
+- **Editing migrations requires a DB reset** (`docker compose down -v`) to avoid Flyway checksum
+  mismatches.
+
 ### RLS Policy Pattern (All Tenant Tables)
 
 Every tenant-owned table must follow the same RLS pattern:
@@ -1174,9 +1255,10 @@ include:
 2. **Role wiring check** — runtime `DataSource` uses `spring.datasource.username`, and the
    `@FlywayDataSource` uses `spring.flyway.user` (these must be different)
 3. **Policy predicate check** — `pg_policies.qual` and `pg_policies.with_check` must include
-   `app.current_tenant_uuid()` (or the correct parent-join predicate for child tables)
-4. **Child-table allowlist** — explicitly list ElementCollection / join tables without `tenant_id`
-   and verify RLS enabled + app_user policy + predicate fragments
+   `app.current_tenant_uuid()` for all tenant-owned tables
+4. **Child-table allowlist (rare)** — only if a table truly cannot store `tenant_id`, list it
+   explicitly and verify the parent-join predicate. ElementCollection/join tables should include
+   `tenant_id` and be treated as direct tenant tables.
 5. **Shared assertions** — use `RlsPolicyAssertions` (test fixtures) for predicate fragments,
    child-table checks, and baseline policy validation
 

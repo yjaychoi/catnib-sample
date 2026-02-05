@@ -211,14 +211,15 @@ The PostgreSQL database uses Row Level Security (RLS) with two application roles
 | `app_owner` | Owns tables, runs Flyway migrations (DDL + DML) | `owner_password` |
 | `app_user` | Runtime application role (RLS enforced) | `user_password` |
 
-**Role Creation**:
-- Roles are created by V0 baseline migrations in BOTH editor-service and tm-service
-- V0 migrations use idempotent DO blocks with `IF NOT EXISTS` checks
-- Safe for services to share a Postgres instance OR use separate instances
-- Whichever service starts first creates the roles; others skip (idempotent)
+**Role Provisioning (No Flyway):**
+- Roles are provisioned **outside Flyway**
+- **Dev (docker-compose):** `./postgres-init/010_create_app_roles.sql` runs at Postgres init time
+  to create `app_user` (app_owner comes from `POSTGRES_USER`)
+- **Prod:** provision roles via Terraform/Ansible (remove init mount and use real secrets)
+- V0 baseline migrations **verify** roles exist and fail fast if missing
 
 **Migration Sequence**:
-1. V0: Create global roles + app schema (idempotent instance-level)
+1. V0: Verify roles exist + create `app` schema (idempotent instance-level)
 2. V1–V9: Create schema, tables, and extensions (service-specific)
 3. Helper function: `app.current_tenant_uuid()` (editor **V8**, TM **V10**)
 4. Enable RLS policies + FORCE RLS + tenant defaults: editor **V9**, TM **V11–V14**
@@ -228,25 +229,32 @@ The PostgreSQL database uses Row Level Security (RLS) with two application roles
 docker compose up -d  # Start PostgreSQL
 cd backend
 
-# Either service can run first (V0 is idempotent)
-./gradlew :editor-service:flywayMigrate  # Creates roles + editor schema
-./gradlew :tm-service:flywayMigrate      # Reuses roles + creates tm schema
+# Either service can run first (V0 verifies roles; init SQL already created them)
+./gradlew :editor-service:flywayMigrate  # Creates editor schema + tables
+./gradlew :tm-service:flywayMigrate      # Creates tm schema + tables
 
 # Or via bootRun (runs migrations automatically)
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 ```
 
+**After editing migrations (checksum changes):**
+```bash
+docker compose down -v
+docker compose up -d
+```
+
 **Clean Database**:
 ```bash
 docker compose down -v  # Destroy all data
 docker compose up -d    # Fresh PostgreSQL
-# Migrations will recreate everything (roles, schemas, RLS policies)
+# Migrations will recreate schemas, tables, and RLS policies
+# NOTE: Required after editing migrations (checksum changes)
 ```
 
 **Shared vs Separate Instances**:
 - **Shared instance** (default): Services connect to same Postgres with different schemas
-  - V0 runs once (first service), subsequent V0s are no-ops
+  - Roles are created by init SQL; V0 verifies and proceeds
 - **Separate instances**: Each service has its own Postgres container
   - V0 runs independently in each instance
   - No conflicts because roles are per-instance

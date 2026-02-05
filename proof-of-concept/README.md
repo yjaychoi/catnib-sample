@@ -1028,15 +1028,66 @@ The failure happens at **query time** via `app.current_tenant_uuid()` if tenant 
 - `app_user` - Runtime application role (RLS enforced, `NOBYPASSRLS`)
 - `app_owner` - Migration role (owns tables, runs Flyway; `NOBYPASSRLS` + allow-all policy under FORCE RLS)
 
-**Role Creation:**
+**Role Provisioning (No Flyway):**
 
-Application roles are created by **idempotent V0 baseline migrations**. Each service (editor-service, tm-service) contains a V0 migration that creates these global roles using `DO` blocks with `IF NOT EXISTS` checks.
+Application roles are provisioned **outside Flyway**. The V0 baseline migrations only **verify**
+that roles exist and fail fast if they do not.
 
-- If services share a PostgreSQL instance, the first service to run creates the roles; subsequent services skip creation.
-- If services use separate instances, each V0 runs independently.
-- This ensures reproducible setup in any environment without manual scripts.
-- No `postgres-init` scripts are used; `docker-compose.yml` bootstraps PostgreSQL with `app_owner` as the initial role.
-- In local Docker, `app_owner` is the bootstrap superuser. In production, it should be a **non-superuser** role that owns tables and runs Flyway.
+- **Dev (Docker):** `docker-compose.yml` mounts `./postgres-init` into
+  `/docker-entrypoint-initdb.d` and creates `app_user` on first boot. `app_owner` comes from
+  `POSTGRES_USER`.
+- **Prod:** Provision roles via Terraform/Ansible (or equivalent). Remove the init mount and use
+  real secrets from a secret manager.
+- **Editing migrations requires a DB reset:** `docker compose down -v` to avoid Flyway checksum
+  mismatches.
+
+In local Docker, `app_owner` is the bootstrap superuser. In production, it should be a
+**non-superuser** role that owns tables and runs Flyway.
+
+**Composite Foreign Keys (RLS Safety):**
+
+Foreign key checks bypass RLS. To prevent cross-tenant FK leakage:
+- Parent tables must define `UNIQUE (tenant_id, id)`.
+- Child tables must include `tenant_id` and use composite FKs `(tenant_id, fk_id)`.
+- ElementCollection/join tables must include `tenant_id` in both PK and FK.
+
+**JPA mapping pattern (required for composite FKs):**
+- Use `@JoinColumns` / `@CollectionTable` and include `tenant_id` in join columns.
+- When `tenant_id` is defined in `BaseEntity`, mark the tenant join column
+  `insertable=false, updatable=false`.
+- For `@ManyToOne` joins, keep a scalar FK column (e.g., `tmId`) so Hibernate can insert the FK
+  while the association join columns are non-insertable.
+
+Example:
+```java
+@Entity
+public class TranslationUnit extends BaseEntity {
+  @Id private UUID id = UUID.randomUUID();
+
+  @Column(name = "tm_id", nullable = false)
+  private UUID tmId;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumns({
+    @JoinColumn(name = "tm_id", referencedColumnName = "id", insertable = false, updatable = false),
+    @JoinColumn(
+        name = "tenant_id",
+        referencedColumnName = "tenant_id",
+        insertable = false,
+        updatable = false)
+  })
+  private TranslationMemory translationMemory;
+}
+
+@ElementCollection
+@CollectionTable(
+    name = "translation_unit_variants",
+    joinColumns = {
+      @JoinColumn(name = "tu_id", referencedColumnName = "id"),
+      @JoinColumn(name = "tenant_id", referencedColumnName = "tenant_id")
+    })
+private Set<TranslationUnitVariant> variants;
+```
 
 **Configuration:**
 

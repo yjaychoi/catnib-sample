@@ -7,9 +7,8 @@
 -- CRITICAL: This migration is IDENTICAL in structure to editor-service V0,
 -- except for the service-specific schema grants (catnib_tm instead of catnib_editor).
 --
--- Idempotency: All instance-level operations (roles, app schema) use
--- CREATE IF NOT EXISTS or DO blocks. If this runs after editor-service V0,
--- all instance-level operations are no-ops.
+-- Idempotency: Instance-level schema creation uses CREATE IF NOT EXISTS.
+-- Role creation is handled outside Flyway; this migration only verifies roles.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -22,22 +21,18 @@ COMMENT ON SCHEMA app IS
   'Created by V0 baseline migration (idempotent across all services).';
 
 -- ----------------------------------------------------------------------------
--- 2. Create global application roles (idempotent)
+-- 2. Verify global application roles (provisioned outside Flyway)
 -- ----------------------------------------------------------------------------
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_owner') THEN
-    CREATE ROLE app_owner WITH LOGIN PASSWORD 'owner_password';
-    RAISE NOTICE 'Created role: app_owner';
-  ELSE
-    RAISE NOTICE 'Role app_owner already exists (idempotent skip)';
+    RAISE EXCEPTION
+      'Missing role app_owner. Provision roles before running Flyway (no role creation in migrations).';
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
-    CREATE ROLE app_user WITH LOGIN PASSWORD 'user_password';
-    RAISE NOTICE 'Created role: app_user';
-  ELSE
-    RAISE NOTICE 'Role app_user already exists (idempotent skip)';
+    RAISE EXCEPTION
+      'Missing role app_user. Provision roles before running Flyway (no role creation in migrations).';
   END IF;
 
 END

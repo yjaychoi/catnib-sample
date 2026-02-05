@@ -9,6 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinColumns;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.util.HashSet;
@@ -42,8 +43,24 @@ public class TranslationUnit extends BaseEntity {
 
   @Id private UUID id = UUID.randomUUID();
 
+  @Column(name = "tm_id", nullable = false)
+  private UUID tmId;
+
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "tm_id", nullable = false)
+  @JoinColumns({
+    @JoinColumn(
+        name = "tm_id",
+        referencedColumnName = "id",
+        nullable = false,
+        insertable = false,
+        updatable = false),
+    @JoinColumn(
+        name = "tenant_id",
+        referencedColumnName = "tenant_id",
+        nullable = false,
+        insertable = false,
+        updatable = false)
+  })
   private TranslationMemory translationMemory;
 
   @Column(name = "source_lang", nullable = false)
@@ -53,7 +70,12 @@ public class TranslationUnit extends BaseEntity {
   private String sourceSeg;
 
   @ElementCollection(fetch = FetchType.EAGER)
-  @CollectionTable(name = "translation_unit_variants", joinColumns = @JoinColumn(name = "tu_id"))
+  @CollectionTable(
+      name = "translation_unit_variants",
+      joinColumns = {
+        @JoinColumn(name = "tu_id", referencedColumnName = "id"),
+        @JoinColumn(name = "tenant_id", referencedColumnName = "tenant_id")
+      })
   private Set<TranslationUnitVariant> variants = new HashSet<>();
 
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
@@ -65,6 +87,7 @@ public class TranslationUnit extends BaseEntity {
       String sourceSeg,
       Set<TranslationUnitVariant> variants) {
     this.translationMemory = translationMemory;
+    this.tmId = translationMemory.getId();
     this.sourceLang = sourceLang;
     this.sourceSeg = sourceSeg;
     this.variants = new HashSet<>(variants);

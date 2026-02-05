@@ -620,6 +620,15 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 docker compose -f proof-of-concept/docker-compose.yml logs
 ```
 
+### "Flyway checksum mismatch after migration edits"
+
+If you edited existing migrations or `postgres-init` SQL, you must reset the DB:
+
+```bash
+docker compose -f proof-of-concept/docker-compose.yml down -v
+docker compose -f proof-of-concept/docker-compose.yml up -d
+```
+
 ### "Orval generation fails"
 
 1. Ensure backend services are running and accessible

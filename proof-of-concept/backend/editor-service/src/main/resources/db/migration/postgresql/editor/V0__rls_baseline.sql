@@ -11,7 +11,7 @@
 --
 -- Instance-level operations:
 -- - Create app schema (shared across all services)
--- - Create global roles (app_owner, app_user)
+-- - Verify global roles (app_owner, app_user) exist
 -- - Grant database-level permissions
 --
 -- Idempotency: Uses CREATE IF NOT EXISTS and DO blocks with conditional checks.
@@ -27,24 +27,19 @@ COMMENT ON SCHEMA app IS
   'Created by V0 baseline migration (idempotent across all services).';
 
 -- ----------------------------------------------------------------------------
--- 2. Create global application roles (idempotent)
+-- 2. Verify global application roles (provisioned outside Flyway)
 -- ----------------------------------------------------------------------------
 DO $$
 BEGIN
-  -- app_owner: Owns tables, runs Flyway migrations (DDL + DML)
+  -- Roles must be provisioned by Postgres init (dev) or infra tooling (prod).
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_owner') THEN
-    CREATE ROLE app_owner WITH LOGIN PASSWORD 'owner_password';
-    RAISE NOTICE 'Created role: app_owner';
-  ELSE
-    RAISE NOTICE 'Role app_owner already exists (idempotent skip)';
+    RAISE EXCEPTION
+      'Missing role app_owner. Provision roles before running Flyway (no role creation in migrations).';
   END IF;
 
-  -- app_user: Runtime application role (RLS enforced, no BYPASSRLS)
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
-    CREATE ROLE app_user WITH LOGIN PASSWORD 'user_password';
-    RAISE NOTICE 'Created role: app_user';
-  ELSE
-    RAISE NOTICE 'Role app_user already exists (idempotent skip)';
+    RAISE EXCEPTION
+      'Missing role app_user. Provision roles before running Flyway (no role creation in migrations).';
   END IF;
 
 END

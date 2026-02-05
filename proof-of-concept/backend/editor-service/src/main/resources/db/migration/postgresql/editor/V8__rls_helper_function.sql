@@ -29,7 +29,5 @@ COMMENT ON FUNCTION app.current_tenant_uuid() IS
   'Raises exception if tenant_id is not set (fail-closed behavior). '
   'Used by RLS policies to enforce tenant isolation.';
 
--- Grant EXECUTE to all application roles (roles created in next migration)
--- Note: This will fail initially but succeeds after V9 runs
--- We grant here so the function is ready when roles are created
-GRANT EXECUTE ON FUNCTION app.current_tenant_uuid() TO PUBLIC;
+-- Grant EXECUTE only to application roles (least privilege)
+GRANT EXECUTE ON FUNCTION app.current_tenant_uuid() TO app_user, app_owner;

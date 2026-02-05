@@ -3,14 +3,21 @@ package com.catnib.poc.tm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.common.test.RlsPolicyAssertions;
 import com.catnib.poc.common.test.SecurityTestUtils;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -23,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.flyway.autoconfigure.FlywayDataSource;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -188,7 +196,7 @@ class TmServiceRlsTest extends AbstractTmPostgresTest {
   class ElementCollectionRlsTests {
 
     @Test
-    @DisplayName("target_langs table joins to parent for tenant filtering")
+    @DisplayName("target_langs table enforces tenant filtering")
     void targetLangsJoinsToParent() {
       SecurityTestUtils.setTenant(TENANT_A);
       TenantContext.set(TENANT_A);
@@ -234,12 +242,12 @@ class TmServiceRlsTest extends AbstractTmPostgresTest {
     void verifyStandardRlsBaseline() {
       rlsAssertions.assertStandardRlsBaseline(
           "catnib_tm",
-          List.of("translation_memories", "translation_units"),
           List.of(
-              new RlsPolicyAssertions.ChildTableExpectation(
-                  "translation_memory_target_langs", "translation_memories"),
-              new RlsPolicyAssertions.ChildTableExpectation(
-                  "translation_unit_variants", "translation_units")));
+              "translation_memories",
+              "translation_units",
+              "translation_memory_target_langs",
+              "translation_unit_variants"),
+          List.of());
     }
 
     @Test
@@ -268,13 +276,9 @@ class TmServiceRlsTest extends AbstractTmPostgresTest {
       rlsAssertions.assertPolicyPredicateContains(
           "catnib_tm", "translation_units", RlsPolicyAssertions.directTenantPolicy());
       rlsAssertions.assertPolicyPredicateContains(
-          "catnib_tm",
-          "translation_memory_target_langs",
-          RlsPolicyAssertions.childTablePolicy("translation_memories"));
+          "catnib_tm", "translation_memory_target_langs", RlsPolicyAssertions.directTenantPolicy());
       rlsAssertions.assertPolicyPredicateContains(
-          "catnib_tm",
-          "translation_unit_variants",
-          RlsPolicyAssertions.childTablePolicy("translation_units"));
+          "catnib_tm", "translation_unit_variants", RlsPolicyAssertions.directTenantPolicy());
     }
 
     @Test
@@ -291,5 +295,186 @@ class TmServiceRlsTest extends AbstractTmPostgresTest {
 
       assertThat(flywayUser).isNotEqualTo(runtimeUser);
     }
+  }
+
+  @Nested
+  @DisplayName("Composite Foreign Keys")
+  class CompositeForeignKeyTests {
+
+    @Test
+    @DisplayName("Composite FK constraints exist for tenant-scoped relationships")
+    void verifyCompositeForeignKeysExist() {
+      assertCompositeForeignKey(
+          "translation_units",
+          "FOREIGN KEY (tenant_id, tm_id) REFERENCES translation_memories(tenant_id, id)");
+      assertCompositeForeignKey(
+          "translation_memory_target_langs",
+          "FOREIGN KEY (tenant_id, tm_id) REFERENCES translation_memories(tenant_id, id)");
+      assertCompositeForeignKey(
+          "translation_unit_variants",
+          "FOREIGN KEY (tenant_id, tu_id) REFERENCES translation_units(tenant_id, id)");
+    }
+
+    @Test
+    @DisplayName("Cross-tenant FK insert is rejected (translation_units)")
+    void crossTenantTranslationUnitInsertRejected() {
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+
+      UUID tuId = UUID.randomUUID();
+
+      assertThatThrownBy(
+              () ->
+                  jdbcTemplate.update(
+                      "INSERT INTO catnib_tm.translation_units "
+                          + "(id, tenant_id, tm_id, source_lang, source_seg, created_at, "
+                          + "created_by_user_id, updated_at, updated_by_user_id, version) "
+                          + "VALUES (?, ?, ?, ?, ?, now(), ?::uuid, now(), ?::uuid, 0)",
+                      tuId,
+                      TENANT_A,
+                      tmTenantB, // ❌ Cross-tenant reference
+                      "en",
+                      "Cross-tenant TU",
+                      UserIds.DEFAULT_USER,
+                      UserIds.DEFAULT_USER))
+          .isInstanceOf(Exception.class)
+          .satisfies(
+              ex ->
+                  assertThat(ex.getMessage())
+                      .containsAnyOf("violates foreign key constraint", "foreign key"));
+    }
+
+    @Test
+    @DisplayName("Cross-tenant FK insert is rejected (translation_memory_target_langs)")
+    void crossTenantTargetLangInsertRejected() {
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+
+      assertThatThrownBy(
+              () ->
+                  jdbcTemplate.update(
+                      "INSERT INTO catnib_tm.translation_memory_target_langs "
+                          + "(tm_id, tenant_id, target_lang) VALUES (?, ?, ?)",
+                      tmTenantB, // ❌ Cross-tenant reference
+                      TENANT_A,
+                      "fr"))
+          .isInstanceOf(Exception.class)
+          .satisfies(
+              ex ->
+                  assertThat(ex.getMessage())
+                      .containsAnyOf("violates foreign key constraint", "foreign key"));
+    }
+  }
+
+  @Nested
+  @DisplayName("RLS Performance Guardrails")
+  class RlsPerformanceTests {
+
+    @Test
+    @DisplayName("Join plan uses index when seqscan disabled")
+    void joinUsesIndex() throws Exception {
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+
+      String planJson =
+          jdbcTemplate.execute(
+              (ConnectionCallback<String>)
+                  connection -> {
+                    try (Statement statement = connection.createStatement()) {
+                      statement.execute("SET enable_seqscan = off");
+                      try (ResultSet rs =
+                          statement.executeQuery(
+                              "EXPLAIN (FORMAT JSON) "
+                                  + "SELECT tu.* FROM catnib_tm.translation_units tu "
+                                  + "JOIN catnib_tm.translation_memories tm "
+                                  + "ON tu.tenant_id = tm.tenant_id AND tu.tm_id = tm.id "
+                                  + "WHERE tm.id = '"
+                                  + tmTenantA
+                                  + "'::uuid")) {
+                        rs.next();
+                        return rs.getString(1);
+                      } finally {
+                        statement.execute("SET enable_seqscan = on");
+                      }
+                    }
+                  });
+
+      ObjectMapper mapper = new ObjectMapper();
+      List<Map<String, Object>> planRoot = mapper.readValue(planJson, new TypeReference<>() {});
+      Map<String, Object> planContainer = planRoot.get(0);
+      Object plan = Objects.requireNonNull(planContainer.get("Plan"), "Plan");
+
+      assertThat(planContainsPredicate(plan, "tenant_id")).isTrue();
+      assertThat(planContainsPredicate(plan, "app.current_tenant_uuid")).isTrue();
+
+      Set<String> indexNodeTypes = Set.of("Index Scan", "Index Only Scan", "Bitmap Index Scan");
+      assertThat(planContainsNodeType(plan, indexNodeTypes)).isTrue();
+      assertThat(planContainsNodeType(plan, Set.of("Seq Scan"))).isFalse();
+    }
+  }
+
+  private void assertCompositeForeignKey(String table, String expectedFragment) {
+    List<@Nullable String> defs =
+        jdbcTemplate.queryForList(
+            "SELECT pg_get_constraintdef(oid) "
+                + "FROM pg_constraint "
+                + "WHERE conrelid = ?::regclass AND contype = 'f'",
+            String.class,
+            "catnib_tm." + table);
+
+    String normalizedExpected = normalizeConstraint(expectedFragment);
+    assertThat(defs)
+        .as("FK constraints for %s should include: %s", table, expectedFragment)
+        .filteredOn(Objects::nonNull)
+        .anyMatch(def -> normalizeConstraint(def).contains(normalizedExpected));
+  }
+
+  private static String normalizeConstraint(String definition) {
+    return definition.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+  }
+
+  private static boolean planContainsPredicate(@Nullable Object node, String fragment) {
+    String normalizedFragment = fragment.toLowerCase(Locale.ROOT);
+    if (node instanceof Map<?, ?> map) {
+      Object filter = map.get("Filter");
+      if (filter != null
+          && filter.toString().toLowerCase(Locale.ROOT).contains(normalizedFragment)) {
+        return true;
+      }
+      Object indexCond = map.get("Index Cond");
+      if (indexCond != null
+          && indexCond.toString().toLowerCase(Locale.ROOT).contains(normalizedFragment)) {
+        return true;
+      }
+      Object plans = map.get("Plans");
+      return planContainsPredicate(plans, fragment);
+    }
+    if (node instanceof List<?> list) {
+      for (Object entry : list) {
+        if (planContainsPredicate(entry, fragment)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static boolean planContainsNodeType(@Nullable Object node, Set<String> nodeTypes) {
+    if (node instanceof Map<?, ?> map) {
+      Object nodeType = map.get("Node Type");
+      if (nodeType != null && nodeTypes.contains(nodeType.toString())) {
+        return true;
+      }
+      Object plans = map.get("Plans");
+      return planContainsNodeType(plans, nodeTypes);
+    }
+    if (node instanceof List<?> list) {
+      for (Object entry : list) {
+        if (planContainsNodeType(entry, nodeTypes)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 }
