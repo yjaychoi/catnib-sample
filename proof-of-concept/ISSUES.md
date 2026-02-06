@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-02-04
+**Last Updated:** 2026-02-06
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -9,10 +9,10 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 0 | 🔴 |
-| Medium Priority | 9 | 🟠 |
-| Minor (Nitpicks) | 8 | 🟢 |
-| **Total Open** | **17** | — |
+| High Priority | 1 | 🔴 |
+| Medium Priority | 23 | 🟠 |
+| Minor (Nitpicks) | 10 | 🟢 |
+| **Total Open** | **34** | — |
 
 ---
 
@@ -177,6 +177,30 @@ This leads to false assumptions about handshake authentication.
 
 ---
 
+### 49. **TM-Scoped Translation Unit Update/Delete Endpoints Can Mutate Other TMs**
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/DeleteTranslationUnits.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/UpdateTranslationUnitController.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/DeleteTranslationUnitController.java`
+
+**Issue:** Bulk update loads translation units via `findAllById(ids)` and bulk delete uses
+`deleteAllById(ids)` after only verifying that the path `{tmId}` exists. Neither operation enforces
+that the target translation units belong to that translation memory. Single-item endpoints delegate
+to the same bulk use cases, so they inherit the same gap.
+
+**Impact:**
+- A request to `/api/translation-memories/{tmA}/translation-units...` can update/delete units that
+  belong to `{tmB}` (within the same tenant), violating path-level resource scoping.
+- This undermines assumptions in authorization and client behavior that path `{tmId}` is enforced.
+
+**Fix:**
+1. Add TM-scoped repository operations (e.g. `findAllByTmIdAndIdIn`, `deleteByTmIdAndIdIn`).
+2. Fail with 404 when any requested TU ID is missing or belongs to a different TM than `{tmId}`.
+3. Add integration tests for cross-TM ID attempts on both bulk and single update/delete endpoints.
+
+---
+
 ## 📋 Medium-Priority Issues
 
 ### 11. **Traefik Rate Limiting Is Instance-Local (Not Distributed)**
@@ -234,14 +258,13 @@ CommonsRequestLoggingFilter logFilter() {
 
 **Location:** `application.yml` files, `docker-compose.yml`
 
-**Issue:** Database credentials are hard-coded (e.g., `app_owner`/`owner_password`, `app_user`/`user_password`).
+**Status:** ✅ Resolved (non-issue in production deployments using Spring env vars + Kubernetes Secrets)
 
-**Impact:** Security risk if patterns are copied to production
+**Issue:** Production credentials are externalized through Spring property env vars
+(`SPRING_DATASOURCE_*`, `SPRING_FLYWAY_*`), so this is not a runtime security gap in Kubernetes.
 
-**Fix:** While acceptable for PoC:
-- Document that credentials MUST be externalized for Phase 1+
-- Add comments in YAML files warning about production credentials
-- Consider environment variable placeholders even in PoC
+**Residual note:** Keep hard-coded values scoped to local PoC/dev files and do not treat
+placeholder strings in `application.yml` as required when standard `SPRING_*` vars are supplied.
 
 ---
 
@@ -346,8 +369,6 @@ public class CorsConfig implements WebMvcConfigurer {
 4. **Trace Propagation**: W3C `traceparent` headers across all boundaries
    - Browser → Traefik → Services → Kafka → WS Hub
    - Span Links for async fan-out (not parent-child relationships)
-
-**Status:** Architecture design complete, ready for implementation (see OTel doc section 15: Implementation Roadmap)
 
 ---
 
@@ -503,6 +524,354 @@ no enforced mapping that guarantees future tokens align with access control expe
 
 ---
 
+### 37. **Tenant-Wide Authz Cache Invalidation Is a No-Op**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
+
+**Issue:** When `ResourcePermissionsChangedEvent.affected_user_ids` is empty (contract meaning
+"all users in tenant"), the handler logs a warning and does not invalidate any cache entries.
+
+**Impact:**
+- Revoked/deleted resource access can remain effectively allowed for up to cache TTL.
+- Security behavior depends on passive expiration instead of event-driven invalidation.
+
+**Fix:**
+1. Implement tenant-wide invalidation path (`invalidateAuthzCacheForTenantResource(...)`) in
+   `CheckResourceAccess`.
+2. Add cache key namespace/versioning or key-prefix invalidation support in `CacheStore` for
+   scalable invalidation.
+3. Add integration tests for empty `affected_user_ids` event semantics.
+
+---
+
+### 38. **Duplicate WebSocket Connections Are Not Actually Rejected**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/event/WebSocketSessionEventListener.java`
+
+**Issue:** On duplicate connection detection, the listener sends an error payload but does not
+close or disconnect the new session. There is no secondary guard in SUBSCRIBE flow to block
+unregistered sessions.
+
+**Impact:**
+- "One connection per user" guarantee is not enforced under real client behavior.
+- Duplicate sessions can remain connected and consume hub resources.
+
+**Fix:**
+1. Explicitly terminate duplicate sessions (close WebSocket/STOMP session).
+2. Add a hard guard in `AuthorizationChannelInterceptor` to reject SUBSCRIBE when the session is
+   not the registered active session.
+3. Add end-to-end tests that verify duplicate sessions cannot subscribe after rejection.
+
+---
+
+### 39. **Connection Registration Is Non-Atomic Across Instances**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/WebSocketConnectionRegistry.java`
+
+**Issue:** `tryRegisterConnection()` uses check-then-put (`getIfPresent` then `put`) which is not
+atomic in distributed deployments.
+
+**Impact:**
+- Two simultaneous connects for the same user can both pass the check and both become active.
+- Connection limit enforcement is race-prone under HA/load-balanced traffic.
+
+**Fix:**
+1. Add atomic reservation primitive for connection keys (Redis `SET key value NX PX` or Lua CAS).
+2. Extend `CacheStore` with `putIfAbsent`/compare-and-set semantics for distributed coordination.
+3. Add concurrency tests for same-user parallel connect attempts.
+
+---
+
+### 40. **SQLite Substring Search Does Not Escape LIKE Wildcards**
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+
+**Issue:** SQLite substring search paths build `LIKE` patterns directly from user input without
+escaping `%` and `_`, while PostgreSQL path escapes these characters.
+
+**Impact:**
+- Search semantics diverge between desktop (SQLite) and SaaS (PostgreSQL).
+- Users cannot reliably search for literal `%`/`_` text.
+
+**Fix:**
+1. Add shared `escapeLikePattern()` handling in SQLite repository.
+2. Use explicit `ESCAPE` clause where needed for cross-database consistency.
+3. Add parity tests for `%`/`_` literal search in both PostgreSQL and SQLite repositories.
+
+---
+
+### 43. **Offset Pagination Breaks for Non-Aligned Offsets**
+
+**Location:** `editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
+
+**Issue:** Offset pagination converts `offset` to page index with `pageNumber = offset / limit` and
+returns the full page content without compensating for remainder offsets.
+
+**Impact:**
+- `offset=75&limit=50` returns items from 50..99 while reporting offset 75.
+- Clients can see duplicated/skipped rows and broken jump-to-index behavior.
+
+**Fix:**
+1. Enforce `offset % limit == 0` with clear 400 validation, or
+2. Implement true offset semantics (native SQL `OFFSET/LIMIT` or in-memory page slicing).
+3. Add integration tests for non-aligned offsets.
+
+---
+
+### 44. **CacheStore Null-Caching Contract Is Broken in Redis and Caffeine**
+
+**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`,
+`desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`,
+`common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
+
+**Issue:** `CacheWriteOptions.cacheNulls` is exposed as a supported feature, but:
+- Redis path serializes null to JSON `"null"` and then calls `Optional.of(deserialize(...))`,
+  causing NPE on read.
+- Caffeine path attempts to store literal null values, which Caffeine does not support, causing NPE
+  on write.
+
+**Impact:**
+- Enabling null-caching causes runtime failures.
+- Cache stampede mitigation for “known missing” values cannot be used safely.
+
+**Fix:**
+1. Use an explicit sentinel value for cached-null across both implementations.
+2. Update get/getAll typed and untyped paths to decode sentinel consistently.
+3. Add cross-implementation contract tests for null-caching behavior.
+
+---
+
+### 45. **KafkaEventBus Subscription Semantics Diverge from InMemoryEventBus**
+
+**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
+
+**Issue:** Kafka implementation currently:
+- Registers only one listener container per topic (`computeIfAbsent`), so later `subscribe()` calls
+  for the same topic are ignored.
+- Uses shared service group IDs per topic, which load-balances events across instances rather than
+  broadcasting to each instance.
+
+**Impact:**
+- Adding multiple handlers for one event type can silently drop handlers.
+- In multi-instance realtime-hub deployments, some connected clients can miss events.
+
+**Fix:**
+1. Support multiple in-process handlers per topic consistently with in-memory behavior.
+2. For fan-out use cases, use per-instance consumer groups or a dedicated broadcast strategy.
+3. Add tests for multi-handler and multi-instance delivery semantics.
+
+---
+
+### 46. **SQLite SUBSTRING_IC Uses Raw FTS5 MATCH Syntax Instead of Literal Search**
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+
+**Issue:** For `SUBSTRING_IC` and search length ≥ 3, SQLite path sends user input directly to
+`translation_units_fts MATCH ?`. FTS query syntax operators/quoting are interpreted, not treated as
+literal text.
+
+**Impact:**
+- Search behavior diverges from PostgreSQL literal substring semantics.
+- User input with FTS syntax tokens can return surprising matches or syntax errors.
+
+**Fix:**
+1. Escape/quote user input for literal FTS matching (or safely fall back to LIKE/instr).
+2. Keep mode semantics aligned across SQLite/PostgreSQL.
+3. Add parity tests for punctuation/operator-heavy search strings.
+
+---
+
+### 47. **search-matches Endpoint Skips Translation Memory Existence Validation**
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
+
+**Issue:** The search-matches use case calls repository directly without validating that `tmId`
+exists, while the list endpoint validates TM existence first.
+
+**Impact:**
+- Inconsistent API behavior (`list` can return 404 while `search-matches` returns 200 with empty
+  indices for unknown TM IDs).
+- Client-side error handling diverges across closely related endpoints.
+
+**Fix:**
+1. Align with list behavior by checking TM existence before repository query.
+2. Document the 404 behavior in OpenAPI response annotations.
+
+---
+
+### 48. **Domain Events Are Published Before Database Transaction Commit**
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/DeleteTranslationMemory.java`
+
+**Issue:** `eventBus.publish(...)` is called inside `@Transactional` use cases before the enclosing
+database transaction commits. There is no outbox or after-commit hook.
+
+**Impact:**
+- If commit fails after publish, downstream consumers can observe events for rolled-back writes.
+- Realtime/authz invalidation behavior can become inconsistent with durable DB state.
+
+**Fix:**
+1. Publish events in `afterCommit` via transaction synchronization, or adopt a transactional outbox.
+2. Keep `EventBus` side effects decoupled from uncommitted state.
+3. Add tests that simulate post-publish transaction failure and verify no external delivery.
+
+---
+
+### 50. **TranslationUnit Variant Language Uniqueness Is Not Validated Pre-Persistence**
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/dto/tu/CreateTranslationUnitsCommand.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/dto/tu/UpdateTranslationUnitsCommand.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
+
+**Issue:** API payloads allow multiple variants with the same `targetLang` for one TU because
+uniqueness is not validated at DTO/use-case level. The database enforces uniqueness via
+`PRIMARY KEY (tenant_id, tu_id, target_lang)`, so conflicts fail late during persistence.
+
+**Impact:**
+- Client receives a generic server error path (constraint failure) instead of a clear 400 validation
+  error.
+- Create/update behavior is brittle for malformed but syntactically valid payloads.
+
+**Verification (2026-02-06):** ✅ Confirmed. `CreateTranslationUnitsCommand` /
+`UpdateTranslationUnitsCommand` do not enforce per-TU `targetLang` uniqueness, and
+`CreateTranslationUnits` / `UpdateTranslationUnits` only validate membership in TM target
+languages. Duplicate-language variants can reach persistence, while `GlobalExceptionHandler` maps
+runtime persistence failures to 500 (`INTERNAL_ERROR`) instead of deterministic 400 validation.
+
+**Fix:**
+1. Add request validation ensuring per-TU `targetLang` uniqueness (after normalization).
+2. Return a deterministic 400 validation response for duplicate language entries.
+3. Add integration tests for duplicate-language create/update payloads.
+
+---
+
+### 51. **TranslationUnit Search Target Lists Are Unbounded**
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java`
+
+**Issue:** `searchTargets` / `filterSearchTargets` have no max-size or value constraints. Very large
+lists produce large dynamically composed SQL (`OR` + `EXISTS` clauses) and oversized parameter sets.
+
+**Impact:**
+- Predictable query amplification and degraded database performance.
+- Low-cost API-level denial-of-service vector via oversized query parameter arrays.
+
+**Verification (2026-02-06):** ✅ Confirmed. `ListTranslationUnitsQuery` and
+`SearchMatchIndicesQuery` define `searchTargets` / `filterSearchTargets` as unconstrained
+`List<String>` fields (no size bounds, no token-format validation). Repository query builders in
+both PostgreSQL and SQLite append one SQL branch per target value, so request-provided target lists
+directly amplify query size and parameter count.
+
+**Fix:**
+1. Add bounded collection validation (e.g., `@MaxCollectionSize`) for target lists.
+2. Validate allowed token formats (e.g., `SOURCE_SEG` or BCP47 language tag) and reject invalid
+   values early.
+3. Add controller tests for oversize and invalid target-list input.
+
+---
+
+### 52. **WebSocket Connection Limit TTL Can Expire While Session Is Still Active**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/WebSocketConnectionRegistry.java`
+
+**Issue:** Connection keys are written with a fixed 2-hour TTL at registration time and are not
+refreshed while the session remains active.
+
+**Impact:**
+- Long-lived active sessions can age out of the registry.
+- A second connection may be accepted after TTL expiry, violating one-connection-per-user policy.
+
+**Verification (2026-02-06):** ✅ Confirmed. `WebSocketConnectionRegistry` writes
+`ws:connection:{userId}` with fixed `Duration.ofHours(2)` only on connect and never refreshes it.
+No heartbeat/activity path updates TTL, and cache-store reads (`getIfPresent`) do not extend TTL.
+
+**Fix:**
+1. Refresh TTL on heartbeat/session activity, or use non-expiring keys with explicit disconnect
+   cleanup.
+2. Add integration tests covering long-lived sessions and TTL expiry behavior.
+
+---
+
+### 53. **WebSocket Allows Wildcard Origins While Cookie-Based Auth Is Enabled**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/config/WebSocketConfig.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
+
+**Issue:** The STOMP endpoint is configured with `setAllowedOriginPatterns("*")`, while handshake
+authentication accepts JWT from cookies. This permits cross-origin WebSocket handshakes from
+arbitrary origins.
+
+**Impact:**
+- Cross-site WebSocket hijacking risk when auth cookies are present.
+- Origin-level browser boundary is effectively disabled for realtime subscriptions.
+
+**Verification (2026-02-06):** ✅ Confirmed. `WebSocketConfig` allows all origins, and
+`WebSocketHandshakeInterceptor` authenticates from cookie token when present. There is no
+Origin allowlist property or profile-specific restriction for the `/ws` endpoint.
+
+**Note:** Impact is highest when auth cookies are configured for cross-site sending (for example,
+`SameSite=None; Secure`).
+
+**Fix:**
+1. Replace wildcard origins with explicit allowlist config (profile/environment driven).
+2. Enforce strict Origin validation for cookie-authenticated handshake paths.
+3. Add integration tests for allowed vs denied Origin headers.
+
+---
+
+### 54. **WebSocket JWT Claim Format Is Not UUID-Validated**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`,
+`common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`,
+`common-infrastructure/src/main/java/com/catnib/poc/common/security/RequiredJwtClaimsValidator.java`
+
+**Status:** ❌ False Positive (Closed)
+
+**Original concern:** Handshake/CONNECT paths appear to check only presence of `tenant_id` and
+`user_id`, and `CheckResourceAccess` parses UUIDs before its gRPC error-handling block.
+
+**Verification (2026-02-06):** ❌ Not reproducible in current runtime configuration.
+`JwtSecurityConfig.jwtDecoder()` wires `RequiredJwtClaimsValidator`, which validates both required
+claims and UUID format at token decode time. Both WebSocket auth paths call `jwtDecoder.decode(...)`
+before populating session attributes.
+
+**Current posture:** Keep `CheckResourceAccess` UUID parsing behavior under observation as a defensive
+hardening opportunity if custom/alternate `JwtDecoder` wiring is introduced later.
+
+---
+
+### 55. **Language Tags Are Validated but Not Canonicalized Before Persistence**
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/dto/tm/CreateTranslationMemoryCommand.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
+
+**Issue:** BCP 47 language tags are validated and often normalized for comparison, but persisted
+values keep original casing/input form. Database uniqueness and equality checks are case-sensitive.
+
+**Impact:**
+- Semantically equivalent tags (e.g., `es`, `ES`) can coexist and bypass intended uniqueness.
+- Query behavior depending on exact `target_lang` equality can diverge by casing.
+
+**Verification (2026-02-06):** ✅ Confirmed. Create/update use cases normalize for membership checks
+but persist raw input tags, and entities/DTO mappers do not canonicalize before save. Search/query
+paths use exact `target_lang = ?` matching in repository SQL, so mixed-case persisted tags can
+produce inconsistent behavior.
+
+**Fix:**
+1. Canonicalize language tags before persistence (`toLanguageTag()`-based normalization).
+2. Enforce normalized uniqueness at request/domain boundary.
+3. Add tests for mixed-case language-tag payloads on create/update paths.
+
+---
+
 ## 🔧 Minor Issues (Nitpicks)
 
 ### 26. **Postgres-Only Repository Simplification Not Applied**
@@ -653,3 +1022,23 @@ access after RLS hardening.
 
 **Solution:** Added a no-auth/no-DB guard to OpenAPI integration tests (no DataSource present while
 OpenAPI remains accessible).
+
+---
+
+### 41. **SQLite TranslationUnit Variant Hydration Uses N+1 Queries**
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+
+**Issue:** `buildSummaries()` executes one query per translation unit to fetch variants, instead of
+batch-fetching variants for all returned IDs.
+
+**Impact:**
+- Query count grows linearly with page size.
+- Desktop list/search performance degrades at higher limits.
+
+**Fix:**
+1. Replace per-TU variant fetch with single batched query.
+2. Group by `tu_id` in memory to build summaries.
+3. Add a performance-focused repository test that asserts bounded query count per page.
+
+---
