@@ -6,6 +6,30 @@
 
 ---
 
+## Addendum (2026-02-06): Tenant Directory Placeholder Removal
+
+After follow-up review, the tenant-directory placeholder clients were removed because they were
+unused and against the project’s existing backend-to-backend client convention.
+
+Deleted classes:
+- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/tenant/TenantDirectoryClient.java`
+- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/tenant/NoopTenantDirectoryClient.java`
+- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/tenant/GrpcTenantDirectoryClient.java`
+- `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/tenant/DesktopTenantDirectoryClient.java`
+
+Required replacement when users/tenants service is introduced:
+- Implement a dedicated gRPC relay client with the **exact `TmGrpcClient` pattern**:
+  - profile-aware channel creation (`InProcessChannelBuilder` in desktop, network channel in saas)
+  - shared `grpcExecutor` in desktop
+  - `TenantPropagatingClientInterceptor`
+  - `Function<Request, Response>` relay beans for use cases
+  - deadlines from `GrpcProperties`
+  - graceful `@PreDestroy` shutdown
+
+This addendum supersedes the previous placeholder-client subsection in this document.
+
+---
+
 ## Executive Summary
 
 This plan addresses the interconnected issues of tenant/user context propagation across HTTP, gRPC, and EventBus boundaries. The core solution is a unified `PrincipalContext` abstraction that:
@@ -2100,7 +2124,10 @@ public class EventBusSubscriber {
 Document this behavior in **README.md** and **AGENTS.md**, and include the single-threaded
 executor option for strict ordering when required.
 
-#### 4.5 TenantDirectoryClient Interface (Future-Ready)
+#### 4.5 TenantDirectoryClient Interface (Future-Ready, Historical)
+
+> Superseded by the 2026-02-06 addendum at the top of this journal. The placeholder client classes
+> described in this section were deleted.
 
 **File:** `common-infrastructure/tenant/TenantDirectoryClient.java`
 

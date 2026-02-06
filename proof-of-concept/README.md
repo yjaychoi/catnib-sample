@@ -901,6 +901,26 @@ List<Project> projects = repository.findAll();  // WHERE tenant_id = ? added
 Project saved = repository.save(new Project(...));  // tenant_id auto-set from SecurityContext
 ```
 
+**Users/Tenants Service Client Convention**
+
+Tenant enumeration for background jobs is required in the long term, but the placeholder
+`TenantDirectoryClient` implementations were removed because they were unused and did not follow the
+project’s established cross-service client pattern.
+
+When users/tenants service integration is added, implement a dedicated gRPC relay client using the
+**exact same pattern** as `TmGrpcClient`:
+
+- Profile-aware channel selection:
+  - desktop: `InProcessChannelBuilder` + shared `grpcExecutor`
+  - saas: `ManagedChannelBuilder.forAddress(...).usePlaintext()`
+- `TenantPropagatingClientInterceptor` on the channel
+- Function relay beans (`Function<Request, Response>`) exposed to use cases
+- Deadline handling via `GrpcProperties`
+- Graceful `@PreDestroy` channel shutdown
+
+This keeps service-to-service conventions uniform and ensures new users/tenants calls work in both
+single-JVM desktop-bundle and multi-JVM SaaS topologies.
+
 **How It Works**
 
 1. **Automatic Filtering**: Hibernate adds `WHERE tenant_id = ?` to all JPA Criteria and JPQL queries

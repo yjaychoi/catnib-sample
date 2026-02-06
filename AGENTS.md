@@ -1339,7 +1339,9 @@ and handlers may run concurrently. Use a single-threaded executor if strict orde
 Job metadata pattern:
 - At enqueue time, capture `tenant_id` + `user_id` from `PrincipalContext` and store with the job.
 - At execution time, wrap job execution with `PrincipalContext.withPrincipal(tenantId, userId, ...)`.
-- System jobs iterate via `TenantDirectoryClient.listActiveTenantIds()` and run with
+- System jobs must iterate tenants via a dedicated users/tenants gRPC relay client implemented
+  with the same pattern as `TmGrpcClient` (profile-aware channel, in-process desktop support,
+  interceptor/deadline/shutdown conventions), then run with
   `PrincipalContext.withSystemUserForTenant(tenantId, ...)` (SYSTEM user, tenant-scoped).
 
 ---
