@@ -9,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Use case for creating a new translation memory. */
 @Service
-@Transactional("tmTransactionManager")
+@Transactional
 public class CreateTranslationMemory {
 
   private final TranslationMemoryRepository repository;
