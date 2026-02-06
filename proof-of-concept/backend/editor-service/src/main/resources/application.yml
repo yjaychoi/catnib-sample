@@ -54,7 +54,7 @@ springdoc:
 tm:
   grpc:
     host: localhost
-    port: 50051
+    port: 50052
 
 catnib:
   security:

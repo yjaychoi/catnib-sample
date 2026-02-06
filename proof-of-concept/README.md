@@ -83,14 +83,15 @@ flowchart TB
   end
 
   subgraph SaaS["SaaS Mode (separate JVMs)"]
-    Traefik["Traefik<br>:8888<br>(Gateway)"]
+    Traefik["Traefik<br>:8888 HTTP/WS<br>:50052 gRPC"]
     Editor["Editor Service<br>Port 8083<br>REST API"]
     TM["TM Service<br>Port 8081<br>gRPC :50051"]
     Hub["Realtime Hub<br>Port 8082<br>WebSocket/STOMP"]
     Traefik --> Editor
-    Editor -- gRPC --> TM
-    Hub -- gRPC --> TM
     Traefik --> Hub
+    Editor -- gRPC --> Traefik
+    Hub -- gRPC --> Traefik
+    Traefik -- gRPC --> TM
   end
 
   subgraph Infra["Infrastructure (SaaS)"]
@@ -653,10 +654,10 @@ docker compose up -d
 cd backend
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 
-# 3. Run Realtime Hub (terminal 2) - connects to TM gRPC, subscribes to Kafka
+# 3. Run Realtime Hub (terminal 2) - connects to TM gRPC via Traefik (:50052), subscribes to Kafka
 ./gradlew :realtime-hub:bootRun --args='--spring.profiles.active=saas'
 
-# 4. Run Editor service (terminal 3) - connects to TM via gRPC
+# 4. Run Editor service (terminal 3) - connects to TM gRPC via Traefik (:50052)
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 
 # 5. Run frontend (terminal 4)
@@ -1541,7 +1542,9 @@ ManagedChannel tmChannel(Environment environment, ...) {
 | Profile | Channel Type | Target |
 |---------|--------------|--------|
 | `desktop` | In-Process | `tm-service` (same JVM) |
-| `saas` | Network | `localhost:50051` (configurable via `tm.grpc.host`/`tm.grpc.port`) |
+| `saas` | Network | `localhost:50052` (Traefik gRPC ingress; configurable via `tm.grpc.host`/`tm.grpc.port`) |
+
+In SaaS mode, `tm-service` still listens on `localhost:50051`; Traefik forwards gRPC from `:50052` to that upstream.
 
 #### gRPC Hardening
 
@@ -2578,13 +2581,13 @@ docker compose -f proof-of-concept/docker-compose.yml down
 | Kafka | `apache/kafka:4.1.1` | 29092 | — |
 | LocalStack | `localstack/localstack:4.6` | 4566 | — |
 | Redis | `redis:8.4.0` | 6379 | — |
-| Traefik | `traefik:3.6` | 8888 (gateway), 8090 (dashboard) | — |
+| Traefik | `traefik:3.6` | 8888 (HTTP/WS gateway), 50052 (gRPC ingress), 8090 (dashboard) | — |
 
 > [!NOTE]
 > **LocalStack** provides a local S3 service for SaaS mode testing. The `catnib-blobs` bucket is automatically created on startup via the `localstack-init` service defined in `docker-compose.yml`.
 
 > [!NOTE]
-> **Traefik** routes HTTP/WebSocket requests to backend services with temporary JWT injection. Dashboard available at `http://localhost:8090`. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (watch enabled).
+> **Traefik** routes HTTP/WebSocket and gRPC requests to backend services with temporary JWT injection for HTTP/WS. Dashboard available at `http://localhost:8090`. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (watch enabled).
 >
 > **Service-specific prefixes for OpenAPI/Swagger:**
 > - Traefik routes OpenAPI and Swagger UI paths with service prefixes (e.g., `/editor/v3/api-docs`, `/tm/swagger-ui`)
@@ -3121,7 +3124,7 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 
 #### "gRPC call failed"
 
-**SaaS mode:** TM service must be running first (port 50051):
+**SaaS mode:** TM service must be running first (upstream gRPC on port `50051`), and Traefik gRPC ingress must be reachable on `50052`:
 ```bash
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 ```

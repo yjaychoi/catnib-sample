@@ -47,6 +47,8 @@ http:
   routers:
     # OpenAPI/Swagger routers (priority 100 ensures they match before API routers)
     editor-openapi-router:
+      entryPoints:
+        - web
       rule: "PathPrefix(`/editor/v3/api-docs`) || PathPrefix(`/editor/swagger-ui`)"
       service: editor-service
       middlewares:
@@ -55,6 +57,8 @@ http:
       priority: 100
 
     tm-openapi-router:
+      entryPoints:
+        - web
       rule: "PathPrefix(`/tm/v3/api-docs`) || PathPrefix(`/tm/swagger-ui`)"
       service: tm-service
       middlewares:
@@ -63,6 +67,8 @@ http:
       priority: 100
 
     realtime-openapi-router:
+      entryPoints:
+        - web
       rule: "PathPrefix(`/realtime/v3/api-docs`) || PathPrefix(`/realtime/swagger-ui`)"
       service: realtime-hub
       middlewares:
@@ -72,6 +78,8 @@ http:
 
     # API routers (regular priority)
     editor-router:
+      entryPoints:
+        - web
       rule: "PathPrefix(`/api/projects`) || PathPrefix(`/api/documents`) || PathPrefix(`/api/blobs`)"
       service: editor-service
       middlewares:
@@ -79,6 +87,8 @@ http:
         - rate-limit-api
 
     tm-router:
+      entryPoints:
+        - web
       rule: "PathPrefix(`/api/translation-memories`)"
       service: tm-service
       middlewares:
@@ -86,12 +96,20 @@ http:
         - rate-limit-api
 
     realtime-router:
+      entryPoints:
+        - web
       rule: "PathPrefix(`/realtime/ws`)"
       service: realtime-hub
       middlewares:
         - strip-realtime-prefix
         - inject-default-jwt
         - rate-limit-websocket
+
+    tm-grpc-router:
+      entryPoints:
+        - grpc
+      rule: "PathPrefix(`/catnib.authz.v1.AuthorizationService/`)"
+      service: tm-grpc-service
 
   services:
     editor-service:
@@ -103,6 +121,11 @@ http:
       loadBalancer:
         servers:
           - url: "http://host.docker.internal:8081"
+
+    tm-grpc-service:
+      loadBalancer:
+        servers:
+          - url: "h2c://host.docker.internal:50051"
 
     realtime-hub:
       loadBalancer:

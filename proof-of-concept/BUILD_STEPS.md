@@ -167,6 +167,8 @@ cd proof-of-concept/backend
 | TM Service | 8081 | 50051 | — | `catnib_tm` |
 | Realtime Hub | 8082 | — | /ws | None (stateless) |
 
+SaaS gRPC clients (`editor-service`, `realtime-hub`) target Traefik ingress on `localhost:50052` by default; Traefik forwards to tm-service upstream `localhost:50051`.
+
 **SaaS mode configuration:**
 - PostgreSQL database: `catnib_poc` with per-service schemas
 - `pg_trgm` extension for trigram-based fuzzy search
@@ -194,7 +196,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 | Kafka | localhost | 29092 | — |
 | LocalStack (S3) | localhost | 4566 | — |
 | Redis | localhost | 6379 | — |
-| Traefik | localhost | 8888 (gateway), 8090 (dashboard) | — |
+| Traefik | localhost | 8888 (HTTP/WS gateway), 50052 (gRPC ingress), 8090 (dashboard) | — |
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
 
@@ -655,7 +657,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 ### "gRPC unavailable"
 
-**In SaaS mode**, ensure TM service is running first (gRPC server on port 50051). Realtime Hub and Editor Service both connect to it.
+**In SaaS mode**, ensure TM service is running first (upstream gRPC server on port `50051`) and Traefik gRPC ingress is up on `50052` (Realtime Hub and Editor connect through Traefik by default).
 
 **In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for `In-process gRPC server started with name: tm-service-<uuid>`.
 

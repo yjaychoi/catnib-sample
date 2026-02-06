@@ -40,7 +40,7 @@ All launch configurations are in `.vscode/launch.json`.
 | Configuration | Type | Description |
 |---------------|------|-------------|
 | `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (port 8083) |
-| `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (port 8081, gRPC 50051) |
+| `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (port 8081, upstream gRPC 50051) |
 | `PoC: Realtime Hub (SaaS)` | Java | Debug realtime-hub with `saas` profile (port 8082, WebSocket /ws) |
 | `PoC: Backend Desktop Bundle` | Java | Debug desktop-bundle with `desktop` profile (port 8085, includes all services) |
 | `PoC: Web Client (Vite)` | Chrome | Debug React app via Chrome DevTools |
@@ -181,13 +181,13 @@ For testing the distributed microservices architecture.
 3. **Start Realtime Hub:**
    - Press `F5` → Select **`PoC: Realtime Hub (SaaS)`**
    - Wait for "Started RealtimeHubApplication"
-   - Connects to TM Service gRPC on port 50051
+   - Connects to TM authz gRPC via Traefik ingress on port 50052 (upstream TM server: 50051)
    - WebSocket endpoint available at ws://localhost:8082/ws
 
 4. **Start Editor Service:**
    - Press `F5` → Select **`PoC: Editor Service (SaaS)`**
    - Wait for "Started EditorServiceApplication"
-   - Connects to TM Service gRPC on port 50051
+   - Connects to TM authz gRPC via Traefik ingress on port 50052 (upstream TM server: 50051)
    - REST API available at http://localhost:8083
 
 5. **Start frontend:**
@@ -207,7 +207,7 @@ For testing the distributed microservices architecture.
 **Debugging network gRPC (authorization check):**
 ```
 Browser SUBSCRIBE /topic/tm/123 → Traefik:8888 → Realtime Hub:8082 → AuthorizationChannelInterceptor
-  → CheckResourceAccess → TmGrpcClient → [network:50051] → AuthorizationGrpcHandler (TM Service)
+  → CheckResourceAccess → TmGrpcClient → [network:50052 via Traefik] → [upstream:50051] → AuthorizationGrpcHandler (TM Service)
 ```
 
 #### Or Use Compound Configuration
@@ -604,7 +604,8 @@ kill -9 <PID>
 **In SaaS mode:**
 - TM service must be running before Realtime Hub and Editor service
 - Check TM service logs for "gRPC server started on port 50051"
-- Verify no port conflicts on 50051
+- Verify Traefik gRPC ingress on port 50052 is reachable
+- Verify no port conflicts on 50051 (TM upstream) and 50052 (Traefik ingress)
 
 **In Desktop mode:**
 - gRPC uses in-process transport (no network ports)

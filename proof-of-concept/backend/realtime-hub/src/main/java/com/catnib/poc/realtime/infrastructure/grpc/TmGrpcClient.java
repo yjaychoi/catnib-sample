@@ -67,7 +67,7 @@ public class TmGrpcClient {
       @Qualifier("grpcExecutor") @Autowired(required = false) @Nullable Executor grpcExecutor,
       TenantPropagatingClientInterceptor tenantInterceptor,
       @Value("${tm.grpc.host:localhost}") String host,
-      @Value("${tm.grpc.port:50051}") int port) {
+      @Value("${tm.grpc.port:50052}") int port) {
     this.properties = properties;
     this.channel =
         createChannel(environment, nameProvider, grpcExecutor, tenantInterceptor, host, port);

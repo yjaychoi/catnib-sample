@@ -83,11 +83,14 @@ services:
     container_name: catnib-traefik
     command:
       - "--api.insecure=true"
+      - "--accesslog=true"
       - "--providers.file.directory=/etc/traefik"
       - "--providers.file.watch=true"
       - "--entrypoints.web.address=:8888"
+      - "--entrypoints.grpc.address=:50052"
     ports:
       - "8888:8888" # API Gateway
+      - "50052:50052" # gRPC Gateway
       - "8090:8080" # Traefik Dashboard
     volumes:
       - ./traefik:/etc/traefik:ro
