@@ -19,7 +19,6 @@ public class CreateTranslationMemory {
   }
 
   public TranslationMemorySummary execute(CreateTranslationMemoryCommand command) {
-    // TODO: Replace with authenticated user ID from security context
     TranslationMemory tm = repository.save(command.toEntity());
     return TranslationMemorySummary.from(tm);
   }

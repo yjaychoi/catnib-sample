@@ -119,7 +119,6 @@ public class CreateTranslationUnits {
         input.variants().stream()
             .map(v -> new TranslationUnitVariant(v.targetLang(), v.targetSeg()))
             .collect(Collectors.toSet());
-    // TODO: Replace with authenticated user ID from security context
     return new TranslationUnit(tm, input.sourceLang(), input.sourceSeg(), variants);
   }
 

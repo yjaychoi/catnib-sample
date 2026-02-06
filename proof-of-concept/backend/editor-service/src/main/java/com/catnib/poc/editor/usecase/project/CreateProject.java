@@ -19,7 +19,6 @@ public class CreateProject {
   }
 
   public ProjectSummary execute(CreateProjectCommand command) {
-    // TODO: Replace with authenticated user ID from security context
     Project project = repository.save(CreateProjectCommand.from(command));
     return ProjectSummary.from(project);
   }
