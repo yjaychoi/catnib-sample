@@ -9,14 +9,1069 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 1 | 🔴 |
-| Medium Priority | 18 | 🟠 |
-| Minor (Nitpicks) | 10 | 🟢 |
-| **Total Open** | **29** | — |
+| High Priority | 3 | 🔴 |
+| Medium Priority | 26 | 🟠 |
+| Minor (Nitpicks) | 14 | 🟢 |
+| **Total Open** | **43** | — |
+| Resolved / Closed | 26 | ✅ |
+| Total Tracked | 69 | — |
+
+---
+
+## 🧩 Fix Buckets (PR Planning)
+
+The following buckets group non-resolved issues that should be fixed together in the same PR.
+
+Ignored for now (per request): `A13`, `A14`, `A16`, `A17`, `A37`, `A40`, `A41`.
+
+### P1. Authorization + API Safety Hardening
+
+Issues: `A1`, `A3`, `A7`
+
+### P2. Distributed Rate-Limit Hardening
+
+Issues: `A5`, `A11`
+
+### P3. WebSocket Lease Lifecycle Correctness
+
+Issues: `A4`, `A10`
+
+### P4. Cache + Async Backpressure Reliability
+
+Issues: `A9`, `A12`, `A20`
+
+### P5. gRPC Transport + Executor Hardening
+
+Issues: `A2`, `A8`
+
+### P6. TM Search Semantics + Query Performance Parity
+
+Issues: `A18`, `A22`, `A28`, `A43`
+
+### P7. TM Input Validation + Language Canonicalization
+
+Issues: `A24`, `A25`, `A26`
+
+### P8. Offset Pagination Correctness
+
+Issues: `A19`
+
+### P9. EventBus Delivery Semantics + Transaction Boundary
+
+Issues: `A21`, `A23`
+
+### P10. PostgreSQL Extension Placement Safety
+
+Issues: `A6`
+
+### P11. Desktop Storage + Startup Resilience
+
+Issues: `A27`, `A30`, `A31`, `A35`, `A36`, `A42`
+
+### P12. Maintainability + Operational Guardrails
+
+Issues: `A32`, `A33`, `A34`, `A39`
+
+### P13. Strategic Product/Architecture Debt
+
+Issues: `A15`, `A38`
+
+### P14. Build Toolchain Compatibility
+
+Issues: `A29`
 
 ---
 
 ## 🔴 High-Priority Issues
+
+### A1. **TM-Scoped Translation Unit Update/Delete Endpoints Can Mutate Other TMs**
+
+**Legacy ID:** #49
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/DeleteTranslationUnits.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/UpdateTranslationUnitController.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/DeleteTranslationUnitController.java`
+
+**Issue:** Bulk update loads translation units via `findAllById(ids)` and bulk delete uses
+`deleteAllById(ids)` after only verifying that the path `{tmId}` exists. Neither operation enforces
+that the target translation units belong to that translation memory. Single-item endpoints delegate
+to the same bulk use cases, so they inherit the same gap.
+
+**Impact:**
+- A request to `/api/translation-memories/{tmA}/translation-units...` can update/delete units that
+  belong to `{tmB}` (within the same tenant), violating path-level resource scoping.
+- This undermines assumptions in authorization and client behavior that path `{tmId}` is enforced.
+
+**Fix:**
+1. Add TM-scoped repository operations (e.g. `findAllByTmIdAndIdIn`, `deleteByTmIdAndIdIn`).
+2. Fail with 404 when any requested TU ID is missing or belongs to a different TM than `{tmId}`.
+3. Add integration tests for cross-TM ID attempts on both bulk and single update/delete endpoints.
+
+---
+
+### A2. **Network gRPC Clients Hardcode Plaintext Transport**
+
+**Location:** `editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`
+
+**Issue:** SaaS-path channel creation uses `ManagedChannelBuilder.forAddress(...).usePlaintext()`
+with no TLS/mTLS toggle.
+
+**Impact:**
+- Inter-service authorization traffic is unencrypted unless network-level protections are perfect.
+- Harder to move safely to zero-trust or multi-network deployments.
+
+**Fix:**
+1. Add configurable transport mode (plaintext/TLS) with secure default for non-local environments.
+2. Support server cert validation (and mTLS where applicable).
+3. Keep plaintext only for explicit local-dev profile settings.
+
+---
+
+### A3. **Tenant-Wide Authz Cache Invalidation Is a No-Op**
+
+**Legacy ID:** #37
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
+
+**Issue:** When `ResourcePermissionsChangedEvent.affected_user_ids` is empty (contract meaning
+"all users in tenant"), the handler logs a warning and does not invalidate any cache entries.
+
+**Impact:**
+- Revoked/deleted resource access can remain effectively allowed for up to cache TTL.
+- Security behavior depends on passive expiration instead of event-driven invalidation.
+
+**Fix:**
+1. Implement tenant-wide invalidation path (`invalidateAuthzCacheForTenantResource(...)`) in
+   `CheckResourceAccess`.
+2. Add cache key namespace/versioning or key-prefix invalidation support in `CacheStore` for
+   scalable invalidation.
+3. Add integration tests for empty `affected_user_ids` event semantics.
+
+---
+
+## 📋 Medium-Priority Issues
+
+### A4. **Redis Lease Acquire Can Return “Acquired” Without Persisting a Lease**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
+
+**Issue:** When `SET ... NX PX` fails, code reads existing value with `GET`. If the key expires
+between those two operations, `GET` is empty and the method returns `AcquireResult.acquired()`
+without actually writing a new lease.
+
+**Impact:**
+- Session is treated as connected while no lease exists in Redis.
+- Subsequent active-session checks can fail unexpectedly, causing flaky disconnects.
+
+**Verification (2026-02-07):**
+- `RedisConnectionLeaseStore.acquire(...)` executes non-atomic `SET NX PX` then `GET`.
+- Empty `GET` path currently returns `AcquireResult.acquired()` without retrying `SET`.
+- Current Redis lease tests cover parallel races and owner checks, but do not cover
+  `SET`-fail/`GET`-empty expiry interleaving.
+
+**Fix:**
+1. On empty `GET` after failed `SET NX`, retry `SET NX` (or use a Lua script for atomic semantics).
+2. Return `ALREADY_EXISTS` unless lease ownership is definitively acquired.
+3. Add race-focused tests (short TTL + concurrent connects) for this edge case.
+
+---
+
+### A5. **Per-User REST Rate Limiting Can Be Bypassed by High-Cardinality URI Keys**
+
+**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java`
+
+**Issue:** The limiter key includes raw request URI (`method + ":" + requestURI`), so each path
+variant (e.g., different IDs) creates a separate bucket.
+
+**Verification (2026-02-07):** `UserRateLimitFilter` composes `routeKey` from concrete URI
+(`request.getRequestURI()`) and passes it directly into `RateLimitKey.forUser(...)`. `RateLimitKey`
+then appends `routeKey` into the persisted limiter bucket key (`storageKey()`), so `/api/projects/1`
+and `/api/projects/2` are isolated buckets for the same user.
+
+**Impact:**
+- Users can spread traffic across many resource IDs and effectively evade intended per-user API
+  limits.
+- Redis key cardinality grows with path variability, increasing memory overhead.
+
+**Fix:**
+1. Key by stable endpoint template (handler mapping pattern), not raw concrete URI.
+2. Keep route dimension low-cardinality (or remove route from key and enforce per-scope/per-user).
+3. Add tests proving `/api/projects/{id}` variants share the same bucket.
+
+---
+
+### A6. **`omni_regex` Extension Migrations Don’t Pin Installation to `public` Schema**
+
+**Location:** `editor-service/src/main/resources/db/migration/postgresql/editor/V7__enable_omni_regex.sql`,
+`tm-service/src/main/resources/db/migration/postgresql/tm/V9__enable_omni_regex.sql`
+
+**Issue:** Migrations use `CREATE EXTENSION IF NOT EXISTS omni_regex;` without `WITH SCHEMA public`.
+In shared-database multi-schema deployments, extension placement can become search_path-dependent.
+
+**Impact:**
+- Service startup/query behavior can become order-dependent across schemas.
+- Regex function availability may drift between services.
+
+**Fix:**
+1. Install `omni_regex` with `WITH SCHEMA public`.
+2. Keep extension placement consistent with cross-service extension policy.
+3. Add migration verification test/assertion for extension schema placement.
+
+---
+
+### A7. **Global Runtime Error Responses Expose Raw Exception Messages**
+
+**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
+
+**Issue:** Generic runtime handler returns `ex.getMessage()` in `INTERNAL_ERROR` responses.
+
+**Impact:**
+- Internal error details can leak through public API responses.
+- Response stability depends on internal exception wording.
+
+**Fix:**
+1. Return a stable generic 500 message to clients.
+2. Log detailed exception context server-side only.
+3. Add explicit exception mappings for expected runtime failure classes.
+
+---
+
+### A8. **Desktop gRPC Executor Uses Unbounded Cached Thread Pool**
+
+**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcExecutorConfig.java`
+
+**Issue:** Desktop gRPC execution uses `Executors.newCachedThreadPool(...)`, which can grow threads
+without an upper bound under blocking/slow handlers.
+
+**Impact:**
+- Thread growth is unbounded under bursty or blocked gRPC workloads.
+- Desktop runtime can degrade into high CPU/memory pressure and unstable latency.
+
+**Verification (2026-02-07):**
+- `GrpcExecutorConfig` uses `Executors.newCachedThreadPool(...)` with no max thread bound.
+- This executor is wired into desktop in-process gRPC server/client paths (`tm-service`
+  `InProcessGrpcServerRunner`, `editor-service`/`realtime-hub` `TmGrpcClient`), so the risk is in
+  active runtime paths.
+
+**Fix:**
+1. Replace with a bounded `ThreadPoolExecutor` (fixed core/max and bounded queue).
+2. Add explicit rejection policy/metrics for saturation visibility.
+3. Align pool sizing with desktop concurrency expectations.
+
+---
+
+### A9. **RedisCacheStore Stampede Guard Can Stall Indefinitely**
+
+**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+
+**Issue:** The in-flight loader guard uses `CompletableFuture.runAsync(...)` and `future.join()`
+without timeout/cancellation. If a loader hangs, the key’s in-flight future may never complete and
+all subsequent callers for that key block indefinitely.
+
+**Impact:**
+- Per-key availability failures can persist indefinitely.
+- In-flight map entries can become effectively stuck for hung loaders.
+
+**Verification (2026-02-07):**
+- `RedisCacheStore#get(...)` performs `future.join()` without timeout/cancel handling.
+- If loader task never completes, all callers on the same key block behind the same in-flight
+  future.
+- Current production usage (`CheckResourceAccess`) uses `getIfPresent/put/invalidate` only, so this
+  defect is currently dormant but still a real implementation bug.
+
+**Fix:**
+1. Use a bounded, named executor for cache loader tasks.
+2. Apply timeout handling (`orTimeout`) and guaranteed in-flight cleanup on timeout/cancel.
+3. Add tests for hanging/slow loader behavior.
+
+---
+
+### A10. **WebSocket Session-Subject Tracking Leaks on Failed Release**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/WebSocketConnectionRegistry.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/session/ActiveSessionLeaseRefresher.java`
+
+**Issue:** `unregisterConnection(...)` removes `sessionSubjects` only when lease release succeeds.
+If release fails (expired/non-owner), local tracking is retained indefinitely, and refresher keeps
+iterating stale bindings.
+
+**Impact:**
+- Local memory/resource leakage for stale session bindings.
+- Increasing background refresh overhead over long runtimes.
+
+**Verification (2026-02-07):**
+- `WebSocketConnectionRegistry#unregisterConnection(...)` only removes `sessionSubjects` on
+  successful `releaseIfOwner(...)`.
+- `ActiveSessionLeaseRefresher` skips entries with no live session handle but does not remove stale
+  bindings, so stale entries can persist indefinitely.
+- Existing unit test `unregisterConnection_nonOwnerDoesNotRemoveTrackedSession` in
+  `WebSocketConnectionRegistryTest` reproduces/locks in this behavior.
+
+**Fix:**
+1. Remove local `sessionSubjects` binding on disconnect regardless of remote lease release result.
+2. Add opportunistic stale-entry cleanup in the refresher when no live session handle exists.
+3. Add tests for expiry/non-owner disconnect cleanup.
+
+---
+
+### A11. **Handshake IP Rate Limiting Trusts Spoofable Forwarded Header by Default**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`,
+`realtime-hub/src/main/resources/application.yml`
+
+**Issue:** `catnib.websocket.trust-forwarded-for` defaults to `true`, and handshake fallback
+rate-limits by extracted client IP. When realtime-hub is reachable without a trusted proxy boundary,
+clients can spoof `X-Forwarded-For` to evade IP-based handshake limits.
+
+**Impact:**
+- Reduced effectiveness of fallback handshake throttling.
+- Easier connection-attempt spray in auth-pending flows.
+
+**Verification (2026-02-07):**
+- `WebSocketHandshakeInterceptor` defaults `trust-forwarded-for` to `true` and uses
+  `X-Forwarded-For` directly for `WS_HANDSHAKE_IP` fallback keys.
+- `application.yml` also sets `catnib.websocket.trust-forwarded-for: true`.
+- Realtime hub supports direct endpoint access (`ws://localhost:8082/ws` in docs), so in non-proxy
+  or misconfigured proxy deployments this is spoofable.
+
+**Fix:**
+1. Default `trust-forwarded-for` to `false`.
+2. Enable only behind a trusted proxy chain.
+3. Optionally add trusted proxy validation/allowlist before honoring forwarded headers.
+
+---
+
+### A12. **Desktop InMemoryEventBus Has No Backpressure on Async Dispatch**
+
+**Location:** `desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
+
+**Issue:** Async delivery uses a fixed thread pool with the default unbounded task queue, and each
+publish enqueues a task per handler.
+
+**Impact:**
+- Event bursts can accumulate unbounded queued tasks.
+- Desktop process can experience memory growth and delayed event delivery under load.
+
+**Verification (2026-02-07):**
+- `InMemoryEventBus` uses `Executors.newFixedThreadPool(...)`; this factory uses an unbounded
+  `LinkedBlockingQueue`.
+- Each publish enqueues one async task per handler (`CompletableFuture.runAsync(..., executor)`),
+  so queue growth is unbounded under sustained producer pressure.
+
+**Fix:**
+1. Use a bounded queue with explicit rejection/backpressure strategy.
+2. Expose queue depth/rejection metrics for diagnostics.
+3. Consider drop/coalesce policy for non-critical realtime fan-out events.
+
+---
+
+### A13. **Missing Logging Configuration**
+
+**Legacy ID:** #13
+
+**Issue:** No `logback-spring.xml` or custom logging configuration. All logging uses Spring Boot defaults.
+
+**Impact:** Operational visibility in production
+
+**Fix:** Add structured logging configuration, especially for:
+- Correlation IDs (for request tracing across services)
+- JSON formatting option for SaaS (log aggregation)
+- Log rotation and retention policies
+- Different log levels per profile (DEBUG for dev, INFO for prod)
+
+---
+
+### A14. **No CORS Configuration**
+
+**Legacy ID:** #16
+
+**Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production SaaS deployment will need it.
+
+**Impact:** SaaS production may fail on cross-origin requests
+
+**Note:** With the Traefik gateway architecture documented in [`traefik-websockets.md`](../docs/journal/2026-01-06_traefik-websockets.md), CORS can be handled at either:
+1. **Traefik level** (recommended) — Add CORS headers middleware in Traefik for centralized control
+2. **Spring Boot level** — Profile-based `WebMvcConfigurer` if per-service CORS is needed
+
+**Fix (if Spring Boot approach is chosen):**
+```java
+@Configuration
+@Profile("saas")
+public class CorsConfig implements WebMvcConfigurer {
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/api/**")
+            .allowedOrigins("${app.cors.allowed-origins}")
+            .allowedMethods("GET", "POST", "PATCH", "DELETE");
+    }
+}
+```
+
+---
+
+### A15. **TranslationUnit Data Model Incompatible with Pivot Workflow**
+
+**Legacy ID:** #17
+
+**Location:** `tm-service/domain/tu/TranslationUnit.java`
+
+**Issue:** The current data model treats one language as "source" and others as "target variants". This is incompatible with the pivot-based workflow mentioned in the entity's own Javadoc:
+
+```java
+/**
+ * <strong>NOTE:</strong> This data model uses a traditional TM structure (source segment +
+ * target variants) which is incompatible with the project's eventual multi-language pivot workflow.
+ */
+```
+
+**Impact:** Phase 1+ will require significant refactoring of the TM domain model.
+
+**Fix:** This is acknowledged tech debt. When implementing Phase 1:
+- Consider a peer-based model where all segments are equal (`segments` collection without source/target distinction)
+- Or use a `pivot` language that can be dynamically selected
+
+---
+
+### A16. **Observability Strategy Not Yet Implemented**
+
+**Legacy ID:** #18
+
+**Location:** All services (backend, realtime-hub, frontend)
+
+**Issue:** No comprehensive observability implementation covering traces, metrics, and logs. Specific gaps include:
+
+- No authorization metrics (cache hit/miss rate, denial rate, gRPC latency)
+- No structured logging with trace correlation (correlation IDs)
+- No distributed tracing across service boundaries
+- No realtime hub operational metrics (connection counts, fan-out events, backpressure)
+
+**Impact:**
+
+- Can't optimize authorization cache TTL or detect abuse patterns
+- Can't diagnose performance issues or trace requests across services
+- Can't monitor realtime hub health or detect degradation
+- Difficult to correlate logs across distributed services
+
+**Fix:** Implement the comprehensive OpenTelemetry observability strategy documented in [`docs/journal/2026-01-08_opentelemetry-with-traefik.md`](../docs/journal/2026-01-08_opentelemetry-with-traefik.md).
+
+**Key components:**
+
+1. **Backend Services**: OpenTelemetry Java Agent for automatic instrumentation
+   - Automatic traces for HTTP/gRPC/JDBC/Kafka boundaries
+   - MDC injection for `trace_id` and `span_id` in logs
+   - Custom spans for authorization checks with Micrometer metrics:
+
+     ```java
+     Counter.builder("authz.cache.hits").register(meterRegistry);
+     Counter.builder("authz.cache.misses").register(meterRegistry);
+     Counter.builder("authz.denials").tag("resource_type", "").register(meterRegistry);
+     Timer.builder("authz.grpc.latency").tag("resource_type", resourceType).register(meterRegistry);
+     ```
+
+2. **Logging**: Single `logback-spring.xml` in `common-infrastructure` with:
+   - Trace correlation IDs in log pattern: `[trace=%X{trace_id:-none} span=%X{span_id:-none}]`
+   - Profile-based appenders (console for SaaS, file rotation for desktop)
+   - Service name in log output: `[${spring.application.name}]`
+
+3. **Realtime Hub Metrics** (from OTel doc section 14.3):
+
+     ```text
+     ws.connections.active       - Per-tenant connection counts
+     ws.fanout.events.total      - Events/sec delivered
+     ws.fanout.drops.total       - Events dropped due to backpressure
+     ws.subscriptions.active     - Subscription registry size
+     kafka.consumer.lag          - Hub consumer falling behind
+     ws.auth.failures            - Handshake auth failure rate
+     ws.ping.latency             - Ping/pong roundtrip time
+     ```
+
+4. **Trace Propagation**: W3C `traceparent` headers across all boundaries
+   - Browser → Traefik → Services → Kafka → WS Hub
+   - Span Links for async fan-out (not parent-child relationships)
+
+---
+
+### A17. **RBAC Authority Mapping Strategy Is Undefined (Scopes vs Roles)**
+
+**Legacy ID:** #36
+
+**Location:** Security configuration + authority constants
+
+**Issue:** The application currently treats OAuth2 scopes as authorities (`SCOPE_*`) but does not
+define a long-term RBAC strategy or mapping between token claims and authorization rules. There is
+no consistent policy for when to use role-style authorities vs scope/permission authorities, and
+no enforced mapping that guarantees future tokens align with access control expectations.
+
+**Impact:**
+- Future auth integration can silently drift (tokens emit roles, app expects scopes).
+- Authorization rules may be inconsistent across REST/gRPC/WebSocket paths.
+- Harder to reason about permission boundaries without a declared authority model.
+
+**Fix:**
+1. Decide and document the authority model (role-style vs scope/permission-style).
+2. Implement a single authoritative mapping from token claims to `GrantedAuthority`.
+3. Add explicit authorization rules (HTTP + method-level) based on the chosen model.
+4. Update tests and fixtures to use the same mapping rules.
+
+---
+
+### A18. **SQLite Substring Search Does Not Escape LIKE Wildcards**
+
+**Legacy ID:** #40
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+
+**Issue:** SQLite substring search paths build `LIKE` patterns directly from user input without
+escaping `%` and `_`, while PostgreSQL path escapes these characters.
+
+**Impact:**
+- Search semantics diverge between desktop (SQLite) and SaaS (PostgreSQL).
+- Users cannot reliably search for literal `%`/`_` text.
+
+**Fix:**
+1. Add shared `escapeLikePattern()` handling in SQLite repository.
+2. Use explicit `ESCAPE` clause where needed for cross-database consistency.
+3. Add parity tests for `%`/`_` literal search in both PostgreSQL and SQLite repositories.
+
+---
+
+### A19. **Offset Pagination Breaks for Non-Aligned Offsets**
+
+**Legacy ID:** #43
+
+**Location:** `editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
+
+**Issue:** Offset pagination converts `offset` to page index with `pageNumber = offset / limit` and
+returns the full page content without compensating for remainder offsets.
+
+**Impact:**
+- `offset=75&limit=50` returns items from 50..99 while reporting offset 75.
+- Clients can see duplicated/skipped rows and broken jump-to-index behavior.
+
+**Fix:**
+1. Enforce `offset % limit == 0` with clear 400 validation, or
+2. Implement true offset semantics (native SQL `OFFSET/LIMIT` or in-memory page slicing).
+3. Add integration tests for non-aligned offsets.
+
+---
+
+### A20. **CacheStore Null-Caching Contract Is Broken in Redis and Caffeine**
+
+**Legacy ID:** #44
+
+**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`,
+`desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`,
+`common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
+
+**Issue:** `CacheWriteOptions.cacheNulls` is exposed as a supported feature, but:
+- Redis path serializes null to JSON `"null"` and then calls `Optional.of(deserialize(...))`,
+  causing NPE on read.
+- Caffeine path attempts to store literal null values, which Caffeine does not support, causing NPE
+  on write.
+
+**Impact:**
+- Enabling null-caching causes runtime failures.
+- Cache stampede mitigation for “known missing” values cannot be used safely.
+
+**Fix:**
+1. Use an explicit sentinel value for cached-null across both implementations.
+2. Update get/getAll typed and untyped paths to decode sentinel consistently.
+3. Add cross-implementation contract tests for null-caching behavior.
+
+---
+
+### A21. **KafkaEventBus Subscription Semantics Diverge from InMemoryEventBus**
+
+**Legacy ID:** #45
+
+**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
+
+**Issue:** Kafka implementation currently:
+- Registers only one listener container per topic (`computeIfAbsent`), so later `subscribe()` calls
+  for the same topic are ignored.
+- Uses shared service group IDs per topic, which load-balances events across instances rather than
+  broadcasting to each instance.
+
+**Impact:**
+- Adding multiple handlers for one event type can silently drop handlers.
+- In multi-instance realtime-hub deployments, some connected clients can miss events.
+
+**Fix:**
+1. Support multiple in-process handlers per topic consistently with in-memory behavior.
+2. For fan-out use cases, use per-instance consumer groups or a dedicated broadcast strategy.
+3. Add tests for multi-handler and multi-instance delivery semantics.
+
+---
+
+### A22. **SQLite SUBSTRING_IC Uses Raw FTS5 MATCH Syntax Instead of Literal Search**
+
+**Legacy ID:** #46
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+
+**Issue:** For `SUBSTRING_IC` and search length ≥ 3, SQLite path sends user input directly to
+`translation_units_fts MATCH ?`. FTS query syntax operators/quoting are interpreted, not treated as
+literal text.
+
+**Impact:**
+- Search behavior diverges from PostgreSQL literal substring semantics.
+- User input with FTS syntax tokens can return surprising matches or syntax errors.
+
+**Fix:**
+1. Escape/quote user input for literal FTS matching (or safely fall back to LIKE/instr).
+2. Keep mode semantics aligned across SQLite/PostgreSQL.
+3. Add parity tests for punctuation/operator-heavy search strings.
+
+---
+
+### A23. **Domain Events Are Published Before Database Transaction Commit**
+
+**Legacy ID:** #48
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/DeleteTranslationMemory.java`
+
+**Issue:** `eventBus.publish(...)` is called inside `@Transactional` use cases before the enclosing
+database transaction commits. There is no outbox or after-commit hook.
+
+**Impact:**
+- If commit fails after publish, downstream consumers can observe events for rolled-back writes.
+- Realtime/authz invalidation behavior can become inconsistent with durable DB state.
+
+**Fix:**
+1. Publish events in `afterCommit` via transaction synchronization, or adopt a transactional outbox.
+2. Keep `EventBus` side effects decoupled from uncommitted state.
+3. Add tests that simulate post-publish transaction failure and verify no external delivery.
+
+---
+
+### A24. **TranslationUnit Variant Language Uniqueness Is Not Validated Pre-Persistence**
+
+**Legacy ID:** #50
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/dto/tu/CreateTranslationUnitsCommand.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/dto/tu/UpdateTranslationUnitsCommand.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
+
+**Issue:** API payloads allow multiple variants with the same `targetLang` for one TU because
+uniqueness is not validated at DTO/use-case level. The database enforces uniqueness via
+`PRIMARY KEY (tenant_id, tu_id, target_lang)`, so conflicts fail late during persistence.
+
+**Impact:**
+- Client receives a generic server error path (constraint failure) instead of a clear 400 validation
+  error.
+- Create/update behavior is brittle for malformed but syntactically valid payloads.
+
+**Verification (2026-02-06):** `CreateTranslationUnitsCommand` /
+`UpdateTranslationUnitsCommand` do not enforce per-TU `targetLang` uniqueness, and
+`CreateTranslationUnits` / `UpdateTranslationUnits` only validate membership in TM target
+languages. Duplicate-language variants can reach persistence, while `GlobalExceptionHandler` maps
+runtime persistence failures to 500 (`INTERNAL_ERROR`) instead of deterministic 400 validation.
+
+**Fix:**
+1. Add request validation ensuring per-TU `targetLang` uniqueness (after normalization).
+2. Return a deterministic 400 validation response for duplicate language entries.
+3. Add integration tests for duplicate-language create/update payloads.
+
+---
+
+### A25. **TranslationUnit Search Target Lists Are Unbounded**
+
+**Legacy ID:** #51
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java`
+
+**Issue:** `searchTargets` / `filterSearchTargets` have no max-size or value constraints. Very large
+lists produce large dynamically composed SQL (`OR` + `EXISTS` clauses) and oversized parameter sets.
+
+**Impact:**
+- Predictable query amplification and degraded database performance.
+- Low-cost API-level denial-of-service vector via oversized query parameter arrays.
+
+**Verification (2026-02-06):** `ListTranslationUnitsQuery` and
+`SearchMatchIndicesQuery` define `searchTargets` / `filterSearchTargets` as unconstrained
+`List<String>` fields (no size bounds, no token-format validation). Repository query builders in
+both PostgreSQL and SQLite append one SQL branch per target value, so request-provided target lists
+directly amplify query size and parameter count.
+
+**Fix:**
+1. Add bounded collection validation (e.g., `@MaxCollectionSize`) for target lists.
+2. Validate allowed token formats (e.g., `SOURCE_SEG` or BCP47 language tag) and reject invalid
+   values early.
+3. Add controller tests for oversize and invalid target-list input.
+
+---
+
+### A26. **Language Tags Are Validated but Not Canonicalized Before Persistence**
+
+**Legacy ID:** #55
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/dto/tm/CreateTranslationMemoryCommand.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
+`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
+
+**Issue:** BCP 47 language tags are validated and often normalized for comparison, but persisted
+values keep original casing/input form. Database uniqueness and equality checks are case-sensitive.
+
+**Impact:**
+- Semantically equivalent tags (e.g., `es`, `ES`) can coexist and bypass intended uniqueness.
+- Query behavior depending on exact `target_lang` equality can diverge by casing.
+
+**Verification (2026-02-06):** Create/update use cases normalize for membership checks
+but persist raw input tags, and entities/DTO mappers do not canonicalize before save. Search/query
+paths use exact `target_lang = ?` matching in repository SQL, so mixed-case persisted tags can
+produce inconsistent behavior.
+
+**Fix:**
+1. Canonicalize language tags before persistence (`toLanguageTag()`-based normalization).
+2. Enforce normalized uniqueness at request/domain boundary.
+3. Add tests for mixed-case language-tag payloads on create/update paths.
+
+---
+
+### A27. **Blob List Continuation Token Handling Can Throw Uncaught Runtime Errors**
+
+**Location:** `desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+
+**Issue:** `list(...)` parses `continuationToken` via `Integer.parseInt(...)` and uses it directly
+for sub-list indices without bounds/type validation.
+
+**Impact:**
+- Malformed or out-of-range tokens can trigger runtime exceptions and 500 responses.
+- Listing endpoint behavior is brittle under invalid client input.
+
+**Fix:**
+1. Validate continuation token format and bounds explicitly.
+2. Return deterministic 400-style error for invalid tokens.
+3. Add tests for malformed/negative/oversized continuation tokens.
+
+---
+
+### A28. **SQLite TranslationUnit Variant Hydration Uses N+1 Queries**
+
+**Legacy ID:** #41
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+
+**Issue:** `buildSummaries()` executes one query per translation unit to fetch variants, instead of
+batch-fetching variants for all returned IDs.
+
+**Impact:**
+- Query count grows linearly with page size.
+- Desktop list/search performance degrades at higher limits.
+
+**Fix:**
+1. Replace per-TU variant fetch with single batched query.
+2. Group by `tu_id` in memory to build summaries.
+3. Add a performance-focused repository test that asserts bounded query count per page.
+
+---
+
+### A29. **Contracts Build Emits Gradle 10-Incompatible Deprecation Warnings**
+
+**Legacy ID:** #57
+
+**Location:** `backend/contracts/build.gradle` (protobuf/protoc artifact resolution path)
+
+**Issue:** Running Gradle with `--warning-mode all` emits deprecation warnings for multi-string dependency notation in protoc/protoc-gen artifact handling. Gradle reports this will fail in Gradle 10.
+
+**Impact:**
+- Future Gradle upgrades can break local builds and CI for proto generation.
+- Toolchain upgrades become riskier without proactive remediation.
+
+**Deep verification (2026-02-06):**
+1. `./gradlew help --warning-mode all` emits two deprecation warnings that will fail in Gradle 10.
+2. `build/reports/problems/problems-report.html` attributes both warnings to plugin id
+   `com.google.protobuf` (not to application Java code).
+3. The warnings map to protoc/protoc-gen artifact notation used during protobuf tool resolution in
+   the `contracts` build path.
+
+**Fix:**
+1. Upgrade/adjust protobuf Gradle plugin configuration to use Gradle-10-safe dependency notation.
+2. Add CI guardrails (for example, warning-mode checks) before upgrading the build runtime.
+
+---
+
+## 🔧 Minor Issues (Nitpicks)
+
+### A30. **Desktop Flyway Initializer Silently Swallows Filesystem Setup Failures**
+
+**Location:** `desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java:89`,
+`desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java:96`
+
+**Issue:** SQLite directory creation catches and ignores all exceptions during startup path setup.
+Failures are deferred and later surface as less actionable migration/connection errors.
+
+**Impact:**
+- Root-cause diagnostics are obscured for permission/path misconfiguration.
+- Startup failures become harder to triage in desktop support scenarios.
+
+**Fix:**
+1. Log path + exception details on directory setup failure.
+2. Fail fast when configured SQLite directories are not writable.
+3. Add a startup test for unwritable data directory behavior.
+
+**Verification (2026-02-07):** `DesktopFlywayInitializer.ensureSqliteDirectoryExists(...)` catches
+and ignores all exceptions during directory creation, deferring failures to later migration/DB
+operations with reduced diagnostic fidelity.
+
+---
+
+### A31. **Authorization Cache TTL Logging Uses Pre-Binding Default**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
+
+**Issue:** Constructor log prints `authzCacheTtlSeconds` before `@Value` property binding, so
+startup log can report default `300s` even when configured differently.
+
+**Verification (2026-02-07):** `CheckResourceAccess` logs TTL in its constructor while TTL is
+injected via field-level `@Value`. In Spring lifecycle, field injection occurs after construction,
+so the constructor log can only observe the default field initializer value.
+
+**Impact:**
+- Operational logs can mislead debugging/tuning of authorization cache behavior.
+
+**Fix:**
+1. Inject TTL via constructor/config properties instead of field `@Value`.
+2. Log effective TTL after binding is guaranteed.
+
+---
+
+### A32. **Production Beans Use Field Injection Instead of Constructor Injection**
+
+**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`,
+`desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
+
+**Issue:** Several production components still rely on field injection (`@Autowired` on fields)
+instead of constructor injection.
+
+**Impact:**
+- Weaker immutability and testability.
+- Dependency requirements are less explicit and easier to misconfigure.
+
+**Verification (2026-02-07):**
+- Field injection is present in production components (e.g.,
+  `WebSocketHandshakeInterceptor`, `CheckResourceAccess`, `DesktopSecretNegotiator`).
+- This is a maintainability/design issue (not an immediate functional defect), but it is a real
+  anti-pattern relative to constructor-injection conventions used elsewhere in the codebase.
+
+**Fix:** Prefer constructor injection for all mandatory/optional collaborators and configuration
+values, keeping fields `final` where possible.
+
+---
+
+### A33. **Postgres-Only Repository Simplification Not Applied**
+
+**Legacy ID:** #26
+
+**Location:** PostgreSQL‑only repositories (if/when split from shared SQLite code)
+
+**Issue:** Shared repositories still include explicit `tenant_id` predicates even though RLS
+already enforces tenant isolation in SaaS mode.
+
+**Impact:** Extra parameters/boilerplate; harder to reason about repository APIs.
+
+**Fix:** When a Postgres‑only repository is introduced, remove explicit `tenant_id` filters there
+and keep them only in shared SQLite code paths.
+
+---
+
+### A34. **No Audit Logging for RLS Violations**
+
+**Legacy ID:** #27
+
+**Location:** PostgreSQL configuration
+
+**Issue:** There is no configured audit trail for RLS policy violations or unexpected cross‑tenant
+query attempts.
+
+**Impact:** Harder to detect tenant‑isolation bugs in production.
+
+**Fix:** Consider enabling `pgaudit` (or equivalent) and log RLS violations in non‑dev environments.
+
+---
+
+### A35. **Electron main.cjs Uses Fixed Timeout**
+
+**Legacy ID:** #28
+
+**Location:** `desktop/electron/main.cjs`
+
+**Issue:** Fixed 30s timeout for backend health check might be insufficient for cold starts on slow machines or with antivirus scanning.
+
+**Fix:** Make timeout configurable via environment variable:
+```javascript
+const timeout = parseInt(process.env.BACKEND_TIMEOUT || '30000');
+```
+
+---
+
+### A36. **No Electron Crash Recovery**
+
+**Legacy ID:** #29
+
+**Location:** `desktop/electron/main.cjs`
+
+**Issue:** If backend JAR crashes after startup, Electron doesn't notice or recover.
+
+**Fix:** Add process exit handler:
+```javascript
+backendProcess.on('exit', (code) => {
+    if (code !== 0) {
+        dialog.showErrorBox('Backend Error', 'The backend process has crashed.');
+        app.quit();
+    }
+});
+```
+
+---
+
+### A37. **No Application Name in Log Output**
+
+**Legacy ID:** #30
+
+**Issue:** When running multiple services (SaaS mode), log output doesn't clearly identify which service is logging.
+
+**Fix:** Configure `spring.application.name` in log pattern:
+```yaml
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [${spring.application.name}] - %msg%n"
+```
+
+---
+
+### A38. **No FTS5 Index Rebuild Strategy**
+
+**Legacy ID:** #31
+
+**Location:** SQLite FTS5 virtual table migrations
+
+**Issue:** FTS5 virtual tables in SQLite can become fragmented over time with many updates/deletes, degrading search performance. There's no documented strategy for rebuilding the index.
+
+**Impact:** Search performance degrades over time in desktop mode.
+
+**Fix:** Document rebuild strategy for desktop maintenance:
+```sql
+-- Rebuild FTS index (run periodically or when performance degrades)
+INSERT INTO translation_units_fts(translation_units_fts) VALUES('rebuild');
+```
+Consider adding a "Maintenance" menu in desktop UI.
+
+---
+
+### A39. **ProjectDataInitializer Creates Duplicates on Restart Edge Cases**
+
+**Legacy ID:** #32
+
+**Location:** `editor-service/infrastructure/seed/ProjectDataInitializer.java`
+
+**Issue:** The check `if (repository.count() == 0)` is not atomic. In rare cases (fast restart, race condition), duplicate seed data could be created.
+
+```java
+if (repository.count() == 0) {
+    repository.saveAll(List.of(new Project("Website Redesign"), ...));
+}
+```
+
+**Impact:** Minimal for PoC; could cause confusion in development.
+
+**Fix:** Use idempotent inserts or ON CONFLICT handling in Phase 1. For PoC, acceptable.
+
+---
+
+### A40. **Temporary JWT in Traefik Uses Weak Signature**
+
+**Legacy ID:** #33
+
+**Location:** `traefik/local-dev.yml`
+
+**Issue:** The hardcoded JWT uses "temporary-signature" which won't validate against any real JWKS endpoint. `JwtSecurityConfig` accepts this because no `issuer-uri` is configured yet.
+
+**Impact:** No actual JWT validation happening; any malformed token would be accepted
+
+**Current state**: Acceptable for Phase 1 development, but clearly marked with `TODO(auth)`.
+
+**Fix:** When integrating real auth:
+1. Replace middleware with ForwardAuth to authentication proxy
+2. Configure `spring.security.oauth2.resourceserver.jwt.issuer-uri` in all services
+3. Remove `inject-default-jwt` middleware entirely
+
+---
+
+### A41. **No Request/Response Logging**
+
+**Legacy ID:** #14
+
+**Issue:** No request logging interceptor for debugging API calls during development.
+
+**Impact:** Debugging API issues requires manual curl/DevTools inspection
+
+**Fix:** Add `CommonsRequestLoggingFilter` or custom interceptor:
+```java
+@Bean
+@Profile("dev")
+CommonsRequestLoggingFilter logFilter() {
+    CommonsRequestLoggingFilter filter = new CommonsRequestLoggingFilter();
+    filter.setIncludeQueryString(true);
+    filter.setIncludeHeaders(true);
+    return filter;
+}
+```
+
+---
+
+### A42. **Desktop Secret Negotiation Adds Startup Latency**
+
+**Legacy ID:** #19
+
+**Location:** `desktop-bundle/config/DesktopSecretNegotiator.java`
+
+**Issue:** Even with negotiation disabled (`enabled: false`), the component checks for input with a 5-second timeout, adding startup delay when enabled.
+
+**Impact:** Desktop application takes 5+ seconds to start in production builds
+
+**Actual behavior**: When enabled, `@EventListener(ApplicationReadyEvent.class)` blocks until timeout or secret received. Since this runs **after** application is ready, it doesn't delay the HTTP server starting, but it does delay the `READY` signal to Electron.
+
+**Mitigation:** The timeout is necessary to handle cases where Electron fails to send secret. Consider:
+- Reducing timeout to 2-3 seconds (Electron should send immediately)
+- Make timeout configurable
+- Add startup time metric to detect if this becomes a real issue
+
+**Non-issue in practice**: 5 seconds is acceptable for desktop app launch. Only log warning if it becomes a user complaint.
+
+---
+
+### A43. **search-matches Endpoint Skips Translation Memory Existence Validation**
+
+**Legacy ID:** #47
+
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
+
+**Issue:** The search-matches use case calls repository directly without validating that `tmId`
+exists, while the list endpoint validates TM existence first.
+
+**Impact:**
+- Inconsistent API behavior (`list` can return 404 while `search-matches` returns 200 with empty
+  indices for unknown TM IDs).
+- Client-side error handling diverges across closely related endpoints.
+
+**Fix:**
+1. Align with list behavior by checking TM existence before repository query.
+2. Document the 404 behavior in OpenAPI response annotations.
+
+---
+
+## ✅ Resolved / Closed Issues
+
+The following issues are retained for historical context and were moved out of the active queue.
 
 ### 1. **Background Jobs and Event Handlers Lack Tenant Context Propagation**
 
@@ -177,32 +1232,6 @@ This leads to false assumptions about handshake authentication.
 
 ---
 
-### 49. **TM-Scoped Translation Unit Update/Delete Endpoints Can Mutate Other TMs**
-
-**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/DeleteTranslationUnits.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/UpdateTranslationUnitController.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/DeleteTranslationUnitController.java`
-
-**Issue:** Bulk update loads translation units via `findAllById(ids)` and bulk delete uses
-`deleteAllById(ids)` after only verifying that the path `{tmId}` exists. Neither operation enforces
-that the target translation units belong to that translation memory. Single-item endpoints delegate
-to the same bulk use cases, so they inherit the same gap.
-
-**Impact:**
-- A request to `/api/translation-memories/{tmA}/translation-units...` can update/delete units that
-  belong to `{tmB}` (within the same tenant), violating path-level resource scoping.
-- This undermines assumptions in authorization and client behavior that path `{tmId}` is enforced.
-
-**Fix:**
-1. Add TM-scoped repository operations (e.g. `findAllByTmIdAndIdIn`, `deleteByTmIdAndIdIn`).
-2. Fail with 404 when any requested TU ID is missing or belongs to a different TM than `{tmId}`.
-3. Add integration tests for cross-TM ID attempts on both bulk and single update/delete endpoints.
-
----
-
-## 📋 Medium-Priority Issues
-
 ### 11. **Traefik Rate Limiting Is Instance-Local (Not Distributed)**
 
 **Location:** README (gateway/rate-limiting description), Traefik config
@@ -219,40 +1248,6 @@ shared store/plugin. Calling it "distributed" was misleading.
 
 ---
 
-### 13. **Missing Logging Configuration**
-
-**Issue:** No `logback-spring.xml` or custom logging configuration. All logging uses Spring Boot defaults.
-
-**Impact:** Operational visibility in production
-
-**Fix:** Add structured logging configuration, especially for:
-- Correlation IDs (for request tracing across services)
-- JSON formatting option for SaaS (log aggregation)
-- Log rotation and retention policies
-- Different log levels per profile (DEBUG for dev, INFO for prod)
-
----
-
-### 14. **No Request/Response Logging**
-
-**Issue:** No request logging interceptor for debugging API calls during development.
-
-**Impact:** Debugging API issues requires manual curl/DevTools inspection
-
-**Fix:** Add `CommonsRequestLoggingFilter` or custom interceptor:
-```java
-@Bean
-@Profile("dev")
-CommonsRequestLoggingFilter logFilter() {
-    CommonsRequestLoggingFilter filter = new CommonsRequestLoggingFilter();
-    filter.setIncludeQueryString(true);
-    filter.setIncludeHeaders(true);
-    return filter;
-}
-```
-
----
-
 ### 15. **Hard-coded Credentials**
 
 **Location:** `application.yml` files, `docker-compose.yml`
@@ -264,129 +1259,6 @@ CommonsRequestLoggingFilter logFilter() {
 
 **Residual note:** Keep hard-coded values scoped to local PoC/dev files and do not treat
 placeholder strings in `application.yml` as required when standard `SPRING_*` vars are supplied.
-
----
-
-### 16. **No CORS Configuration**
-
-**Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production SaaS deployment will need it.
-
-**Impact:** SaaS production may fail on cross-origin requests
-
-**Note:** With the Traefik gateway architecture documented in [`traefik-websockets.md`](../docs/journal/2026-01-06_traefik-websockets.md), CORS can be handled at either:
-1. **Traefik level** (recommended) — Add CORS headers middleware in Traefik for centralized control
-2. **Spring Boot level** — Profile-based `WebMvcConfigurer` if per-service CORS is needed
-
-**Fix (if Spring Boot approach is chosen):**
-```java
-@Configuration
-@Profile("saas")
-public class CorsConfig implements WebMvcConfigurer {
-    @Override
-    public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/**")
-            .allowedOrigins("${app.cors.allowed-origins}")
-            .allowedMethods("GET", "POST", "PATCH", "DELETE");
-    }
-}
-```
-
----
-
-### 17. **TranslationUnit Data Model Incompatible with Pivot Workflow**
-
-**Location:** `tm-service/domain/tu/TranslationUnit.java`
-
-**Issue:** The current data model treats one language as "source" and others as "target variants". This is incompatible with the pivot-based workflow mentioned in the entity's own Javadoc:
-
-```java
-/**
- * <strong>NOTE:</strong> This data model uses a traditional TM structure (source segment +
- * target variants) which is incompatible with the project's eventual multi-language pivot workflow.
- */
-```
-
-**Impact:** Phase 1+ will require significant refactoring of the TM domain model.
-
-**Fix:** This is acknowledged tech debt. When implementing Phase 1:
-- Consider a peer-based model where all segments are equal (`segments` collection without source/target distinction)
-- Or use a `pivot` language that can be dynamically selected
-
----
-
-### 18. **Observability Strategy Not Yet Implemented**
-
-**Location:** All services (backend, realtime-hub, frontend)
-
-**Issue:** No comprehensive observability implementation covering traces, metrics, and logs. Specific gaps include:
-
-- No authorization metrics (cache hit/miss rate, denial rate, gRPC latency)
-- No structured logging with trace correlation (correlation IDs)
-- No distributed tracing across service boundaries
-- No realtime hub operational metrics (connection counts, fan-out events, backpressure)
-
-**Impact:**
-
-- Can't optimize authorization cache TTL or detect abuse patterns
-- Can't diagnose performance issues or trace requests across services
-- Can't monitor realtime hub health or detect degradation
-- Difficult to correlate logs across distributed services
-
-**Fix:** Implement the comprehensive OpenTelemetry observability strategy documented in [`docs/journal/2026-01-08_opentelemetry-with-traefik.md`](../docs/journal/2026-01-08_opentelemetry-with-traefik.md).
-
-**Key components:**
-
-1. **Backend Services**: OpenTelemetry Java Agent for automatic instrumentation
-   - Automatic traces for HTTP/gRPC/JDBC/Kafka boundaries
-   - MDC injection for `trace_id` and `span_id` in logs
-   - Custom spans for authorization checks with Micrometer metrics:
-
-     ```java
-     Counter.builder("authz.cache.hits").register(meterRegistry);
-     Counter.builder("authz.cache.misses").register(meterRegistry);
-     Counter.builder("authz.denials").tag("resource_type", "").register(meterRegistry);
-     Timer.builder("authz.grpc.latency").tag("resource_type", resourceType).register(meterRegistry);
-     ```
-
-2. **Logging**: Single `logback-spring.xml` in `common-infrastructure` with:
-   - Trace correlation IDs in log pattern: `[trace=%X{trace_id:-none} span=%X{span_id:-none}]`
-   - Profile-based appenders (console for SaaS, file rotation for desktop)
-   - Service name in log output: `[${spring.application.name}]`
-
-3. **Realtime Hub Metrics** (from OTel doc section 14.3):
-
-     ```text
-     ws.connections.active       - Per-tenant connection counts
-     ws.fanout.events.total      - Events/sec delivered
-     ws.fanout.drops.total       - Events dropped due to backpressure
-     ws.subscriptions.active     - Subscription registry size
-     kafka.consumer.lag          - Hub consumer falling behind
-     ws.auth.failures            - Handshake auth failure rate
-     ws.ping.latency             - Ping/pong roundtrip time
-     ```
-
-4. **Trace Propagation**: W3C `traceparent` headers across all boundaries
-   - Browser → Traefik → Services → Kafka → WS Hub
-   - Span Links for async fan-out (not parent-child relationships)
-
----
-
-### 19. **Desktop Secret Negotiation Adds Startup Latency**
-
-**Location:** `desktop-bundle/config/DesktopSecretNegotiator.java`
-
-**Issue:** Even with negotiation disabled (`enabled: false`), the component checks for input with a 5-second timeout, adding startup delay when enabled.
-
-**Impact:** Desktop application takes 5+ seconds to start in production builds
-
-**Actual behavior**: When enabled, `@EventListener(ApplicationReadyEvent.class)` blocks until timeout or secret received. Since this runs **after** application is ready, it doesn't delay the HTTP server starting, but it does delay the `READY` signal to Electron.
-
-**Mitigation:** The timeout is necessary to handle cases where Electron fails to send secret. Consider:
-- Reducing timeout to 2-3 seconds (Electron should send immediately)
-- Make timeout configurable
-- Add startup time metric to detect if this becomes a real issue
-
-**Non-issue in practice**: 5 seconds is acceptable for desktop app launch. Only log warning if it becomes a user complaint.
 
 ---
 
@@ -501,48 +1373,6 @@ not leak across connection reuse.
 
 ---
 
-### 36. **RBAC Authority Mapping Strategy Is Undefined (Scopes vs Roles)**
-
-**Location:** Security configuration + authority constants
-
-**Issue:** The application currently treats OAuth2 scopes as authorities (`SCOPE_*`) but does not
-define a long-term RBAC strategy or mapping between token claims and authorization rules. There is
-no consistent policy for when to use role-style authorities vs scope/permission authorities, and
-no enforced mapping that guarantees future tokens align with access control expectations.
-
-**Impact:**
-- Future auth integration can silently drift (tokens emit roles, app expects scopes).
-- Authorization rules may be inconsistent across REST/gRPC/WebSocket paths.
-- Harder to reason about permission boundaries without a declared authority model.
-
-**Fix:**
-1. Decide and document the authority model (role-style vs scope/permission-style).
-2. Implement a single authoritative mapping from token claims to `GrantedAuthority`.
-3. Add explicit authorization rules (HTTP + method-level) based on the chosen model.
-4. Update tests and fixtures to use the same mapping rules.
-
----
-
-### 37. **Tenant-Wide Authz Cache Invalidation Is a No-Op**
-
-**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
-
-**Issue:** When `ResourcePermissionsChangedEvent.affected_user_ids` is empty (contract meaning
-"all users in tenant"), the handler logs a warning and does not invalidate any cache entries.
-
-**Impact:**
-- Revoked/deleted resource access can remain effectively allowed for up to cache TTL.
-- Security behavior depends on passive expiration instead of event-driven invalidation.
-
-**Fix:**
-1. Implement tenant-wide invalidation path (`invalidateAuthzCacheForTenantResource(...)`) in
-   `CheckResourceAccess`.
-2. Add cache key namespace/versioning or key-prefix invalidation support in `CacheStore` for
-   scalable invalidation.
-3. Add integration tests for empty `affected_user_ids` event semantics.
-
----
-
 ### 38. **Duplicate WebSocket Connections Are Not Actually Rejected**
 
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/event/WebSocketSessionEventListener.java`
@@ -589,198 +1419,6 @@ across multiple instances.
 
 **Verification:** `WebSocketConnectionRegistryTest` and `InMemoryConnectionLeaseStoreTest` cover
 atomic acquire semantics, owner-checked release, and tenant/user isolation behavior.
-
----
-
-### 40. **SQLite Substring Search Does Not Escape LIKE Wildcards**
-
-**Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
-
-**Issue:** SQLite substring search paths build `LIKE` patterns directly from user input without
-escaping `%` and `_`, while PostgreSQL path escapes these characters.
-
-**Impact:**
-- Search semantics diverge between desktop (SQLite) and SaaS (PostgreSQL).
-- Users cannot reliably search for literal `%`/`_` text.
-
-**Fix:**
-1. Add shared `escapeLikePattern()` handling in SQLite repository.
-2. Use explicit `ESCAPE` clause where needed for cross-database consistency.
-3. Add parity tests for `%`/`_` literal search in both PostgreSQL and SQLite repositories.
-
----
-
-### 43. **Offset Pagination Breaks for Non-Aligned Offsets**
-
-**Location:** `editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
-
-**Issue:** Offset pagination converts `offset` to page index with `pageNumber = offset / limit` and
-returns the full page content without compensating for remainder offsets.
-
-**Impact:**
-- `offset=75&limit=50` returns items from 50..99 while reporting offset 75.
-- Clients can see duplicated/skipped rows and broken jump-to-index behavior.
-
-**Fix:**
-1. Enforce `offset % limit == 0` with clear 400 validation, or
-2. Implement true offset semantics (native SQL `OFFSET/LIMIT` or in-memory page slicing).
-3. Add integration tests for non-aligned offsets.
-
----
-
-### 44. **CacheStore Null-Caching Contract Is Broken in Redis and Caffeine**
-
-**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`,
-`desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`,
-`common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
-
-**Issue:** `CacheWriteOptions.cacheNulls` is exposed as a supported feature, but:
-- Redis path serializes null to JSON `"null"` and then calls `Optional.of(deserialize(...))`,
-  causing NPE on read.
-- Caffeine path attempts to store literal null values, which Caffeine does not support, causing NPE
-  on write.
-
-**Impact:**
-- Enabling null-caching causes runtime failures.
-- Cache stampede mitigation for “known missing” values cannot be used safely.
-
-**Fix:**
-1. Use an explicit sentinel value for cached-null across both implementations.
-2. Update get/getAll typed and untyped paths to decode sentinel consistently.
-3. Add cross-implementation contract tests for null-caching behavior.
-
----
-
-### 45. **KafkaEventBus Subscription Semantics Diverge from InMemoryEventBus**
-
-**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
-
-**Issue:** Kafka implementation currently:
-- Registers only one listener container per topic (`computeIfAbsent`), so later `subscribe()` calls
-  for the same topic are ignored.
-- Uses shared service group IDs per topic, which load-balances events across instances rather than
-  broadcasting to each instance.
-
-**Impact:**
-- Adding multiple handlers for one event type can silently drop handlers.
-- In multi-instance realtime-hub deployments, some connected clients can miss events.
-
-**Fix:**
-1. Support multiple in-process handlers per topic consistently with in-memory behavior.
-2. For fan-out use cases, use per-instance consumer groups or a dedicated broadcast strategy.
-3. Add tests for multi-handler and multi-instance delivery semantics.
-
----
-
-### 46. **SQLite SUBSTRING_IC Uses Raw FTS5 MATCH Syntax Instead of Literal Search**
-
-**Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
-
-**Issue:** For `SUBSTRING_IC` and search length ≥ 3, SQLite path sends user input directly to
-`translation_units_fts MATCH ?`. FTS query syntax operators/quoting are interpreted, not treated as
-literal text.
-
-**Impact:**
-- Search behavior diverges from PostgreSQL literal substring semantics.
-- User input with FTS syntax tokens can return surprising matches or syntax errors.
-
-**Fix:**
-1. Escape/quote user input for literal FTS matching (or safely fall back to LIKE/instr).
-2. Keep mode semantics aligned across SQLite/PostgreSQL.
-3. Add parity tests for punctuation/operator-heavy search strings.
-
----
-
-### 47. **search-matches Endpoint Skips Translation Memory Existence Validation**
-
-**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
-
-**Issue:** The search-matches use case calls repository directly without validating that `tmId`
-exists, while the list endpoint validates TM existence first.
-
-**Impact:**
-- Inconsistent API behavior (`list` can return 404 while `search-matches` returns 200 with empty
-  indices for unknown TM IDs).
-- Client-side error handling diverges across closely related endpoints.
-
-**Fix:**
-1. Align with list behavior by checking TM existence before repository query.
-2. Document the 404 behavior in OpenAPI response annotations.
-
----
-
-### 48. **Domain Events Are Published Before Database Transaction Commit**
-
-**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/DeleteTranslationMemory.java`
-
-**Issue:** `eventBus.publish(...)` is called inside `@Transactional` use cases before the enclosing
-database transaction commits. There is no outbox or after-commit hook.
-
-**Impact:**
-- If commit fails after publish, downstream consumers can observe events for rolled-back writes.
-- Realtime/authz invalidation behavior can become inconsistent with durable DB state.
-
-**Fix:**
-1. Publish events in `afterCommit` via transaction synchronization, or adopt a transactional outbox.
-2. Keep `EventBus` side effects decoupled from uncommitted state.
-3. Add tests that simulate post-publish transaction failure and verify no external delivery.
-
----
-
-### 50. **TranslationUnit Variant Language Uniqueness Is Not Validated Pre-Persistence**
-
-**Location:** `tm-service/src/main/java/com/catnib/poc/tm/dto/tu/CreateTranslationUnitsCommand.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/dto/tu/UpdateTranslationUnitsCommand.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
-
-**Issue:** API payloads allow multiple variants with the same `targetLang` for one TU because
-uniqueness is not validated at DTO/use-case level. The database enforces uniqueness via
-`PRIMARY KEY (tenant_id, tu_id, target_lang)`, so conflicts fail late during persistence.
-
-**Impact:**
-- Client receives a generic server error path (constraint failure) instead of a clear 400 validation
-  error.
-- Create/update behavior is brittle for malformed but syntactically valid payloads.
-
-**Verification (2026-02-06):** `CreateTranslationUnitsCommand` /
-`UpdateTranslationUnitsCommand` do not enforce per-TU `targetLang` uniqueness, and
-`CreateTranslationUnits` / `UpdateTranslationUnits` only validate membership in TM target
-languages. Duplicate-language variants can reach persistence, while `GlobalExceptionHandler` maps
-runtime persistence failures to 500 (`INTERNAL_ERROR`) instead of deterministic 400 validation.
-
-**Fix:**
-1. Add request validation ensuring per-TU `targetLang` uniqueness (after normalization).
-2. Return a deterministic 400 validation response for duplicate language entries.
-3. Add integration tests for duplicate-language create/update payloads.
-
----
-
-### 51. **TranslationUnit Search Target Lists Are Unbounded**
-
-**Location:** `tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java`
-
-**Issue:** `searchTargets` / `filterSearchTargets` have no max-size or value constraints. Very large
-lists produce large dynamically composed SQL (`OR` + `EXISTS` clauses) and oversized parameter sets.
-
-**Impact:**
-- Predictable query amplification and degraded database performance.
-- Low-cost API-level denial-of-service vector via oversized query parameter arrays.
-
-**Verification (2026-02-06):** `ListTranslationUnitsQuery` and
-`SearchMatchIndicesQuery` define `searchTargets` / `filterSearchTargets` as unconstrained
-`List<String>` fields (no size bounds, no token-format validation). Repository query builders in
-both PostgreSQL and SQLite append one SQL branch per target value, so request-provided target lists
-directly amplify query size and parameter count.
-
-**Fix:**
-1. Add bounded collection validation (e.g., `@MaxCollectionSize`) for target lists.
-2. Validate allowed token formats (e.g., `SOURCE_SEG` or BCP47 language tag) and reject invalid
-   values early.
-3. Add controller tests for oversize and invalid target-list input.
 
 ---
 
@@ -852,32 +1490,6 @@ hardening opportunity if custom/alternate `JwtDecoder` wiring is introduced late
 
 ---
 
-### 55. **Language Tags Are Validated but Not Canonicalized Before Persistence**
-
-**Location:** `tm-service/src/main/java/com/catnib/poc/tm/dto/tm/CreateTranslationMemoryCommand.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
-
-**Issue:** BCP 47 language tags are validated and often normalized for comparison, but persisted
-values keep original casing/input form. Database uniqueness and equality checks are case-sensitive.
-
-**Impact:**
-- Semantically equivalent tags (e.g., `es`, `ES`) can coexist and bypass intended uniqueness.
-- Query behavior depending on exact `target_lang` equality can diverge by casing.
-
-**Verification (2026-02-06):** Create/update use cases normalize for membership checks
-but persist raw input tags, and entities/DTO mappers do not canonicalize before save. Search/query
-paths use exact `target_lang = ?` matching in repository SQL, so mixed-case persisted tags can
-produce inconsistent behavior.
-
-**Fix:**
-1. Canonicalize language tags before persistence (`toLanguageTag()`-based normalization).
-2. Enforce normalized uniqueness at request/domain boundary.
-3. Add tests for mixed-case language-tag payloads on create/update paths.
-
----
-
 ### 56. **Traefik “Per-User” Rate Limiting Uses a Header That Is Never Populated**
 
 **Location:** `traefik/local-dev.yml`
@@ -901,129 +1513,6 @@ produce inconsistent behavior.
 ---
 
 ## 🔧 Minor Issues (Nitpicks)
-
-### 26. **Postgres-Only Repository Simplification Not Applied**
-
-**Location:** PostgreSQL‑only repositories (if/when split from shared SQLite code)
-
-**Issue:** Shared repositories still include explicit `tenant_id` predicates even though RLS
-already enforces tenant isolation in SaaS mode.
-
-**Impact:** Extra parameters/boilerplate; harder to reason about repository APIs.
-
-**Fix:** When a Postgres‑only repository is introduced, remove explicit `tenant_id` filters there
-and keep them only in shared SQLite code paths.
-
----
-
-### 27. **No Audit Logging for RLS Violations**
-
-**Location:** PostgreSQL configuration
-
-**Issue:** There is no configured audit trail for RLS policy violations or unexpected cross‑tenant
-query attempts.
-
-**Impact:** Harder to detect tenant‑isolation bugs in production.
-
-**Fix:** Consider enabling `pgaudit` (or equivalent) and log RLS violations in non‑dev environments.
-
----
-
-### 28. **Electron main.cjs Uses Fixed Timeout**
-
-**Location:** `desktop/electron/main.cjs`
-
-**Issue:** Fixed 30s timeout for backend health check might be insufficient for cold starts on slow machines or with antivirus scanning.
-
-**Fix:** Make timeout configurable via environment variable:
-```javascript
-const timeout = parseInt(process.env.BACKEND_TIMEOUT || '30000');
-```
-
----
-
-### 29. **No Electron Crash Recovery**
-
-**Location:** `desktop/electron/main.cjs`
-
-**Issue:** If backend JAR crashes after startup, Electron doesn't notice or recover.
-
-**Fix:** Add process exit handler:
-```javascript
-backendProcess.on('exit', (code) => {
-    if (code !== 0) {
-        dialog.showErrorBox('Backend Error', 'The backend process has crashed.');
-        app.quit();
-    }
-});
-```
-
----
-
-### 30. **No Application Name in Log Output**
-
-**Issue:** When running multiple services (SaaS mode), log output doesn't clearly identify which service is logging.
-
-**Fix:** Configure `spring.application.name` in log pattern:
-```yaml
-logging:
-  pattern:
-    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [${spring.application.name}] - %msg%n"
-```
-
----
-
-### 31. **No FTS5 Index Rebuild Strategy**
-
-**Location:** SQLite FTS5 virtual table migrations
-
-**Issue:** FTS5 virtual tables in SQLite can become fragmented over time with many updates/deletes, degrading search performance. There's no documented strategy for rebuilding the index.
-
-**Impact:** Search performance degrades over time in desktop mode.
-
-**Fix:** Document rebuild strategy for desktop maintenance:
-```sql
--- Rebuild FTS index (run periodically or when performance degrades)
-INSERT INTO translation_units_fts(translation_units_fts) VALUES('rebuild');
-```
-Consider adding a "Maintenance" menu in desktop UI.
-
----
-
-### 32. **ProjectDataInitializer Creates Duplicates on Restart Edge Cases**
-
-**Location:** `editor-service/infrastructure/seed/ProjectDataInitializer.java`
-
-**Issue:** The check `if (repository.count() == 0)` is not atomic. In rare cases (fast restart, race condition), duplicate seed data could be created.
-
-```java
-if (repository.count() == 0) {
-    repository.saveAll(List.of(new Project("Website Redesign"), ...));
-}
-```
-
-**Impact:** Minimal for PoC; could cause confusion in development.
-
-**Fix:** Use idempotent inserts or ON CONFLICT handling in Phase 1. For PoC, acceptable.
-
----
-
-### 33. **Temporary JWT in Traefik Uses Weak Signature**
-
-**Location:** `traefik/local-dev.yml`
-
-**Issue:** The hardcoded JWT uses "temporary-signature" which won't validate against any real JWKS endpoint. `JwtSecurityConfig` accepts this because no `issuer-uri` is configured yet.
-
-**Impact:** No actual JWT validation happening; any malformed token would be accepted
-
-**Current state**: Acceptable for Phase 1 development, but clearly marked with `TODO(auth)`.
-
-**Fix:** When integrating real auth:
-1. Replace middleware with ForwardAuth to authentication proxy
-2. Configure `spring.security.oauth2.resourceserver.jwt.issuer-uri` in all services
-3. Remove `inject-default-jwt` middleware entirely
-
----
 
 ### 34. **EventBus TenantAware Handler Registration Not Enforced**
 
@@ -1050,46 +1539,5 @@ access after RLS hardening.
 
 **Solution:** Added a no-auth/no-DB guard to OpenAPI integration tests (no DataSource present while
 OpenAPI remains accessible).
-
----
-
-### 41. **SQLite TranslationUnit Variant Hydration Uses N+1 Queries**
-
-**Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
-
-**Issue:** `buildSummaries()` executes one query per translation unit to fetch variants, instead of
-batch-fetching variants for all returned IDs.
-
-**Impact:**
-- Query count grows linearly with page size.
-- Desktop list/search performance degrades at higher limits.
-
-**Fix:**
-1. Replace per-TU variant fetch with single batched query.
-2. Group by `tu_id` in memory to build summaries.
-3. Add a performance-focused repository test that asserts bounded query count per page.
-
----
-
-### 57. **Contracts Build Emits Gradle 10-Incompatible Deprecation Warnings**
-
-**Location:** `backend/contracts/build.gradle` (protobuf/protoc artifact resolution path)
-
-**Issue:** Running Gradle with `--warning-mode all` emits deprecation warnings for multi-string dependency notation in protoc/protoc-gen artifact handling. Gradle reports this will fail in Gradle 10.
-
-**Impact:**
-- Future Gradle upgrades can break local builds and CI for proto generation.
-- Toolchain upgrades become riskier without proactive remediation.
-
-**Deep verification (2026-02-06):**
-1. `./gradlew help --warning-mode all` emits two deprecation warnings that will fail in Gradle 10.
-2. `build/reports/problems/problems-report.html` attributes both warnings to plugin id
-   `com.google.protobuf` (not to application Java code).
-3. The warnings map to protoc/protoc-gen artifact notation used during protobuf tool resolution in
-   the `contracts` build path.
-
-**Fix:**
-1. Upgrade/adjust protobuf Gradle plugin configuration to use Gradle-10-safe dependency notation.
-2. Add CI guardrails (for example, warning-mode checks) before upgrading the build runtime.
 
 ---
