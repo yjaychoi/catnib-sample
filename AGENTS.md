@@ -13,6 +13,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 
 | Section | Purpose |
 |---------|--------|
+| [Implementation Plan Authoring Standards](#implementation-plan-authoring-standards) | Canonical checklist/template for execution-ready plans |
 | [Spring Boot 4 Auto-Configuration Package Names](#spring-boot-4-auto-configuration-package-names) | **CRITICAL FOOTGUN**: ALL auto-config packages moved |
 | [Javadoc Standards](#javadoc-standards) | What to document, templates, OpenAPI annotations |
 | [Spring Boot Initialization Order](#spring-boot-initialization-order-component-scanning-vs-auto-configuration) | **CRITICAL**: Component scan before auto-config footgun |
@@ -36,6 +37,18 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [Spring Boot 4.0 vs 3.x](#spring-boot-40-vs-3x) | API changes, migration notes |
 | [Spring Framework 7.0 highlights](#spring-framework-70-vs-6x-highlights) | New features, breaking changes |
 | [Java 25 vs Java 21](#java-25-vs-java-21) | Language features, concurrency, tooling |
+
+---
+
+## Implementation Plan Authoring Standards
+
+All new implementation plans must follow:
+
+- `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
+
+This standard defines the mandatory plan structure, status lifecycle, anti-pattern bans, testing depth, rollout/rollback requirements, and publish checklist for execution-ready plans.
+
+When writing or updating plans in `docs/journal/` (or any plan doc under `docs/`), treat this standard as required guidance alongside the technical conventions in this file.
 
 ---
 
