@@ -172,7 +172,7 @@ SaaS gRPC clients (`editor-service`, `realtime-hub`) target Traefik ingress on `
 **SaaS mode configuration:**
 - PostgreSQL database: `catnib_poc` with per-service schemas
 - `pg_trgm` extension for trigram-based fuzzy search
-- Kafka for event bus (topic: `poc.eventbus.echo`)
+- Kafka for event bus (topics are derived from event type, e.g. `catnib.events.translation-unit-created`)
 - Network gRPC transport (TCP)
 
 ---

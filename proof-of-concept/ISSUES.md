@@ -28,63 +28,51 @@ Ignored for now (per request): `A13`, `A14`, `A16`, `A17`, `A37`, `A40`, `A41`.
 
 Issues: `A1`, `A3`, `A7`
 
-### P2. Distributed Rate-Limit Hardening
+### P2. gRPC Transport + Executor Hardening
 
-Issues: `A5`, `A11`
+Issues: `A2`, `A8`
 
-### P3. WebSocket Lease Lifecycle Correctness
+### P3. Realtime Control Plane Hardening (Rate-Limit + Lease)
 
-Issues: `A4`, `A10`
+Issues: `A4`, `A5`, `A10`, `A11`
 
 ### P4. Cache + Async Backpressure Reliability
 
 Issues: `A9`, `A12`, `A20`
 
-### P5. gRPC Transport + Executor Hardening
+### P5. TM API Validation + Pagination Correctness
 
-Issues: `A2`, `A8`
+Issues: `A19`, `A24`, `A25`, `A26`
 
-### P6. TM Search Semantics + Query Performance Parity
+### P6. TM Search Semantics + Extension Safety
 
-Issues: `A18`, `A22`, `A28`, `A43`
+Issues: `A6`, `A18`, `A22`, `A28`, `A43`
 
-### P7. TM Input Validation + Language Canonicalization
-
-Issues: `A24`, `A25`, `A26`
-
-### P8. Offset Pagination Correctness
-
-Issues: `A19`
-
-### P9. EventBus Delivery Semantics + Transaction Boundary
+### P7. EventBus Delivery Semantics + Transaction Boundary
 
 Issues: `A21`, `A23`
 
-### P10. PostgreSQL Extension Placement Safety
-
-Issues: `A6`
-
-### P11. Desktop Storage + Startup Resilience
+### P8. Desktop Storage + Startup Resilience
 
 Issues: `A27`, `A30`, `A31`, `A35`, `A36`, `A42`
 
-### P12. Maintainability + Operational Guardrails
+### P9. Maintainability + Operational Guardrails
 
 Issues: `A32`, `A33`, `A34`, `A39`
 
-### P13. Strategic Product/Architecture Debt
-
-Issues: `A15`, `A38`
-
-### P14. Build Toolchain Compatibility
+### P10. Build Toolchain Compatibility
 
 Issues: `A29`
+
+### P11. Strategic Product/Architecture Debt
+
+Issues: `A15`, `A38`
 
 ---
 
 ## 🔴 High-Priority Issues
 
-### A1. **TM-Scoped Translation Unit Update/Delete Endpoints Can Mutate Other TMs**
+### A1. **TM Write Endpoints Lack Full Resource Scoping + App-Layer Authorization Checks**
 
 **Legacy ID:** #49
 
@@ -98,15 +86,25 @@ Issues: `A29`
 that the target translation units belong to that translation memory. Single-item endpoints delegate
 to the same bulk use cases, so they inherit the same gap.
 
+Also, these write paths do not yet show explicit app-layer per-user authorization checks
+(authorizer-style checks with `AccessDeniedException` on denial). Current behavior relies primarily
+on tenant isolation, not explicit write authorization decisions at the use-case layer.
+
 **Impact:**
 - A request to `/api/translation-memories/{tmA}/translation-units...` can update/delete units that
   belong to `{tmB}` (within the same tenant), violating path-level resource scoping.
 - This undermines assumptions in authorization and client behavior that path `{tmId}` is enforced.
+- Write operations can succeed for users who should be read-only within a tenant if no explicit
+  app-layer authorization rule is applied in the use case.
 
 **Fix:**
 1. Add TM-scoped repository operations (e.g. `findAllByTmIdAndIdIn`, `deleteByTmIdAndIdIn`).
 2. Fail with 404 when any requested TU ID is missing or belongs to a different TM than `{tmId}`.
-3. Add integration tests for cross-TM ID attempts on both bulk and single update/delete endpoints.
+3. Add explicit app-layer write authorization checks in relevant use cases and throw
+   `AccessDeniedException` when denied.
+4. Add integration tests for:
+   - cross-TM ID attempts on bulk and single update/delete endpoints
+   - denied writes returning 403 with `AUTH_FORBIDDEN`
 
 ---
 

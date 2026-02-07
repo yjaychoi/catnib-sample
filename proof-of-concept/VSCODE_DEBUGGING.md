@@ -69,6 +69,7 @@ All tasks are defined in `.vscode/tasks.json`.
 | `PoC: Docker Logs (LocalStack)` | Tail LocalStack container logs (S3 service) |
 | `PoC: Docker Logs (Redis)` | Tail Redis container logs (cache service) |
 | `PoC: Docker Logs (Traefik)` | Tail Traefik container logs (gateway routing and access logs) |
+| `PoC: Verify Traefik gRPC Port` | Verify Traefik gRPC ingress is reachable on `localhost:50052` |
 
 > **Note:** Desktop mode uses embedded SQLite, in-memory event bus, filesystem storage, and Caffeine cache — no Docker infrastructure required.
 
@@ -87,6 +88,7 @@ All tasks are defined in `.vscode/tasks.json`.
 |------|--------------|-------------|
 | `PoC: Prep Editor Service (saas)` | Docker Compose + Build Editor | Used by SaaS editor launch |
 | `PoC: Prep TM Service (saas)` | Docker Compose + Build TM | Used by SaaS TM launch |
+| `PoC: Prep Realtime Hub (saas)` | Docker Compose + Build Realtime Hub | Used by SaaS realtime-hub launch |
 
 ### Frontend Tasks
 
