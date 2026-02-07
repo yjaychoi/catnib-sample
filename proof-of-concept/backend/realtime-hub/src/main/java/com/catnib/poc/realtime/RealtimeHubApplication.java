@@ -3,6 +3,7 @@ package com.catnib.poc.realtime;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Main application for the Realtime Hub service.
@@ -16,6 +17,7 @@ import org.springframework.context.annotation.ComponentScan;
  * <p>All beans from common-infrastructure are discovered via component scanning.
  */
 @SpringBootApplication
+@EnableScheduling
 @ComponentScan(basePackages = {"com.catnib.poc.realtime", "com.catnib.poc.common"})
 public class RealtimeHubApplication {
   public static void main(String[] args) {

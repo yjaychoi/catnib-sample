@@ -35,8 +35,8 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **WebSocket realtime communication works** — STOMP protocol with gRPC-based authorization for subscriptions
 - ✅ **Traefik API gateway works** — Path-based routing without service prefixes, preserving OpenAPI/client parity
 - ✅ **Security-context-driven multi-tenancy works** — Tenant/user extracted from authentication, eliminating manual ThreadLocal management
-- ✅ **Rate Limiting** — Traefik-based rate limiting for APIs and WebSocket handshakes (SaaS profile). Note: per-instance only (see ISSUES.md #11).
-- ✅ **Robust Connection Management** — Per-user WebSocket connection limits and strict validation
+- ✅ **Rate Limiting** — Two-layer limits: Traefik per-IP edge guardrails plus application-level per-user distributed limits (REST + WebSocket handshake/connect/subscribe)
+- ✅ **Robust Connection Management** — Atomic tenant+user WebSocket leases, duplicate-session hard rejection, and lease TTL refresh
 
 ### Production Roadmap
 
@@ -47,7 +47,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 |---------|-------------------|--------------------------|
 | **Language Codes** | Regex + `Locale.forLanguageTag()` validation | `language_codes` lookup table for controlled vocabulary and display names |
 | **TranslationUnit CRUD** | Basic list/search | Bulk operations with transactional batch processing |
-| **Rate Limiting** | Traefik (SaaS), None (Desktop) | Advanced quotas, tiered plans, billing integration |
+| **Rate Limiting** | Traefik edge guard + app-level distributed limiter (Redis in SaaS, in-memory in desktop/tests) | Advanced quotas, tiered plans, billing integration |
 
 ### Technology Stack
 
@@ -184,8 +184,8 @@ flowchart TB
 28. **Sealed WebSocket Messages** — `RealtimeMessage` interface with sealed subtypes provides type-safe WebSocket messaging; Jackson `@JsonTypeInfo` enables discriminated unions in TypeScript
 29. **Desktop Secret Negotiation** — Electron/JVM negotiate shared secret via stdin/stdout protocol; prevents environment variable exposure to local processes
 30. **gRPC Health Indicators** — Custom `HealthIndicator` implementations verify gRPC connectivity in SaaS mode using lightweight authorization checks; exposes service health via `/actuator/health` for Kubernetes readiness probes
-31. **WebSocket Connection Limits** — `WebSocketConnectionRegistry` enforces per-user connection limits (1 per user) using distributed cache (Redis/Caffeine)
-32. **Rate Limiting** — Traefik middleware enforces API (100 req/s) and WebSocket (10 req/s) rate limits per user in SaaS mode (per-instance only; see ISSUES.md #11)
+31. **WebSocket Connection Leases** — `WebSocketConnectionRegistry` enforces one active session per `(tenantId, userId)` with atomic lease acquire/refresh/release, active-session guards, and server-side duplicate close
+32. **Two-Layer Rate Limiting** — Traefik applies coarse per-IP edge throttling, while services enforce identity-based distributed limits through `DistributedRateLimiter` for REST and WebSocket flows
 
 ---
 
@@ -243,6 +243,12 @@ proof-of-concept/
 │   │   │   │   ├── PageOf.java                      # Offset pagination wrapper
 │   │   │   │   ├── MatchedIndices.java              # Search hit indices
 │   │   │   │   └── SortDirection.java               # ASC/DESC enum
+│   │   │   ├── ratelimit/
+│   │   │   │   ├── DistributedRateLimiter.java      # Shared limiter contract
+│   │   │   │   ├── RedisDistributedRateLimiter.java # SaaS distributed limiter (@Primary)
+│   │   │   │   ├── InMemoryDistributedRateLimiter.java # Desktop/test fallback limiter
+│   │   │   │   ├── RateLimitProperties.java         # Bucket config by scope
+│   │   │   │   └── RateLimitDecision.java           # allow/deny + retry-after
 │   │   │   ├── search/
 │   │   │   │   └── SearchMode.java                  # SUBSTRING_IC, SUBSTRING, REGEX
 │   │   │   ├── security/
@@ -274,7 +280,8 @@ proof-of-concept/
 │   │   │   └── web/
 │   │   │       ├── ErrorResponse.java               # Standard error format
 │   │   │       ├── GlobalExceptionHandler.java      # Exception→HTTP mapping
-│   │   │       └── GlobalErrorResponseOpenApiCustomizer.java  # OpenAPI error examples
+│   │   │       ├── UserRateLimitFilter.java         # Authenticated REST rate limiting filter
+│   │   │       └── GlobalErrorResponseOpenApiCustomizer.java  # OpenAPI error examples (incl. 429)
 │   │   ├── src/main/resources/META-INF/spring/
 │   │   │   └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
 │   │   ├── src/testFixtures/java/com/catnib/poc/common/
@@ -463,25 +470,37 @@ proof-of-concept/
 │   │   ├── src/main/java/com/catnib/poc/realtime/
 │   │   │   ├── RealtimeHubApplication.java
 │   │   │   ├── config/
-│   │   │   │   └── WebSocketConfig.java              # STOMP endpoint configuration
+│   │   │   │   └── WebSocketConfig.java               # STOMP endpoint + origin allowlist + session decorator
 │   │   │   ├── security/
-│   │   │   │   ├── WebSocketHandshakeInterceptor.java # JWT/Desktop auth validation
-│   │   │   │   ├── AuthorizationChannelInterceptor.java # SUBSCRIBE frame authorization
-│   │   │   │   └── TopicType.java                    # Type-safe topic parsing registry
+│   │   │   │   ├── WebSocketHandshakeInterceptor.java # JWT/Desktop auth + handshake rate limiting
+│   │   │   │   ├── AuthorizationChannelInterceptor.java # CONNECT/SUBSCRIBE authz + lease enforcement
+│   │   │   │   └── TopicType.java                     # Type-safe topic parsing registry
+│   │   │   ├── infrastructure/connection/
+│   │   │   │   ├── ConnectionLeaseStore.java          # Atomic lease abstraction
+│   │   │   │   ├── RedisConnectionLeaseStore.java     # Redis lease impl (SaaS, @Primary)
+│   │   │   │   ├── InMemoryConnectionLeaseStore.java  # In-memory lease impl (desktop/tests fallback)
+│   │   │   │   └── WebSocketLeaseProperties.java      # Lease ttl/refresh/enforcement config
+│   │   │   ├── infrastructure/session/
+│   │   │   │   ├── WebSocketSessionHandleRegistry.java # sessionId -> WebSocketSession mapping
+│   │   │   │   ├── TrackingWebSocketHandlerDecoratorFactory.java # capture/remove live handles
+│   │   │   │   └── ActiveSessionLeaseRefresher.java   # scheduled lease refresh
+│   │   │   ├── infrastructure/
+│   │   │   │   ├── WebSocketConnectionRegistry.java   # lease orchestration (tenant+user)
 │   │   │   ├── infrastructure/grpc/
-│   │   │   │   └── TmGrpcClient.java                 # gRPC client for authz checks
+│   │   │   │   └── TmGrpcClient.java                  # gRPC client for authz checks
 │   │   │   ├── infrastructure/health/
-│   │   │   │   └── TmGrpcHealthIndicator.java        # Health check for gRPC connectivity
+│   │   │   │   └── TmGrpcHealthIndicator.java         # Health check for gRPC connectivity
 │   │   │   ├── event/
-│   │   │   │   └── EventBusSubscriber.java           # Kafka/InMemory → WebSocket bridge + cache invalidation
+│   │   │   │   ├── EventBusSubscriber.java            # Kafka/InMemory -> WebSocket bridge + cache invalidation
+│   │   │   │   └── WebSocketSessionEventListener.java # owner-checked lease release on disconnect
 │   │   │   ├── dto/
-│   │   │   │   ├── RealtimeMessage.java              # Sealed interface for WS messages
+│   │   │   │   ├── RealtimeMessage.java               # Sealed interface for WS messages
 │   │   │   │   └── TranslationUnitCreatedMessage.java # Sealed subtype
 │   │   │   └── usecase/
-│   │   │       ├── CheckResourceAccess.java          # Cached authorization checks with active invalidation
-│   │   │       └── AuthzResult.java                  # Authorization result (ALLOWED/DENIED/ERROR)
+│   │   │       ├── CheckResourceAccess.java           # Cached authorization checks with active invalidation
+│   │   │       └── AuthzResult.java                   # Authorization result (ALLOWED/DENIED/ERROR)
 │   │   └── src/main/resources/
-│   │       └── application.yml                       # Port 8082, Kafka config, authz cache TTL
+│   │       └── application.yml                        # Port 8082, authz cache TTL, rate limit + lease + origin settings
 │   │
 │   └── desktop-bundle/               # Combined desktop build
 │       ├── src/main/java/com/catnib/poc/desktop/
@@ -601,11 +620,11 @@ Centralizing via `common-infrastructure` eliminates duplicate declarations in `e
 
 | Module | Purpose |
 |--------|---------|
-| `common-infrastructure` | Shared utilities, JPA config, security, event bus, cache, storage, exceptions |
+| `common-infrastructure` | Shared utilities, JPA config, security, event bus, cache, distributed rate limiting, storage, exceptions |
 | `contracts` | gRPC proto definitions (authz, events) + generated Java stubs |
 | `editor-service` | Project management REST API |
 | `tm-service` | Translation memory storage, gRPC authorization service, event publishing |
-| `realtime-hub` | WebSocket/STOMP endpoint, EventBus → Client fan-out, gRPC authz client |
+| `realtime-hub` | WebSocket/STOMP endpoint, EventBus -> client fan-out, gRPC authz client, atomic connection lease enforcement |
 | `desktop-bundle` | Aggregator for single-JVM desktop deployment (includes all three services) |
 
 ---
@@ -1375,6 +1394,56 @@ redis:
   command: redis-server --appendonly yes
 ```
 
+### Distributed Rate Limiting (`DistributedRateLimiter`)
+
+Rate limiting is enforced in the application layer (not only at Traefik edge) using scope-aware
+token buckets.
+
+**Implementations**
+
+| Implementation | Runtime | Notes |
+|----------------|---------|-------|
+| `RedisDistributedRateLimiter` | SaaS (when Redis is present) | Distributed, `@Primary`, Lua script for atomic token updates |
+| `InMemoryDistributedRateLimiter` | Desktop/tests fallback | Local process token bucket |
+
+**Important behavior**
+
+- Always-on policy: there is no runtime enable/disable switch.
+- Failure policy:
+  - limiter backend failure -> fail-open (availability)
+  - lease enforcement failure (WebSocket ownership checks) -> fail-closed (security)
+- 429 responses use `ErrorResponse` with `RATE_LIMIT_EXCEEDED` and include `Retry-After` when available.
+
+**Main scopes currently used**
+
+- `api` (REST `UserRateLimitFilter`, after authentication)
+- `ws-handshake` (identity known)
+- `ws-handshake-ip` (auth-pending fallback)
+- `ws-connect`
+- `ws-subscribe`
+
+**Config example**
+
+```yaml
+catnib:
+  ratelimit:
+    api:
+      refill-per-second: 100
+      burst: 50
+    websocket-handshake:
+      refill-per-second: 10
+      burst: 5
+    websocket-handshake-ip:
+      refill-per-second: 10
+      burst: 5
+    websocket-connect:
+      refill-per-second: 10
+      burst: 5
+    websocket-subscribe:
+      refill-per-second: 30
+      burst: 20
+```
+
 
 ### Editor Service (`editor-service`)
 
@@ -1798,6 +1867,35 @@ WebSocket service providing real-time event delivery to browser/Electron clients
 | `saas` | 8082 | `/ws` | gRPC to tm-service | Kafka topics |
 | `desktop` | — (bundled) | `/ws` | In-process gRPC | InMemoryEventBus |
 
+**Key Realtime-Hub Config (application.yml):**
+
+```yaml
+catnib:
+  websocket:
+    allowed-origin-patterns:
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+    allow-all-origins: false
+    trust-forwarded-for: true
+    connection-lease:
+      ttl: PT5M
+      refresh-interval: PT30S
+      enforce-active-session: true
+  ratelimit:
+    websocket-handshake:
+      refill-per-second: 10
+      burst: 5
+    websocket-handshake-ip:
+      refill-per-second: 10
+      burst: 5
+    websocket-connect:
+      refill-per-second: 10
+      burst: 5
+    websocket-subscribe:
+      refill-per-second: 30
+      burst: 20
+```
+
 #### Architecture
 
 The realtime hub is a **stateless fan-out service**:
@@ -1857,6 +1955,22 @@ When a client sends a STOMP `SUBSCRIBE` frame to `/topic/tm/{tmId}`:
 
 **Why gRPC for authz?** Domain services own authorization logic. Hub only orchestrates.
 
+**CONNECT/SUBSCRIBE/SEND control-path summary:**
+
+1. `CONNECT`:
+   - completes auth if handshake was auth-pending
+   - applies `ws-connect` rate limit
+   - attempts atomic lease acquire
+   - duplicate -> STOMP ERROR + force-close new socket
+2. `SUBSCRIBE`:
+   - enforces active lease ownership for `(tenantId, userId, sessionId)`
+   - applies `ws-subscribe` rate limit
+   - performs gRPC authorization check
+   - refreshes lease on success
+3. `SEND`:
+   - enforces active lease ownership for `(tenantId, userId, sessionId)`
+   - refreshes lease for active owner sessions
+
 **Authorization Result Types**:
 
 - `ALLOWED`: User has access to the resource
@@ -1875,13 +1989,51 @@ When a client sends a STOMP `SUBSCRIBE` frame to `/topic/tm/{tmId}`:
 | PERMISSION_DENIED | ERROR | "Permission denied by authorization service" |
 | INVALID_ARGUMENT | ERROR | "Invalid authorization request" |
 
-#### Connection Limits
+#### Connection Leases (Atomic Single-Session Enforcement)
 
-To prevent resource exhaustion, the Realtime Hub enforces:
-- **One Connection Per User**: Each user ID is limited to a single active WebSocket connection.
-- **Distributed Enforcement**: Uses Redis (SaaS) or Caffeine (Desktop) to track active sessions across instances.
-- **Duplicate Rejection**: New connection attempts from an already-connected user are rejected with a STOMP ERROR frame.
-- **Auto-Cleanup**: Orphaned connection records expire automatically (TTL: 2 hours).
+The hub enforces one active session per `(tenantId, userId)` using atomic leases:
+
+- **Lease key**: `ws:lease:{tenantId}:{userId}`
+- **Acquire**: atomic (`SET NX PX` in Redis, `putIfAbsent` in in-memory fallback)
+- **Refresh**: owner-checked (`refreshIfOwner`) so only the current owner extends TTL
+- **Release**: owner-checked (`releaseIfOwner`) on disconnect
+
+**Enforcement sequence:**
+1. Handshake resolves identity or marks auth-pending.
+2. STOMP `CONNECT` performs atomic lease acquire.
+3. Duplicate `CONNECT` gets STOMP ERROR and the new socket is forcibly closed (`POLICY_VIOLATION`).
+4. `SUBSCRIBE` verifies active lease owner; non-owner sessions are rejected and closed.
+
+**Session close mechanism:** `WebSocketSessionHandleRegistry` + `TrackingWebSocketHandlerDecoratorFactory`
+captures live `WebSocketSession` handles for deterministic server-side close.
+
+#### Lease TTL Refresh
+
+- `catnib.websocket.connection-lease.ttl` (default `PT5M`)
+- `catnib.websocket.connection-lease.refresh-interval` (default `PT30S`)
+
+Refresh happens on accepted inbound frames and via scheduled background refresh
+(`ActiveSessionLeaseRefresher`) for idle-but-open sessions.
+
+#### WebSocket Rate Limiting (Always-On)
+
+Application-level limits are always active through `DistributedRateLimiter`:
+
+- `ws-handshake` (identity known during handshake)
+- `ws-handshake-ip` (auth-pending fallback keyed by client IP)
+- `ws-connect`
+- `ws-subscribe`
+
+Limiter backend failures fail-open (availability-first), while lease enforcement is fail-closed on
+CONNECT/SUBSCRIBE (security-first).
+
+#### Origin Policy (Cookie Auth Hardening)
+
+`WebSocketConfig` no longer uses wildcard origins by default:
+
+- `catnib.websocket.allowed-origin-patterns` defines allowed origins
+- `catnib.websocket.allow-all-origins=false` default
+- wildcard is available only as explicit local/debug override
 
 #### Event Fan-Out
 
@@ -1917,7 +2069,9 @@ private void handlePermissionsChanged(ResourcePermissionsChangedEvent event) {
 }
 ```
 
-**No database dependencies**: Hub is stateless. Authorization results cached via `CacheStore` abstraction.
+**No database dependencies**: Hub is stateless. Authorization caching uses `CacheStore`,
+active-session ownership uses `ConnectionLeaseStore`, and distributed rate limits use
+`DistributedRateLimiter` (Redis in SaaS, in-memory fallback in desktop/tests).
 
 **Stateless Configuration**:
 Since `realtime-hub` has no JPA entities, JPA auditing is explicitly disabled in `application.yml` (`catnib.jpa.enabled: false`) to prevent startup failures. Storage is also disabled (`catnib.storage.enabled: false`) to avoid initializing S3 beans. The `JpaConfig` uses `@ConditionalOnProperty` to skip configuration in this service.
@@ -2589,6 +2743,8 @@ docker compose -f proof-of-concept/docker-compose.yml down
 > [!NOTE]
 > **Traefik** routes HTTP/WebSocket and gRPC requests to backend services with temporary JWT injection for HTTP/WS. Dashboard available at `http://localhost:8090`. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (watch enabled).
 >
+> **Rate-limit semantics:** Traefik limits are coarse edge throttles (per-IP, per-instance in local-dev). Per-user distributed limits are enforced in the application layer.
+>
 > **Service-specific prefixes for OpenAPI/Swagger:**
 > - Traefik routes OpenAPI and Swagger UI paths with service prefixes (e.g., `/editor/v3/api-docs`, `/tm/swagger-ui`)
 > - StripPrefix middleware removes the prefix before forwarding to backend services
@@ -2681,9 +2837,12 @@ curl http://localhost:8085/api/projects
 - Results cached for 5 minutes (configurable via `catnib.authz.cache-ttl-seconds`)
 - **Active cache invalidation**: When permissions change (TM deleted, access revoked), `ResourcePermissionsChangedEvent` is published to immediately invalidate affected cache entries
 - **Unknown topic patterns are rejected** for security - only registered topic types are allowed
+- **Active-session guard**: Only the lease-owning session for `(tenantId, userId)` may subscribe
+- **Duplicate handling**: duplicate CONNECT attempts are rejected and server-closes the new session
 - **Error handling**: Subscription failures return STOMP ERROR frames with clear messages:
   - `DENIED`: "Access denied: \{reason\}" - user lacks permission
   - `ERROR`: "Service temporarily unavailable. Please try again later." - gRPC service down/timeout
+- **Rate limiting**: handshake/connect/subscribe paths are always limited by `DistributedRateLimiter`
 
 **Desktop vs SaaS Mode:**
 
@@ -2695,6 +2854,7 @@ curl http://localhost:8085/api/projects
 | Event Bus | InMemoryEventBus | Kafka |
 | Realtime Hub | Bundled in desktop-bundle | Separate service on port 8082 |
 | Health Check | Built-in (in-process gRPC) | Custom `TmGrpcHealthIndicator` verifies gRPC connectivity |
+| Active Session Enforcement | In-memory lease store | Redis lease store |
 
 **SaaS Cookie Auth:**
 - Auth cookie name is configurable via `catnib.websocket.auth.cookie-name` (default: `catnib_auth`).
@@ -3142,6 +3302,8 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 - Ensure realtime-hub is running on port 8082
 - Check health endpoint: `curl http://localhost:8082/actuator/health`
 - WebSocket available at `ws://localhost:8082/ws` (direct; requires auth cookie or CONNECT `Authorization`) or `ws://localhost:8888/realtime/ws` (via Traefik)
+- Allowed origins are enforced by `catnib.websocket.allowed-origin-patterns` (wildcard is disabled by default)
+- Temporary wildcard override exists for local-only debugging: `catnib.websocket.allow-all-origins=true`
 - Check Traefik routing: `docker compose logs traefik`
 - **Recommended**: Use Traefik URL for consistency with production routing
 
@@ -3172,6 +3334,12 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 - `"Failed to validate JWT for WebSocket handshake"` - Invalid JWT signature or malformed token
 - `"Missing Authorization header"` - STOMP CONNECT was required but no token was supplied
 - `"Invalid Authorization header"` - STOMP CONNECT header was not Bearer token format
+
+#### "HTTP 429 / Rate limit exceeded"
+
+- Traefik applies coarse per-IP edge throttling (`rate-limit-api`, `rate-limit-websocket`) and is per-instance.
+- Services apply identity-based distributed limits (`DistributedRateLimiter`) for REST and WebSocket handshake/connect/subscribe paths.
+- Check `Retry-After` header and tune `catnib.ratelimit.*` bucket settings if limits are too strict.
 
 #### "Invalid regex pattern" (HTTP 400)
 

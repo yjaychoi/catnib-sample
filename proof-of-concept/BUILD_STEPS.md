@@ -275,6 +275,8 @@ docker compose up -d    # Fresh PostgreSQL
 > **Note:** The `catnib-blobs` S3 bucket is automatically created on startup via the `localstack-init` service in `docker-compose.yml`.
 
 > **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (hot-reload).
+>
+> **Rate limiting semantics:** Traefik limits are coarse, per-instance edge guards (per client IP in local-dev). Per-user distributed limits are enforced inside services via `DistributedRateLimiter`.
 
 ### View Logs
 
@@ -487,6 +489,7 @@ curl http://localhost:8085/v3/api-docs
 ```bash
 # Note: Traefik injects Authorization header automatically via inject-default-jwt middleware (traefik/local-dev.yml)
 # Services receive requests with JWT containing tenant_id and user_id claims
+# Traefik rate limits are edge/per-instance; service-level per-user limits are enforced in-app.
 
 # Projects via gateway
 curl http://localhost:8888/api/projects
@@ -686,7 +689,9 @@ Check routing configuration:
 **SaaS mode:**
 - Ensure realtime-hub is running: `curl http://localhost:8082/actuator/health`
 - WebSocket via Traefik: `ws://localhost:8888/realtime/ws`
-- WebSocket direct to hub: `ws://localhost:8082/ws` (Requires Authorization header or desktop secret)
+- WebSocket direct to hub: `ws://localhost:8082/ws` (requires auth cookie or CONNECT `Authorization`)
+- Allowed origins are configured via `catnib.websocket.allowed-origin-patterns` (wildcard disabled by default)
+- Temporary local override: `catnib.websocket.allow-all-origins=true`
 - Check Traefik logs for WebSocket upgrade handling
 
 ### "Hibernate schema validation failed" (SQLite FTS tables)

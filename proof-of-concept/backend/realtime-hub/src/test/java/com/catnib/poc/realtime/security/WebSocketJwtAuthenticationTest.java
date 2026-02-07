@@ -1,10 +1,14 @@
 package com.catnib.poc.realtime.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
 import java.util.HashMap;
 import java.util.Map;
@@ -35,6 +39,7 @@ class WebSocketJwtAuthenticationTest {
   private ServerHttpResponse response;
   private WebSocketHandler wsHandler;
   private Map<String, Object> attributes;
+  private DistributedRateLimiter distributedRateLimiter;
 
   @BeforeEach
   void setUp() {
@@ -44,11 +49,14 @@ class WebSocketJwtAuthenticationTest {
     response = mock(ServerHttpResponse.class);
     wsHandler = mock(WebSocketHandler.class);
     attributes = new HashMap<>();
+    distributedRateLimiter = mock(DistributedRateLimiter.class);
+    when(distributedRateLimiter.tryConsume(any(), eq(1))).thenReturn(RateLimitDecision.allow(100));
 
     // Create interceptor with mocked dependencies
     interceptor = new WebSocketHandshakeInterceptor();
     injectField("jwtDecoder", jwtDecoder);
     injectField("desktopSecurityFilter", desktopSecurityFilter);
+    injectField("distributedRateLimiter", distributedRateLimiter);
   }
 
   @Nested

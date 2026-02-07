@@ -2,20 +2,23 @@ package com.catnib.poc.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.realtime.config.WebSocketConfig;
+import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
+import com.catnib.poc.realtime.infrastructure.session.TrackingWebSocketHandlerDecoratorFactory;
+import com.catnib.poc.realtime.infrastructure.session.WebSocketSessionHandleRegistry;
 import com.catnib.poc.realtime.security.AuthorizationChannelInterceptor;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
-import com.catnib.poc.realtime.usecase.AuthzResult;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
+import org.springframework.web.socket.config.annotation.StompWebSocketEndpointRegistration;
 
-/**
- * Unit tests for realtime-hub WebSocket components.
- *
- * <p>These are simple unit tests that don't require Spring context. The full integration testing is
- * done in desktop-bundle where the complete application context is available.
- */
+/** Unit tests for realtime-hub WebSocket components. */
+@SuppressWarnings("NullAway.Init")
 class StompWebSocketConfigTest {
 
   @Test
@@ -27,17 +30,39 @@ class StompWebSocketConfigTest {
   @Test
   void authorizationChannelInterceptorInstantiates() {
     CheckResourceAccess mockUseCase = mock(CheckResourceAccess.class);
-    AuthorizationChannelInterceptor interceptor = new AuthorizationChannelInterceptor(mockUseCase);
+    WebSocketConnectionRegistry connectionRegistry = mock(WebSocketConnectionRegistry.class);
+    WebSocketSessionHandleRegistry sessionRegistry = mock(WebSocketSessionHandleRegistry.class);
+    DistributedRateLimiter rateLimiter = mock(DistributedRateLimiter.class);
+    AuthorizationChannelInterceptor interceptor =
+        new AuthorizationChannelInterceptor(
+            mockUseCase, connectionRegistry, sessionRegistry, rateLimiter);
     assertThat(interceptor).isNotNull();
   }
 
   @Test
-  void checkResourceAccessMockableForTests() {
-    CheckResourceAccess mockUseCase = mock(CheckResourceAccess.class);
-    when(mockUseCase.canAccessResource("tenant", "user", "TM", "tm-id"))
-        .thenReturn(AuthzResult.allow());
-    AuthzResult result = mockUseCase.canAccessResource("tenant", "user", "TM", "tm-id");
-    assertThat(result.allowed()).isTrue();
-    assertThat(result.type()).isEqualTo(AuthzResult.ResultType.ALLOWED);
+  void webSocketConfigUsesConfiguredOriginAllowlist() {
+    WebSocketHandshakeInterceptor handshakeInterceptor = mock(WebSocketHandshakeInterceptor.class);
+    AuthorizationChannelInterceptor authzInterceptor = mock(AuthorizationChannelInterceptor.class);
+    TrackingWebSocketHandlerDecoratorFactory decoratorFactory =
+        new TrackingWebSocketHandlerDecoratorFactory(mock(WebSocketSessionHandleRegistry.class));
+    WebSocketConfig config =
+        new WebSocketConfig(
+            handshakeInterceptor,
+            authzInterceptor,
+            decoratorFactory,
+            false,
+            new String[] {"http://localhost:5173", "https://app.example.com"});
+
+    StompEndpointRegistry registry = mock(StompEndpointRegistry.class);
+    StompWebSocketEndpointRegistration endpointRegistration =
+        mock(StompWebSocketEndpointRegistration.class);
+    when(registry.addEndpoint("/ws")).thenReturn(endpointRegistration);
+    when(endpointRegistration.addInterceptors(handshakeInterceptor))
+        .thenReturn(endpointRegistration);
+
+    config.registerStompEndpoints(registry);
+
+    verify(endpointRegistration)
+        .setAllowedOriginPatterns("http://localhost:5173", "https://app.example.com");
   }
 }

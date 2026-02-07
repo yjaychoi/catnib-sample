@@ -2,12 +2,20 @@ package com.catnib.poc.common.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.ratelimit.RateLimitErrorCodes;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.Paths;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.responses.ApiResponses;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -123,5 +131,40 @@ class GlobalErrorResponseOpenApiCustomizerTest {
     }
 
     return errorCodes;
+  }
+
+  @Test
+  void registersRateLimitComponentAndInjects429Example() {
+    OpenAPI openApi = new OpenAPI();
+    PathItem pathItem = new PathItem();
+    Operation operation = new Operation();
+    operation.setResponses(
+        new ApiResponses()
+            .addApiResponse(
+                "429",
+                new ApiResponse()
+                    .description("Too many requests")
+                    .content(new Content().addMediaType("application/json", new MediaType()))));
+    pathItem.setGet(operation);
+    openApi.setPaths(new Paths().addPathItem("/api/projects", pathItem));
+
+    new GlobalErrorResponseOpenApiCustomizer().customise(openApi);
+
+    ApiResponse component =
+        Objects.requireNonNull(openApi.getComponents()).getResponses().get("RateLimitError");
+    Content componentContent = Objects.requireNonNull(component).getContent();
+    MediaType componentMediaType = Objects.requireNonNull(componentContent).get("application/json");
+    ErrorResponse componentExample =
+        (ErrorResponse) Objects.requireNonNull(componentMediaType).getExample();
+    assertThat(componentExample.code()).isEqualTo(RateLimitErrorCodes.RATE_LIMIT_EXCEEDED);
+
+    PathItem customizedPath = Objects.requireNonNull(openApi.getPaths()).get("/api/projects");
+    Operation customizedOperation = Objects.requireNonNull(customizedPath).getGet();
+    ApiResponse response429 = Objects.requireNonNull(customizedOperation).getResponses().get("429");
+    Content responseContent = Objects.requireNonNull(response429).getContent();
+    MediaType responseMediaType = Objects.requireNonNull(responseContent).get("application/json");
+    ErrorResponse operationExample =
+        (ErrorResponse) Objects.requireNonNull(responseMediaType).getExample();
+    assertThat(operationExample.code()).isEqualTo(RateLimitErrorCodes.RATE_LIMIT_EXCEEDED);
   }
 }

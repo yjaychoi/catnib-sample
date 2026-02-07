@@ -30,7 +30,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [PrincipalContext Pattern](#principalcontext-pattern) | Required tenant context for all entry points |
 | [JobRunr Compatibility Notes](#jobrunr-compatibility-notes) | Job metadata + PrincipalContext wrapping |
 | [Protobuf Event Architecture](#protobuf-event-architecture) | Type-safe EventBus, topic derivation, schema evolution |
-| [WebSocket Realtime Hub](#websocket-realtime-hub) | STOMP protocol, gRPC authorization, sealed messages |
+| [WebSocket Realtime Hub](#websocket-realtime-hub) | STOMP protocol, gRPC authorization, distributed rate limiting, atomic connection leases |
 | [gRPC Infrastructure Patterns](#grpc-infrastructure-patterns) | Client/server patterns, ArchUnit enforcement |
 | [JSpecify Null-Safety](#jspecify-null-safety-spring-framework-7--boot-4) | Non-null by default, @Nullable usage |
 | [Spring Boot 4.0 vs 3.x](#spring-boot-40-vs-3x) | API changes, migration notes |
@@ -212,6 +212,21 @@ public class CommonInfrastructureAutoConfiguration {
 ### Why We Don't Use `@Import` for Service Beans
 
 We previously tried using `@Import` to load infrastructure beans to control order. This was unnecessary and caused confusion. We rely on **Spring's standard Component Scanning** for all application beans, and **Auto-Configuration** only for the framework-level `ObjectMapper` bridge.
+
+### `@ConditionalOnMissingBean` on `@Component` Footgun
+
+Do **not** put `@ConditionalOnMissingBean(SomeType.class)` on a component-scanned fallback bean of
+that same type. In this codebase, that pattern can self-veto during condition evaluation and leave
+no candidate bean for downstream dependencies.
+
+Use this pattern instead:
+
+- keep fallback implementation as a normal `@Component`
+- make specialized implementation `@Primary` + tighter conditions (`@Conditional`, `@ConditionalOnBean`, `@ConditionalOnProperty`)
+
+**Example in current codebase:**
+- fallback: `InMemoryDistributedRateLimiter`, `InMemoryConnectionLeaseStore`
+- specialized: `RedisDistributedRateLimiter` (`@Primary`), `RedisConnectionLeaseStore` (`@Primary`)
 
 ---
 
@@ -1421,7 +1436,7 @@ public void subscribeToEvents() {
 | Component | Responsibility |
 |-----------|----------------|
 | **Domain Services** (editor, tm) | Publish protobuf events to EventBus; implement authorization gRPC handlers |
-| **Realtime Hub** | WebSocket endpoint, STOMP broker, EventBus → WebSocket conversion, gRPC authz client |
+| **Realtime Hub** | WebSocket endpoint, STOMP broker, EventBus → WebSocket conversion, gRPC authz client, lease ownership enforcement, WS rate limiting |
 | **Clients** (React, Electron) | Subscribe to STOMP topics, receive sealed `RealtimeMessage` subtypes |
 
 ### Subscription Authorization Flow
@@ -1438,13 +1453,95 @@ When a client subscribes to `/topic/tm/{tmId}`:
 
 **Why not implement authz in hub?** Domain services own authorization rules. Hub only orchestrates.
 
-### Connection Limits
+### Atomic Connection Leases (Single Active Session)
 
-To prevent resource exhaustion, the Realtime Hub enforces strict connection limits:
-- **Per-User Limit**: Each user is limited to **1 active WebSocket connection** across the cluster.
-- **Enforcement**: Distributed tracking via Redis (SaaS) or Caffeine (Desktop).
-- **Behavior**: New connection attempts rejected with STOMP ERROR if a session already exists.
-- **Cleanup**: Sessions are removed on disconnect or after 2-hour TTL.
+The hub enforces one active session per `(tenantId, userId)` using `ConnectionLeaseStore`:
+
+- **Lease key:** `ws:lease:{tenantId}:{userId}`
+- **Acquire:** atomic (Redis `SET NX PX` / in-memory `putIfAbsent`)
+- **Refresh:** owner-checked (`refreshIfOwner`) so only the owning session can extend TTL
+- **Release:** owner-checked (`releaseIfOwner`) on disconnect
+
+**Authoritative enforcement path:**
+1. Handshake resolves/defers identity (`WebSocketHandshakeInterceptor`)
+2. STOMP CONNECT (`AuthorizationChannelInterceptor`) performs atomic lease acquire
+3. Duplicate CONNECT gets STOMP ERROR and the new socket is closed with `CloseStatus.POLICY_VIOLATION`
+4. STOMP SUBSCRIBE checks active lease owner; non-owner sessions are rejected and closed
+
+Server-side close capability is provided by `WebSocketSessionHandleRegistry`, populated via
+`TrackingWebSocketHandlerDecoratorFactory` in `WebSocketConfig`.
+
+> [!CAUTION]
+> Do **not** move primary lease enforcement back to `SessionConnectedEvent`. CONNECT is the
+> authoritative path because it consistently has resolved session identity and supports hard reject.
+
+> [!CAUTION]
+> Do **not** rely on `convertAndSendToUser(sessionId, ...)` as duplicate-session enforcement.
+> Session close (`CloseStatus.POLICY_VIOLATION`) is the authoritative rejection mechanism.
+
+### Lease TTL Refresh Strategy
+
+Connection lease TTL is intentionally short and continuously refreshed:
+
+- `catnib.websocket.connection-lease.ttl` (default `PT5M`)
+- `catnib.websocket.connection-lease.refresh-interval` (default `PT30S`)
+
+Refresh happens via:
+- accepted inbound STOMP traffic (`refreshLease(...)` in interceptor)
+- scheduled refresher (`ActiveSessionLeaseRefresher`) for idle-but-open sessions
+
+`RealtimeHubApplication` must keep scheduling enabled (`@EnableScheduling`) or active leases can
+expire unexpectedly.
+
+### WebSocket Rate Limiting (Always On)
+
+Rate limiting is enforced in-app via `DistributedRateLimiter` and is **always enabled**
+(no runtime on/off flag):
+
+- `ws-handshake` (identity known at handshake)
+- `ws-handshake-ip` (auth-pending fallback keyed by client IP)
+- `ws-connect`
+- `ws-subscribe`
+
+**Backend policies:**
+- Limiter backend failures: fail-open (availability-first)
+- Lease store failures: fail-closed for CONNECT/SUBSCRIBE enforcement (security-first)
+
+> [!IMPORTANT]
+> Traefik rate limits are edge guardrails only (per-IP, per-instance in local-dev config). Do not
+> treat Traefik as the per-user distributed limiter.
+>
+> `traefik/local-dev.yml` must **not** key limits on `X-User-Id` unless the header is actually
+> produced by trusted auth middleware. Current local-dev config intentionally does not use that header.
+
+### REST Rate Limiting (Always On)
+
+`UserRateLimitFilter` enforces authenticated REST rate limits using the same
+`DistributedRateLimiter` infrastructure.
+
+Critical wiring rules:
+
+- register filter **after authentication** so tenant/user are available
+- keep OpenAPI + actuator paths excluded (`/v3/api-docs/**`, `/swagger-ui/**`, `/actuator/**`)
+- keep OpenAPI system context filter ordering intact before rate-limit filter
+
+Error contract:
+
+- deny -> HTTP `429` with `ErrorResponse(code=RATE_LIMIT_EXCEEDED, ...)`
+- set `Retry-After` when retry duration is known
+- OpenAPI must include 429 example via `GlobalErrorResponseOpenApiCustomizer`
+
+### WebSocket Origin Policy (Cookie Auth Hardening)
+
+Wildcard origins are disabled by default when cookie-auth is in use.
+
+- `catnib.websocket.allowed-origin-patterns` is the default allowlist
+- `catnib.websocket.allow-all-origins=false` by default
+- `allow-all-origins=true` is a local-only escape hatch, not a production default
+
+> [!CAUTION]
+> If cookie auth is enabled and wildcard origins are allowed, cross-origin WebSocket handshakes can
+> bypass intended browser origin boundaries.
 
 ### Authorization Error Differentiation
 

@@ -3,6 +3,7 @@ package com.catnib.poc.common.web;
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
+import com.catnib.poc.common.ratelimit.RateLimitErrorCodes;
 import com.catnib.poc.common.security.AuthErrorCodes;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -75,6 +76,14 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
   public static final ErrorResponse FORBIDDEN_ERROR_EXAMPLE =
       new ErrorResponse(AuthErrorCodes.AUTH_FORBIDDEN, "Forbidden", null, EXAMPLE_TIMESTAMP);
 
+  /** Example for rate-limit exceeded errors (429 Too Many Requests). */
+  public static final ErrorResponse RATE_LIMIT_EXCEEDED_ERROR_EXAMPLE =
+      new ErrorResponse(
+          RateLimitErrorCodes.RATE_LIMIT_EXCEEDED,
+          "Rate limit exceeded. Please retry later.",
+          null,
+          EXAMPLE_TIMESTAMP);
+
   @Override
   public void customise(OpenAPI openApi) {
     // Add reusable response components
@@ -113,6 +122,12 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
     openApi
         .getComponents()
         .addResponses("ForbiddenError", createErrorResponse("Forbidden", FORBIDDEN_ERROR_EXAMPLE));
+
+    openApi
+        .getComponents()
+        .addResponses(
+            "RateLimitError",
+            createErrorResponse("Too many requests", RATE_LIMIT_EXCEEDED_ERROR_EXAMPLE));
 
     // Inject examples into all operation responses
     if (openApi.getPaths() != null) {
@@ -157,6 +172,12 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
     ApiResponse response403 = operation.getResponses().get("403");
     if (response403 != null) {
       injectExampleIntoResponse(response403, FORBIDDEN_ERROR_EXAMPLE);
+    }
+
+    // Inject 429 example (rate limit)
+    ApiResponse response429 = operation.getResponses().get("429");
+    if (response429 != null) {
+      injectExampleIntoResponse(response429, RATE_LIMIT_EXCEEDED_ERROR_EXAMPLE);
     }
   }
 

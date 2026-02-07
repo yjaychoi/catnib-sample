@@ -11,6 +11,7 @@ dependencies {
 
     // WebSocket with STOMP for real-time client communication
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
     // gRPC is provided transitively via contracts module (io.grpc:grpc-*)
 
@@ -18,6 +19,8 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'  // For WebSocket test client
+    testImplementation 'org.testcontainers:testcontainers'
+    testImplementation 'org.testcontainers:junit-jupiter'
     testImplementation 'io.grpc:grpc-testing'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

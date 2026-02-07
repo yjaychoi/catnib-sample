@@ -2,6 +2,7 @@ package com.catnib.poc.common.security;
 
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.rls.TenantContextFilter;
+import com.catnib.poc.common.web.UserRateLimitFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.SecretKey;
@@ -73,7 +74,10 @@ public class JwtSecurityConfig {
 
   @Bean
   public SecurityFilterChain filterChain(
-      HttpSecurity http, PrincipalContext principalContext, ObjectMapper objectMapper)
+      HttpSecurity http,
+      PrincipalContext principalContext,
+      ObjectMapper objectMapper,
+      UserRateLimitFilter userRateLimitFilter)
       throws Exception {
     AuthErrorResponseWriter errorWriter = new AuthErrorResponseWriter(objectMapper);
 
@@ -103,6 +107,8 @@ public class JwtSecurityConfig {
         .addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)
         // OpenAPI requests must run with system context to avoid RLS failures
         .addFilterAfter(new OpenApiSystemContextFilter(principalContext), TenantContextFilter.class)
+        // Always-on user rate limiting for authenticated REST requests
+        .addFilterAfter(userRateLimitFilter, OpenApiSystemContextFilter.class)
         .build();
   }
 }

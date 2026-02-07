@@ -2,198 +2,144 @@ package com.catnib.poc.realtime.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.catnib.poc.common.cache.CacheStore;
-import com.catnib.poc.common.cache.model.CacheWriteOptions;
-import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry.ConnectionInfo;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore;
+import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireResult;
+import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireStatus;
+import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.ConnectionInfo;
+import com.catnib.poc.realtime.infrastructure.connection.WebSocketLeaseProperties;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/**
- * Unit tests for {@link WebSocketConnectionRegistry}.
- *
- * <p>Verifies connection tracking logic including:
- *
- * <ul>
- *   <li>Successful registration when no existing connection
- *   <li>Rejection when user already has active connection
- *   <li>Proper cleanup on disconnect
- *   <li>Distributed state management via CacheStore
- * </ul>
- */
+/** Unit tests for {@link WebSocketConnectionRegistry}. */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("WebSocket Connection Registry")
+@DisplayName("WebSocketConnectionRegistry")
+@SuppressWarnings("NullAway.Init")
 class WebSocketConnectionRegistryTest {
 
-  @Mock
-  @SuppressWarnings("NullAway.Init")
-  private CacheStore<Object> cacheStore;
+  @Mock private ConnectionLeaseStore leaseStore;
 
   private WebSocketConnectionRegistry registry;
-  private ObjectMapper objectMapper;
+  private WebSocketLeaseProperties leaseProperties;
 
   @BeforeEach
   void setUp() {
-    objectMapper = new ObjectMapper();
-    objectMapper.findAndRegisterModules(); // Support for Instant serialization
-    registry = new WebSocketConnectionRegistry(cacheStore, objectMapper, "test-app", "test-host");
+    leaseProperties = new WebSocketLeaseProperties();
+    leaseProperties.setTtl(Duration.ofMinutes(5));
+    leaseProperties.setEnforceActiveSession(true);
+    registry =
+        new WebSocketConnectionRegistry(leaseStore, leaseProperties, "test-app", "test-host");
   }
 
   @Test
-  void tryRegisterConnection_noExistingConnection_registersSuccessfully() {
-    // Given - no existing connection
-    String userId = "user-123";
-    String sessionId = UUID.randomUUID().toString();
-    when(cacheStore.getIfPresent(anyString())).thenReturn(Optional.empty());
+  void tryAcquireConnection_tracksSessionWhenAcquired() {
+    when(leaseStore.acquire(
+            eq("tenant-1"), eq("user-1"), any(ConnectionInfo.class), eq(Duration.ofMinutes(5))))
+        .thenReturn(AcquireResult.acquired());
 
-    // When
-    Optional<ConnectionInfo> result = registry.tryRegisterConnection(userId, sessionId);
+    AcquireResult result = registry.tryAcquireConnection("tenant-1", "user-1", "session-1");
 
-    // Then
-    assertThat(result).isEmpty();
-
-    // Verify connection was stored in cache
-    ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
-    ArgumentCaptor<ConnectionInfo> infoCaptor = ArgumentCaptor.forClass(ConnectionInfo.class);
-    ArgumentCaptor<CacheWriteOptions> optionsCaptor =
-        ArgumentCaptor.forClass(CacheWriteOptions.class);
-
-    verify(cacheStore).put(keyCaptor.capture(), infoCaptor.capture(), optionsCaptor.capture());
-
-    assertThat(keyCaptor.getValue()).isEqualTo("ws:connection:user-123");
-    assertThat(infoCaptor.getValue().sessionId()).isEqualTo(sessionId);
-    assertThat(infoCaptor.getValue().instanceId()).isEqualTo("test-app-test-host");
-    assertThat(infoCaptor.getValue().connectedAt()).isNotNull();
-    assertThat(optionsCaptor.getValue().ttl()).isNotNull();
+    assertThat(result.status()).isEqualTo(AcquireStatus.ACQUIRED);
+    assertThat(registry.activeSessionSubjects())
+        .extracting(WebSocketConnectionRegistry.SessionSubjectBinding::sessionId)
+        .containsExactly("session-1");
   }
 
   @Test
-  void tryRegisterConnection_existingConnection_rejectsNewConnection() {
-    // Given - user already has active connection
-    String userId = "user-123";
-    String existingSessionId = UUID.randomUUID().toString();
-    String newSessionId = UUID.randomUUID().toString();
+  void tryAcquireConnection_duplicateDoesNotTrackNewSession() {
+    ConnectionInfo existing = new ConnectionInfo("existing-session", "other-node", Instant.now());
+    when(leaseStore.acquire(
+            eq("tenant-1"), eq("user-1"), any(ConnectionInfo.class), any(Duration.class)))
+        .thenReturn(AcquireResult.alreadyExists(existing));
 
-    ConnectionInfo existingConnection =
-        new ConnectionInfo(existingSessionId, "other-instance", Instant.now());
+    AcquireResult result = registry.tryAcquireConnection("tenant-1", "user-1", "session-2");
 
-    when(cacheStore.getIfPresent("ws:connection:user-123"))
-        .thenReturn(Optional.of(existingConnection));
-
-    // When
-    Optional<ConnectionInfo> result = registry.tryRegisterConnection(userId, newSessionId);
-
-    // Then
-    assertThat(result).isPresent();
-    assertThat(result.get().sessionId()).isEqualTo(existingSessionId);
-    assertThat(result.get().instanceId()).isEqualTo("other-instance");
-
-    // Verify no new connection was stored
-    verify(cacheStore).getIfPresent("ws:connection:user-123");
+    assertThat(result.status()).isEqualTo(AcquireStatus.ALREADY_EXISTS);
+    assertThat(result.existingConnection()).isEqualTo(existing);
+    assertThat(registry.activeSessionSubjects()).isEmpty();
   }
 
   @Test
-  void unregisterConnection_matchingSessionId_removesConnection() {
-    // Given - connection exists with matching sessionId
-    String userId = "user-123";
-    String sessionId = UUID.randomUUID().toString();
+  void unregisterConnection_removesTrackedSessionWhenReleased() {
+    when(leaseStore.acquire(
+            eq("tenant-1"), eq("user-1"), any(ConnectionInfo.class), any(Duration.class)))
+        .thenReturn(AcquireResult.acquired());
+    registry.tryAcquireConnection("tenant-1", "user-1", "session-1");
 
-    ConnectionInfo existingConnection =
-        new ConnectionInfo(sessionId, "test-instance", Instant.now());
+    when(leaseStore.releaseIfOwner("tenant-1", "user-1", "session-1")).thenReturn(true);
 
-    when(cacheStore.getIfPresent("ws:connection:user-123"))
-        .thenReturn(Optional.of(existingConnection));
+    boolean released = registry.unregisterConnection("tenant-1", "user-1", "session-1");
 
-    // When
-    registry.unregisterConnection(userId, sessionId);
-
-    // Then
-    verify(cacheStore).invalidate("ws:connection:user-123");
+    assertThat(released).isTrue();
+    assertThat(registry.activeSessionSubjects()).isEmpty();
   }
 
   @Test
-  void unregisterConnection_mismatchedSessionId_doesNotRemove() {
-    // Given - connection exists but with different sessionId
-    String userId = "user-123";
-    String existingSessionId = UUID.randomUUID().toString();
-    String attemptedSessionId = UUID.randomUUID().toString();
+  void unregisterConnection_nonOwnerDoesNotRemoveTrackedSession() {
+    when(leaseStore.acquire(
+            eq("tenant-1"), eq("user-1"), any(ConnectionInfo.class), any(Duration.class)))
+        .thenReturn(AcquireResult.acquired());
+    registry.tryAcquireConnection("tenant-1", "user-1", "session-1");
 
-    ConnectionInfo existingConnection =
-        new ConnectionInfo(existingSessionId, "test-instance", Instant.now());
+    when(leaseStore.releaseIfOwner("tenant-1", "user-1", "session-1")).thenReturn(false);
 
-    when(cacheStore.getIfPresent("ws:connection:user-123"))
-        .thenReturn(Optional.of(existingConnection));
+    boolean released = registry.unregisterConnection("tenant-1", "user-1", "session-1");
 
-    // When
-    registry.unregisterConnection(userId, attemptedSessionId);
-
-    // Then
-    verify(cacheStore).getIfPresent("ws:connection:user-123");
-    // Should NOT invalidate since sessionId doesn't match
+    assertThat(released).isFalse();
+    assertThat(registry.activeSessionSubjects())
+        .extracting(WebSocketConnectionRegistry.SessionSubjectBinding::sessionId)
+        .containsExactly("session-1");
   }
 
   @Test
-  void unregisterConnection_noExistingConnection_doesNothing() {
-    // Given - no existing connection
-    String userId = "user-123";
-    String sessionId = UUID.randomUUID().toString();
+  void isActiveSession_matchesLeaseOwner() {
+    when(leaseStore.get("tenant-1", "user-1"))
+        .thenReturn(
+            Optional.of(new ConnectionInfo("session-1", "test-app-test-host", Instant.now())));
 
-    when(cacheStore.getIfPresent(anyString())).thenReturn(Optional.empty());
-
-    // When
-    registry.unregisterConnection(userId, sessionId);
-
-    // Then
-    verify(cacheStore).getIfPresent("ws:connection:user-123");
-    // Should not attempt to invalidate
+    assertThat(registry.isActiveSession("tenant-1", "user-1", "session-1")).isTrue();
+    assertThat(registry.isActiveSession("tenant-1", "user-1", "session-2")).isFalse();
   }
 
   @Test
-  void tryRegisterConnection_corruptedCacheData_allowsNewConnection() {
-    // Given - corrupted data in cache (invalid JSON)
-    String userId = "user-123";
-    String sessionId = UUID.randomUUID().toString();
+  void refreshLease_delegatesToStoreWithConfiguredTtl() {
+    when(leaseStore.refreshIfOwner("tenant-1", "user-1", "session-1", Duration.ofMinutes(5)))
+        .thenReturn(true);
 
-    // Return something that can't be deserialized to ConnectionInfo
-    when(cacheStore.getIfPresent("ws:connection:user-123"))
-        .thenReturn(Optional.of("corrupted-data"));
+    boolean refreshed = registry.refreshLease("tenant-1", "user-1", "session-1");
 
-    // When
-    Optional<ConnectionInfo> result = registry.tryRegisterConnection(userId, sessionId);
-
-    // Then - should allow new connection despite corrupted data
-    assertThat(result).isEmpty();
-
-    // Verify new connection was stored
-    verify(cacheStore).put(eq("ws:connection:user-123"), any(), any(CacheWriteOptions.class));
+    assertThat(refreshed).isTrue();
+    verify(leaseStore).refreshIfOwner("tenant-1", "user-1", "session-1", Duration.ofMinutes(5));
   }
 
   @Test
-  void connectionInfo_serialization_worksCorrectly() throws Exception {
-    // Given
-    ConnectionInfo info =
-        new ConnectionInfo("session-123", "instance-abc", Instant.parse("2026-01-21T10:00:00Z"));
+  void getActiveConnection_readsFromLeaseStore() {
+    ConnectionInfo info = new ConnectionInfo("session-1", "instance-1", Instant.now());
+    when(leaseStore.get("tenant-1", "user-1")).thenReturn(Optional.of(info));
 
-    // When
-    String json = objectMapper.writeValueAsString(info);
-    ConnectionInfo deserialized = objectMapper.readValue(json, ConnectionInfo.class);
+    Optional<ConnectionInfo> result = registry.getActiveConnection("tenant-1", "user-1");
 
-    // Then
-    assertThat(deserialized.sessionId()).isEqualTo("session-123");
-    assertThat(deserialized.instanceId()).isEqualTo("instance-abc");
-    assertThat(deserialized.connectedAt()).isEqualTo(Instant.parse("2026-01-21T10:00:00Z"));
+    assertThat(result).contains(info);
+  }
+
+  @Test
+  void activeSessionEnforcement_usesPropertyValue() {
+    assertThat(registry.isActiveSessionEnforced()).isTrue();
+
+    leaseProperties.setEnforceActiveSession(false);
+    WebSocketConnectionRegistry nonEnforcedRegistry =
+        new WebSocketConnectionRegistry(leaseStore, leaseProperties, "test-app", "test-host");
+
+    assertThat(nonEnforcedRegistry.isActiveSessionEnforced()).isFalse();
   }
 }

@@ -48,6 +48,22 @@ catnib:
     enabled: false
   security:
     mode: jwt
+  ratelimit:
+    api:
+      refill-per-second: 100
+      burst: 50
+    websocket-handshake:
+      refill-per-second: 10
+      burst: 5
+    websocket-handshake-ip:
+      refill-per-second: 10
+      burst: 5
+    websocket-connect:
+      refill-per-second: 10
+      burst: 5
+    websocket-subscribe:
+      refill-per-second: 30
+      burst: 20
   authz:
     cache-ttl-seconds: 300
   grpc:
@@ -61,5 +77,14 @@ catnib:
       strong-write-min-replicas: 1
       strong-write-timeout: PT5S
   websocket:
+    allow-all-origins: false
+    allowed-origin-patterns:
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+    trust-forwarded-for: true
+    connection-lease:
+      ttl: PT5M
+      refresh-interval: PT30S
+      enforce-active-session: true
     auth:
       cookie-name: catnib_auth

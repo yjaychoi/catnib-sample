@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-02-06
+**Last Updated:** 2026-02-07
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -10,9 +10,9 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 23 | 🟠 |
+| Medium Priority | 18 | 🟠 |
 | Minor (Nitpicks) | 10 | 🟢 |
-| **Total Open** | **34** | — |
+| **Total Open** | **29** | — |
 
 ---
 
@@ -207,16 +207,15 @@ to the same bulk use cases, so they inherit the same gap.
 
 **Location:** README (gateway/rate-limiting description), Traefik config
 
-**Issue:** Traefik's built-in rate limiting is instance-local unless backed by a shared store/plugin.
-Calling it "distributed" is misleading.
+**Status:** ✅ Resolved
 
-**Impact:**
-- Ops may assume per-user/global limits that aren't actually enforced.
-- Multi-instance deployments can bypass expected rate limits.
+**Issue (historical):** Traefik's built-in rate limiting is instance-local unless backed by a
+shared store/plugin. Calling it "distributed" was misleading.
 
-**Fix:**
-1. Clarify in README: Traefik rate limiting is per-instance unless explicitly distributed.
-2. If distributed limits are required, evaluate a plugin or move per-user limits into the services.
+**Resolution (2026-02-07):**
+1. Documentation now explicitly states Traefik limits are edge/per-instance guardrails.
+2. Identity-based distributed rate limiting is enforced in services via `DistributedRateLimiter`
+   (REST + WebSocket handshake/connect/subscribe).
 
 ---
 
@@ -548,19 +547,24 @@ no enforced mapping that guarantees future tokens align with access control expe
 
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/event/WebSocketSessionEventListener.java`
 
-**Issue:** On duplicate connection detection, the listener sends an error payload but does not
-close or disconnect the new session. There is no secondary guard in SUBSCRIBE flow to block
-unregistered sessions.
+**Status:** ✅ Resolved
+
+**Issue (historical):** Duplicate connection handling relied on message-only signaling and did not
+force-close the new session. SUBSCRIBE path lacked authoritative active-session ownership checks.
 
 **Impact:**
 - "One connection per user" guarantee is not enforced under real client behavior.
 - Duplicate sessions can remain connected and consume hub resources.
 
-**Fix:**
-1. Explicitly terminate duplicate sessions (close WebSocket/STOMP session).
-2. Add a hard guard in `AuthorizationChannelInterceptor` to reject SUBSCRIBE when the session is
-   not the registered active session.
-3. Add end-to-end tests that verify duplicate sessions cannot subscribe after rejection.
+**Resolution (2026-02-07):**
+1. Primary duplicate enforcement moved to STOMP `CONNECT` in
+   `AuthorizationChannelInterceptor`, backed by atomic lease acquire.
+2. Duplicate sessions are now explicitly closed server-side via
+   `WebSocketSessionHandleRegistry` (`CloseStatus.POLICY_VIOLATION`).
+3. `SUBSCRIBE` and `SEND` enforce active-session ownership and reject non-owner sessions.
+
+**Verification:** `AuthorizationChannelInterceptorTest` and
+`WebSocketSessionHandleRegistryTest` cover duplicate rejection and server-side close behavior.
 
 ---
 
@@ -568,17 +572,23 @@ unregistered sessions.
 
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/WebSocketConnectionRegistry.java`
 
-**Issue:** `tryRegisterConnection()` uses check-then-put (`getIfPresent` then `put`) which is not
-atomic in distributed deployments.
+**Status:** ✅ Resolved
+
+**Issue (historical):** Registration previously used check-then-put semantics, which is race-prone
+across multiple instances.
 
 **Impact:**
 - Two simultaneous connects for the same user can both pass the check and both become active.
 - Connection limit enforcement is race-prone under HA/load-balanced traffic.
 
-**Fix:**
-1. Add atomic reservation primitive for connection keys (Redis `SET key value NX PX` or Lua CAS).
-2. Extend `CacheStore` with `putIfAbsent`/compare-and-set semantics for distributed coordination.
-3. Add concurrency tests for same-user parallel connect attempts.
+**Resolution (2026-02-07):**
+1. Introduced `ConnectionLeaseStore` abstraction with atomic acquire/refresh/release operations.
+2. SaaS path now uses `RedisConnectionLeaseStore` with `SET ... NX PX` for acquire and
+   owner-checked Lua scripts for refresh/release.
+3. Registry key scope is now tenant+user (`ws:lease:{tenantId}:{userId}`).
+
+**Verification:** `WebSocketConnectionRegistryTest` and `InMemoryConnectionLeaseStoreTest` cover
+atomic acquire semantics, owner-checked release, and tenant/user isolation behavior.
 
 ---
 
@@ -735,7 +745,7 @@ uniqueness is not validated at DTO/use-case level. The database enforces uniquen
   error.
 - Create/update behavior is brittle for malformed but syntactically valid payloads.
 
-**Verification (2026-02-06):** ✅ Confirmed. `CreateTranslationUnitsCommand` /
+**Verification (2026-02-06):** `CreateTranslationUnitsCommand` /
 `UpdateTranslationUnitsCommand` do not enforce per-TU `targetLang` uniqueness, and
 `CreateTranslationUnits` / `UpdateTranslationUnits` only validate membership in TM target
 languages. Duplicate-language variants can reach persistence, while `GlobalExceptionHandler` maps
@@ -760,7 +770,7 @@ lists produce large dynamically composed SQL (`OR` + `EXISTS` clauses) and overs
 - Predictable query amplification and degraded database performance.
 - Low-cost API-level denial-of-service vector via oversized query parameter arrays.
 
-**Verification (2026-02-06):** ✅ Confirmed. `ListTranslationUnitsQuery` and
+**Verification (2026-02-06):** `ListTranslationUnitsQuery` and
 `SearchMatchIndicesQuery` define `searchTargets` / `filterSearchTargets` as unconstrained
 `List<String>` fields (no size bounds, no token-format validation). Repository query builders in
 both PostgreSQL and SQLite append one SQL branch per target value, so request-provided target lists
@@ -778,21 +788,23 @@ directly amplify query size and parameter count.
 
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/WebSocketConnectionRegistry.java`
 
-**Issue:** Connection keys are written with a fixed 2-hour TTL at registration time and are not
-refreshed while the session remains active.
+**Status:** ✅ Resolved
+
+**Issue (historical):** Connection keys were written with a fixed TTL and not refreshed while the
+session remained active.
 
 **Impact:**
 - Long-lived active sessions can age out of the registry.
 - A second connection may be accepted after TTL expiry, violating one-connection-per-user policy.
 
-**Verification (2026-02-06):** ✅ Confirmed. `WebSocketConnectionRegistry` writes
-`ws:connection:{userId}` with fixed `Duration.ofHours(2)` only on connect and never refreshes it.
-No heartbeat/activity path updates TTL, and cache-store reads (`getIfPresent`) do not extend TTL.
+**Resolution (2026-02-07):**
+1. Registry moved to lease model keyed by `ws:lease:{tenantId}:{userId}`.
+2. Lease refresh happens on accepted SUBSCRIBE/SEND and via scheduled refresher for active sessions.
+3. TTL/refresh are configurable (`catnib.websocket.connection-lease.ttl`,
+   `catnib.websocket.connection-lease.refresh-interval`).
 
-**Fix:**
-1. Refresh TTL on heartbeat/session activity, or use non-expiring keys with explicit disconnect
-   cleanup.
-2. Add integration tests covering long-lived sessions and TTL expiry behavior.
+**Verification:** `ActiveSessionLeaseRefresher` + `AuthorizationChannelInterceptor` now call
+`refreshLease(...)`, and scheduling is enabled in `RealtimeHubApplication`.
 
 ---
 
@@ -801,25 +813,19 @@ No heartbeat/activity path updates TTL, and cache-store reads (`getIfPresent`) d
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/config/WebSocketConfig.java`,
 `realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
 
-**Issue:** The STOMP endpoint is configured with `setAllowedOriginPatterns("*")`, while handshake
-authentication accepts JWT from cookies. This permits cross-origin WebSocket handshakes from
-arbitrary origins.
+**Status:** ✅ Resolved
 
-**Impact:**
-- Cross-site WebSocket hijacking risk when auth cookies are present.
-- Origin-level browser boundary is effectively disabled for realtime subscriptions.
+**Issue (historical):** The STOMP endpoint was configured with wildcard origins while handshake
+authentication accepted JWT cookies.
 
-**Verification (2026-02-06):** ✅ Confirmed. `WebSocketConfig` allows all origins, and
-`WebSocketHandshakeInterceptor` authenticates from cookie token when present. There is no
-Origin allowlist property or profile-specific restriction for the `/ws` endpoint.
+**Resolution (2026-02-07):**
+1. `WebSocketConfig` now uses configured origin allowlist via
+   `catnib.websocket.allowed-origin-patterns`.
+2. Wildcard support is disabled by default and only available through explicit
+   `catnib.websocket.allow-all-origins=true` override.
 
 **Note:** Impact is highest when auth cookies are configured for cross-site sending (for example,
 `SameSite=None; Secure`).
-
-**Fix:**
-1. Replace wildcard origins with explicit allowlist config (profile/environment driven).
-2. Enforce strict Origin validation for cookie-authenticated handshake paths.
-3. Add integration tests for allowed vs denied Origin headers.
 
 ---
 
@@ -860,7 +866,7 @@ values keep original casing/input form. Database uniqueness and equality checks 
 - Semantically equivalent tags (e.g., `es`, `ES`) can coexist and bypass intended uniqueness.
 - Query behavior depending on exact `target_lang` equality can diverge by casing.
 
-**Verification (2026-02-06):** ✅ Confirmed. Create/update use cases normalize for membership checks
+**Verification (2026-02-06):** Create/update use cases normalize for membership checks
 but persist raw input tags, and entities/DTO mappers do not canonicalize before save. Search/query
 paths use exact `target_lang = ?` matching in repository SQL, so mixed-case persisted tags can
 produce inconsistent behavior.
@@ -869,6 +875,28 @@ produce inconsistent behavior.
 1. Canonicalize language tags before persistence (`toLanguageTag()`-based normalization).
 2. Enforce normalized uniqueness at request/domain boundary.
 3. Add tests for mixed-case language-tag payloads on create/update paths.
+
+---
+
+### 56. **Traefik “Per-User” Rate Limiting Uses a Header That Is Never Populated**
+
+**Location:** `traefik/local-dev.yml`
+
+**Status:** ✅ Resolved
+
+**Issue (historical):** `rate-limit-api` and `rate-limit-websocket` were keyed on
+`X-User-Id`, but middleware never populated that header.
+
+**Impact:**
+- Effective rate-limit identity is not per-user as configured/documented.
+- Limits can collapse into shared buckets (or fallback behavior), reducing isolation between users.
+
+**Resolution (2026-02-07):**
+1. Removed `sourceCriterion.requestHeaderName: X-User-Id` from local Traefik rate-limit middleware.
+2. Traefik now remains an IP-based edge guard.
+3. Per-user identity-based limits are enforced in application layer.
+
+**Verification:** `traefik/local-dev.yml` no longer references `X-User-Id`.
 
 ---
 
@@ -1040,5 +1068,28 @@ batch-fetching variants for all returned IDs.
 1. Replace per-TU variant fetch with single batched query.
 2. Group by `tu_id` in memory to build summaries.
 3. Add a performance-focused repository test that asserts bounded query count per page.
+
+---
+
+### 57. **Contracts Build Emits Gradle 10-Incompatible Deprecation Warnings**
+
+**Location:** `backend/contracts/build.gradle` (protobuf/protoc artifact resolution path)
+
+**Issue:** Running Gradle with `--warning-mode all` emits deprecation warnings for multi-string dependency notation in protoc/protoc-gen artifact handling. Gradle reports this will fail in Gradle 10.
+
+**Impact:**
+- Future Gradle upgrades can break local builds and CI for proto generation.
+- Toolchain upgrades become riskier without proactive remediation.
+
+**Deep verification (2026-02-06):**
+1. `./gradlew help --warning-mode all` emits two deprecation warnings that will fail in Gradle 10.
+2. `build/reports/problems/problems-report.html` attributes both warnings to plugin id
+   `com.google.protobuf` (not to application Java code).
+3. The warnings map to protoc/protoc-gen artifact notation used during protobuf tool resolution in
+   the `contracts` build path.
+
+**Fix:**
+1. Upgrade/adjust protobuf Gradle plugin configuration to use Gradle-10-safe dependency notation.
+2. Add CI guardrails (for example, warning-mode checks) before upgrading the build runtime.
 
 ---

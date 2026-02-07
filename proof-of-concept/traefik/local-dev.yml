@@ -33,16 +33,12 @@ http:
         average: 100
         period: 1s
         burst: 50
-        sourceCriterion:
-          requestHeaderName: X-User-Id
 
     rate-limit-websocket:
       rateLimit:
         average: 10
         period: 1s
         burst: 5
-        sourceCriterion:
-          requestHeaderName: X-User-Id
 
   routers:
     # OpenAPI/Swagger routers (priority 100 ensures they match before API routers)

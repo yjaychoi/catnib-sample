@@ -2,8 +2,13 @@ package com.catnib.poc.realtime.security;
 
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
+import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.common.ratelimit.RateLimitDecision;
+import com.catnib.poc.common.ratelimit.RateLimitKey;
+import com.catnib.poc.common.ratelimit.RateLimitScopes;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
 import com.catnib.poc.common.security.JwtClaims;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -55,6 +60,13 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
   @Autowired(required = false)
   private @Nullable JwtDecoder jwtDecoder;
 
+  @Autowired
+  @SuppressWarnings("NullAway.Init")
+  private DistributedRateLimiter distributedRateLimiter;
+
+  @Value("${catnib.websocket.trust-forwarded-for:true}")
+  private boolean trustForwardedFor = true;
+
   @Value("${catnib.websocket.auth.cookie-name:" + DEFAULT_AUTH_COOKIE_NAME + "}")
   private String authCookieName = DEFAULT_AUTH_COOKIE_NAME;
 
@@ -65,6 +77,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
       WebSocketHandler wsHandler,
       Map<String, Object> attributes) {
     HttpHeaders headers = request.getHeaders();
+    String clientIp = extractClientIp(request, headers);
 
     // SaaS mode: Extract real JWT claims from Authorization header
     String auth = headers.getFirst(HttpHeaders.AUTHORIZATION);
@@ -116,6 +129,17 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
         }
       }
       // Desktop mode - use default tenant/user
+      RateLimitDecision decision =
+          distributedRateLimiter.tryConsume(
+              RateLimitKey.forUser(
+                  RateLimitScopes.WS_HANDSHAKE,
+                  TenantIds.DEFAULT_TENANT.toString(),
+                  UserIds.DEFAULT_USER.toString(),
+                  "/ws"),
+              1);
+      if (!decision.allowed()) {
+        return rejectRateLimited(response, decision);
+      }
       attributes.put(USER_ID_ATTR, UserIds.DEFAULT_USER.toString());
       attributes.put(TENANT_ID_ATTR, TenantIds.DEFAULT_TENANT.toString());
       log.debug("WebSocket authenticated via desktop secret");
@@ -125,6 +149,17 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
     // Desktop development mode: if no secret was negotiated, allow without headers
     // This mirrors DesktopSecurityFilter behavior for REST requests
     if (desktopSecurityFilter != null && desktopSecurityFilter.getExpectedSecret() == null) {
+      RateLimitDecision decision =
+          distributedRateLimiter.tryConsume(
+              RateLimitKey.forUser(
+                  RateLimitScopes.WS_HANDSHAKE,
+                  TenantIds.DEFAULT_TENANT.toString(),
+                  UserIds.DEFAULT_USER.toString(),
+                  "/ws"),
+              1);
+      if (!decision.allowed()) {
+        return rejectRateLimited(response, decision);
+      }
       attributes.put(USER_ID_ATTR, UserIds.DEFAULT_USER.toString());
       attributes.put(TENANT_ID_ATTR, TenantIds.DEFAULT_TENANT.toString());
       log.debug("WebSocket authenticated via desktop dev mode");
@@ -133,6 +168,12 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
     // SaaS mode: allow handshake without token but require STOMP CONNECT auth
     if (jwtDecoder != null && desktopSecurityFilter == null) {
+      RateLimitDecision decision =
+          distributedRateLimiter.tryConsume(
+              RateLimitKey.forFallback(RateLimitScopes.WS_HANDSHAKE_IP, clientIp, "/ws"), 1);
+      if (!decision.allowed()) {
+        return rejectRateLimited(response, decision);
+      }
       attributes.put(AUTH_PENDING_ATTR, true);
       log.debug("WebSocket handshake allowed without token; awaiting STOMP CONNECT auth");
       return true;
@@ -167,6 +208,13 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
     if (tenantId == null || userId == null) {
       log.warn("JWT missing required claims (tenant_id, user_id)");
       return rejectUnauthorized(response);
+    }
+
+    RateLimitDecision decision =
+        distributedRateLimiter.tryConsume(
+            RateLimitKey.forUser(RateLimitScopes.WS_HANDSHAKE, tenantId, userId, "/ws"), 1);
+    if (!decision.allowed()) {
+      return rejectRateLimited(response, decision);
     }
 
     attributes.put(TENANT_ID_ATTR, tenantId);
@@ -212,5 +260,28 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
   private boolean rejectUnauthorized(ServerHttpResponse response) {
     response.setStatusCode(HttpStatus.UNAUTHORIZED);
     return false;
+  }
+
+  private boolean rejectRateLimited(ServerHttpResponse response, RateLimitDecision decision) {
+    response.setStatusCode(HttpStatus.TOO_MANY_REQUESTS);
+    Duration retryAfter = decision.retryAfter();
+    if (retryAfter != null) {
+      response.getHeaders().set("Retry-After", Long.toString(Math.max(1L, retryAfter.toSeconds())));
+    }
+    return false;
+  }
+
+  private String extractClientIp(ServerHttpRequest request, HttpHeaders headers) {
+    if (trustForwardedFor) {
+      String forwardedFor = headers.getFirst("X-Forwarded-For");
+      if (StringUtils.hasText(forwardedFor)) {
+        int commaIndex = forwardedFor.indexOf(',');
+        return commaIndex > 0 ? forwardedFor.substring(0, commaIndex).trim() : forwardedFor.trim();
+      }
+    }
+    if (request.getRemoteAddress() != null && request.getRemoteAddress().getAddress() != null) {
+      return request.getRemoteAddress().getAddress().getHostAddress();
+    }
+    return "unknown";
   }
 }

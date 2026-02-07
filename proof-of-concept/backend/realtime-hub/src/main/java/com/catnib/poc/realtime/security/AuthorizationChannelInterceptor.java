@@ -1,8 +1,17 @@
 package com.catnib.poc.realtime.security;
 
+import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.common.ratelimit.RateLimitDecision;
+import com.catnib.poc.common.ratelimit.RateLimitKey;
+import com.catnib.poc.common.ratelimit.RateLimitScopes;
 import com.catnib.poc.common.security.JwtClaims;
+import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
+import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireResult;
+import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.ConnectionInfo;
+import com.catnib.poc.realtime.infrastructure.session.WebSocketSessionHandleRegistry;
 import com.catnib.poc.realtime.usecase.AuthzResult;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -21,6 +30,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import org.springframework.web.socket.CloseStatus;
 
 /**
  * Intercepts STOMP CONNECT and SUBSCRIBE commands to authorize resource access.
@@ -43,12 +53,22 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
   private static final String BEARER_PREFIX = "Bearer ";
 
   private final CheckResourceAccess checkResourceAccess;
+  private final WebSocketConnectionRegistry connectionRegistry;
+  private final WebSocketSessionHandleRegistry sessionHandleRegistry;
+  private final DistributedRateLimiter distributedRateLimiter;
 
   @Autowired(required = false)
   private @Nullable JwtDecoder jwtDecoder;
 
-  public AuthorizationChannelInterceptor(CheckResourceAccess checkResourceAccess) {
+  public AuthorizationChannelInterceptor(
+      CheckResourceAccess checkResourceAccess,
+      WebSocketConnectionRegistry connectionRegistry,
+      WebSocketSessionHandleRegistry sessionHandleRegistry,
+      DistributedRateLimiter distributedRateLimiter) {
     this.checkResourceAccess = checkResourceAccess;
+    this.connectionRegistry = connectionRegistry;
+    this.sessionHandleRegistry = sessionHandleRegistry;
+    this.distributedRateLimiter = distributedRateLimiter;
   }
 
   @Override
@@ -62,6 +82,10 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
 
     if (accessor.getCommand() == StompCommand.CONNECT) {
       return handleConnect(accessor, message);
+    }
+
+    if (accessor.getCommand() == StompCommand.SEND) {
+      return handleSend(accessor, message);
     }
 
     if (accessor.getCommand() != StompCommand.SUBSCRIBE) {
@@ -97,6 +121,24 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       return createErrorMessage(
           accessor.getSessionId(), "Unauthenticated WebSocket session", destination);
     }
+    @Nullable String sessionId = accessor.getSessionId();
+    if (sessionId == null) {
+      log.warn("Missing sessionId for SUBSCRIBE to {}", destination);
+      return createErrorMessage(null, "Missing session id", destination);
+    }
+
+    if (connectionRegistry.isActiveSessionEnforced()
+        && !isActiveSessionOwner(tenantId, userId, sessionId)) {
+      closeSession(sessionId);
+      return createErrorMessage(sessionId, "Session is not active for this user", destination);
+    }
+
+    RateLimitDecision subscribeDecision =
+        distributedRateLimiter.tryConsume(
+            RateLimitKey.forUser(RateLimitScopes.WS_SUBSCRIBE, tenantId, userId, destination), 1);
+    if (!subscribeDecision.allowed()) {
+      return createErrorMessage(sessionId, toRateLimitErrorMessage(subscribeDecision), destination);
+    }
 
     // Parse the topic using type-safe registry
     Optional<TopicType.TopicInfo> topicInfo = TopicType.parse(destination);
@@ -114,8 +156,6 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
         checkResourceAccess.canAccessResource(tenantId, userId, resourceType, resourceId);
 
     if (!result.allowed()) {
-      String sessionId = accessor.getSessionId();
-
       if (result.isError()) {
         // Service error - send ERROR frame with retry suggestion
         log.error(
@@ -138,7 +178,50 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       }
     }
 
+    if (!connectionRegistry.refreshLease(tenantId, userId, sessionId)) {
+      closeSession(sessionId);
+      return createErrorMessage(sessionId, "Session lease is no longer active", destination);
+    }
+
     log.debug("Authorized SUBSCRIBE to {} by user {}", destination, userId);
+    return message;
+  }
+
+  private @Nullable Message<?> handleSend(StompHeaderAccessor accessor, Message<?> message) {
+    Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
+    if (sessionAttributes == null) {
+      return message;
+    }
+
+    boolean authPending =
+        Boolean.TRUE.equals(sessionAttributes.get(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR));
+    if (authPending) {
+      return createErrorMessage(
+          accessor.getSessionId(), "CONNECT with Authorization required", null);
+    }
+
+    String tenantId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.TENANT_ID_ATTR);
+    String userId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.USER_ID_ATTR);
+    String sessionId = accessor.getSessionId();
+    if (!StringUtils.hasText(tenantId)
+        || !StringUtils.hasText(userId)
+        || !StringUtils.hasText(sessionId)) {
+      return message;
+    }
+
+    if (connectionRegistry.isActiveSessionEnforced()
+        && !isActiveSessionOwner(tenantId, userId, sessionId)) {
+      closeSession(sessionId);
+      return createErrorMessage(
+          sessionId, "Session is not active for this user", accessor.getDestination());
+    }
+
+    if (!connectionRegistry.refreshLease(tenantId, userId, sessionId)) {
+      closeSession(sessionId);
+      return createErrorMessage(
+          sessionId, "Session lease is no longer active", accessor.getDestination());
+    }
+
     return message;
   }
 
@@ -152,7 +235,7 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     boolean authPending =
         Boolean.TRUE.equals(sessionAttributes.get(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR));
     if (!authPending) {
-      return message;
+      return registerConnectionLease(accessor, sessionAttributes, message);
     }
 
     String authHeader = accessor.getFirstNativeHeader(HttpHeaders.AUTHORIZATION);
@@ -184,11 +267,76 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       sessionAttributes.put(WebSocketHandshakeInterceptor.USER_ID_ATTR, userId);
       sessionAttributes.remove(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR);
       log.debug("WebSocket authenticated via STOMP CONNECT: tenant={}, user={}", tenantId, userId);
-      return message;
+      return registerConnectionLease(accessor, sessionAttributes, message);
     } catch (Exception e) {
       log.warn("CONNECT JWT validation failed: {}", e.getMessage());
       return createErrorMessage(accessor.getSessionId(), "Invalid JWT", null);
     }
+  }
+
+  private @Nullable Message<?> registerConnectionLease(
+      StompHeaderAccessor accessor, Map<String, Object> sessionAttributes, Message<?> message) {
+    String tenantId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.TENANT_ID_ATTR);
+    String userId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.USER_ID_ATTR);
+    String sessionId = accessor.getSessionId();
+
+    if (!StringUtils.hasText(tenantId)
+        || !StringUtils.hasText(userId)
+        || !StringUtils.hasText(sessionId)) {
+      return createErrorMessage(sessionId, "Missing user/tenant in session", null);
+    }
+
+    RateLimitDecision connectDecision =
+        distributedRateLimiter.tryConsume(
+            RateLimitKey.forUser(RateLimitScopes.WS_CONNECT, tenantId, userId, "connect"), 1);
+    if (!connectDecision.allowed()) {
+      return createErrorMessage(sessionId, toRateLimitErrorMessage(connectDecision), null);
+    }
+
+    AcquireResult acquireResult =
+        connectionRegistry.tryAcquireConnection(tenantId, userId, sessionId);
+    if (acquireResult.status()
+        == com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireStatus
+            .ALREADY_EXISTS) {
+      closeSession(sessionId);
+      ConnectionInfo existing = acquireResult.existingConnection();
+      String messageText =
+          existing == null
+              ? "Connection limit exceeded. An active session already exists."
+              : "Connection limit exceeded. Active session id is " + existing.sessionId() + ".";
+      return createErrorMessage(sessionId, messageText, null);
+    }
+
+    return message;
+  }
+
+  private boolean isActiveSessionOwner(String tenantId, String userId, String sessionId) {
+    try {
+      return connectionRegistry.isActiveSession(tenantId, userId, sessionId);
+    } catch (RuntimeException e) {
+      log.error(
+          "Active-session lease check failed for tenant={} user={} session={}: {}",
+          tenantId,
+          userId,
+          sessionId,
+          e.getMessage());
+      return false;
+    }
+  }
+
+  private void closeSession(@Nullable String sessionId) {
+    if (sessionId == null) {
+      return;
+    }
+    sessionHandleRegistry.closeSession(sessionId, CloseStatus.POLICY_VIOLATION);
+  }
+
+  private String toRateLimitErrorMessage(RateLimitDecision decision) {
+    Duration retryAfter = decision.retryAfter();
+    if (retryAfter == null) {
+      return "Rate limit exceeded";
+    }
+    return "Rate limit exceeded. Retry after " + Math.max(1L, retryAfter.toSeconds()) + "s";
   }
 
   /**

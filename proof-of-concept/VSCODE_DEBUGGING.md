@@ -254,6 +254,7 @@ Browser SUBSCRIBE /topic/tm/123 → Traefik:8888 → Realtime Hub:8082 → Autho
 3. Step through JWT validation:
    - Traefik injects `Authorization: Bearer <jwt>` header via `inject-default-jwt` middleware **or**
      the browser sends an HttpOnly auth cookie
+   - Origin checks are enforced by `catnib.websocket.allowed-origin-patterns` (wildcard is off unless `catnib.websocket.allow-all-origins=true`)
    - `JwtDecoder.decode()` validates JWT signature
    - Extract `tenant_id` and `user_id` claims from JWT
    - Store in WebSocket session attributes for later use by `AuthorizationChannelInterceptor`
@@ -355,7 +356,7 @@ Browser SUBSCRIBE /topic/tm/123 → Traefik:8888 → Realtime Hub:8082 → Autho
 4. Observe routing decision and JWT injection
 > **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (hot-reload).
 5. Verify backend receives request with `Authorization: Bearer ...` header
-> **Note:** Traefik enforces rate limits (100 req/s for API, 10 req/s for WS handshake). If you see HTTP 429, you are hitting these limits.
+> **Note:** Traefik limits are coarse edge guards (per-IP, per-instance). Identity-based distributed limits are enforced in services (REST + WebSocket handshake/connect/subscribe). If you see HTTP 429, check both layers.
 
 **Desktop Bundle Initialization:**
 To debug startup issues in the desktop bundle:

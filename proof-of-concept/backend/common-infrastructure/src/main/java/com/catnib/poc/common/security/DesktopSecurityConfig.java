@@ -2,6 +2,7 @@ package com.catnib.poc.common.security;
 
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.rls.TenantContextFilter;
+import com.catnib.poc.common.web.UserRateLimitFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
@@ -29,7 +30,10 @@ public class DesktopSecurityConfig {
 
   @Bean
   public SecurityFilterChain filterChain(
-      HttpSecurity http, DesktopSecurityFilter filter, PrincipalContext principalContext)
+      HttpSecurity http,
+      DesktopSecurityFilter filter,
+      PrincipalContext principalContext,
+      UserRateLimitFilter userRateLimitFilter)
       throws Exception {
     return http.csrf(csrf -> csrf.disable())
         .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class)
@@ -38,6 +42,8 @@ public class DesktopSecurityConfig {
         .addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)
         // OpenAPI requests must run with system context to avoid RLS failures
         .addFilterAfter(new OpenApiSystemContextFilter(principalContext), TenantContextFilter.class)
+        // Always-on user rate limiting for authenticated REST requests
+        .addFilterAfter(userRateLimitFilter, OpenApiSystemContextFilter.class)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
