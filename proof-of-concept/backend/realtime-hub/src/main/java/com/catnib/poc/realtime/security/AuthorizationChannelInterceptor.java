@@ -1,5 +1,6 @@
 package com.catnib.poc.realtime.security;
 
+import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
@@ -56,19 +57,19 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
   private final WebSocketConnectionRegistry connectionRegistry;
   private final WebSocketSessionHandleRegistry sessionHandleRegistry;
   private final DistributedRateLimiter distributedRateLimiter;
-
-  @Autowired(required = false)
-  private @Nullable JwtDecoder jwtDecoder;
+  private final @Nullable JwtDecoder jwtDecoder;
 
   public AuthorizationChannelInterceptor(
       CheckResourceAccess checkResourceAccess,
       WebSocketConnectionRegistry connectionRegistry,
       WebSocketSessionHandleRegistry sessionHandleRegistry,
-      DistributedRateLimiter distributedRateLimiter) {
+      DistributedRateLimiter distributedRateLimiter,
+      @Autowired(required = false) @Nullable JwtDecoder jwtDecoder) {
     this.checkResourceAccess = checkResourceAccess;
     this.connectionRegistry = connectionRegistry;
     this.sessionHandleRegistry = sessionHandleRegistry;
     this.distributedRateLimiter = distributedRateLimiter;
+    this.jwtDecoder = jwtDecoder;
   }
 
   @Override
@@ -153,7 +154,8 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
 
     // Check authorization via gRPC
     AuthzResult result =
-        checkResourceAccess.canAccessResource(tenantId, userId, resourceType, resourceId);
+        checkResourceAccess.canAccessResource(
+            tenantId, userId, resourceType, resourceId, ResourceAction.SUBSCRIBE);
 
     if (!result.allowed()) {
       if (result.isError()) {

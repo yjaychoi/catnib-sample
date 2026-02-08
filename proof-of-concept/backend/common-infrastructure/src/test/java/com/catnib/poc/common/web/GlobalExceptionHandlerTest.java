@@ -9,6 +9,7 @@ import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -51,7 +52,20 @@ class GlobalExceptionHandlerTest {
     assertThat(response.getBody()).isNotNull();
     var body = Objects.requireNonNull(response.getBody());
     assertThat(body.code()).isEqualTo("INTERNAL_ERROR");
-    assertThat(body.message()).isEqualTo("Something went wrong");
+    assertThat(body.message()).isEqualTo("An unexpected error occurred");
+  }
+
+  @Test
+  void handleAccessDenied_shouldReturnForbidden() {
+    AccessDeniedException ex = new AccessDeniedException("Denied");
+
+    ResponseEntity<ErrorResponse> response = handler.handleAccessDenied(ex);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(response.getBody()).isNotNull();
+    var body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("AUTH_FORBIDDEN");
+    assertThat(body.message()).isEqualTo("Forbidden");
   }
 
   @Test

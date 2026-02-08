@@ -492,6 +492,19 @@ class CaffeineCacheStoreTest {
   }
 
   @Test
+  void invalidateByPrefix_removesOnlyMatchingKeys() {
+    store.put("authz:tenant-a:tm-1:READ:user-a", true, CacheWriteOptions.DEFAULT);
+    store.put("authz:tenant-a:tm-1:WRITE:user-a", true, CacheWriteOptions.DEFAULT);
+    store.put("authz:tenant-a:tm-2:READ:user-a", true, CacheWriteOptions.DEFAULT);
+
+    store.invalidateByPrefix("authz:tenant-a:tm-1:");
+
+    assertThat(store.getIfPresent("authz:tenant-a:tm-1:READ:user-a")).isEmpty();
+    assertThat(store.getIfPresent("authz:tenant-a:tm-1:WRITE:user-a")).isEmpty();
+    assertThat(store.getIfPresent("authz:tenant-a:tm-2:READ:user-a")).contains(true);
+  }
+
+  @Test
   void get_withLoader_computesAndCachesValue() {
     Object result = store.get("computed", key -> "computed-" + key, CacheWriteOptions.DEFAULT);
 

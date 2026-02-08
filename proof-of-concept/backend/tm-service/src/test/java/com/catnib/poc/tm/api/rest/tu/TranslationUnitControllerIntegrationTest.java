@@ -10,6 +10,7 @@ import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -20,22 +21,62 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.annotation.DirtiesContext;
 
-/**
- * Integration tests for TranslationUnit REST API controllers.
- *
- * <p>Tests bulk and single-entity CRUD operations including language code validation.
- */
 @BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
 @DisplayName("TranslationUnit Controllers - PostgreSQL")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.AbstractTmPostgresTest {
+
+  static final String TENANT_ID = "00000000-0000-0000-0000-000000000002";
+  static final String OWNER_USER_ID = "00000000-0000-0000-0000-000000000002";
+  static final String NON_OWNER_USER_ID = "00000000-0000-0000-0000-000000000003";
+
+  static final String OWNER_READ_TOKEN = "owner-read-token";
+  static final String NON_OWNER_READ_TOKEN = "non-owner-read-token";
+  static final String NON_OWNER_WRITE_TOKEN = "non-owner-write-token";
+  static final String NON_OWNER_ADMIN_TOKEN = "non-owner-admin-token";
+
+  @TestConfiguration
+  static class JwtDecoderOverrideConfig {
+    @Bean
+    @Primary
+    JwtDecoder testJwtDecoder() {
+      return token ->
+          switch (token) {
+            case OWNER_READ_TOKEN -> jwt(token, OWNER_USER_ID, "read");
+            case NON_OWNER_READ_TOKEN -> jwt(token, NON_OWNER_USER_ID, "read");
+            case NON_OWNER_WRITE_TOKEN -> jwt(token, NON_OWNER_USER_ID, "read write");
+            case NON_OWNER_ADMIN_TOKEN -> jwt(token, NON_OWNER_USER_ID, "read admin");
+            default -> throw new BadJwtException("Unknown test token: " + token);
+          };
+    }
+
+    private Jwt jwt(String token, String userId, String scope) {
+      return Jwt.withTokenValue(token)
+          .header("alg", "none")
+          .claim("sub", userId)
+          .claim("user_id", userId)
+          .claim("tenant_id", TENANT_ID)
+          .claim("scope", scope)
+          .issuedAt(Instant.now())
+          .expiresAt(Instant.now().plusSeconds(3600))
+          .build();
+    }
+  }
 
   @Autowired TestRestTemplate restTemplate;
   @Autowired TranslationUnitRepository tuRepository;
@@ -73,8 +114,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpEntity<String> request =
-        new HttpEntity<>(json, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN));
 
     ResponseEntity<TranslationUnitSummary[]> response =
         restTemplate.postForEntity(
@@ -103,8 +143,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpEntity<String> request =
-        new HttpEntity<>(json, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN));
 
     ResponseEntity<ErrorResponse> response =
         restTemplate.postForEntity(
@@ -131,8 +170,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpEntity<String> request =
-        new HttpEntity<>(json, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN));
 
     ResponseEntity<TranslationUnitSummary> response =
         restTemplate.postForEntity(
@@ -149,18 +187,17 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
   @Test
   @DisplayName("PATCH /translation-units/{id} should update single TU")
   void shouldUpdateSingleTU() {
-    var existingTu =
-        new TranslationUnit(
-            testTm, "en-US", "Origin", Set.of(new TranslationUnitVariant("ko-KR", "원래")));
-    tuRepository.save(existingTu);
+    TranslationUnit existingTu =
+        tuRepository.save(
+            new TranslationUnit(
+                testTm, "en-US", "Origin", Set.of(new TranslationUnitVariant("ko-KR", "원래"))));
 
     String json =
         """
         {"sourceSeg": "Updated"}
         """;
 
-    HttpEntity<String> request =
-        new HttpEntity<>(json, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN));
 
     ResponseEntity<TranslationUnitSummary> response =
         restTemplate.exchange(
@@ -184,17 +221,197 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
             new TranslationUnit(
                 testTm, "en-US", "ToDelete", Set.of(new TranslationUnitVariant("ko-KR", "삭제"))));
 
-    HttpEntity<Void> request =
-        new HttpEntity<>(com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
-
     restTemplate.exchange(
         "/api/translation-memories/{tmId}/translation-units/{tuId}",
         HttpMethod.DELETE,
-        request,
+        new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
         Void.class,
         testTm.getId(),
         tu.getId());
 
+    assertThat(tuRepository.findById(tu.getId())).isEmpty();
+  }
+
+  @Test
+  @DisplayName("PATCH /translation-units should return 404 when TU belongs to a different TM")
+  void shouldReturn404ForBulkUpdateWithCrossTmIds() {
+    TranslationMemory otherTm =
+        tmRepository.save(new TranslationMemory("Other TM", "en-US", Set.of("ko-KR")));
+    TranslationUnit otherTmUnit =
+        tuRepository.save(
+            new TranslationUnit(
+                otherTm, "en-US", "Other", Set.of(new TranslationUnitVariant("ko-KR", "다른"))));
+
+    String json =
+        """
+        {
+          "units": [
+            {
+              "id": "%s",
+              "sourceSeg": "Updated"
+            }
+          ]
+        }
+        """
+            .formatted(otherTmUnit.getId());
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units",
+            HttpMethod.PATCH,
+            new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  @DisplayName("DELETE /translation-units should return 404 when any ID is missing")
+  void shouldReturn404ForBulkDeleteWithMissingIds() {
+    TranslationUnit existing =
+        tuRepository.save(
+            new TranslationUnit(
+                testTm, "en-US", "Existing", Set.of(new TranslationUnitVariant("ko-KR", "존재"))));
+
+    UUID missingId = UUID.randomUUID();
+    String json = "{\"ids\":[\"" + existing.getId() + "\",\"" + missingId + "\"]}";
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units",
+            HttpMethod.DELETE,
+            new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  @DisplayName("PATCH /translation-units/{id} should return 404 for TU outside path TM")
+  void shouldReturn404ForSingleUpdateOutsidePathTm() {
+    TranslationMemory otherTm =
+        tmRepository.save(new TranslationMemory("Other TM", "en-US", Set.of("ko-KR")));
+    TranslationUnit outOfScope =
+        tuRepository.save(
+            new TranslationUnit(
+                otherTm, "en-US", "Outside", Set.of(new TranslationUnitVariant("ko-KR", "범위밖"))));
+
+    String json =
+        """
+        {"sourceSeg": "Nope"}
+        """;
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/{tuId}",
+            HttpMethod.PATCH,
+            new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId(),
+            outOfScope.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  @DisplayName("DELETE /translation-units/{id} should return 404 for TU outside path TM")
+  void shouldReturn404ForSingleDeleteOutsidePathTm() {
+    TranslationMemory otherTm =
+        tmRepository.save(new TranslationMemory("Other TM", "en-US", Set.of("ko-KR")));
+    TranslationUnit outOfScope =
+        tuRepository.save(
+            new TranslationUnit(
+                otherTm, "en-US", "Outside", Set.of(new TranslationUnitVariant("ko-KR", "범위밖"))));
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/{tuId}",
+            HttpMethod.DELETE,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId(),
+            outOfScope.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  @DisplayName("PATCH /translation-units/{id} should return 403 for non-owner read-only user")
+  void shouldReturn403ForNonOwnerReadOnlyUser() {
+    TranslationUnit existingTu =
+        tuRepository.save(
+            new TranslationUnit(
+                testTm, "en-US", "Origin", Set.of(new TranslationUnitVariant("ko-KR", "원래"))));
+
+    String json =
+        """
+        {"sourceSeg": "Denied"}
+        """;
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/{tuId}",
+            HttpMethod.PATCH,
+            new HttpEntity<>(json, jsonHeaders(NON_OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId(),
+            existingTu.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("AUTH_FORBIDDEN");
+  }
+
+  @Test
+  @DisplayName("PATCH /translation-units/{id} should allow non-owner with write scope")
+  void shouldAllowNonOwnerWithWriteScope() {
+    TranslationUnit existingTu =
+        tuRepository.save(
+            new TranslationUnit(
+                testTm, "en-US", "Origin", Set.of(new TranslationUnitVariant("ko-KR", "원래"))));
+
+    String json =
+        """
+        {"sourceSeg": "Allowed by write scope"}
+        """;
+
+    ResponseEntity<TranslationUnitSummary> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/{tuId}",
+            HttpMethod.PATCH,
+            new HttpEntity<>(json, jsonHeaders(NON_OWNER_WRITE_TOKEN)),
+            TranslationUnitSummary.class,
+            testTm.getId(),
+            existingTu.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(Objects.requireNonNull(response.getBody()).sourceSeg())
+        .isEqualTo("Allowed by write scope");
+  }
+
+  @Test
+  @DisplayName("DELETE /translation-units/{id} should allow non-owner with admin scope")
+  void shouldAllowNonOwnerWithAdminScope() {
+    TranslationUnit tu =
+        tuRepository.save(
+            new TranslationUnit(
+                testTm, "en-US", "ToDelete", Set.of(new TranslationUnitVariant("ko-KR", "삭제"))));
+
+    ResponseEntity<Void> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/{tuId}",
+            HttpMethod.DELETE,
+            new HttpEntity<>(authHeaders(NON_OWNER_ADMIN_TOKEN)),
+            Void.class,
+            testTm.getId(),
+            tu.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
     assertThat(tuRepository.findById(tu.getId())).isEmpty();
   }
 
@@ -215,18 +432,27 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpEntity<String> request =
-        new HttpEntity<>(json, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
-
     ResponseEntity<ErrorResponse> response =
         restTemplate.postForEntity(
             "/api/translation-memories/{tmId}/translation-units",
-            request,
+            new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN)),
             ErrorResponse.class,
             fakeTmId);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-    assertThat(response.getBody()).isNotNull();
     assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("NOT_FOUND");
+  }
+
+  private HttpHeaders jsonHeaders(String token) {
+    HttpHeaders headers = new HttpHeaders();
+    headers.setContentType(MediaType.APPLICATION_JSON);
+    headers.setBearerAuth(token);
+    return headers;
+  }
+
+  private HttpHeaders authHeaders(String token) {
+    HttpHeaders headers = new HttpHeaders();
+    headers.setBearerAuth(token);
+    return headers;
   }
 }

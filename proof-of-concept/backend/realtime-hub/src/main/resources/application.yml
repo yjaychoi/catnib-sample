@@ -76,6 +76,9 @@ catnib:
       default-ttl: PT1H
       strong-write-min-replicas: 1
       strong-write-timeout: PT5S
+      prefix-invalidation-scan-count: 500
+      prefix-invalidation-unlink-batch-size: 250
+      prefix-invalidation-max-keys: 100000
   websocket:
     allow-all-origins: false
     allowed-origin-patterns:

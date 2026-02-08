@@ -22,11 +22,6 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 
-/**
- * REST controller for updating a single translation unit.
- *
- * <p>Delegates to the bulk update use case internally.
- */
 @TranslationUnitRestController
 public class UpdateTranslationUnitController {
 
@@ -39,7 +34,8 @@ public class UpdateTranslationUnitController {
   @Operation(
       operationId = "updateTranslationUnit",
       summary = "Update a single translation unit",
-      description = "Updates one translation unit. Null fields are ignored. Delegates to bulk API.")
+      description =
+          "Updates one translation unit. Null fields are ignored. Delegates to bulk API with strict path-scope checks.")
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Translation unit updated successfully"),
     @ApiResponse(
@@ -51,7 +47,15 @@ public class UpdateTranslationUnitController {
                 schema = @Schema(implementation = ErrorResponse.class))),
     @ApiResponse(
         responseCode = "404",
-        description = "Translation memory or unit not found",
+        description =
+            "Translation memory not found, or the translation unit does not exist under the path translation memory",
+        content =
+            @Content(
+                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "Forbidden",
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -76,7 +80,6 @@ public class UpdateTranslationUnitController {
     return results.getFirst();
   }
 
-  /** Input for single TU update (without ID, which comes from path). */
   @Schema(description = "Update input for a single translation unit")
   public record SingleUpdateInput(
       @Schema(description = "New source segment text (null = no change)")

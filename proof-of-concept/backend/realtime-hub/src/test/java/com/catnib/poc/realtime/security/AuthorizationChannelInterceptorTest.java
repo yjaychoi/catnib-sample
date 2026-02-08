@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
@@ -19,7 +20,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -56,8 +56,11 @@ class AuthorizationChannelInterceptorTest {
 
     interceptor =
         new AuthorizationChannelInterceptor(
-            checkResourceAccess, connectionRegistry, sessionHandleRegistry, rateLimiter);
-    injectField("jwtDecoder", jwtDecoder);
+            checkResourceAccess,
+            connectionRegistry,
+            sessionHandleRegistry,
+            rateLimiter,
+            jwtDecoder);
 
     when(rateLimiter.tryConsume(any(), eq(1))).thenReturn(RateLimitDecision.allow(100));
     when(connectionRegistry.isActiveSessionEnforced()).thenReturn(true);
@@ -198,7 +201,11 @@ class AuthorizationChannelInterceptorTest {
       when(connectionRegistry.isActiveSession("tenant-456", "user-123", "session-123"))
           .thenReturn(true);
       when(checkResourceAccess.canAccessResource(
-              eq("tenant-456"), eq("user-123"), eq("TRANSLATION_MEMORY"), eq(tmId)))
+              eq("tenant-456"),
+              eq("user-123"),
+              eq("TRANSLATION_MEMORY"),
+              eq(tmId),
+              eq(ResourceAction.SUBSCRIBE)))
           .thenReturn(AuthzResult.allow());
 
       Map<String, Object> sessionAttrs = authenticatedSession();
@@ -238,15 +245,5 @@ class AuthorizationChannelInterceptorTest {
     sessionAttrs.put(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, "tenant-456");
     sessionAttrs.put(WebSocketHandshakeInterceptor.USER_ID_ATTR, "user-123");
     return sessionAttrs;
-  }
-
-  private void injectField(String name, @Nullable Object value) {
-    try {
-      var field = AuthorizationChannelInterceptor.class.getDeclaredField(name);
-      field.setAccessible(true);
-      field.set(interceptor, value);
-    } catch (Exception e) {
-      throw new RuntimeException(e);
-    }
   }
 }

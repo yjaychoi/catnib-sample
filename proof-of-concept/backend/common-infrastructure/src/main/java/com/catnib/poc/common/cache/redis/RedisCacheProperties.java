@@ -17,10 +17,28 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param strongWriteMinReplicas Minimum number of replicas that must acknowledge for strong writes
  *     (default: 0)
  * @param strongWriteTimeout Maximum time to wait for replica acknowledgement (default: 5 seconds)
+ * @param prefixInvalidationScanCount Redis SCAN COUNT hint used for prefix invalidation batches
+ *     (default: 500)
+ * @param prefixInvalidationUnlinkBatchSize Number of keys to UNLINK per batch during prefix
+ *     invalidation (default: 250)
+ * @param prefixInvalidationMaxKeys Safety cap for keys deleted in one prefix invalidation operation
+ *     (default: 100000)
  */
 @ConfigurationProperties(prefix = "catnib.cache.redis")
 public record RedisCacheProperties(
-    Duration defaultTtl, int strongWriteMinReplicas, Duration strongWriteTimeout) {
+    Duration defaultTtl,
+    int strongWriteMinReplicas,
+    Duration strongWriteTimeout,
+    int prefixInvalidationScanCount,
+    int prefixInvalidationUnlinkBatchSize,
+    int prefixInvalidationMaxKeys) {
+
+  /** Factory for tests and callers that only need legacy properties plus default prefix tuning. */
+  public static RedisCacheProperties withDefaultPrefixInvalidation(
+      Duration defaultTtl, int strongWriteMinReplicas, Duration strongWriteTimeout) {
+    return new RedisCacheProperties(
+        defaultTtl, strongWriteMinReplicas, strongWriteTimeout, 500, 250, 100_000);
+  }
 
   /** Constructor with defaults for optional properties. */
   public RedisCacheProperties {
@@ -29,6 +47,15 @@ public record RedisCacheProperties(
     }
     if (strongWriteTimeout == null) {
       strongWriteTimeout = Duration.ofSeconds(5);
+    }
+    if (prefixInvalidationScanCount <= 0) {
+      prefixInvalidationScanCount = 500;
+    }
+    if (prefixInvalidationUnlinkBatchSize <= 0) {
+      prefixInvalidationUnlinkBatchSize = 250;
+    }
+    if (prefixInvalidationMaxKeys <= 0) {
+      prefixInvalidationMaxKeys = 100_000;
     }
   }
 }

@@ -1,5 +1,6 @@
 package com.catnib.poc.realtime.usecase;
 
+import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.cache.CacheStore;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
 import com.catnib.poc.common.security.PrincipalContext;
@@ -20,9 +21,6 @@ import org.springframework.stereotype.Service;
  *
  * <p>Used by the AuthorizationChannelInterceptor to validate that a user has access to a resource
  * before allowing STOMP subscription.
- *
- * <p>Implements caching via {@link CacheStore} to reduce gRPC roundtrips. Cache key format: {@code
- * authz:{tenantId}:{userId}:{resourceType}:{resourceId}}
  */
 @Service
 public class CheckResourceAccess {
@@ -33,9 +31,7 @@ public class CheckResourceAccess {
   private final Function<ResourceAccessRequest, AccessResponse> authorizationCheck;
   private final @Nullable CacheStore<Boolean> authzCacheStore;
   private final PrincipalContext principalContext;
-
-  @Value("${catnib.authz.cache-ttl-seconds:300}")
-  private int authzCacheTtlSeconds = 300; // 5 minutes default
+  private final int authzCacheTtlSeconds;
 
   /**
    * Creates a CheckResourceAccess use case.
@@ -46,11 +42,13 @@ public class CheckResourceAccess {
   @Autowired
   public CheckResourceAccess(
       Function<ResourceAccessRequest, AccessResponse> authorizationCheck,
-      @Autowired(required = false) CacheStore<Boolean> authzCacheStore,
-      PrincipalContext principalContext) {
+      @Autowired(required = false) @Nullable CacheStore<Boolean> authzCacheStore,
+      PrincipalContext principalContext,
+      @Value("${catnib.authz.cache-ttl-seconds:300}") int authzCacheTtlSeconds) {
     this.authorizationCheck = authorizationCheck;
     this.authzCacheStore = authzCacheStore;
     this.principalContext = principalContext;
+    this.authzCacheTtlSeconds = authzCacheTtlSeconds;
     log.info(
         "Authorization cache {}",
         authzCacheStore != null ? "enabled (TTL: " + authzCacheTtlSeconds + "s)" : "disabled");
@@ -67,11 +65,16 @@ public class CheckResourceAccess {
    * @param userId the user ID
    * @param resourceType the type of resource (e.g., "TRANSLATION_MEMORY", "DOCUMENT")
    * @param resourceId the resource ID
+   * @param action the action being authorized
    * @return authorization result indicating allowed, denied, or error
    */
   public AuthzResult canAccessResource(
-      String tenantId, String userId, String resourceType, String resourceId) {
-    String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId);
+      String tenantId,
+      String userId,
+      String resourceType,
+      String resourceId,
+      ResourceAction action) {
+    String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId, action);
 
     // Check cache first
     if (authzCacheStore != null) {
@@ -114,9 +117,25 @@ public class CheckResourceAccess {
   public void invalidateAuthzCache(
       String tenantId, String userId, String resourceType, String resourceId) {
     if (authzCacheStore != null) {
-      String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId);
-      log.debug("Invalidating authorization cache for {}", cacheKey);
-      authzCacheStore.invalidate(cacheKey);
+      for (ResourceAction action : ResourceAction.values()) {
+        String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId, action);
+        authzCacheStore.invalidate(cacheKey);
+      }
+    }
+  }
+
+  /**
+   * Invalidates all authorization cache entries for a tenant/resource tuple.
+   *
+   * @param tenantId the tenant ID
+   * @param resourceType the resource type
+   * @param resourceId the resource ID
+   */
+  public void invalidateAuthzCacheForTenantResource(
+      String tenantId, String resourceType, String resourceId) {
+    if (authzCacheStore != null) {
+      authzCacheStore.invalidateByPrefix(
+          buildTenantResourcePrefix(tenantId, resourceType, resourceId));
     }
   }
 
@@ -169,7 +188,25 @@ public class CheckResourceAccess {
   }
 
   private String buildCacheKey(
-      String tenantId, String userId, String resourceType, String resourceId) {
-    return CACHE_KEY_PREFIX + tenantId + ":" + userId + ":" + resourceType + ":" + resourceId;
+      String tenantId,
+      String userId,
+      String resourceType,
+      String resourceId,
+      ResourceAction action) {
+    return CACHE_KEY_PREFIX
+        + tenantId
+        + ":"
+        + resourceType
+        + ":"
+        + resourceId
+        + ":"
+        + action.name()
+        + ":"
+        + userId;
+  }
+
+  private String buildTenantResourcePrefix(
+      String tenantId, String resourceType, String resourceId) {
+    return CACHE_KEY_PREFIX + tenantId + ":" + resourceType + ":" + resourceId + ":";
   }
 }

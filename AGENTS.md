@@ -355,6 +355,22 @@ public class SqliteEntityRepository
 
 Only one implementation is active at runtime.
 
+### Scoped Bulk Mutation Pattern (STRICT)
+
+For bulk update/delete APIs under a parent path (`/{parentId}/...`), always scope child lookup by
+parent + requested IDs before mutation.
+
+- Repository layer: add a scoped method (for example `findAllByTmIdAndIdIn(...)`) via default
+  interface method + `Specification` predicates.
+- Use-case layer:
+  - fetch parent first
+  - perform authorization check
+  - fetch scoped children
+  - enforce strict completeness (`requestedIds - foundIds` must be empty)
+  - if any ID is missing/out-of-scope -> throw `ResourceNotFoundException` (404)
+- Do **not** use `deleteAllById(ids)` for parent-scoped bulk deletes; it cannot enforce path scope.
+- Single-item delegate endpoints must route through the same bulk use-case path so semantics stay identical.
+
 ---
 
 ## Integration Testing Standards
@@ -407,6 +423,18 @@ Spring Framework 7 replaces Boot 3's `@MockBean` / `@SpyBean` with Mockito overr
 
 - Use `@MockitoBean` and `@MockitoSpyBean` from `org.springframework.test.context.bean.override.mockito`
 - `@MockBean` is **not** available in Boot 4
+
+### Role-Sensitive Authorization Integration Tests (MUST)
+
+For REST integration tests that must assert different authorization outcomes (owner vs read-only vs
+write/admin), do **not** rely on the default shared test token path.
+
+- `SecurityTestUtils.createAuthHeaders()` always uses a fixed bearer token and cannot express scope variants.
+- Add a class-local `@TestConfiguration` with `@Primary JwtDecoder` (bean name `testJwtDecoder`)
+  that maps explicit bearer token strings to deterministic claim/scope combinations.
+- Use explicit `Authorization: Bearer <token>` values per test scenario (owner/read-only,
+  non-owner/read-only, non-owner/write, non-owner/admin).
+- Keep `@BaseSpringBootTest`; override only decoder behavior for that test class.
 
 ### Disabling Seeders in Lightweight Tests
 
@@ -1118,6 +1146,7 @@ These exceptions represent **server/infrastructure failures** (database down, S3
 *   **Structure**: **NO** `ERROR_CODE`.
 *   **Behavior**: They bubble up to `GlobalExceptionHandler.handleRuntimeException()`.
 *   **Response**: Always return `500 Internal Server Error` with code `INTERNAL_ERROR`.
+*   **Client Message**: Runtime 500 payloads must use a stable generic message (`"An unexpected error occurred"`), never `ex.getMessage()`.
 *   **Rationale**: We **NEVER** expose internal infrastructure details (like "S3 multipart upload failed" or "Redis connection timeout") to the client.
 
 **Example:**
@@ -1135,8 +1164,14 @@ public class StorageException extends RuntimeException {
 | Scenario | Action |
 | :--- | :--- |
 | **Client sent bad data** | Create new exception in `common.exception` with `ERROR_CODE`. Add `@ExceptionHandler` mapping to 400/404/409. |
+| **Authorization denied in use-case/application layer** | Throw `AccessDeniedException`; map to `403` + `AUTH_FORBIDDEN` with stable `"Forbidden"` message. |
 | **Database/Network failed** | Throw existing `StorageException` or `CacheException`. Do **NOT** create a handler. Let it return 500. |
 | **Business rule violation** | Create new exception in `common.exception` with `ERROR_CODE`. Map to 409 Conflict or 422 Unprocessable Entity. |
+
+> [!CAUTION]
+> Keep an explicit `@ExceptionHandler(AccessDeniedException.class)` in `GlobalExceptionHandler`.
+> Without it, use-case authorization denials can be swallowed by generic runtime handling and return
+> incorrect `500` responses.
 
 ---
 
@@ -1198,6 +1233,26 @@ public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<U
 |---------|-------------------|--------|---------------|
 | `desktop` | `DesktopAuthentication` | `DesktopSecurityFilter` | Fixed: `DEFAULT_TENANT`, `DEFAULT_USER` |
 | `saas` | `JwtAuthenticationToken` | OAuth2 Resource Server | JWT claims: `tenant_id`, `user_id` |
+
+### Authority Vocabulary and Bypass Rules
+
+Authority constants are centralized in `com.catnib.poc.common.Authorities`:
+
+- `SCOPE_read`
+- `SCOPE_write`
+- `SCOPE_admin`
+- `SCOPE_system`
+
+Shared bypass logic must use `com.catnib.poc.common.authz.AuthorityBypassPolicy`.
+
+- Global bypass in shared policy is **admin/system only**.
+- Do **not** add global `read`/`write` bypass rules to shared policy.
+- Transitional `SCOPE_write` compatibility is scoped to TM TranslationUnit update/delete paths in
+  TM service authorization logic only (migration bridge), not a cross-resource global rule.
+- New authorization flows must reuse shared primitives:
+  - `ResourceAction`
+  - `AccessDecision`
+  - `AuthorityBypassPolicy`
 
 ### Critical Rules
 
@@ -1584,6 +1639,30 @@ eventBus.publish(event);
 ```
 
 The Realtime Hub subscribes to this event and invalidates the corresponding `AuthzResult` cache entries immediately.
+
+Authorization cache conventions:
+
+- Cache key format is action-aware and tenant/resource-first:
+  - `authz:{tenantId}:{resourceType}:{resourceId}:{action}:{userId}`
+- Empty `affected_user_ids` means tenant-wide invalidation for that resource:
+  - invalidate by prefix `authz:{tenantId}:{resourceType}:{resourceId}:`
+- Specific-user invalidation must clear **all action variants** for that user/resource tuple.
+- `CacheStore` implementations must support prefix invalidation (`invalidateByPrefix`):
+  - Redis: SCAN + batched UNLINK with safety cap
+  - Caffeine: key-prefix filter + bulk invalidate
+
+Redis prefix invalidation tuning (`catnib.cache.redis.*`):
+
+- `prefix-invalidation-scan-count` (default `500`)
+- `prefix-invalidation-unlink-batch-size` (default `250`)
+- `prefix-invalidation-max-keys` (default `100000`, hard safety cap per operation)
+
+Footguns:
+
+- Never call `invalidateByPrefix` with an empty prefix (would target the entire cache namespace).
+- For per-user invalidation, iterate `ResourceAction.values()` and invalidate each action key; do
+  not assume a single action key exists.
+- Treat `SCAN COUNT` as a hint, not an exact batch size.
 
 ### WebSocket JWT Authentication
 
@@ -1974,6 +2053,11 @@ class TaskDecorators {
 **Dependency bumps**: Framework 7, Jackson 3, Hibernate 7.1, Flyway 11, Tomcat 11, Testcontainers 2. Avoid hand-pinning versions in Boot BOM; mismatched pins (e.g., Flyway 11.18.0 vs BOM's 11.11) are common breakage source.
 
 **Nullability**: Boot dropped `javax.annotations.NonNull` and `org.springframework.lang.Nullable`; JSpecify annotations expected.
+
+**`@ConfigurationProperties` + records**: Avoid overloaded constructors on record-based
+configuration properties types. Extra constructors can break constructor binding and trigger startup
+failures such as "No default constructor found." Use the canonical record constructor plus static
+factory helpers for test convenience.
 
 **Server/packaging removals**: Undertow removed; classic uber-jar loader removed (`loaderImplementation = CLASSIC`); embedded Unix launch scripts removed—prefer standard packaging or Gradle `application` plugin.
 

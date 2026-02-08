@@ -1,8 +1,8 @@
 # Implementation Plan: A1/A3/A7 Authorization + API Safety Hardening (Plan 1)
 
 **Date:** 2026-02-07
-**Type:** Implementation Plan
-**Status:** Ready for Approval
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Close high-priority gaps in TM write authorization/resource scoping, realtime authz cache invalidation, and internal error response safety, while introducing only the compatibility seams needed for Plan 2.
 **Target Issues:** A1, A3, A7
 
@@ -591,6 +591,94 @@ Residual risk:
    - no Plan 1 code path introduces a TM-only authorization model that conflicts with Plan 2.
 5. All listed verification commands pass.
 
+## Implementation Report (2026-02-08)
+
+### What Was Implemented
+
+- Implemented all planned Phase 0 compatibility seams:
+  - shared `ResourceAction`, `AccessDecision`, and `AuthorityBypassPolicy` in `common-infrastructure`.
+  - `Authorities` expanded with `SCOPE_WRITE` and `SCOPE_ADMIN`.
+  - realtime authorization call paths updated to action-aware method signatures and constructor injection in touched classes.
+- Implemented all planned Phase 1 (A7) changes:
+  - `GlobalExceptionHandler` runtime catch-all now returns generic `INTERNAL_ERROR` message.
+  - runtime exceptions are logged server-side.
+  - explicit `AccessDeniedException` mapping now returns `403` + `AUTH_FORBIDDEN` + `"Forbidden"`.
+- Implemented all planned Phase 2 (A1) changes:
+  - TM-scoped TU repository operations added via `Specification` defaults.
+  - TM authorization use case evolved into single service used by both gRPC and TM TU write flows.
+  - TU update/delete use cases now enforce write authorization and strict TM-scoped completeness checks (404 on missing/out-of-scope IDs).
+  - touched TM TU controllers/OpenAPI and DTO contract text updated to document strict 404 + 403 semantics.
+  - integration tests and focused authorization tests added/updated (including token-to-scope override strategy).
+- Implemented all planned Phase 3 (A3) changes:
+  - `CacheStore` expanded with prefix invalidation contract.
+  - Redis and Caffeine implementations now support prefix invalidation.
+  - realtime authz keys migrated to action-aware shape and tenant-resource prefix invalidation.
+  - `EventBusSubscriber` empty `affected_user_ids` path now performs tenant-wide invalidation.
+  - realtime + cache tests updated to cover action-aware keys and tenant-wide invalidation behavior.
+
+### File Change Summary
+
+- `common-infrastructure`:
+  - Added shared authz seam files under `com.catnib.poc.common.authz`.
+  - Updated cache abstraction + Redis implementation/properties.
+  - Updated global exception handling and related tests.
+- `tm-service`:
+  - Updated TM TU repository/specification scoping methods.
+  - Updated TM authorization use case and TU update/delete use cases.
+  - Updated REST/OpenAPI contract wording and integration tests for strict scoping + authorization outcomes.
+- `realtime-hub`:
+  - Updated authorization cache key shape and invalidation APIs.
+  - Updated STOMP authorization interceptor and event subscriber invalidation path.
+  - Updated realtime tests for empty-user tenant-wide invalidation and action-aware authz calls.
+- `desktop-bundle`:
+  - Added prefix invalidation support in `CaffeineCacheStore` with unit coverage.
+- Documentation:
+  - Updated `proof-of-concept/README.md`, `proof-of-concept/BUILD_STEPS.md`, and `proof-of-concept/ISSUES.md`.
+
+### Implementation Deviations from Plan
+
+- Redis property-shape implementation detail changed from overloaded record constructor to static factory helper (`withDefaultPrefixInvalidation(...)`) because Spring Boot 4 `@ConfigurationProperties` record binding failed when an additional constructor was present (`No default constructor found` during context start).
+- Full-suite verification surfaced outdated expectations in `BulkOperationBatchSizeLimitTest` delete cases (expected `204` for missing IDs). Tests were corrected to assert strict `404` semantics introduced by A1.
+
+### Verification Snapshot
+
+Targeted verification executed successfully after implementation:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.web.GlobalExceptionHandlerTest"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisReplicationIntegrationTest"
+./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.AuthorizationCacheInvalidationTest"
+./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.usecase.CheckResourceAccessTest"
+./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCacheStoreTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.authz.CheckResourceAccessTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.domain.tu.TranslationUnitRepositoryIntegrationTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"
+```
+
+Full verification:
+
+```bash
+cd proof-of-concept/backend
+./gradlew test
+```
+
+- First full run found two failing tests in `BulkOperationBatchSizeLimitTest` (delete 199/200 expectations).
+- After updating those tests to strict `404` semantics, full `./gradlew test` completed successfully.
+
+### Known Gaps / Remaining Work
+
+- No unresolved Plan 1 implementation gaps remain.
+- Plan 2 work remains open by design (`docs/journal/2026-02-07_service-owned-resource-role-bindings-plan.md`), including role-binding persistence/proto evolution and retirement of transitional TM `SCOPE_WRITE` compatibility.
+
+### Operational Readiness Notes
+
+- Realtime authz cache key migration is active (`authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`); rollout should still flush legacy `authz:*` keys.
+- Redis prefix invalidation now depends on new `catnib.cache.redis.prefix-invalidation-*` tuning properties; defaults validated in tests and explicit values set in realtime-hub `application.yml`.
+- Error payload hardening changes client-visible 500 runtime message text to a stable generic message; dashboards/alerts should rely on server logs and error code, not prior message text.
+
 ## Plan 1 -> Plan 2 Handoff Contract
 
 1. Shared seams are stable and reusable in Plan 2: `ResourceAction`, `AccessDecision`, `AuthorityBypassPolicy`.
@@ -622,14 +710,12 @@ Residual risk:
 
 ## Documentation Updates
 
-- Update `proof-of-concept/ISSUES.md` statuses for A1/A3/A7 to resolved after verification evidence is captured.
-- Update TM endpoint behavior notes in:
-  - `proof-of-concept/README.md` (delete/update semantics and 403 behavior).
-  - `proof-of-concept/BUILD_STEPS.md` if manual verification sections need new negative-case checks.
-- Update API contract text and OpenAPI annotations where delete behavior wording changes (strict 404 instead of silent ignore), and remove touched controller/API-DTO class Javadocs per project standards.
-- Keep explicit link between plans:
-  - `docs/journal/2026-02-07_service-owned-resource-role-bindings-plan.md`.
-- No `AGENTS.md` update expected unless implementation introduces a new cross-project convention.
+- `proof-of-concept/ISSUES.md` updated: A1/A3/A7 marked resolved with implementation notes.
+- `proof-of-concept/README.md` updated: strict TM path-scoped TU write semantics, 403 behavior, and tenant-wide invalidation note.
+- `proof-of-concept/BUILD_STEPS.md` updated: TM write hardening verification notes.
+- API contract text/OpenAPI annotations updated in touched TM TU controllers/DTOs; stale silent-ignore wording removed.
+- Plan linkage preserved: `docs/journal/2026-02-07_service-owned-resource-role-bindings-plan.md`.
+- `AGENTS.md` updated with new realtime cache invalidation and exception-handling conventions from this implementation.
 
 ## References
 

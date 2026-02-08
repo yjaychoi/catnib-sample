@@ -186,6 +186,10 @@ flowchart TB
 30. **gRPC Health Indicators** — Custom `HealthIndicator` implementations verify gRPC connectivity in SaaS mode using lightweight authorization checks; exposes service health via `/actuator/health` for Kubernetes readiness probes
 31. **WebSocket Connection Leases** — `WebSocketConnectionRegistry` enforces one active session per `(tenantId, userId)` with atomic lease acquire/refresh/release, active-session guards, and server-side duplicate close
 32. **Two-Layer Rate Limiting** — Traefik applies coarse per-IP edge throttling, while services enforce identity-based distributed limits through `DistributedRateLimiter` for REST and WebSocket flows
+33. **Shared Authorization Seams** — `common-infrastructure` defines reusable authorization primitives (`ResourceAction`, `AccessDecision`, `AuthorityBypassPolicy`) so services share one decision vocabulary
+34. **Strict TM-Scoped TU Mutations** — TranslationUnit update/delete require both TM path scoping (`{tmId}`) and app-layer authorization; any missing/out-of-scope ID fails the whole request with 404
+35. **Action-Aware Authz Cache Keys** — Realtime authorization cache keys include action (`authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`) to support precise prefix invalidation
+36. **Sanitized Runtime Error Responses** — REST runtime 500 responses always use a generic message; app-layer `AccessDeniedException` maps to stable `403` + `AUTH_FORBIDDEN`
 
 ---
 
@@ -205,6 +209,11 @@ proof-of-concept/
 │   │   │   ├── SaasCondition.java                   # @Conditional for saas profile
 │   │   │   ├── TenantIds.java                       # Well-known tenant UUID constants
 │   │   │   ├── UserIds.java                         # Well-known user UUID constants
+│   │   │   ├── Authorities.java                     # Canonical SCOPE_* authority constants
+│   │   │   ├── authz/
+│   │   │   │   ├── ResourceAction.java              # Shared authz action vocabulary
+│   │   │   │   ├── AccessDecision.java              # Shared allow/deny decision shape
+│   │   │   │   └── AuthorityBypassPolicy.java       # Global bypass rules (admin/system)
 │   │   │   ├── cache/
 │   │   │   │   ├── CacheStore.java                  # Cache interface (single/bulk/loader/strong ops)
 │   │   │   │   ├── exception/
@@ -216,7 +225,7 @@ proof-of-concept/
 │   │   │   │   │   └── CacheWriteOptions.java       # TTL, cacheNulls options
 │   │   │   │   └── redis/
 │   │   │   │       ├── RedisCacheStore.java         # @Conditional(SaasCondition.class)
-│   │   │   │       └── RedisCacheProperties.java    # defaultTtl, strongWrite* config
+│   │   │   │       └── RedisCacheProperties.java    # defaultTtl, strongWrite*, prefix-invalidation* config
 │   │   │   ├── config/
 │   │   │   │   └── CommonInfrastructureAutoConfiguration.java  # Manual ObjectMapper bean
 │   │   │   ├── event/
@@ -432,7 +441,7 @@ proof-of-concept/
 │   │   │   │       └── TranslationUnitDataInitializer.java
 │   │   │   └── usecase/
 │   │   │       ├── authz/
-│   │   │       │   └── CheckResourceAccess.java         # Authorization logic with @TenantId filtering
+│   │   │       │   └── CheckResourceAccess.java         # gRPC read checks + app-layer TM write authorization
 │   │   │       ├── tm/
 │   │   │       │   ├── CreateTranslationMemory.java
 │   │   │       │   ├── GetTranslationMemory.java
@@ -497,7 +506,7 @@ proof-of-concept/
 │   │   │   │   ├── RealtimeMessage.java               # Sealed interface for WS messages
 │   │   │   │   └── TranslationUnitCreatedMessage.java # Sealed subtype
 │   │   │   └── usecase/
-│   │   │       ├── CheckResourceAccess.java           # Cached authorization checks with active invalidation
+│   │   │       ├── CheckResourceAccess.java           # Cached authz checks (action-aware keys + prefix invalidation)
 │   │   │       └── AuthzResult.java                   # Authorization result (ALLOWED/DENIED/ERROR)
 │   │   └── src/main/resources/
 │   │       └── application.yml                        # Port 8082, authz cache TTL, rate limit + lease + origin settings
@@ -793,6 +802,11 @@ message ResourcePermissionsChangedEvent {
 
 **Cache Invalidation Events**: When permissions change (TM deletion, access revocation), services publish `ResourcePermissionsChangedEvent` to trigger immediate cache invalidation in realtime-hub, ensuring authorization decisions stay fresh.
 
+Authorization cache key conventions in realtime-hub:
+- Key format: `authz:{tenantId}:{resourceType}:{resourceId}:{action}:{userId}`
+- `affected_user_ids = []` means invalidate all users/actions for that tenant/resource tuple
+- Specific-user invalidation clears all `ResourceAction` variants for that user/resource tuple
+
 #### Offset-Based Pagination
 
 The `PageOf` record provides position-aware pagination for virtualized tables:
@@ -831,6 +845,16 @@ Generated from all other exceptions (e.g., `StorageException`, `CacheException`)
 {
   "code": "INTERNAL_ERROR",
   "message": "An unexpected error occurred",
+  "timestamp": "2024-12-12T10:00:00Z"
+}
+```
+
+**Authorization Denied (403)**:
+App-layer authorization failures throw `AccessDeniedException`, mapped to a stable forbidden error payload.
+```json
+{
+  "code": "AUTH_FORBIDDEN",
+  "message": "Forbidden",
   "timestamp": "2024-12-12T10:00:00Z"
 }
 ```
@@ -1290,6 +1314,7 @@ public record CacheWriteOptions(
 - Accesses native Lettuce `RedisCommands` for operations not exposed by Spring Cache
 - JSON serialization via Jackson `ObjectMapper`
 - Strong-consistency via `WAIT` command (configurable replicas/timeout)
+- Prefix invalidation via SCAN + batched UNLINK with configurable safety cap
 - Conditional on both `SaasCondition` and `LettuceConnectionFactory` bean presence
 
 ```java
@@ -1303,6 +1328,7 @@ public record CacheWriteOptions(
 - Uses Caffeine's native `Cache<String, Object>` directly
 - Parses Spring's `spring.cache.caffeine.spec` format
 - Strong-consistency methods delegate to regular methods (in-process cache is inherently consistent)
+- Supports `invalidateByPrefix(...)` via in-memory key-prefix filtering
 - Simple loop-based bulk operations (no network overhead)
 
 **Configuration**
@@ -1321,7 +1347,15 @@ catnib:
       default-ttl: PT1H
       strong-write-min-replicas: 1
       strong-write-timeout: PT5S
+      prefix-invalidation-scan-count: 500
+      prefix-invalidation-unlink-batch-size: 250
+      prefix-invalidation-max-keys: 100000
 ```
+
+Prefix invalidation tuning controls `CacheStore.invalidateByPrefix(...)` behavior in Redis:
+- `prefix-invalidation-scan-count`: SCAN `COUNT` hint per iteration
+- `prefix-invalidation-unlink-batch-size`: batch size for `UNLINK`
+- `prefix-invalidation-max-keys`: safety cap for one invalidation operation (prevents unbounded scans)
 
 Desktop mode (`application.yml`):
 ```yaml
@@ -1592,6 +1626,8 @@ public void execute(UUID tmId) {
 - **Desktop mode**: Events delivered in-process to `realtime-hub` subscribers via async executor
 
 **Cache Invalidation**: When permissions change (TM deletion, access revocation), services publish `ResourcePermissionsChangedEvent`. Realtime-hub subscribers immediately invalidate affected authorization cache entries instead of waiting for TTL expiry.
+- Empty `affected_user_ids` means tenant-wide invalidation for the affected resource
+- Cache key namespace is action-aware (`authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`)
 
 #### gRPC Client Configuration
 
@@ -1951,7 +1987,10 @@ When a client sends a STOMP `SUBSCRIBE` frame to `/topic/tm/{tmId}`:
    - **DENIED**: STOMP ERROR frame sent with "Access denied: \{reason\}"
    - **ERROR**: STOMP ERROR frame sent with "Service temporarily unavailable. Please try again later."
 8. **Caching**: Only ALLOWED and DENIED results are cached (default TTL: 5 minutes). ERROR results are NOT cached to allow retry on transient failures.
+   - Key format: `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`
 9. **Active Invalidation**: When permissions change (TM deleted, access revoked), tm-service publishes `ResourcePermissionsChangedEvent` → realtime-hub invalidates affected cache entries immediately
+   - Empty `affected_user_ids`: tenant-wide prefix invalidation for that resource
+   - Non-empty `affected_user_ids`: per-user invalidation across all `ResourceAction` variants
 
 **Why gRPC for authz?** Domain services own authorization logic. Hub only orchestrates.
 
@@ -2813,11 +2852,17 @@ curl http://localhost:8085/api/projects
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `POST` | `/api/translation-memories/{tmId}/translation-units` | Create multiple TUs (bulk) |
-| `PATCH` | `/api/translation-memories/{tmId}/translation-units` | Update multiple TUs (bulk) |
-| `DELETE` | `/api/translation-memories/{tmId}/translation-units` | Delete multiple TUs (bulk) |
+| `PATCH` | `/api/translation-memories/{tmId}/translation-units` | Update multiple TUs (bulk, strict TM path scope) |
+| `DELETE` | `/api/translation-memories/{tmId}/translation-units` | Delete multiple TUs (bulk, strict TM path scope) |
 | `POST` | `/api/translation-memories/{tmId}/translation-units/single` | Create one TU |
-| `PATCH` | `/api/translation-memories/{tmId}/translation-units/{tuId}` | Update one TU |
-| `DELETE` | `/api/translation-memories/{tmId}/translation-units/{tuId}` | Delete one TU |
+| `PATCH` | `/api/translation-memories/{tmId}/translation-units/{tuId}` | Update one TU (strict TM path scope) |
+| `DELETE` | `/api/translation-memories/{tmId}/translation-units/{tuId}` | Delete one TU (strict TM path scope) |
+
+**Write-path semantics:**
+- Update/delete reject with `404` if any requested TU ID is missing or belongs to a different TM than `{tmId}`
+- Write authorization failures return `403` with `AUTH_FORBIDDEN`
+- Transitional write compatibility currently allows non-owner users with `write` or `admin` scope
+- For bulk endpoints, `400` is only for request validation errors (for example `>200` IDs/units); valid-but-missing IDs resolve to strict `404`
 
 ### Realtime Hub WebSocket Endpoints
 
@@ -2836,6 +2881,8 @@ curl http://localhost:8085/api/projects
 - All subscriptions are authorized via gRPC call to the owning service (e.g., tm-service for TMs)
 - Results cached for 5 minutes (configurable via `catnib.authz.cache-ttl-seconds`)
 - **Active cache invalidation**: When permissions change (TM deleted, access revoked), `ResourcePermissionsChangedEvent` is published to immediately invalidate affected cache entries
+- Empty `affected_user_ids` now invalidates cached decisions for **all users/actions** under the affected tenant/resource
+- Realtime authz cache key format is action-aware: `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`
 - **Unknown topic patterns are rejected** for security - only registered topic types are allowed
 - **Active-session guard**: Only the lease-owning session for `(tenantId, userId)` may subscribe
 - **Duplicate handling**: duplicate CONNECT attempts are rejected and server-closes the new session
@@ -2943,6 +2990,11 @@ message AccessResponse {
   string reason = 2;
 }
 ```
+
+> [!NOTE]
+> The gRPC authorization contract is intentionally actionless in this phase.
+> Action-specific semantics are carried in service-local authorization seams (`ResourceAction`) and
+> realtime cache keys for forward compatibility with role-binding architecture work.
 
 ```protobuf
 // tm_events.proto

@@ -484,6 +484,12 @@ curl http://localhost:8085/v3/api-docs
 # → {"openapi":"3.0.1",...}
 ```
 
+**TranslationUnit write hardening checks:**
+
+- Update/delete APIs are strict: if any TU ID is missing or outside path `{tmId}`, response is `404`.
+- Non-owner read-only users receive `403` (`AUTH_FORBIDDEN`) on update/delete.
+- Transitional compatibility: non-owner users with `write` or `admin` scope are allowed.
+
 **SaaS Mode - Via Traefik Gateway:**
 
 ```bash

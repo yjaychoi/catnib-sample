@@ -117,6 +117,33 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
   }
 
   @Test
+  @DisplayName("should scope ID lookup to path translation memory")
+  void shouldScopeIdLookupToTranslationMemory() {
+    TranslationMemory otherTm =
+        tmRepository.save(new TranslationMemory("Other TM", "en", Set.of("es")));
+    TranslationUnit inScope =
+        repository.save(
+            new TranslationUnit(
+                testTm, "en", "Scoped", Set.of(new TranslationUnitVariant("es", "Dentro"))));
+    TranslationUnit outOfScope =
+        repository.save(
+            new TranslationUnit(
+                otherTm, "en", "Out", Set.of(new TranslationUnitVariant("es", "Fuera"))));
+
+    List<TranslationUnit> results =
+        repository.findAllByTmIdAndIdIn(
+            testTm.getId(), Set.of(inScope.getId(), outOfScope.getId()));
+
+    assertThat(results).extracting(TranslationUnit::getId).containsExactly(inScope.getId());
+  }
+
+  @Test
+  @DisplayName("should return empty result for scoped lookup with empty ID set")
+  void shouldReturnEmptyForScopedLookupWithNoIds() {
+    assertThat(repository.findAllByTmIdAndIdIn(testTm.getId(), Set.of())).isEmpty();
+  }
+
+  @Test
   @DisplayName("should paginate with listByTm")
   void shouldPaginateWithListByTm() {
     ListTranslationUnitsQuery query =

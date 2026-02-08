@@ -2,6 +2,7 @@ package com.catnib.poc.realtime.event;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -73,5 +74,32 @@ class AuthorizationCacheInvalidationTest {
     // Then
     verify(checkResourceAccess).invalidateAuthzCache(tenantId, userId1, resourceType, resourceId);
     verify(checkResourceAccess).invalidateAuthzCache(tenantId, userId2, resourceType, resourceId);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void shouldInvalidateCacheForEntireTenantWhenAffectedUserListEmpty() {
+    String tenantId = "tenant-1";
+    String resourceType = "TM";
+    String resourceId = "tm-1";
+
+    ResourcePermissionsChangedEvent event =
+        ResourcePermissionsChangedEvent.newBuilder()
+            .setTenantId(tenantId)
+            .setResourceType(resourceType)
+            .setResourceId(resourceId)
+            .setReason("TM deleted")
+            .build();
+
+    ArgumentCaptor<Consumer<ResourcePermissionsChangedEvent>> captor =
+        ArgumentCaptor.forClass(Consumer.class);
+    verify(eventBus).subscribe(eq(ResourcePermissionsChangedEvent.class), captor.capture());
+
+    Consumer<ResourcePermissionsChangedEvent> handler = captor.getValue();
+    handler.accept(event);
+
+    verify(checkResourceAccess)
+        .invalidateAuthzCacheForTenantResource(tenantId, resourceType, resourceId);
+    verify(checkResourceAccess, never()).invalidateAuthzCache(any(), any(), any(), any());
   }
 }

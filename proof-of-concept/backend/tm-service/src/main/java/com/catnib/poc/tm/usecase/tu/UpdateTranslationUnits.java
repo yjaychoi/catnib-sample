@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.usecase.tu;
 
+import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -11,7 +12,9 @@ import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.VariantInput;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.dto.tu.UpdateTranslationUnitsCommand;
 import com.catnib.poc.tm.dto.tu.UpdateTranslationUnitsCommand.TranslationUnitUpdate;
+import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -33,11 +36,15 @@ public class UpdateTranslationUnits {
 
   private final TranslationMemoryRepository tmRepository;
   private final TranslationUnitRepository tuRepository;
+  private final CheckResourceAccess checkResourceAccess;
 
   public UpdateTranslationUnits(
-      TranslationMemoryRepository tmRepository, TranslationUnitRepository tuRepository) {
+      TranslationMemoryRepository tmRepository,
+      TranslationUnitRepository tuRepository,
+      CheckResourceAccess checkResourceAccess) {
     this.tmRepository = tmRepository;
     this.tuRepository = tuRepository;
+    this.checkResourceAccess = checkResourceAccess;
   }
 
   /**
@@ -54,6 +61,7 @@ public class UpdateTranslationUnits {
         tmRepository
             .findById(tmId)
             .orElseThrow(() -> new ResourceNotFoundException("TranslationMemory", tmId));
+    checkResourceAccess.requireTranslationMemoryWriteAccess(tm, ResourceAction.WRITE);
 
     Set<String> tmTargets =
         tm.getTargetLangs().stream()
@@ -63,15 +71,15 @@ public class UpdateTranslationUnits {
     // Fetch all TUs to update
     Set<UUID> ids =
         command.units().stream().map(TranslationUnitUpdate::id).collect(Collectors.toSet());
-    List<TranslationUnit> existingTus = tuRepository.findAllById(ids);
+    List<TranslationUnit> existingTus = tuRepository.findAllByTmIdAndIdIn(tmId, ids);
     Map<UUID, TranslationUnit> tuMap =
         existingTus.stream().collect(Collectors.toMap(TranslationUnit::getId, Function.identity()));
 
     // Validate all requested TUs exist
-    for (UUID id : ids) {
-      if (!tuMap.containsKey(id)) {
-        throw new ResourceNotFoundException("TranslationUnit", id);
-      }
+    Set<UUID> missingIds = new HashSet<>(ids);
+    missingIds.removeAll(tuMap.keySet());
+    if (!missingIds.isEmpty()) {
+      throw new ResourceNotFoundException("TranslationUnit", missingIds.iterator().next());
     }
 
     List<TranslationUnit> updated = new ArrayList<>();

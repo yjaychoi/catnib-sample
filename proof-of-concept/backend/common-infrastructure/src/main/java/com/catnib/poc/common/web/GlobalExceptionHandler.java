@@ -3,10 +3,14 @@ package com.catnib.poc.common.web;
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
+import com.catnib.poc.common.security.AuthErrorCodes;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -18,6 +22,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
  */
 @ControllerAdvice
 public class GlobalExceptionHandler {
+
+  private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+  private static final String GENERIC_INTERNAL_ERROR_MESSAGE = "An unexpected error occurred";
 
   /** Handles validation errors from @Valid annotated request bodies. */
   @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -41,11 +48,16 @@ public class GlobalExceptionHandler {
   /** Handles generic runtime exceptions. */
   @ExceptionHandler(RuntimeException.class)
   public ResponseEntity<ErrorResponse> handleRuntimeException(RuntimeException ex) {
-    ErrorResponse response =
-        ErrorResponse.of(
-            "INTERNAL_ERROR",
-            ex.getMessage() != null ? ex.getMessage() : "An unexpected error occurred");
+    ErrorResponse response = ErrorResponse.of("INTERNAL_ERROR", GENERIC_INTERNAL_ERROR_MESSAGE);
+    log.error("Unhandled runtime exception", ex);
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+  }
+
+  /** Handles access denied errors thrown from application-layer authorization checks. */
+  @ExceptionHandler(AccessDeniedException.class)
+  public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
+    ErrorResponse response = ErrorResponse.of(AuthErrorCodes.AUTH_FORBIDDEN, "Forbidden");
+    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
   }
 
   /** Handles IllegalArgumentException as bad request. */

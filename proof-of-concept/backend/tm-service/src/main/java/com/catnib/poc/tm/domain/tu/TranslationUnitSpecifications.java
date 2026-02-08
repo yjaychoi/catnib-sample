@@ -1,5 +1,7 @@
 package com.catnib.poc.tm.domain.tu;
 
+import java.util.Collection;
+import java.util.UUID;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
@@ -15,4 +17,19 @@ import org.springframework.data.jpa.domain.Specification;
 public final class TranslationUnitSpecifications {
 
   private TranslationUnitSpecifications() {}
+
+  /** Returns entities where {@code tmId} exactly matches the given translation memory id. */
+  public static Specification<TranslationUnit> tmIdEquals(UUID tmId) {
+    return (root, query, cb) -> cb.equal(root.get("tmId"), tmId);
+  }
+
+  /** Returns entities where {@code id} is contained in the given set of IDs. */
+  public static Specification<TranslationUnit> idIn(Collection<UUID> ids) {
+    return (root, query, cb) -> root.get("id").in(ids);
+  }
+
+  /** Returns entities scoped to the given TM and restricted to the provided IDs. */
+  public static Specification<TranslationUnit> tmIdAndIdIn(UUID tmId, Collection<UUID> ids) {
+    return Specification.allOf(tmIdEquals(tmId), idIn(ids));
+  }
 }

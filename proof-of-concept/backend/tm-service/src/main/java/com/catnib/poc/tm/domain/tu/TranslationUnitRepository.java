@@ -5,6 +5,8 @@ import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -46,4 +48,18 @@ public interface TranslationUnitRepository
    * @return match indices and filtered total count
    */
   MatchedIndices matchIndicesByTm(UUID tmId, SearchMatchIndicesQuery query);
+
+  /**
+   * Finds translation units by ID, scoped to a specific translation memory.
+   *
+   * @param tmId translation memory ID
+   * @param ids translation unit IDs
+   * @return matching translation units that belong to the given translation memory
+   */
+  default List<TranslationUnit> findAllByTmIdAndIdIn(UUID tmId, Collection<UUID> ids) {
+    if (ids.isEmpty()) {
+      return List.of();
+    }
+    return findAll(TranslationUnitSpecifications.tmIdAndIdIn(tmId, ids));
+  }
 }

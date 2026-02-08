@@ -22,6 +22,12 @@ public final class Authorities {
   /** Default user authority for authenticated users in tests/desktop mode. */
   public static final String SCOPE_READ = "SCOPE_read";
 
+  /** Write authority for transitional write-path compatibility in service authorization rules. */
+  public static final String SCOPE_WRITE = "SCOPE_write";
+
+  /** Admin authority for privileged authorization bypass across resources. */
+  public static final String SCOPE_ADMIN = "SCOPE_admin";
+
   private Authorities() {
     // Utility class
   }

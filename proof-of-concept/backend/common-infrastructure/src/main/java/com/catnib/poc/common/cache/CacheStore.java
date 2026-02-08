@@ -92,6 +92,13 @@ public interface CacheStore<V> {
    */
   void invalidateAll(Collection<String> keys);
 
+  /**
+   * Invalidate all cached entries whose keys start with the given prefix.
+   *
+   * @param keyPrefix key prefix to match
+   */
+  void invalidateByPrefix(String keyPrefix);
+
   // === Loader Operations (stampede protection) ===
 
   /**

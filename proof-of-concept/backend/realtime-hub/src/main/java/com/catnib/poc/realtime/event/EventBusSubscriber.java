@@ -78,11 +78,8 @@ public class EventBusSubscriber {
         event.getTenantId());
 
     if (event.getAffectedUserIdsList().isEmpty()) {
-      // Invalidate for all users in the tenant
-      log.warn(
-          "Received invalidation for ALL users of {}/{}. Full cache invalidation not yet implemented; entries will expire naturally.",
-          event.getResourceType(),
-          event.getResourceId());
+      checkResourceAccess.invalidateAuthzCacheForTenantResource(
+          event.getTenantId(), event.getResourceType(), event.getResourceId());
     } else {
       // Invalidate specific users
       for (String userId : event.getAffectedUserIdsList()) {

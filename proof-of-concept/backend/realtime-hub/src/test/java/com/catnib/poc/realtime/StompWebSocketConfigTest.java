@@ -35,7 +35,7 @@ class StompWebSocketConfigTest {
     DistributedRateLimiter rateLimiter = mock(DistributedRateLimiter.class);
     AuthorizationChannelInterceptor interceptor =
         new AuthorizationChannelInterceptor(
-            mockUseCase, connectionRegistry, sessionRegistry, rateLimiter);
+            mockUseCase, connectionRegistry, sessionRegistry, rateLimiter, null);
     assertThat(interceptor).isNotNull();
   }
 

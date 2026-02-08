@@ -17,11 +17,6 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
-/**
- * REST controller for deleting a single translation unit.
- *
- * <p>Delegates to the bulk deletion use case internally.
- */
 @TranslationUnitRestController
 public class DeleteTranslationUnitController {
 
@@ -34,12 +29,21 @@ public class DeleteTranslationUnitController {
   @Operation(
       operationId = "deleteTranslationUnit",
       summary = "Delete a single translation unit",
-      description = "Deletes one translation unit. Internally delegates to the bulk API.")
+      description =
+          "Deletes one translation unit. Internally delegates to the bulk API with strict path-scope checks.")
   @ApiResponses({
     @ApiResponse(responseCode = "204", description = "Translation unit deleted successfully"),
     @ApiResponse(
         responseCode = "404",
-        description = "Translation memory not found",
+        description =
+            "Translation memory not found, or the translation unit does not exist under the path translation memory",
+        content =
+            @Content(
+                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "Forbidden",
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,

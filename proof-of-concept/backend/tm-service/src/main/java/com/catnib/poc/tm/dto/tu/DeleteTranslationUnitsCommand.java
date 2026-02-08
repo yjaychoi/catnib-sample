@@ -6,14 +6,13 @@ import jakarta.validation.constraints.NotEmpty;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Command for deleting multiple translation units in a single transaction.
- *
- * <p>All specified IDs are deleted. Missing IDs are silently ignored.
- */
-@Schema(description = "Command to delete multiple translation units")
+@Schema(
+    description =
+        "Command to delete multiple translation units. All IDs must exist under the path translation memory; otherwise the request fails with 404.")
 public record DeleteTranslationUnitsCommand(
-    @Schema(description = "IDs of translation units to delete")
+    @Schema(
+            description =
+                "IDs of translation units to delete. Every ID must belong to the path translation memory.")
         @NotEmpty(message = "At least one ID is required")
         @MaxCollectionSize(200)
         Set<UUID> ids) {}

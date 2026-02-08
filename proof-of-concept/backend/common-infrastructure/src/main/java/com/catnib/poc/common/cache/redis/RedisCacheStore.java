@@ -8,13 +8,18 @@ import com.catnib.poc.common.cache.model.CacheWriteOptions;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.lettuce.core.KeyScanCursor;
 import io.lettuce.core.KeyValue;
 import io.lettuce.core.RedisClient;
+import io.lettuce.core.ScanArgs;
+import io.lettuce.core.ScanCursor;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -22,6 +27,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -52,6 +59,8 @@ import org.springframework.stereotype.Service;
     matchIfMissing = true)
 @EnableConfigurationProperties(RedisCacheProperties.class)
 public class RedisCacheStore implements CacheStore<Object>, DisposableBean {
+
+  private static final Logger log = LoggerFactory.getLogger(RedisCacheStore.class);
 
   private final ObjectMapper objectMapper;
   private final RedisCacheProperties properties;
@@ -150,6 +159,48 @@ public class RedisCacheStore implements CacheStore<Object>, DisposableBean {
       return;
     }
     sync().unlink(keys.toArray(String[]::new));
+  }
+
+  @Override
+  public void invalidateByPrefix(String keyPrefix) {
+    if (keyPrefix.isEmpty()) {
+      return;
+    }
+
+    RedisCommands<String, String> commands = sync();
+    ScanCursor cursor = ScanCursor.INITIAL;
+    int deletedKeyCount = 0;
+    int scanCount = properties.prefixInvalidationScanCount();
+    int batchSize = properties.prefixInvalidationUnlinkBatchSize();
+    int maxKeys = properties.prefixInvalidationMaxKeys();
+    List<String> unlinkBatch = new ArrayList<>(batchSize);
+
+    do {
+      KeyScanCursor<String> scan =
+          commands.scan(cursor, ScanArgs.Builder.matches(keyPrefix + "*").limit(scanCount));
+      cursor = scan;
+
+      for (String key : scan.getKeys()) {
+        unlinkBatch.add(key);
+        deletedKeyCount++;
+
+        if (unlinkBatch.size() >= batchSize) {
+          unlinkBatch(commands, unlinkBatch);
+        }
+
+        if (deletedKeyCount >= maxKeys) {
+          unlinkBatch(commands, unlinkBatch);
+          log.warn(
+              "Prefix invalidation reached safety cap: prefix={} deletedKeys={} maxKeys={}",
+              keyPrefix,
+              deletedKeyCount,
+              maxKeys);
+          return;
+        }
+      }
+    } while (!cursor.isFinished());
+
+    unlinkBatch(commands, unlinkBatch);
   }
 
   @Override
@@ -303,5 +354,13 @@ public class RedisCacheStore implements CacheStore<Object>, DisposableBean {
     if (connection != null && connection.isOpen()) {
       connection.close();
     }
+  }
+
+  private void unlinkBatch(RedisCommands<String, String> commands, List<String> unlinkBatch) {
+    if (unlinkBatch.isEmpty()) {
+      return;
+    }
+    commands.unlink(unlinkBatch.toArray(String[]::new));
+    unlinkBatch.clear();
   }
 }

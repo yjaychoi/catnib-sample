@@ -18,11 +18,6 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 
-/**
- * REST controller for bulk update of translation units.
- *
- * <p>Supports partial updates: null fields are ignored.
- */
 @TranslationUnitRestController
 public class UpdateTranslationUnitsController {
 
@@ -36,7 +31,7 @@ public class UpdateTranslationUnitsController {
       operationId = "updateTranslationUnits",
       summary = "Update translation units",
       description =
-          "Updates multiple translation units in a single transaction. Null fields are ignored.")
+          "Updates multiple translation units in a single transaction. Null fields are ignored. All requested IDs must belong to the path translation memory.")
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Translation units updated successfully"),
     @ApiResponse(
@@ -48,7 +43,15 @@ public class UpdateTranslationUnitsController {
                 schema = @Schema(implementation = ErrorResponse.class))),
     @ApiResponse(
         responseCode = "404",
-        description = "Translation memory or unit not found",
+        description =
+            "Translation memory not found, or at least one translation unit ID does not exist under the path translation memory",
+        content =
+            @Content(
+                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "Forbidden",
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,

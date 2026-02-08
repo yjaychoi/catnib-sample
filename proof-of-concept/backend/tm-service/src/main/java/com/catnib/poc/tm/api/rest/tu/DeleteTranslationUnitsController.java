@@ -18,11 +18,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
-/**
- * REST controller for bulk deletion of translation units.
- *
- * <p>Missing IDs are silently ignored.
- */
 @TranslationUnitRestController
 public class DeleteTranslationUnitsController {
 
@@ -35,12 +30,21 @@ public class DeleteTranslationUnitsController {
   @Operation(
       operationId = "deleteTranslationUnits",
       summary = "Delete translation units",
-      description = "Deletes multiple translation units in a single transaction.")
+      description =
+          "Deletes multiple translation units in a single transaction. All requested IDs must exist under the path translation memory.")
   @ApiResponses({
     @ApiResponse(responseCode = "204", description = "Translation units deleted successfully"),
     @ApiResponse(
         responseCode = "404",
-        description = "Translation memory not found",
+        description =
+            "Translation memory not found, or at least one translation unit ID does not exist under the path translation memory",
+        content =
+            @Content(
+                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "Forbidden",
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,

@@ -12,7 +12,7 @@ This plan implements the target architecture: keep tenant isolation (RLS) separa
 
 `can(user, action, resource_type, resource_id, tenant_id)`
 
-The plan is verified against current code and addresses the concrete constraints already present: a TM-only authorization gRPC topology, actionless proto contract, strict RLS test enforcement for tenant-owned tables, desktop/system identity quirks, and realtime cache invalidation semantics. It assumes Plan 1 (`A1/A3/A7`) has landed first and uses the seams introduced there. Plan 2 execution must not begin until Plan 1 is at least `Implemented (Verified)` and the shared seam classes are present in `common-infrastructure`.
+The plan is verified against current code and addresses the concrete constraints already present: a TM-only authorization gRPC topology, actionless proto contract, strict RLS test enforcement for tenant-owned tables, desktop/system identity quirks, and realtime cache invalidation semantics. It assumes Plan 1 (`A1/A3/A7`) has landed first and uses the seams introduced there. Plan 2 execution must not begin until Plan 1 is at least `Implemented (Verified)` and the shared seam classes are present in `common-infrastructure`. This prerequisite was satisfied on 2026-02-08.
 
 This revision also makes the Plan 1 -> Plan 2 handoff explicit for TM writes: Plan 2 must evolve the Plan 1 single TM authorization service seam (`CheckResourceAccess`) and TM TU write use cases (`UpdateTranslationUnits`, `DeleteTranslationUnits`) into the shared engine path so only one authorization model remains.
 It also constrains compatibility behavior to avoid over-granting: Plan 1's TM write/delete transitional allowance for `SCOPE_WRITE` must remain TM-path-scoped during migration, must not become a global `WRITE => DELETE` bypass across resource types, and is removed by Plan 2 completion.
@@ -73,7 +73,7 @@ Out of scope:
 - Realtime currently routes all authz checks through TM client; there is no editor authz server/client path.
 - Realtime topic parsing supports TM and DOCUMENT destinations; PROJECT topics are not yet parsed.
 - TM authz currently denies DOCUMENT authorization as not implemented.
-- `common-infrastructure` does not yet contain `com.catnib.poc.common.authz` primitives in the current branch state (Plan 1 seam prerequisite remains a hard gate).
+- `common-infrastructure` now contains Plan 1 shared seams under `com.catnib.poc.common.authz` (`ResourceAction`, `AccessDecision`, `AuthorityBypassPolicy`); Plan 2 should extend these seams instead of introducing parallel primitives.
 - `GrpcServerNames` and `InProcessServerNameProvider` currently support only TM server naming in desktop mode.
 - Traefik local-dev exposes a single gRPC entrypoint (`:50052`) with routing by method path. TM and editor authz would share the same fully-qualified method path (`/catnib.authz.v1.AuthorizationService/CanAccessResource`), so path-based split is not viable without either separate entrypoints/ports or distinct proto service names.
 - Permission-change publishing exists for TM delete; role-binding mutation events are not yet implemented.

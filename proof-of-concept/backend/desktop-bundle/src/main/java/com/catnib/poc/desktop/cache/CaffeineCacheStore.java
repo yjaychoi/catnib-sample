@@ -191,6 +191,18 @@ public class CaffeineCacheStore implements CacheStore<Object> {
   }
 
   @Override
+  public void invalidateByPrefix(String keyPrefix) {
+    if (keyPrefix.isEmpty()) {
+      return;
+    }
+    var keysToInvalidate =
+        cache.asMap().keySet().stream().filter(key -> key.startsWith(keyPrefix)).toList();
+    if (!keysToInvalidate.isEmpty()) {
+      cache.invalidateAll(keysToInvalidate);
+    }
+  }
+
+  @Override
   public Object get(String key, Function<String, Object> loader, CacheWriteOptions options) {
     // Check cache first
     Object value = cache.getIfPresent(key);

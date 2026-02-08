@@ -78,7 +78,9 @@ class RedisCacheStoreIntegrationTest {
   void setUp() {
     // Create store with test properties
     // Using 0 replicas since standalone Redis has no replicas
-    var properties = new RedisCacheProperties(Duration.ofHours(1), 0, Duration.ofSeconds(5));
+    var properties =
+        RedisCacheProperties.withDefaultPrefixInvalidation(
+            Duration.ofHours(1), 0, Duration.ofSeconds(5));
     store = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
     // Clear any existing keys
@@ -128,6 +130,9 @@ class RedisCacheStoreIntegrationTest {
                 default-ttl: 45m
                 strong-write-min-replicas: 3
                 strong-write-timeout: 7s
+                prefix-invalidation-scan-count: 700
+                prefix-invalidation-unlink-batch-size: 300
+                prefix-invalidation-max-keys: 200000
           """);
 
       contextRunner
@@ -155,6 +160,9 @@ class RedisCacheStoreIntegrationTest {
                 assertThat(props.defaultTtl()).isEqualTo(Duration.ofMinutes(45));
                 assertThat(props.strongWriteMinReplicas()).isEqualTo(3);
                 assertThat(props.strongWriteTimeout()).isEqualTo(Duration.ofSeconds(7));
+                assertThat(props.prefixInvalidationScanCount()).isEqualTo(700);
+                assertThat(props.prefixInvalidationUnlinkBatchSize()).isEqualTo(300);
+                assertThat(props.prefixInvalidationMaxKeys()).isEqualTo(200000);
               });
     }
   }
@@ -167,7 +175,9 @@ class RedisCacheStoreIntegrationTest {
     @DisplayName("put() uses defaultTtl from properties when no TTL specified in options")
     void put_usesDefaultTtlFromProperties() {
       // Create store with specific default TTL
-      var properties = new RedisCacheProperties(Duration.ofMinutes(30), 0, Duration.ofSeconds(5));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofMinutes(30), 0, Duration.ofSeconds(5));
       var storeWithCustomTtl = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
       storeWithCustomTtl.put("ttl-test", "value", CacheWriteOptions.DEFAULT);
@@ -181,7 +191,9 @@ class RedisCacheStoreIntegrationTest {
     @DisplayName("putAll() uses defaultTtl from properties when no TTL specified in options")
     void putAll_usesDefaultTtlFromProperties() {
       // Create store with 45 minute TTL
-      var properties = new RedisCacheProperties(Duration.ofMinutes(45), 0, Duration.ofSeconds(5));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofMinutes(45), 0, Duration.ofSeconds(5));
       var storeWithCustomTtl = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
       storeWithCustomTtl.putAll(Map.of("k1", "v1", "k2", "v2"), CacheWriteOptions.DEFAULT);
@@ -195,7 +207,9 @@ class RedisCacheStoreIntegrationTest {
     @DisplayName("CacheWriteOptions.ttl overrides defaultTtl from properties")
     void put_overridesDefaultTtl_withOptionsttl() {
       // Create store with 1 hour default TTL
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 0, Duration.ofSeconds(5));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 0, Duration.ofSeconds(5));
       var storeWithDefaultTtl = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
       // Override with 10 second TTL
@@ -215,7 +229,9 @@ class RedisCacheStoreIntegrationTest {
     @DisplayName("putStrong() succeeds when strongWriteMinReplicas=0 (standalone Redis)")
     void putStrong_succeeds_whenNoReplicasRequired() {
       // Create store requiring 0 replicas
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 0, Duration.ofSeconds(5));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 0, Duration.ofSeconds(5));
       var storeNoReplicas = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
       // Should not throw
@@ -228,7 +244,9 @@ class RedisCacheStoreIntegrationTest {
     @DisplayName("putStrong() throws CacheReplicationException when replicas not reached")
     void putStrong_throws_whenReplicasNotReached() {
       // Create store requiring 1 replica (impossible with standalone Redis)
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 1, Duration.ofMillis(100));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 1, Duration.ofMillis(100));
       var storeWithReplicas = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
       assertThatThrownBy(
@@ -241,7 +259,9 @@ class RedisCacheStoreIntegrationTest {
     @Test
     @DisplayName("putAllStrong() throws when replicas not reached for batch write")
     void putAllStrong_throws_whenReplicasNotReached() {
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 2, Duration.ofMillis(100));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 2, Duration.ofMillis(100));
       var storeWith2Replicas = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
       assertThatThrownBy(
@@ -261,7 +281,9 @@ class RedisCacheStoreIntegrationTest {
     @DisplayName("putStrong() uses configured timeout for WAIT command")
     void putStrong_usesConfiguredTimeout() {
       // Create store with very short timeout (should fail fast)
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 1, Duration.ofMillis(50));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 1, Duration.ofMillis(50));
       var storeShortTimeout = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
       long startTime = System.currentTimeMillis();
@@ -278,7 +300,9 @@ class RedisCacheStoreIntegrationTest {
     @DisplayName("putStrong() with longer timeout waits longer before failing")
     void putStrong_waitsLongerWithLongerTimeout() {
       // Create store with 200ms timeout
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 1, Duration.ofMillis(200));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 1, Duration.ofMillis(200));
       var storeLongerTimeout = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
       long startTime = System.currentTimeMillis();
@@ -342,6 +366,19 @@ class RedisCacheStoreIntegrationTest {
     assertThat(store.getIfPresent("a")).isEmpty();
     assertThat(store.getIfPresent("b")).contains("2");
     assertThat(store.getIfPresent("c")).isEmpty();
+  }
+
+  @Test
+  void invalidateByPrefix_removesOnlyMatchingKeys() {
+    store.put("authz:tenant-a:tm-1:READ:user-a", true, CacheWriteOptions.DEFAULT);
+    store.put("authz:tenant-a:tm-1:WRITE:user-a", true, CacheWriteOptions.DEFAULT);
+    store.put("authz:tenant-a:tm-2:READ:user-a", true, CacheWriteOptions.DEFAULT);
+
+    store.invalidateByPrefix("authz:tenant-a:tm-1:");
+
+    assertThat(store.getIfPresent("authz:tenant-a:tm-1:READ:user-a")).isEmpty();
+    assertThat(store.getIfPresent("authz:tenant-a:tm-1:WRITE:user-a")).isEmpty();
+    assertThat(store.getIfPresent("authz:tenant-a:tm-2:READ:user-a")).contains(true);
   }
 
   @Test
@@ -418,7 +455,9 @@ class RedisCacheStoreIntegrationTest {
     @DisplayName("destroy() closes Redis connection")
     void destroy_closesConnection() throws Exception {
       // Create a dedicated store instance
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 0, Duration.ofSeconds(5));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 0, Duration.ofSeconds(5));
       var testStore = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
       // Verify store works before destroy
@@ -546,7 +585,9 @@ class RedisCacheStoreIntegrationTest {
     @Test
     @DisplayName("get() with loader prevents duplicate loads for same key")
     void get_withLoader_preventsDuplicateLoads() throws InterruptedException {
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 0, Duration.ofSeconds(5));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 0, Duration.ofSeconds(5));
       var testStore = new RedisCacheStore(connectionFactory, objectMapper, properties);
 
       java.util.concurrent.atomic.AtomicInteger loaderCallCount =

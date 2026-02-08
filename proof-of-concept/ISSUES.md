@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-02-07
+**Last Updated:** 2026-02-08
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -9,11 +9,11 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 3 | 🔴 |
-| Medium Priority | 26 | 🟠 |
+| High Priority | 1 | 🔴 |
+| Medium Priority | 25 | 🟠 |
 | Minor (Nitpicks) | 14 | 🟢 |
-| **Total Open** | **43** | — |
-| Resolved / Closed | 26 | ✅ |
+| **Total Open** | **40** | — |
+| Resolved / Closed | 29 | ✅ |
 | Total Tracked | 69 | — |
 
 ---
@@ -26,7 +26,7 @@ Ignored for now (per request): `A13`, `A14`, `A16`, `A17`, `A37`, `A40`, `A41`.
 
 ### P1. Authorization + API Safety Hardening
 
-Issues: `A1`, `A3`, `A7`
+Issues: _(resolved on 2026-02-08)_ `A1`, `A3`, `A7`
 
 ### P2. gRPC Transport + Executor Hardening
 
@@ -70,7 +70,7 @@ Issues: `A15`, `A38`
 
 ---
 
-## 🔴 High-Priority Issues
+## 🔴 High-Priority Issues (2 Resolved, 1 Open)
 
 ### A1. **TM Write Endpoints Lack Full Resource Scoping + App-Layer Authorization Checks**
 
@@ -80,6 +80,8 @@ Issues: `A15`, `A38`
 `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/DeleteTranslationUnits.java`,
 `tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/UpdateTranslationUnitController.java`,
 `tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/DeleteTranslationUnitController.java`
+
+**Status:** ✅ Resolved (2026-02-08)
 
 **Issue:** Bulk update loads translation units via `findAllById(ids)` and bulk delete uses
 `deleteAllById(ids)` after only verifying that the path `{tmId}` exists. Neither operation enforces
@@ -97,14 +99,11 @@ on tenant isolation, not explicit write authorization decisions at the use-case 
 - Write operations can succeed for users who should be read-only within a tenant if no explicit
   app-layer authorization rule is applied in the use case.
 
-**Fix:**
-1. Add TM-scoped repository operations (e.g. `findAllByTmIdAndIdIn`, `deleteByTmIdAndIdIn`).
-2. Fail with 404 when any requested TU ID is missing or belongs to a different TM than `{tmId}`.
-3. Add explicit app-layer write authorization checks in relevant use cases and throw
-   `AccessDeniedException` when denied.
-4. Add integration tests for:
-   - cross-TM ID attempts on bulk and single update/delete endpoints
-   - denied writes returning 403 with `AUTH_FORBIDDEN`
+**Resolution (2026-02-08):**
+1. Added TM-scoped repository operation (`findAllByTmIdAndIdIn`) and reusable specs.
+2. Enforced strict 404 completeness checks in `UpdateTranslationUnits` and `DeleteTranslationUnits` when IDs are missing or outside the path TM.
+3. Added explicit app-layer write authorization via TM `CheckResourceAccess` using shared `AccessDecision` and action-aware checks.
+4. Added controller integration coverage for cross-TM IDs (bulk + single), strict missing-ID delete behavior, 403 deny paths, and write/admin compatibility.
 
 ---
 
@@ -133,6 +132,8 @@ with no TLS/mTLS toggle.
 
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
 
+**Status:** ✅ Resolved (2026-02-08)
+
 **Issue:** When `ResourcePermissionsChangedEvent.affected_user_ids` is empty (contract meaning
 "all users in tenant"), the handler logs a warning and does not invalidate any cache entries.
 
@@ -140,12 +141,11 @@ with no TLS/mTLS toggle.
 - Revoked/deleted resource access can remain effectively allowed for up to cache TTL.
 - Security behavior depends on passive expiration instead of event-driven invalidation.
 
-**Fix:**
-1. Implement tenant-wide invalidation path (`invalidateAuthzCacheForTenantResource(...)`) in
-   `CheckResourceAccess`.
-2. Add cache key namespace/versioning or key-prefix invalidation support in `CacheStore` for
-   scalable invalidation.
-3. Add integration tests for empty `affected_user_ids` event semantics.
+**Resolution (2026-02-08):**
+1. Implemented `invalidateAuthzCacheForTenantResource(...)` in realtime `CheckResourceAccess`.
+2. Added prefix invalidation capability to `CacheStore` with concrete Redis (`SCAN` + batched `UNLINK`) and Caffeine implementations.
+3. Switched realtime authz cache to action-aware key format and prefixable tenant-resource layout.
+4. Added tests for empty `affected_user_ids` tenant-wide invalidation semantics.
 
 ---
 
@@ -223,16 +223,18 @@ In shared-database multi-schema deployments, extension placement can become sear
 
 **Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
 
+**Status:** ✅ Resolved (2026-02-08)
+
 **Issue:** Generic runtime handler returns `ex.getMessage()` in `INTERNAL_ERROR` responses.
 
 **Impact:**
 - Internal error details can leak through public API responses.
 - Response stability depends on internal exception wording.
 
-**Fix:**
-1. Return a stable generic 500 message to clients.
-2. Log detailed exception context server-side only.
-3. Add explicit exception mappings for expected runtime failure classes.
+**Resolution (2026-02-08):**
+1. `GlobalExceptionHandler` now returns a stable generic message for catch-all runtime 500 responses.
+2. Runtime exception details are logged server-side only.
+3. Added explicit `AccessDeniedException` mapping to 403 with `AUTH_FORBIDDEN`.
 
 ---
 

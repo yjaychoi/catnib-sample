@@ -187,7 +187,7 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
   // DELETE tests
 
   @Test
-  void bulkDelete_with199Ids_succeeds() {
+  void bulkDelete_with199Ids_passesValidationThenReturnsNotFoundForMissingIds() {
     // Given - delete payload with 199 IDs
     Map<String, Object> deletePayload = createBulkDeletePayload(199);
     HttpEntity<Map<String, Object>> request =
@@ -203,12 +203,12 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
             Void.class,
             tmId);
 
-    // Then
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    // Then - 404 because IDs don't exist, but this means validation passed (not 400)
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
   }
 
   @Test
-  void bulkDelete_with200Ids_succeeds() {
+  void bulkDelete_with200Ids_passesValidationThenReturnsNotFoundForMissingIds() {
     // Given - delete payload with 200 IDs
     Map<String, Object> deletePayload = createBulkDeletePayload(200);
     HttpEntity<Map<String, Object>> request =
@@ -224,8 +224,8 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
             Void.class,
             tmId);
 
-    // Then
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    // Then - 404 because IDs don't exist, but this means validation passed (not 400)
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
   }
 
   @Test

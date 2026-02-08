@@ -204,7 +204,9 @@ class RedisReplicationIntegrationTest {
         pauseReplication();
 
         // Write to master WITHOUT WAIT
-        var properties = new RedisCacheProperties(Duration.ofHours(1), 0, Duration.ofSeconds(5));
+        var properties =
+            RedisCacheProperties.withDefaultPrefixInvalidation(
+                Duration.ofHours(1), 0, Duration.ofSeconds(5));
         var store = new RedisCacheStore(masterConnectionFactory, objectMapper, properties);
         store.put("stale-test-key", "new-value", CacheWriteOptions.DEFAULT);
 
@@ -233,7 +235,9 @@ class RedisReplicationIntegrationTest {
         pauseReplication();
 
         // Create store requiring 1 replica with short timeout
-        var properties = new RedisCacheProperties(Duration.ofHours(1), 1, Duration.ofMillis(200));
+        var properties =
+            RedisCacheProperties.withDefaultPrefixInvalidation(
+                Duration.ofHours(1), 1, Duration.ofMillis(200));
         var store = new RedisCacheStore(masterConnectionFactory, objectMapper, properties);
 
         // putStrong() should FAIL because replica is unavailable
@@ -277,7 +281,9 @@ class RedisReplicationIntegrationTest {
     @DisplayName("putStrong() with WAIT ensures data is immediately available on replica")
     void putStrong_withWait_dataAvailableOnReplica() {
       // Create store requiring 1 replica
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 1, Duration.ofSeconds(5));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 1, Duration.ofSeconds(5));
       var storeWithReplica = new RedisCacheStore(masterConnectionFactory, objectMapper, properties);
 
       // Write with strong consistency
@@ -295,7 +301,9 @@ class RedisReplicationIntegrationTest {
     @Test
     @DisplayName("putAllStrong() with WAIT ensures all data is replicated")
     void putAllStrong_withWait_allDataAvailableOnReplica() {
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 1, Duration.ofSeconds(5));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 1, Duration.ofSeconds(5));
       var storeWithReplica = new RedisCacheStore(masterConnectionFactory, objectMapper, properties);
 
       // Bulk write with strong consistency
@@ -320,7 +328,9 @@ class RedisReplicationIntegrationTest {
     @DisplayName("put() without WAIT - data on master but may lag on replica")
     void put_withoutWait_dataOnMasterImmediately() {
       // Create store with 0 required replicas (no WAIT)
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 0, Duration.ofSeconds(5));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 0, Duration.ofSeconds(5));
       var testStore = new RedisCacheStore(masterConnectionFactory, objectMapper, properties);
 
       // Write without strong consistency
@@ -343,7 +353,8 @@ class RedisReplicationIntegrationTest {
         "Regular put() vs putStrong() - both write data but putStrong() guarantees replication")
     void put_vs_putStrong_bothWriteData() {
       var propertiesWithReplica =
-          new RedisCacheProperties(Duration.ofHours(1), 1, Duration.ofSeconds(5));
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 1, Duration.ofSeconds(5));
       var storeWithReplica =
           new RedisCacheStore(masterConnectionFactory, objectMapper, propertiesWithReplica);
 
@@ -376,7 +387,9 @@ class RedisReplicationIntegrationTest {
     @DisplayName("putStrong() fails when required replicas not available")
     void putStrong_failsWhenReplicasNotAvailable() {
       // Require 5 replicas (we only have 1)
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 5, Duration.ofMillis(100));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 5, Duration.ofMillis(100));
       var storeRequiring5Replicas =
           new RedisCacheStore(masterConnectionFactory, objectMapper, properties);
 
@@ -395,7 +408,9 @@ class RedisReplicationIntegrationTest {
     @DisplayName("putStrong() succeeds when exactly required replicas available")
     void putStrong_succeedsWhenExactlyRequiredReplicasAvailable() {
       // Require exactly 1 replica (we have 1)
-      var properties = new RedisCacheProperties(Duration.ofHours(1), 1, Duration.ofSeconds(5));
+      var properties =
+          RedisCacheProperties.withDefaultPrefixInvalidation(
+              Duration.ofHours(1), 1, Duration.ofSeconds(5));
       var storeRequiring1Replica =
           new RedisCacheStore(masterConnectionFactory, objectMapper, properties);
 
