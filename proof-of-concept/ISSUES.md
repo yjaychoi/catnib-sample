@@ -11,9 +11,9 @@
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
 | Medium Priority | 23 | 🟠 |
-| Minor (Nitpicks) | 14 | 🟢 |
-| **Total Open** | **38** | — |
-| Resolved / Closed | 31 | ✅ |
+| Minor (Nitpicks) | 13 | 🟢 |
+| **Total Open** | **37** | — |
+| Resolved / Closed | 32 | ✅ |
 | Total Tracked | 69 | — |
 
 ---
@@ -54,7 +54,7 @@ Issues: `A21`, `A23`
 
 ### P8. Desktop Storage + Startup Resilience
 
-Issues: `A27`, `A30`, `A31`, `A35`, `A36`, `A42`
+Issues: `A27`, `A30`, `A35`, `A36`, `A42`
 
 ### P9. Maintainability + Operational Guardrails
 
@@ -840,6 +840,8 @@ operations with reduced diagnostic fidelity.
 
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
 
+**Status:** ✅ Resolved (2026-02-09)
+
 **Issue:** Constructor log prints `authzCacheTtlSeconds` before `@Value` property binding, so
 startup log can report default `300s` even when configured differently.
 
@@ -847,12 +849,9 @@ startup log can report default `300s` even when configured differently.
 injected via field-level `@Value`. In Spring lifecycle, field injection occurs after construction,
 so the constructor log can only observe the default field initializer value.
 
-**Impact:**
-- Operational logs can mislead debugging/tuning of authorization cache behavior.
-
-**Fix:**
-1. Inject TTL via constructor/config properties instead of field `@Value`.
-2. Log effective TTL after binding is guaranteed.
+**Resolution (2026-02-09):**
+1. TTL binding moved to constructor parameter injection (`@Value` on constructor argument).
+2. Startup log now reflects the effective configured TTL value.
 
 ---
 

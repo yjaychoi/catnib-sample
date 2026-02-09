@@ -116,11 +116,13 @@ The simplest setup for local development with a single JVM.
 1. **Start the desktop bundle:**
    - Press `F5` → Select **`PoC: Backend Desktop Bundle`**
    - Wait for "Started DesktopBundleApplication" in console
-   - Look for: `In-process gRPC server started with name: tm-service`
+   - Look for both authz server logs:
+     - `In-process gRPC server started with name: tm-service-<uuid>`
+     - `Editor in-process gRPC server started with name: editor-service-<uuid>`
    - WebSocket endpoint available at `ws://localhost:8085/ws`
 
 2. **Start the frontend:**
-   - Run task: `PoC: Vite (web-client)` (`Cmd+Shift+P` → "Tasks: Run Task")
+   - Run task: `PoC: Vite (desktop-renderer)` (`Cmd+Shift+P` → "Tasks: Run Task")
    - Or manually:
      ```bash
      cd proof-of-concept/frontend/web-client
@@ -141,7 +143,7 @@ The simplest setup for local development with a single JVM.
 ```
 Browser SUBSCRIBE → AuthorizationChannelInterceptor → CheckResourceAccess (realtime-hub)
   → TmGrpcClient → [in-process/network] → AuthorizationGrpcHandler (tm-service)
-  → CheckResourceAccess (tm-service) → tmRepository.existsById()
+  → CheckResourceAccess (tm-service) → tmRepository.findById() + roleBindingStore.find() + ResourceAuthorizer.decide()
 ```
 
 Set breakpoints at:
@@ -247,11 +249,11 @@ Browser SUBSCRIBE /topic/project/123 → Traefik:8888 → Realtime Hub:8082 → 
 
 **Authorization Cache Invalidation:**
 
-1. Set breakpoints in `EventBusSubscriber.handlePermissionsChanged()` and `CheckResourceAccess.invalidateAuthzCache()`
+1. Set breakpoints in `EventBusSubscriber.handlePermissionsChangedWithContext()` and `CheckResourceAccess.invalidateAuthzCache()`
 2. Delete a TranslationMemory via REST API: `DELETE /api/translation-memories/{tmId}`
 3. Observe event flow:
    - `DeleteTranslationMemory.execute()` publishes `ResourcePermissionsChangedEvent` to EventBus
-   - `EventBusSubscriber.handlePermissionsChanged()` receives the event
+   - `EventBusSubscriber.handlePermissionsChangedWithContext()` receives the event
    - For each affected user, calls `CheckResourceAccess.invalidateAuthzCache()` to clear cache entries
    - Cache entry removed immediately (no need to wait for 5-minute TTL)
 4. Verify: Next WebSocket subscription for deleted TM fails with "Access denied" instead of cached ALLOW
@@ -314,7 +316,7 @@ Browser SUBSCRIBE /topic/project/123 → Traefik:8888 → Realtime Hub:8082 → 
 
 **Cache Store (Desktop - Caffeine):**
 1. Set breakpoints in `CaffeineCacheStore.put()`, `getIfPresent()`, or `get()`
-2. Note: Caffeine uses global TTL from `spring.cache.caffeine.spec`, not per-entry
+2. Note: Caffeine supports per-entry TTL via `CacheWriteOptions.ttl()` (with global spec as fallback)
 3. Strong-consistency methods delegate directly to regular methods (in-JVM cache is inherently consistent)
 
 **Blob Store (SaaS - S3/LocalStack):**
@@ -344,7 +346,7 @@ Browser SUBSCRIBE /topic/project/123 → Traefik:8888 → Realtime Hub:8082 → 
 > **Note:** The Realtime Hub enforces a strict limit of 1 connection per user. If you open a second connection with the same user ID (e.g. in a second tab), the new connection will be rejected with a STOMP ERROR frame.
 
 **Security Context Resolution:**
-1. Set breakpoints in `SecurityTenantResolver.extractTenantId()` and `SecurityAuditorAware.extractUserId()`
+1. Set breakpoints in `SecurityTenantResolver.resolveCurrentTenantIdentifier()` and `SecurityAuditorAware.getCurrentAuditor()`
 2. Make any REST request or create an entity
 3. Step through:
    - SaaS: JWT claims extraction from `JwtAuthenticationToken`
@@ -545,7 +547,7 @@ You can run and debug specific tests directly from VS Code.
 | **Realtime** | `WebSocketJwtAuthenticationTest` | Unit | Tests JWT validation in WebSocket handshake |
 | **Desktop** | `RealtimeEventFlowIntegrationTest` | Integration | **Critical:** Verifies end-to-end in-process gRPC + realtime fan-out flow |
 | **Desktop** | `CaffeineCacheStoreTest` | Unit | Tests Caffeine cache with YAML config binding and all cache operations |
-| **Desktop** | `InMemoryEventBusTest` | Unit | Tests synchronous event pub/sub |
+| **Desktop** | `InMemoryEventBusTest` | Unit | Tests asynchronous event pub/sub behavior |
 | **Desktop** | `FileSystemBlobStoreTest` | Unit | Tests local filesystem blob storage extending `BlobStoreContractTest` |
 | **Desktop** | `SqliteJpaAuditTest` | Integration | Verifies JPA auditing fields (`createdAt`, `updatedAt`) with SQLite |
 | **Desktop** | `SqliteMultiTenancyTest` | Integration | Verifies Hibernate `@TenantId` filtering with SQLite |
@@ -621,7 +623,9 @@ kill -9 <PID>
 
 **In Desktop mode:**
 - gRPC uses in-process transport (no network ports)
-- Check logs for "In-process gRPC server started with name: tm-service-<uuid>"
+- Check logs for both authz servers:
+  - "In-process gRPC server started with name: tm-service-<uuid>"
+  - "Editor in-process gRPC server started with name: editor-service-<uuid>"
 - Ensure `desktop` profile is active (components use `@Conditional(DesktopCondition.class)`)
 - Verify `InProcessGrpcServerRunner` and `InProcessServerNameProvider` are loaded
 
@@ -693,8 +697,10 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
 ### Quick Local Development (Desktop)
 ```
 1. F5 → PoC: Backend Desktop Bundle
-2. Wait for "In-process gRPC server started with name: tm-service"
-3. Task → PoC: Vite (web-client)
+2. Wait for both in-process authz server logs:
+   - "In-process gRPC server started with name: tm-service-<uuid>"
+   - "Editor in-process gRPC server started with name: editor-service-<uuid>"
+3. Task → PoC: Vite (desktop-renderer)
 4. Browser → http://localhost:5173
 ```
 
@@ -715,6 +721,7 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
 ```
 1. Task → PoC: Start Infrastructure
 2. F5 → PoC: TM Service (SaaS)    # Start first (gRPC server)
-3. F5 → PoC: Editor Service (SaaS) # Start second (gRPC client)
-4. Task → PoC: Vite (web-client)   # Generates clients, starts Vite
+3. F5 → PoC: Realtime Hub (SaaS)    # Start second (WebSocket + dual authz clients)
+4. F5 → PoC: Editor Service (SaaS)  # Start third (REST + editor authz server)
+5. Task → PoC: Vite (web-client)    # Generates clients, starts Vite
 ```

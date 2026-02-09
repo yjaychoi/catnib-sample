@@ -84,13 +84,14 @@ flowchart TB
 
   subgraph SaaS["SaaS Mode (separate JVMs)"]
     Traefik["Traefik<br>:8888 HTTP/WS<br>:50052 TM gRPC<br>:50053 Editor gRPC"]
-    Editor["Editor Service<br>Port 8083<br>REST API"]
-    TM["TM Service<br>Port 8081<br>gRPC :50051"]
+    Editor["Editor Service<br>Port 8083<br>REST API + gRPC :50054"]
+    TM["TM Service<br>Port 8081<br>REST API + gRPC :50051"]
     Hub["Realtime Hub<br>Port 8082<br>WebSocket/STOMP"]
     Traefik --> Editor
     Traefik --> Hub
     Editor -- gRPC --> Traefik
     Hub -- gRPC --> Traefik
+    Traefik -- gRPC --> Editor
     Traefik -- gRPC --> TM
   end
 
@@ -122,9 +123,9 @@ flowchart TB
 
   subgraph Desktop["Desktop Mode (single JVM)"]
     DesktopBundle["Desktop Bundle<br>Port 8085"]
-    EditorComp["Editor Service components<br>- In-process gRPC client"]
-    TMComp["TM Service components<br>- In-process gRPC server"]
-    HubComp["Realtime Hub components<br>- WebSocket/STOMP endpoint<br>- In-process gRPC client"]
+    EditorComp["Editor Service components<br>- In-process TM gRPC client<br>- In-process PROJECT authz gRPC server"]
+    TMComp["TM Service components<br>- In-process TRANSLATION_MEMORY authz gRPC server"]
+    HubComp["Realtime Hub components<br>- WebSocket/STOMP endpoint<br>- In-process TM + PROJECT authz gRPC clients"]
     MemBus["InMemoryEventBus<br>(async pub/sub)"]
     Caffeine["CaffeineCacheStore"]
     FileStore["FileSystemBlobStore"]
@@ -355,19 +356,25 @@ proof-of-concept/
 │   │       ├── application.yml                          # SaaS config (default)
 │   │       └── db/migration/
 │   │           ├── postgresql/editor/
+│   │           │   ├── V0__rls_baseline.sql
 │   │           │   ├── V1__create_projects.sql
 │   │           │   ├── V2__enable_pg_trgm.sql
 │   │           │   ├── V3__add_created_by_user_id.sql
 │   │           │   ├── V4__add_update_fields.sql
 │   │           │   ├── V5__add_tenant_id.sql
 │   │           │   ├── V6__add_version_to_projects.sql
-│   │           │   └── V7__enable_omni_regex.sql
+│   │           │   ├── V7__enable_omni_regex.sql
+│   │           │   ├── V8__rls_helper_function.sql
+│   │           │   ├── V9__rls_enable_projects.sql
+│   │           │   ├── V10__create_resource_role_bindings.sql
+│   │           │   └── V11__rls_enable_resource_role_bindings.sql
 │   │           └── sqlite/editor/
 │   │               ├── V1__create_projects.sql
 │   │               ├── V2__add_created_by_user_id.sql
 │   │               ├── V3__add_update_fields.sql
 │   │               ├── V4__add_tenant_id.sql
-│   │               └── V5__add_version_to_projects.sql
+│   │               ├── V5__add_version_to_projects.sql
+│   │               └── V6__create_resource_role_bindings.sql
 │   │   ├── src/test/java/com/catnib/poc/editor/
 │   │   │   ├── AbstractEditorPostgresTest.java           # Singleton container base class
 │   │   │   ├── EditorServiceJdbcFirstRlsHttpTest.java     # JdbcTemplate-before-JPA RLS guard
@@ -378,11 +385,13 @@ proof-of-concept/
 │   │   │   ├── PostgresJpaAuditTest.java                 # Audit fields verification
 │   │   │   ├── PostgresMultiTenancyTest.java             # Tenant isolation tests
 │   │   │   ├── PostgresOptimisticLockingTest.java        # @Version locking tests
-│   │   │   ├── SaasGrpcIntegrationTest.java              # Network gRPC with mock server
-│   │   │   ├── infrastructure/grpc/
-│   │   │   │   └── TmGrpcClientTest.java                 # Unit test for gRPC client
-│   │   │   └── usecase/relaygreeting/
-│   │   │       └── RelayGreetingTest.java                # Unit test for relay pattern
+│   │   │   ├── JwtMissingClaimsHttpTest.java             # Missing-claims auth validation
+│   │   │   ├── SecurityAuditorAwareRuntimeTest.java      # Auditor fail-closed runtime checks
+│   │   │   ├── SecurityTenantResolverRuntimeTest.java    # Tenant resolver runtime checks
+│   │   │   ├── SeedersSystemUserTest.java                # Seeder context contract checks
+│   │   │   └── infrastructure/
+│   │   │       ├── grpc/GrpcPropertiesTest.java          # gRPC properties binding tests
+│   │   │       └── health/TmGrpcHealthIndicatorTest.java # TM gRPC health indicator tests
 │   │
 │   ├── tm-service/                   # Translation memory service
 │   │   ├── src/main/java/com/catnib/poc/tm/
@@ -430,8 +439,7 @@ proof-of-concept/
 │   │   │   │       ├── CreateTranslationUnitsCommand.java
 │   │   │   │       ├── UpdateTranslationUnitsCommand.java
 │   │   │   │       ├── DeleteTranslationUnitsCommand.java
-│   │   │   │       ├── TranslationUnitSummary.java
-│   │   │   │       └── TranslationUnitVariantSummary.java
+│   │   │   │       └── TranslationUnitSummary.java       # Includes embedded TranslationUnitVariant set
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── grpc/
 │   │   │   │   │   ├── GrpcServerRunner.java            # @Conditional(SaasCondition.class)
@@ -463,6 +471,7 @@ proof-of-concept/
 │   │       ├── application.yml
 │   │       └── db/migration/
 │   │           ├── postgresql/tm/
+│   │           │   ├── V0__rls_baseline.sql
 │   │           │   ├── V1__create_translation_memories.sql
 │   │           │   ├── V2__create_translation_units.sql
 │   │           │   ├── V3__enable_pg_trgm.sql
@@ -471,7 +480,14 @@ proof-of-concept/
 │   │           │   ├── V6__add_update_fields.sql
 │   │           │   ├── V7__add_tenant_id.sql
 │   │           │   ├── V8__add_version_to_tm_and_tu.sql
-│   │           │   └── V9__enable_omni_regex.sql
+│   │           │   ├── V9__enable_omni_regex.sql
+│   │           │   ├── V10__rls_helper_function.sql
+│   │           │   ├── V11__rls_enable_translation_memories.sql
+│   │           │   ├── V12__rls_enable_translation_units.sql
+│   │           │   ├── V13__rls_enable_translation_memory_target_langs.sql
+│   │           │   ├── V14__rls_enable_translation_unit_variants.sql
+│   │           │   ├── V15__create_resource_role_bindings.sql
+│   │           │   └── V16__rls_enable_resource_role_bindings.sql
 │   │           └── sqlite/tm/
 │   │               ├── V1__create_translation_memories.sql
 │   │               ├── V2__create_translation_units.sql
@@ -480,7 +496,8 @@ proof-of-concept/
 │   │               ├── V5__add_created_by_user_id.sql
 │   │               ├── V6__add_update_fields.sql
 │   │               ├── V7__add_tenant_id.sql
-│   │               └── V8__add_version_to_tm_and_tu.sql
+│   │               ├── V8__add_version_to_tm_and_tu.sql
+│   │               └── V9__create_resource_role_bindings.sql
 │   │
 │   ├── realtime-hub/                 # WebSocket realtime service
 │   │   ├── src/main/java/com/catnib/poc/realtime/
@@ -503,9 +520,11 @@ proof-of-concept/
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── WebSocketConnectionRegistry.java   # lease orchestration (tenant+user)
 │   │   │   ├── infrastructure/grpc/
-│   │   │   │   └── TmGrpcClient.java                  # gRPC client for authz checks
+│   │   │   │   ├── TmGrpcClient.java                  # gRPC client for TM authz checks
+│   │   │   │   └── EditorGrpcClient.java              # gRPC client for PROJECT authz checks
 │   │   │   ├── infrastructure/health/
-│   │   │   │   └── TmGrpcHealthIndicator.java         # Health check for gRPC connectivity
+│   │   │   │   ├── TmGrpcHealthIndicator.java         # Health check for TM gRPC connectivity
+│   │   │   │   └── EditorGrpcHealthIndicator.java     # Health check for editor gRPC connectivity
 │   │   │   ├── event/
 │   │   │   │   ├── EventBusSubscriber.java            # Kafka/InMemory -> WebSocket bridge + cache invalidation
 │   │   │   │   └── WebSocketSessionEventListener.java # owner-checked lease release on disconnect
@@ -673,7 +692,7 @@ Centralizing via `common-infrastructure` eliminates duplicate declarations in `e
 |--------|---------|
 | `common-infrastructure` | Shared utilities, JPA config, security, event bus, cache, distributed rate limiting, storage, exceptions |
 | `contracts` | gRPC proto definitions (authz, events) + generated Java stubs |
-| `editor-service` | Project management REST API |
+| `editor-service` | Project management REST API + PROJECT authz gRPC server |
 | `tm-service` | Translation memory storage, gRPC authorization service, event publishing |
 | `realtime-hub` | WebSocket/STOMP endpoint, EventBus -> client fan-out, gRPC authz client, atomic connection lease enforcement |
 | `desktop-bundle` | Aggregator for single-JVM desktop deployment (includes all three services) |
@@ -1405,7 +1424,8 @@ Every transactional entity (`Project`, `TranslationMemory`, `TranslationUnit`) e
 The `SecurityAuditorAware` bean (`com.catnib.poc.common.jpa.SecurityAuditorAware`) extracts the current user from `SecurityContextHolder`:
 - In **SaaS mode**: Reads `user_id` claim from JWT
 - In **Desktop mode**: Returns `UserIds.DEFAULT_USER` from `DesktopAuthentication`
-- During **schema validation/data seeding**: Returns `UserIds.DEFAULT_USER` (no auth context exists yet)
+- Without authenticated context: fails closed with `IllegalStateException`
+- For seed/background flows: set explicit context via `PrincipalContext.withSystemUserForTenant(...)`
 
 **JPA Auditing Configuration**
 
@@ -1781,7 +1801,7 @@ To add a new internal gRPC service:
 | 2. Client class | Profile-aware channel + interceptor + deadline + graceful shutdown | [`TmGrpcClient.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java), [`EditorGrpcClient.java`](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java) |
 | 3. gRPC handler | Map proto -> DTO -> use case -> proto | [`AuthorizationGrpcHandler.java`](backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java), [`AuthorizationGrpcHandler.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java) |
 | 4. Server runners | Add both SaaS (network) and desktop (in-process) runners | [`GrpcServerRunner.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/GrpcServerRunner.java), [`InProcessGrpcServerRunner.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/InProcessGrpcServerRunner.java) |
-| 5. Request validation | Add request/context validation interceptor for authz-style APIs | [`AuthorizationRequestValidationInterceptor.java`](backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java) |
+| 5. Request validation | Add request/context validation interceptor for authz-style APIs | [`AuthorizationRequestValidationInterceptor.java`](backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java), [`AuthorizationRequestValidationInterceptor.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java) |
 | 6. In-process naming | Add stable name constant + provider accessor | [`GrpcServerNames.java`](backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java), [`InProcessServerNameProvider.java`](backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/InProcessServerNameProvider.java) |
 
 #### ArchUnit Guardrails
@@ -2171,7 +2191,11 @@ The `EventBusSubscriber` bridges EventBus (protobuf) to WebSocket (sealed types)
 @PostConstruct
 public void subscribeToEvents() {
     eventBus.subscribe(TranslationUnitCreatedEvent.class, this::handleTuCreated);
-    eventBus.subscribe(ResourcePermissionsChangedEvent.class, this::handlePermissionsChanged);
+    eventBus.subscribe(
+        ResourcePermissionsChangedEvent.class,
+        tenantAwareHandler.wrapWithSystemUser(
+            this::handlePermissionsChangedWithContext,
+            ResourcePermissionsChangedEvent::getTenantId));
 }
 
 private void handleTuCreated(TranslationUnitCreatedEvent event) {
@@ -2184,7 +2208,7 @@ private void handleTuCreated(TranslationUnitCreatedEvent event) {
     messagingTemplate.convertAndSend(topic, message);
 }
 
-private void handlePermissionsChanged(ResourcePermissionsChangedEvent event) {
+private void handlePermissionsChangedWithContext(ResourcePermissionsChangedEvent event) {
     // Invalidate authorization cache entries for affected users
     if (event.getAffectedUserIdsList().isEmpty()) {
         checkResourceAccess.invalidateAuthzCacheForTenantResource(
@@ -2860,7 +2884,7 @@ docker compose -f proof-of-concept/docker-compose.yml down
 
 | Service | Image | Port(s) | Credentials |
 |---------|-------|---------|-------------|
-| PostgreSQL | `postgres:18.1` | 5432 | `catnib` / `secret` |
+| PostgreSQL | custom build (`Dockerfile.postgres`, base `postgres:18.1`) | 5432 | bootstrap `app_owner` / `owner_password`, runtime `app_user` / `user_password` |
 | Kafka | `apache/kafka:4.1.1` | 29092 | — |
 | LocalStack | `localstack/localstack:4.6` | 4566 | — |
 | Redis | `redis:8.4.0` | 6379 | — |
@@ -2884,13 +2908,14 @@ docker compose -f proof-of-concept/docker-compose.yml down
 
 ```
 JDBC URL: jdbc:postgresql://localhost:5432/catnib_poc
-Username: catnib
-Password: secret
+Username: app_user
+Password: user_password
 ```
 
 Each service uses a separate schema:
 - Editor: `catnib_editor`
 - TM: `catnib_tm`
+- Flyway migrations use `app_owner` / `owner_password`
 
 ---
 
@@ -3155,10 +3180,10 @@ message ResourcePermissionsChangedEvent {
 
 | Service | OpenAPI Spec | Swagger UI |
 |---------|--------------|------------|
-| Editor (SaaS) | http://localhost:8083/v3/api-docs | http://localhost:8083/swagger-ui.html |
-| TM (SaaS) | http://localhost:8081/v3/api-docs | http://localhost:8081/swagger-ui.html |
-| Realtime Hub (SaaS) | http://localhost:8082/v3/api-docs | http://localhost:8082/swagger-ui.html |
-| Desktop Bundle | http://localhost:8085/v3/api-docs | http://localhost:8085/swagger-ui.html |
+| Editor (SaaS) | http://localhost:8083/v3/api-docs | http://localhost:8083/swagger-ui/index.html |
+| TM (SaaS) | http://localhost:8081/v3/api-docs | http://localhost:8081/swagger-ui/index.html |
+| Realtime Hub (SaaS) | http://localhost:8082/v3/api-docs | http://localhost:8082/swagger-ui/index.html |
+| Desktop Bundle | http://localhost:8085/v3/api-docs | http://localhost:8085/swagger-ui/index.html |
 
 > [!NOTE]
 > **Frontend clients should fetch specs through Traefik** - The Orval configuration fetches OpenAPI specs through the Traefik gateway to avoid CORS issues and ensure consistency with production routing.
@@ -3249,7 +3274,7 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 
 ```bash
 ./gradlew :common-infrastructure:test  # EventBus, GlobalExceptionHandler, Bcp47LanguageCodeValidator
-./gradlew :editor-service:test          # gRPC client, Relay Pattern, JPA audit, multi-tenancy, optimistic locking
+./gradlew :editor-service:test          # OpenAPI, RLS, auth claims, JPA audit, multi-tenancy, optimistic locking, gRPC health
 ./gradlew :tm-service:test              # gRPC service, repositories, search modes
 ./gradlew :desktop-bundle:test          # Architecture tests, null-safety, SQLite repositories
 ```
@@ -3260,10 +3285,9 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 # Kafka integration test (uses Testcontainers)
 ./gradlew :common-infrastructure:test --tests "KafkaEventBusIntegrationTest"
 
-# gRPC integration tests (use io.grpc:grpc-testing for InProcessServer)
-./gradlew :editor-service:test --tests "SaasGrpcIntegrationTest"
+# gRPC and realtime authorization-path integration tests
 ./gradlew :tm-service:test --tests "GrpcInterceptorIntegrationTest"
-./gradlew :desktop-bundle:test --tests "DesktopGrpcIntegrationTest"
+./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"
 
 # PostgreSQL JPA audit, multi-tenancy, optimistic locking tests (editor-service)
 ./gradlew :editor-service:test --tests "PostgresJpaAuditTest"
@@ -3463,7 +3487,9 @@ Start order:
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 ```
 
-**Desktop mode:** Check logs for `In-process gRPC server started with name: tm-service-<uuid>`
+**Desktop mode:** Check logs for both in-process authz servers:
+- `In-process gRPC server started with name: tm-service-<uuid>`
+- `Editor in-process gRPC server started with name: editor-service-<uuid>`
 
 #### "WebSocket connection refused"
 

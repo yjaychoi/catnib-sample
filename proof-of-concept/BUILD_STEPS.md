@@ -22,8 +22,8 @@ proof-of-concept/backend/
 ├── settings.gradle           # Module declarations
 ├── common-infrastructure/    # Shared library (EventBus, validation, pagination, exceptions)
 ├── contracts/                # gRPC proto definitions and generated stubs
-├── editor-service/           # Editor service (projects, gRPC client, event bus demos)
-├── tm-service/               # TM service (translation memories, translation units, gRPC server)
+├── editor-service/           # Editor service (projects REST + PROJECT authz gRPC server/client)
+├── tm-service/               # TM service (translation memories, translation units, authz gRPC server)
 └── desktop-bundle/           # Combined desktop build (single JVM, dual SQLite)
 ```
 
@@ -33,7 +33,7 @@ proof-of-concept/backend/
 |--------|---------|----------------|
 | **common-infrastructure** | Shared library | `CacheStore` (Redis/Caffeine), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceTypes`, `EventTopics` |
 | **contracts** | gRPC + Event definitions | `authorization.proto`, `tm_events.proto`, generated Java stubs |
-| **editor-service** | User-facing service | REST API (Projects), (demo features removed) |
+| **editor-service** | User-facing service | REST API (Projects), PROJECT authz gRPC server/client, event publishing |
 | **tm-service** | TM engine | REST API (TMs, TUs), gRPC authorization server, protobuf event publishing, FTS/regex search |
 | **realtime-hub** | WebSocket gateway | STOMP endpoint, EventBus subscriber, gRPC authz client, sealed WebSocket messages |
 | **desktop-bundle** | Single-JVM deployment | Dual SQLite databases, all three services bundled, `ModulePrefixedBeanNameGenerator`, desktop secret negotiation |
@@ -100,7 +100,7 @@ After modifying `.proto` files in `contracts/`:
 
 #### Desktop Mode (SQLite, Single JVM)
 
-Runs editor + TM services together in one Spring Boot application with in-process gRPC:
+Runs editor + TM + realtime-hub components together in one Spring Boot application with in-process gRPC:
 
 ```bash
 cd proof-of-concept/backend
@@ -129,9 +129,9 @@ cd proof-of-concept/backend
 7. `FtsFilteringDataSource` wraps TM DataSource to hide FTS tables from Hibernate validator
 8. `ModulePrefixedBeanNameGenerator` registers beans with module-prefixed names to prevent collisions
 9. `DesktopSecurityFilter` initializes (secret negotiation disabled by default)
-10. `InProcessServerNameProvider` generates unique gRPC server name (e.g., `tm-service-a1b2c3d4`)
-11. `InProcessGrpcServerRunner` starts gRPC server with unique name
-12. gRPC clients create in-process channels to unique server name
+10. `InProcessServerNameProvider` generates unique gRPC server names (e.g., `tm-service-a1b2c3d4`, `editor-service-a1b2c3d4`)
+11. TM + editor `InProcessGrpcServerRunner` components start authz gRPC servers with unique names
+12. gRPC clients create in-process channels to the TM/editor server names as needed
 13. `CaffeineCacheStore` initializes in-process cache from `spring.cache.caffeine.spec`
 14. `InMemoryEventBus` provides async pub/sub event delivery with protobuf messages
 15. `FileSystemBlobStore` initializes at `~/.catnib-poc/blobs/`
@@ -225,9 +225,10 @@ The PostgreSQL database uses Row Level Security (RLS) with two application roles
 
 **Migration Sequence**:
 1. V0: Verify roles exist + create `app` schema (idempotent instance-level)
-2. V1–V9: Create schema, tables, and extensions (service-specific)
+2. V1–V9: Create core schema/tables/extensions (service-specific)
 3. Helper function: `app.current_tenant_uuid()` (editor **V8**, TM **V10**)
 4. Enable RLS policies + FORCE RLS + tenant defaults: editor **V9**, TM **V11–V14**
+5. Add generic role-binding tables + RLS: editor **V10–V11**, TM **V15–V16**
 
 **First-time Setup**:
 ```bash
@@ -674,7 +675,9 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 - editor authz: upstream `50054`, ingress `50053`
 - Realtime Hub depends on both for `/topic/tm/*` and `/topic/project/*` authorization.
 
-**In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for `In-process gRPC server started with name: tm-service-<uuid>`.
+**In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for:
+- `In-process gRPC server started with name: tm-service-<uuid>`
+- `Editor in-process gRPC server started with name: editor-service-<uuid>`
 
 ### "Traefik not routing requests"
 
