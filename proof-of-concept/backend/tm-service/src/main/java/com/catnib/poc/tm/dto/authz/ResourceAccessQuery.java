@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.dto.authz;
 
+import com.catnib.poc.common.authz.ResourceAction;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 
@@ -15,4 +16,5 @@ public record ResourceAccessQuery(
     @Schema(description = "ID of the tenant the user belongs to") @NotBlank String tenantId,
     @Schema(description = "Type of resource (e.g., TRANSLATION_MEMORY, DOCUMENT)") @NotBlank
         String resourceType,
-    @Schema(description = "ID of the resource being accessed") @NotBlank String resourceId) {}
+    @Schema(description = "ID of the resource being accessed") @NotBlank String resourceId,
+    @Schema(description = "Action being authorized") ResourceAction action) {}

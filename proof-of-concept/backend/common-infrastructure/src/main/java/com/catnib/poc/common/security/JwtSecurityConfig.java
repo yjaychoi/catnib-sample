@@ -10,6 +10,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -19,7 +20,6 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
@@ -31,6 +31,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 @Conditional(SaasCondition.class)
 public class JwtSecurityConfig {
 
@@ -58,14 +59,9 @@ public class JwtSecurityConfig {
 
   @Bean
   public JwtAuthenticationConverter jwtAuthenticationConverter() {
-    JwtGrantedAuthoritiesConverter grantedAuthoritiesConverter =
-        new JwtGrantedAuthoritiesConverter();
-    // Map authorities from "scope" or "scp" claims (standard behavior)
-    grantedAuthoritiesConverter.setAuthoritiesClaimName("scope");
-    grantedAuthoritiesConverter.setAuthorityPrefix("SCOPE_");
-
     JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-    converter.setJwtGrantedAuthoritiesConverter(grantedAuthoritiesConverter);
+    converter.setJwtGrantedAuthoritiesConverter(
+        jwt -> AuthorityMappings.toGrantedAuthorities(AuthorityMappings.fromJwtClaims(jwt)));
     // Use "user_id" claim as the principal name instead of "sub"
     // This prevents NPE in WebSocket registry if "sub" is missing
     converter.setPrincipalClaimName(JwtClaims.USER_ID);

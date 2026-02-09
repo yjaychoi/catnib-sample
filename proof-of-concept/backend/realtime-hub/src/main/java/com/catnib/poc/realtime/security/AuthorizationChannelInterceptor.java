@@ -1,10 +1,12 @@
 package com.catnib.poc.realtime.security;
 
+import com.catnib.poc.common.authz.ApiScopePolicy;
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
 import com.catnib.poc.common.ratelimit.RateLimitScopes;
+import com.catnib.poc.common.security.AuthorityMappings;
 import com.catnib.poc.common.security.JwtClaims;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireResult;
@@ -13,6 +15,7 @@ import com.catnib.poc.realtime.infrastructure.session.WebSocketSessionHandleRegi
 import com.catnib.poc.realtime.usecase.AuthzResult;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -40,6 +43,7 @@ import org.springframework.web.socket.CloseStatus;
  *
  * <ul>
  *   <li>{@code /topic/tm/{tmId}} - Translation Memory events
+ *   <li>{@code /topic/project/{projectId}} - Project events
  *   <li>{@code /topic/document/{documentId}} - Document events
  * </ul>
  *
@@ -116,11 +120,20 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
 
     String userId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.USER_ID_ATTR);
     String tenantId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.TENANT_ID_ATTR);
+    List<String> authorities = sessionAuthorities(sessionAttributes);
 
     if (userId == null || tenantId == null) {
       log.warn("Missing user/tenant in session for SUBSCRIBE to {}", destination);
       return createErrorMessage(
           accessor.getSessionId(), "Unauthenticated WebSocket session", destination);
+    }
+    if (authorities.isEmpty()) {
+      return createErrorMessage(
+          accessor.getSessionId(), "Missing authorities in session", destination);
+    }
+    if (!ApiScopePolicy.hasReadScope(authorities)) {
+      return createErrorMessage(
+          accessor.getSessionId(), "Missing required read scope for subscription", destination);
     }
     @Nullable String sessionId = accessor.getSessionId();
     if (sessionId == null) {
@@ -155,7 +168,7 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     // Check authorization via gRPC
     AuthzResult result =
         checkResourceAccess.canAccessResource(
-            tenantId, userId, resourceType, resourceId, ResourceAction.SUBSCRIBE);
+            tenantId, userId, resourceType, resourceId, ResourceAction.SUBSCRIBE, authorities);
 
     if (!result.allowed()) {
       if (result.isError()) {
@@ -204,11 +217,20 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
 
     String tenantId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.TENANT_ID_ATTR);
     String userId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.USER_ID_ATTR);
+    List<String> authorities = sessionAuthorities(sessionAttributes);
     String sessionId = accessor.getSessionId();
     if (!StringUtils.hasText(tenantId)
         || !StringUtils.hasText(userId)
         || !StringUtils.hasText(sessionId)) {
       return message;
+    }
+    if (authorities.isEmpty()) {
+      return createErrorMessage(
+          sessionId, "Missing authorities in session", accessor.getDestination());
+    }
+    if (!ApiScopePolicy.hasWriteScope(authorities)) {
+      return createErrorMessage(
+          sessionId, "Missing required write scope for send operation", accessor.getDestination());
     }
 
     if (connectionRegistry.isActiveSessionEnforced()
@@ -260,13 +282,15 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       Jwt jwt = jwtDecoder.decode(token);
       String tenantId = jwt.getClaimAsString(JwtClaims.TENANT_ID);
       String userId = jwt.getClaimAsString(JwtClaims.USER_ID);
-      if (!StringUtils.hasText(tenantId) || !StringUtils.hasText(userId)) {
+      List<String> authorities = AuthorityMappings.fromJwtClaims(jwt);
+      if (!StringUtils.hasText(tenantId) || !StringUtils.hasText(userId) || authorities.isEmpty()) {
         log.warn("CONNECT JWT missing required claims");
         return createErrorMessage(accessor.getSessionId(), "JWT missing required claims", null);
       }
 
       sessionAttributes.put(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, tenantId);
       sessionAttributes.put(WebSocketHandshakeInterceptor.USER_ID_ATTR, userId);
+      sessionAttributes.put(WebSocketHandshakeInterceptor.AUTHORITIES_ATTR, authorities);
       sessionAttributes.remove(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR);
       log.debug("WebSocket authenticated via STOMP CONNECT: tenant={}, user={}", tenantId, userId);
       return registerConnectionLease(accessor, sessionAttributes, message);
@@ -360,5 +384,14 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       errorHeaders.setSessionId(sessionId);
     }
     return MessageBuilder.createMessage(new byte[0], errorHeaders.getMessageHeaders());
+  }
+
+  private List<String> sessionAuthorities(Map<String, Object> sessionAttributes) {
+    Object rawAuthorities = sessionAttributes.get(WebSocketHandshakeInterceptor.AUTHORITIES_ATTR);
+    if (rawAuthorities instanceof List<?> list) {
+      return AuthorityMappings.sanitizeAuthorityNames(
+          list.stream().filter(String.class::isInstance).map(String.class::cast).toList());
+    }
+    return List.of();
   }
 }

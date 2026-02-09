@@ -1,7 +1,13 @@
 package com.catnib.poc.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
 import com.catnib.poc.realtime.security.TopicType;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
@@ -19,7 +25,11 @@ class RealtimeHubComponentsTest {
 
   @Test
   void handshakeInterceptorInstantiates() {
-    WebSocketHandshakeInterceptor interceptor = new WebSocketHandshakeInterceptor();
+    DistributedRateLimiter distributedRateLimiter = mock(DistributedRateLimiter.class);
+    when(distributedRateLimiter.tryConsume(any(), anyInt()))
+        .thenReturn(RateLimitDecision.allow(100));
+    WebSocketHandshakeInterceptor interceptor =
+        new WebSocketHandshakeInterceptor(null, null, distributedRateLimiter, false, "catnib_auth");
     assertThat(interceptor).isNotNull();
   }
 

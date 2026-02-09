@@ -1,10 +1,11 @@
 package com.catnib.poc.tm.usecase.authz;
 
-import com.catnib.poc.common.Authorities;
-import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.authz.AccessDecision;
-import com.catnib.poc.common.authz.AuthorityBypassPolicy;
 import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.authz.ResourceAuthorizer;
+import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.RoleBinding;
+import com.catnib.poc.common.authz.RoleBindingQuery;
 import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -32,11 +33,18 @@ public class CheckResourceAccess {
   private static final Logger log = LoggerFactory.getLogger(CheckResourceAccess.class);
 
   private final TranslationMemoryRepository tmRepository;
+  private final TmRoleBindingStore roleBindingStore;
+  private final ResourceAuthorizer resourceAuthorizer;
   private final PrincipalContext principalContext;
 
   public CheckResourceAccess(
-      TranslationMemoryRepository tmRepository, PrincipalContext principalContext) {
+      TranslationMemoryRepository tmRepository,
+      TmRoleBindingStore roleBindingStore,
+      ResourceAuthorizer resourceAuthorizer,
+      PrincipalContext principalContext) {
     this.tmRepository = tmRepository;
+    this.roleBindingStore = roleBindingStore;
+    this.resourceAuthorizer = resourceAuthorizer;
     this.principalContext = principalContext;
   }
 
@@ -56,7 +64,7 @@ public class CheckResourceAccess {
 
     AccessDecision decision =
         switch (query.resourceType()) {
-          case ResourceTypes.TRANSLATION_MEMORY -> checkTmReadAccess(query);
+          case ResourceTypes.TRANSLATION_MEMORY -> checkTranslationMemoryAccess(query);
           case ResourceTypes.DOCUMENT ->
               AccessDecision.deny("Document authorization not yet implemented");
           default -> AccessDecision.deny("Unknown resource type: " + query.resourceType());
@@ -83,56 +91,65 @@ public class CheckResourceAccess {
   /**
    * Computes write authorization for translation-memory-scoped write paths.
    *
-   * <p>Transitional compatibility: {@code SCOPE_write} is accepted only for TM translation-unit
-   * write/delete paths in this phase.
+   * <p>Final policy: {@code SCOPE_write} alone is not sufficient; allow requires owner/role binding
+   * or global admin/system bypass.
    */
   public AccessDecision decideTranslationMemoryWriteAccess(
       TranslationMemory tm, ResourceAction action) {
-    @Nullable Authentication authentication =
-        SecurityContextHolder.getContext().getAuthentication();
-
-    if (AuthorityBypassPolicy.hasGlobalBypass(authentication)) {
-      return AccessDecision.allow("Global authority bypass");
-    }
-
-    if (AuthorityBypassPolicy.isDesktopLocalPrincipal(authentication)) {
-      return AccessDecision.allow("Desktop local principal");
-    }
-
     @Nullable UUID currentUserId = principalContext.userIdOrNullIfUnauthenticated();
-    if (currentUserId != null && currentUserId.equals(UserIds.SYSTEM)) {
-      return AccessDecision.allow("System user");
+    if (currentUserId == null) {
+      return AccessDecision.deny("Unauthenticated");
     }
-
-    if (currentUserId != null && currentUserId.equals(tm.getCreatedByUserId())) {
-      return AccessDecision.allow("Resource owner");
-    }
-
-    if (allowsScopedWriteCompatibility(authentication, action)) {
-      return AccessDecision.allow("Scoped write compatibility");
-    }
-
-    return AccessDecision.deny("Forbidden");
+    return decideTranslationMemoryAccess(tm, currentUserId, action);
   }
 
-  private AccessDecision checkTmReadAccess(ResourceAccessQuery query) {
-    try {
-      UUID tmId = UUID.fromString(query.resourceId());
-      boolean exists = tmRepository.existsById(tmId);
-      return exists
-          ? AccessDecision.allow("Resource visible in tenant scope")
-          : AccessDecision.deny("Resource not found or access denied");
-    } catch (IllegalArgumentException e) {
-      log.warn("Invalid UUID in authorization request: {}", e.getMessage());
+  private AccessDecision checkTranslationMemoryAccess(ResourceAccessQuery query) {
+    if (query.action() == null) {
+      return AccessDecision.deny("Missing resource action");
+    }
+
+    @Nullable UUID userId = parseUuid(query.userId(), "user");
+    if (userId == null) {
+      return AccessDecision.deny("Invalid user ID format");
+    }
+
+    @Nullable UUID tmId = parseUuid(query.resourceId(), "resource");
+    if (tmId == null) {
       return AccessDecision.deny("Invalid resource ID format");
     }
+
+    @Nullable TranslationMemory tm = tmRepository.findById(tmId).orElse(null);
+    if (tm == null) {
+      return AccessDecision.deny("Resource not found or access denied");
+    }
+
+    return decideTranslationMemoryAccess(tm, userId, query.action());
   }
 
-  private boolean allowsScopedWriteCompatibility(
-      @Nullable Authentication authentication, ResourceAction action) {
-    if (action != ResourceAction.WRITE && action != ResourceAction.DELETE) {
-      return false;
+  private AccessDecision decideTranslationMemoryAccess(
+      TranslationMemory tm, UUID userId, ResourceAction action) {
+    @Nullable Authentication authentication =
+        SecurityContextHolder.getContext().getAuthentication();
+    @Nullable ResourceRole roleBinding = resolveRoleBinding(tm, userId);
+    return resourceAuthorizer.decide(
+        authentication, userId, action, tm.getCreatedByUserId(), roleBinding);
+  }
+
+  private @Nullable ResourceRole resolveRoleBinding(TranslationMemory tm, UUID userId) {
+    return roleBindingStore
+        .find(
+            new RoleBindingQuery(
+                tm.getTenantId(), ResourceTypes.TRANSLATION_MEMORY, tm.getId(), userId))
+        .map(RoleBinding::role)
+        .orElse(null);
+  }
+
+  private @Nullable UUID parseUuid(String value, String fieldLabel) {
+    try {
+      return UUID.fromString(value);
+    } catch (IllegalArgumentException e) {
+      log.warn("Invalid {} UUID in authorization request: {}", fieldLabel, e.getMessage());
+      return null;
     }
-    return AuthorityBypassPolicy.hasAuthority(authentication, Authorities.SCOPE_WRITE);
   }
 }

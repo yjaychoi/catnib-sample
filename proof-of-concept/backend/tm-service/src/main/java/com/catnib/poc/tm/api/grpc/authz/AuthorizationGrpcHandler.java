@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.api.grpc.authz;
 
+import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.grpc.GrpcRequestValidator;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
@@ -51,7 +52,8 @@ public class AuthorizationGrpcHandler
               request.getUserId(),
               request.getTenantId(),
               request.getResourceType(),
-              request.getResourceId());
+              request.getResourceId(),
+              toDomainAction(request.getAction()));
 
       ResourceAccessInfo result = checkResourceAccess.execute(query);
 
@@ -68,6 +70,21 @@ public class AuthorizationGrpcHandler
     } catch (IllegalStateException e) {
       responseObserver.onError(
           Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
+    } catch (IllegalArgumentException e) {
+      responseObserver.onError(
+          Status.INVALID_ARGUMENT.withDescription(e.getMessage()).asRuntimeException());
     }
+  }
+
+  private ResourceAction toDomainAction(com.catnib.poc.contracts.authz.ResourceAction action) {
+    return switch (action) {
+      case READ -> ResourceAction.READ;
+      case WRITE -> ResourceAction.WRITE;
+      case DELETE -> ResourceAction.DELETE;
+      case SUBSCRIBE -> ResourceAction.SUBSCRIBE;
+      case MANAGE_PERMISSIONS -> ResourceAction.MANAGE_PERMISSIONS;
+      case RESOURCE_ACTION_UNSPECIFIED, UNRECOGNIZED ->
+          throw new IllegalArgumentException("Resource action is required");
+    };
   }
 }

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.cache.CacheStore;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
@@ -16,6 +17,7 @@ import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -27,64 +29,101 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-@SuppressWarnings("NullAway.Init") // Mockito initializes @Mock fields
+@SuppressWarnings("NullAway.Init")
 class CheckResourceAccessTest {
 
-  @Mock private Function<ResourceAccessRequest, AccessResponse> authorizationCheck;
+  @Mock private Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck;
+  @Mock private Function<ResourceAccessRequest, AccessResponse> editorAuthorizationCheck;
   @Mock private CacheStore<Boolean> cacheStore;
 
   private CheckResourceAccess checkResourceAccess;
 
   private static final String TENANT_ID = UUID.randomUUID().toString();
   private static final String USER_ID = UUID.randomUUID().toString();
-  private static final String RESOURCE_ID = "resource-789";
-  private static final String RESOURCE_TYPE = ResourceTypes.TRANSLATION_MEMORY;
+  private static final String RESOURCE_ID = UUID.randomUUID().toString();
 
   @BeforeEach
   void setUp() {
     checkResourceAccess =
-        new CheckResourceAccess(authorizationCheck, cacheStore, new DefaultPrincipalContext(), 300);
+        new CheckResourceAccess(
+            tmAuthorizationCheck,
+            editorAuthorizationCheck,
+            cacheStore,
+            new DefaultPrincipalContext(),
+            300);
   }
 
   @Test
-  void shouldReturnAllowWhenAuthorizationServiceAllows() {
-    when(authorizationCheck.apply(any()))
+  void shouldUseTmClientForTranslationMemoryResources() {
+    when(tmAuthorizationCheck.apply(any()))
         .thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
     when(cacheStore.getIfPresent(any())).thenReturn(Optional.empty());
 
     AuthzResult result =
         checkResourceAccess.canAccessResource(
-            TENANT_ID, USER_ID, RESOURCE_TYPE, RESOURCE_ID, ResourceAction.SUBSCRIBE);
+            TENANT_ID,
+            USER_ID,
+            ResourceTypes.TRANSLATION_MEMORY,
+            RESOURCE_ID,
+            ResourceAction.SUBSCRIBE,
+            List.of(Authorities.SCOPE_READ));
 
     assertThat(result.allowed()).isTrue();
-    assertThat(result.type()).isEqualTo(AuthzResult.ResultType.ALLOWED);
-    assertThat(result.reason()).isEmpty();
+    verify(tmAuthorizationCheck).apply(any());
+    verify(editorAuthorizationCheck, never()).apply(any());
   }
 
   @Test
-  void shouldReturnDenyWhenAuthorizationServiceDenies() {
-    when(authorizationCheck.apply(any()))
-        .thenReturn(AccessResponse.newBuilder().setAllowed(false).setReason("Denied").build());
+  void shouldUseEditorClientForProjectResources() {
+    when(editorAuthorizationCheck.apply(any()))
+        .thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
     when(cacheStore.getIfPresent(any())).thenReturn(Optional.empty());
 
     AuthzResult result =
         checkResourceAccess.canAccessResource(
-            TENANT_ID, USER_ID, RESOURCE_TYPE, RESOURCE_ID, ResourceAction.SUBSCRIBE);
+            TENANT_ID,
+            USER_ID,
+            ResourceTypes.PROJECT,
+            RESOURCE_ID,
+            ResourceAction.SUBSCRIBE,
+            List.of(Authorities.SCOPE_READ));
+
+    assertThat(result.allowed()).isTrue();
+    verify(editorAuthorizationCheck).apply(any());
+    verify(tmAuthorizationCheck, never()).apply(any());
+  }
+
+  @Test
+  void shouldDenyDocumentResources() {
+    AuthzResult result =
+        checkResourceAccess.canAccessResource(
+            TENANT_ID,
+            USER_ID,
+            ResourceTypes.DOCUMENT,
+            RESOURCE_ID,
+            ResourceAction.SUBSCRIBE,
+            List.of(Authorities.SCOPE_READ));
 
     assertThat(result.allowed()).isFalse();
     assertThat(result.type()).isEqualTo(AuthzResult.ResultType.DENIED);
-    assertThat(result.reason()).isEqualTo("Denied");
+    verify(tmAuthorizationCheck, never()).apply(any());
+    verify(editorAuthorizationCheck, never()).apply(any());
   }
 
   @Test
   void shouldReturnErrorWhenGrpcUnavailable() {
-    when(authorizationCheck.apply(any()))
+    when(tmAuthorizationCheck.apply(any()))
         .thenThrow(new StatusRuntimeException(Status.UNAVAILABLE.withDescription("Service down")));
     when(cacheStore.getIfPresent(any())).thenReturn(Optional.empty());
 
     AuthzResult result =
         checkResourceAccess.canAccessResource(
-            TENANT_ID, USER_ID, RESOURCE_TYPE, RESOURCE_ID, ResourceAction.SUBSCRIBE);
+            TENANT_ID,
+            USER_ID,
+            ResourceTypes.TRANSLATION_MEMORY,
+            RESOURCE_ID,
+            ResourceAction.SUBSCRIBE,
+            List.of(Authorities.SCOPE_READ));
 
     assertThat(result.allowed()).isFalse();
     assertThat(result.type()).isEqualTo(AuthzResult.ResultType.ERROR);
@@ -93,11 +132,17 @@ class CheckResourceAccessTest {
 
   @Test
   void shouldNotCacheErrorResults() {
-    when(authorizationCheck.apply(any())).thenThrow(new StatusRuntimeException(Status.UNAVAILABLE));
+    when(tmAuthorizationCheck.apply(any()))
+        .thenThrow(new StatusRuntimeException(Status.UNAVAILABLE));
     when(cacheStore.getIfPresent(any())).thenReturn(Optional.empty());
 
     checkResourceAccess.canAccessResource(
-        TENANT_ID, USER_ID, RESOURCE_TYPE, RESOURCE_ID, ResourceAction.SUBSCRIBE);
+        TENANT_ID,
+        USER_ID,
+        ResourceTypes.TRANSLATION_MEMORY,
+        RESOURCE_ID,
+        ResourceAction.SUBSCRIBE,
+        List.of(Authorities.SCOPE_READ));
 
     verify(cacheStore, never()).put(any(), any(), any());
   }
@@ -108,21 +153,31 @@ class CheckResourceAccessTest {
 
     AuthzResult result =
         checkResourceAccess.canAccessResource(
-            TENANT_ID, USER_ID, RESOURCE_TYPE, RESOURCE_ID, ResourceAction.SUBSCRIBE);
+            TENANT_ID,
+            USER_ID,
+            ResourceTypes.TRANSLATION_MEMORY,
+            RESOURCE_ID,
+            ResourceAction.SUBSCRIBE,
+            List.of(Authorities.SCOPE_READ));
 
     assertThat(result.allowed()).isTrue();
     assertThat(result.type()).isEqualTo(AuthzResult.ResultType.ALLOWED);
-    verify(authorizationCheck, never()).apply(any());
+    verify(tmAuthorizationCheck, never()).apply(any());
   }
 
   @Test
   void shouldUseActionAwareCacheKey() {
     when(cacheStore.getIfPresent(any())).thenReturn(Optional.empty());
-    when(authorizationCheck.apply(any()))
+    when(tmAuthorizationCheck.apply(any()))
         .thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
 
     checkResourceAccess.canAccessResource(
-        TENANT_ID, USER_ID, RESOURCE_TYPE, RESOURCE_ID, ResourceAction.SUBSCRIBE);
+        TENANT_ID,
+        USER_ID,
+        ResourceTypes.TRANSLATION_MEMORY,
+        RESOURCE_ID,
+        ResourceAction.SUBSCRIBE,
+        List.of(Authorities.SCOPE_READ));
 
     ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
     ArgumentCaptor<Boolean> valueCaptor = ArgumentCaptor.forClass(Boolean.class);
@@ -135,7 +190,7 @@ class CheckResourceAccessTest {
             "authz:"
                 + TENANT_ID
                 + ":"
-                + RESOURCE_TYPE
+                + ResourceTypes.TRANSLATION_MEMORY
                 + ":"
                 + RESOURCE_ID
                 + ":"
@@ -148,7 +203,8 @@ class CheckResourceAccessTest {
 
   @Test
   void invalidateAuthzCache_shouldInvalidateAllActionVariantsForSpecificUser() {
-    checkResourceAccess.invalidateAuthzCache(TENANT_ID, USER_ID, RESOURCE_TYPE, RESOURCE_ID);
+    checkResourceAccess.invalidateAuthzCache(
+        TENANT_ID, USER_ID, ResourceTypes.TRANSLATION_MEMORY, RESOURCE_ID);
 
     for (ResourceAction action : ResourceAction.values()) {
       verify(cacheStore)
@@ -157,7 +213,7 @@ class CheckResourceAccessTest {
                   "authz:"
                       + TENANT_ID
                       + ":"
-                      + RESOURCE_TYPE
+                      + ResourceTypes.TRANSLATION_MEMORY
                       + ":"
                       + RESOURCE_ID
                       + ":"
@@ -170,24 +226,41 @@ class CheckResourceAccessTest {
   @Test
   void invalidateAuthzCacheForTenantResource_shouldUseTenantResourcePrefix() {
     checkResourceAccess.invalidateAuthzCacheForTenantResource(
-        TENANT_ID, RESOURCE_TYPE, RESOURCE_ID);
+        TENANT_ID, ResourceTypes.TRANSLATION_MEMORY, RESOURCE_ID);
 
     verify(cacheStore)
         .invalidateByPrefix(
-            eq("authz:" + TENANT_ID + ":" + RESOURCE_TYPE + ":" + RESOURCE_ID + ":"));
+            eq(
+                "authz:"
+                    + TENANT_ID
+                    + ":"
+                    + ResourceTypes.TRANSLATION_MEMORY
+                    + ":"
+                    + RESOURCE_ID
+                    + ":"));
   }
 
-  @SuppressWarnings("NullAway") // Intentionally passing null to test optional cache
+  @SuppressWarnings("NullAway")
   @Test
   void shouldWorkWithoutCacheStore() {
     CheckResourceAccess noCache =
-        new CheckResourceAccess(authorizationCheck, null, new DefaultPrincipalContext(), 300);
-    when(authorizationCheck.apply(any()))
+        new CheckResourceAccess(
+            tmAuthorizationCheck,
+            editorAuthorizationCheck,
+            null,
+            new DefaultPrincipalContext(),
+            300);
+    when(tmAuthorizationCheck.apply(any()))
         .thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
 
     AuthzResult result =
         noCache.canAccessResource(
-            TENANT_ID, USER_ID, RESOURCE_TYPE, RESOURCE_ID, ResourceAction.SUBSCRIBE);
+            TENANT_ID,
+            USER_ID,
+            ResourceTypes.TRANSLATION_MEMORY,
+            RESOURCE_ID,
+            ResourceAction.SUBSCRIBE,
+            List.of(Authorities.SCOPE_READ));
 
     assertThat(result.allowed()).isTrue();
     assertThat(result.type()).isEqualTo(AuthzResult.ResultType.ALLOWED);

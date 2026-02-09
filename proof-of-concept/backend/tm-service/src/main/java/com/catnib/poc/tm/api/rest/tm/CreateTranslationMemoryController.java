@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.api.rest.tm;
 
+import com.catnib.poc.common.security.RequireWriteScope;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.dto.tm.CreateTranslationMemoryCommand;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
@@ -40,6 +41,7 @@ public class CreateTranslationMemoryController {
                 schema = @Schema(implementation = ErrorResponse.class)))
   })
   @PostMapping
+  @RequireWriteScope
   @ResponseStatus(HttpStatus.CREATED)
   TranslationMemorySummary create(@RequestBody @Valid CreateTranslationMemoryCommand command) {
     return createTranslationMemory.execute(command);

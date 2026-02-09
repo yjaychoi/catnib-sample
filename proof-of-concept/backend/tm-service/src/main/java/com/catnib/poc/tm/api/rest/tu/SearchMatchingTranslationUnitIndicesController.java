@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.api.rest.tu;
 
 import com.catnib.poc.common.pagination.MatchedIndices;
+import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.usecase.tu.SearchMatchingTranslationUnitIndices;
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,6 +36,7 @@ public class SearchMatchingTranslationUnitIndicesController {
               + "Used for 'jump to next match' functionality in the client.")
   @ApiResponse(responseCode = "200", description = "Successfully retrieved match indices")
   @GetMapping("/search-matches")
+  @RequireReadScope
   MatchedIndices matches(
       @PathVariable UUID tmId, @ParameterObject @Valid SearchMatchIndicesQuery query) {
     return searchIndices.execute(tmId, query);

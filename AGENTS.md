@@ -19,6 +19,9 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [Spring Boot Initialization Order](#spring-boot-initialization-order-component-scanning-vs-auto-configuration) | **CRITICAL**: Component scan before auto-config footgun |
 | [Gradle Dependencies](#gradle-dependencies) | Module hierarchy, transitive deps, what NOT to add |
 | [Database-Agnostic Repository Pattern](#database-agnostic-repository-pattern) | PostgreSQL/SQLite dual implementations |
+| [Service-Owned Resource Role Bindings](#service-owned-resource-role-bindings) | Single generic binding table per service, owner/role rules |
+| [API Scope Gate and REST Annotation Contract](#api-scope-gate-and-rest-annotation-contract) | Mandatory scope annotations and coarse-entry rules |
+| [New Entity Vertical Slice Playbook](#new-entity-vertical-slice-playbook) | Mandatory end-to-end checklist for authz + routing + invalidation |
 | [Integration Testing Standards](#integration-testing-standards) | **CRITICAL**: Use `@BaseSpringBootTest` to avoid footguns |
 | [Blob Storage Development Guidelines](#blob-storage-development-guidelines) | S3/FileSystem cross-deployment safety |
 | [JDBC Security Guidelines](#jdbc-security-guidelines) | Parameterized queries, SearchClause pattern |
@@ -373,6 +376,219 @@ parent + requested IDs before mutation.
 
 ---
 
+## Service-Owned Resource Role Bindings
+
+Authorization role bindings are service-owned and stored in a **single generic table per service**
+(`resource_role_bindings`), not per-entity tables and not a global shared table.
+
+### Required Model
+
+- Table name: `resource_role_bindings`
+- Columns: `tenant_id`, `resource_type`, `resource_id`, `user_id`, `role`
+- Primary key: `(tenant_id, resource_type, resource_id, user_id)`
+- Owner uniqueness: enforce **at most one `OWNER` row** per
+  `(tenant_id, resource_type, resource_id)` (DB constraint + service guard)
+- Service-local `resource_type` allowlist via DB check constraint
+- PostgreSQL tenant tables must include RLS + FORCE RLS + `app_user`/`app_owner` policies
+
+### Architecture Rules
+
+- Keep shared contracts/engine in `common-infrastructure` (`RoleBinding*`, `ResourceAuthorizer`).
+- Keep persistence service-local (`tm-service` and `editor-service` own their own tables/stores).
+- Always scope binding queries by tenant and resource tuple.
+- Do **not** introduce per-entity binding schemas (`*_role_bindings` per entity).
+- Do **not** create cross-service/global binding tables.
+
+### Lifecycle Rules
+
+- Resource create flow must persist initial `OWNER` binding transactionally.
+- Resource delete flow must remove matching binding rows transactionally.
+- Permission-change invalidation (`ResourcePermissionsChangedEvent`) must publish **after commit**.
+
+### Scope vs Resource Authorization
+
+- API scope checks (`@RequireReadScope` / `@RequireWriteScope` / `@RequireAdminScope`) are entry gates.
+- Final allow/deny must come from resource authorization (owner/role/bypass policy), not scope alone.
+- `SCOPE_write` alone must not grant delete/write on role-bound resources.
+
+### Shared Engine Contract (MANDATORY)
+
+- Use shared `ResourceAuthorizer` for final per-resource decisions.
+- Decision order is fixed: global bypass -> owner -> role binding -> deny.
+- Role semantics are centralized in `RolePermissionMatrix`; do **not** re-implement role/action
+  logic in service use-cases.
+- `AuthorityBypassPolicy` remains admin/system only.
+- `DOCUMENT` resource checks must stay explicit deny until a concrete ownership model exists.
+
+### Mutation + Invalidation Contract (MANDATORY)
+
+- On resource create, persist initial `OWNER` role binding in the same transaction.
+- On resource delete, remove all bindings for the resource tuple in the same transaction.
+- Permission-change events (`ResourcePermissionsChangedEvent`) must be published **after commit**
+  (never inside an uncommitted branch).
+- `affected_user_ids=[]` means tenant-wide invalidation for the resource tuple and must be handled
+  by prefix invalidation in realtime.
+
+---
+
+## API Scope Gate and REST Annotation Contract
+
+All protected REST handlers must declare scope intent explicitly.
+
+### Mandatory Rules
+
+1. Every `@GetMapping`, `@PostMapping`, `@PatchMapping`, or `@DeleteMapping` method in
+   `*.api.rest.*` must have one of:
+   - `@RequireReadScope`
+   - `@RequireWriteScope`
+   - `@RequireAdminScope`
+   (either at method or controller class level)
+2. Do **not** use ad-hoc `@PreAuthorize("hasAuthority(...)")` strings for standard read/write/admin
+   semantics. Use the composed annotations above.
+   - These annotations route through `ApiScopeGate`/`ApiScopePolicy` and keep semantics centralized.
+3. Scope checks are coarse API-entry gates only. They do not replace resource authorization.
+4. Read endpoints should use read scope; mutating endpoints should use write scope unless strictly
+   admin-only.
+
+### Enforcement
+
+- `desktop-bundle` ArchUnit test
+  `RestScopeAnnotationRulesTest` fails build if a REST handler misses a scope annotation.
+- When adding a new REST controller package or module, update this test import anchors so coverage
+  remains complete.
+
+---
+
+## New Entity Vertical Slice Playbook
+
+Use this exact playbook for any new entity that requires REST APIs and client-visible realtime
+updates. This section is mandatory; treating it as optional will cause auth/routing regressions.
+
+### Primary Files To Touch (Reference Map)
+
+- Shared resource/auth contracts:
+  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/ResourceTypes.java`
+  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/*`
+  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/Require*Scope.java`
+- Owning service authz:
+  - `proof-of-concept/backend/<owner-service>/src/main/java/.../usecase/authz/CheckResourceAccess.java`
+  - `proof-of-concept/backend/<owner-service>/src/main/java/.../api/grpc/authz/AuthorizationGrpcHandler.java`
+  - `proof-of-concept/backend/<owner-service>/src/main/java/.../infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
+  - `proof-of-concept/backend/<owner-service>/src/main/java/.../infrastructure/grpc/{GrpcServerRunner,InProcessGrpcServerRunner}.java`
+- Realtime routing:
+  - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
+  - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
+  - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`
+  - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
+- Local SaaS debug topology:
+  - `proof-of-concept/traefik/local-dev.yml`
+  - `.vscode/launch.json`
+  - `.vscode/tasks.json`
+
+### Step 1: Declare Resource Ownership (MANDATORY)
+
+1. Choose one owning service for final authorization decisions.
+2. Add the `ResourceTypes` constant in `common-infrastructure`.
+3. Decide topic and route mapping (for example `/topic/my-entity/{id}` -> `MY_ENTITY` -> owner service).
+4. If resource type is not yet implemented in authz, fail explicitly (do not allow implicit fallthrough).
+
+### Step 2: REST Scope Gate (MANDATORY)
+
+1. Every REST handler method must declare one scope annotation:
+   - `@RequireReadScope`
+   - `@RequireWriteScope`
+   - `@RequireAdminScope`
+2. Scope checks are entry gates only; never treat scope as final resource permission.
+3. Keep `desktop-bundle` ArchUnit scope test (`RestScopeAnnotationRulesTest`) covering the package.
+
+### Step 3: Service-Owned Binding Lifecycle (MANDATORY)
+
+1. Persist initial `OWNER` binding transactionally at resource create.
+2. Remove bindings transactionally at resource delete (`deleteByResource`).
+3. Publish `ResourcePermissionsChangedEvent` after commit only.
+4. Preserve invalidation semantics:
+   - specific users when known
+   - `affected_user_ids=[]` for tenant-wide resource tuple invalidation
+
+### Step 4: Shared Final Authorization Engine (MANDATORY)
+
+1. Extend owning service authz use case switch for new `resource_type`.
+2. Use shared `ResourceAuthorizer`; do not implement custom decision ordering.
+3. Respect canonical order: global bypass -> owner -> role binding -> deny.
+4. Keep role/action semantics in `RolePermissionMatrix` only.
+
+### Step 5: gRPC Authorization Path (MANDATORY)
+
+1. Handler (`AuthorizationGrpcHandler`) must map proto `ResourceAction` and reject unspecified action.
+2. Register server interceptors in order:
+   - `TenantContextServerInterceptor`
+   - `AuthorizationRequestValidationInterceptor`
+3. `AuthorizationRequestValidationInterceptor` must reject:
+   - metadata/request tenant-user mismatch
+   - `RESOURCE_ACTION_UNSPECIFIED`
+4. Bind only module-owned gRPC API handlers in server runners (package filter).
+
+### Step 6: Realtime Route Selection (MANDATORY)
+
+1. Add `TopicType` enum/parser entry + tests.
+2. Extend realtime route selection (`CheckResourceAccess.resolveAuthzClient(...)`) for new resource type.
+3. Add owner-service gRPC client bean/qualifier + health indicator if upstream is new to realtime.
+4. Realtime must forward caller authorities from session; do not synthesize fallback authorities.
+
+### Step 7: Cache + Invalidation Safety (MANDATORY)
+
+1. Keep action-aware cache key: `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`.
+2. User-specific invalidation must clear all actions for that resource tuple.
+3. Tenant-wide invalidation must use prefix invalidation for that tuple.
+
+### Step 8: Local-Dev gRPC Ingress and VS Code Wiring (MANDATORY)
+
+1. If new authz upstream requires ingress, update:
+   - `proof-of-concept/traefik/local-dev.yml`
+   - `proof-of-concept/docker-compose.yml` (entrypoint exposure if needed)
+2. For identical gRPC method paths (`AuthorizationService/CanAccessResource`) across services, use
+   distinct Traefik entrypoints/ports; path-only split is unsafe.
+3. Update VS Code SaaS debug wiring:
+   - `.vscode/launch.json` gRPC host/port args
+   - `.vscode/tasks.json` readiness/port verification tasks
+
+### Step 9: Local JWT Debug Prerequisite (MANDATORY FOOTGUN)
+
+`inject-default-jwt` in Traefik must include `scope` or `scp` claims.
+
+- tenant/user-only JWTs pass claim validation but produce no authorities.
+- consequence: all scoped REST handlers return `403 AUTH_FORBIDDEN`.
+- consequence: WebSocket JWT auth fails closed due to empty authorities.
+
+### Step 10: Required Tests Before Merge
+
+1. Common-infrastructure:
+   - authority mapping (`scope`/`scp`)
+   - scope gate behavior
+   - gRPC metadata propagation/reconstruction
+2. Owning service:
+   - authz use case decisions by action/role
+   - role-binding persistence and lifecycle
+   - gRPC interceptor + handler validation
+3. Realtime:
+   - topic parsing
+   - owner-route client selection
+   - authz cache key/invalidation behavior
+4. Architecture:
+   - `RestScopeAnnotationRulesTest` still green
+
+### Failure Conditions (Hard Stop)
+
+A vertical slice is incomplete if any of these are true:
+
+1. REST handlers exist without `@Require*Scope`.
+2. Realtime routes exist without owner-service authz mapping.
+3. gRPC authz accepts unspecified actions.
+4. Role-binding create/delete lifecycle omits after-commit invalidation.
+5. Local SaaS debug path works only with manual tokens and not with documented Traefik JWT.
+
+---
+
 ## Integration Testing Standards
 
 > [!CAUTION]
@@ -460,7 +676,9 @@ Do NOT manually configure `@SpringBootTest(classes = DesktopBundleApplication.cl
 
 **Why**: `@BaseDesktopIntegrationTest` ensures `DesktopFlywayInitializer` runs before the
 ApplicationContext refresh so SQLite migrations execute before Hibernate validation. It also
-overrides desktop data paths to temp locations so tests never touch `~/.catnib-poc`.
+overrides desktop data paths to temp locations so tests never touch `~/.catnib-poc`. The
+meta-annotation also resets `${java.io.tmpdir}/catnib-tests` before context initialization to avoid
+stale Flyway checksum state after migration edits.
 
 > [!IMPORTANT]
 > Desktop tests should **not** run Flyway manually or change `spring.jpa.hibernate.ddl-auto`.
@@ -1247,12 +1465,19 @@ Shared bypass logic must use `com.catnib.poc.common.authz.AuthorityBypassPolicy`
 
 - Global bypass in shared policy is **admin/system only**.
 - Do **not** add global `read`/`write` bypass rules to shared policy.
-- Transitional `SCOPE_write` compatibility is scoped to TM TranslationUnit update/delete paths in
-  TM service authorization logic only (migration bridge), not a cross-resource global rule.
+- `SCOPE_write` alone must **not** bypass owner/role-binding checks for resource authorization.
 - New authorization flows must reuse shared primitives:
   - `ResourceAction`
   - `AccessDecision`
   - `AuthorityBypassPolicy`
+
+Canonical authority mapping is centralized in `AuthorityMappings`:
+
+- JWT authority extraction must read **both** `scope` and `scp` claims.
+- Only allowlisted canonical values (`Authorities.SCOPE_*`) may survive mapping.
+- Unknown scope/authority strings must be dropped (never implicitly trusted).
+- Internal principal creation (`PrincipalContext.withPrincipal(...)`) must sanitize incoming
+  authorities through `AuthorityMappings` and fail if canonical authority set is empty.
 
 ### Critical Rules
 
@@ -1360,7 +1585,7 @@ All code that accesses tenant-scoped data MUST have tenant context set.
 | Entry Point | Context Source |
 |-------------|----------------|
 | HTTP REST | TenantContextFilter (from JWT claims / DesktopAuthentication) |
-| gRPC handlers | TenantContextServerInterceptor (from x-tenant-id/x-user-id metadata) |
+| gRPC handlers | TenantContextServerInterceptor (from x-tenant-id/x-user-id/x-authority metadata) |
 | Kafka/EventBus handlers | TenantAwareEventHandler.wrapWithSystemUser() (only for handlers that access tenant data) |
 | Background jobs | PrincipalContext.withSystemUserForTenant() or withPrincipal() |
 | Data seeders | PrincipalContext.withSystemUserForTenant(DEFAULT_TENANT, ...) |
@@ -1378,8 +1603,21 @@ All code that accesses tenant-scoped data MUST have tenant context set.
 All gRPC calls MUST include:
 - `x-tenant-id`: Caller's tenant UUID
 - `x-user-id`: Caller's user UUID
+- `x-authority`: Canonical authority values (`Authorities.SCOPE_*`), propagated as repeated metadata
 
-Client interceptor fails-fast if context is missing. Server rejects with UNAUTHENTICATED if metadata is missing.
+Client/server behavior is strict and fail-closed:
+
+- `TenantPropagatingClientInterceptor` must fail-fast when tenant, user, or canonical authorities
+  are missing.
+- Outbound `x-authority` values must be deterministic (sorted) to keep metadata/test behavior stable.
+- `TenantContextServerInterceptor` must sanitize authority headers with `AuthorityMappings` and
+  reject requests where canonical authorities are empty.
+- Missing `x-authority` is `UNAUTHENTICATED` (no rollout compatibility fallback in steady state).
+
+Authority propagation rules:
+- Use allowlist-based canonical authorities only (`Authorities.SCOPE_*`).
+- Unknown/non-canonical values must be dropped and never treated as bypass-capable authorities.
+- Do not synthesize fallback read/write authorities on gRPC ingress or egress.
 
 ### Event tenant_id Requirement
 
@@ -1515,7 +1753,7 @@ When a client subscribes to `/topic/tm/{tmId}`:
 2. Parse destination using `TopicType.parse()` → extract resource type + ID
    - **Validation**: Resource ID MUST be a valid UUID. Invalid UUIDs (e.g. `abc-123`) are rejected immediately.
 3. Call `CheckResourceAccess` use case (cached for 5 minutes unless invalidated)
-4. Use case calls owning service via gRPC: `CanAccessResource(tenant, user, type, id)`
+4. Use case calls owning service via gRPC: `CanAccessResource(tenant, user, type, id, action)`
 5. Owning service checks `repository.existsById()` with `@TenantId` filtering
 6. Result returned as `AuthzResult` (ALLOWED, DENIED, or ERROR)
 
@@ -1570,6 +1808,9 @@ Rate limiting is enforced in-app via `DistributedRateLimiter` and is **always en
 - `ws-handshake-ip` (auth-pending fallback keyed by client IP)
 - `ws-connect`
 - `ws-subscribe`
+
+`catnib.websocket.trust-forwarded-for` must default to `false`; enable it only when realtime-hub
+is strictly behind a trusted proxy chain.
 
 **Backend policies:**
 - Limiter backend failures: fail-open (availability-first)
@@ -1725,6 +1966,23 @@ public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
 3. Implement authz handler in owning service (gRPC)
 4. Update subscription pattern (e.g., `/topic/document/{id}`)
 
+### New Entity With Client Notifications (MUST-CHECKLIST)
+
+For any newly introduced entity that emits client-visible realtime updates, all items below are
+required in the same change set:
+
+1. Add `ResourceTypes` constant.
+2. Add/verify `TopicType` parser entry + tests.
+3. Wire owning-service authz path (gRPC handler + realtime client routing via
+   `CheckResourceAccess.resolveAuthzClient(...)` with explicit qualifier-safe client beans).
+4. Define/emit realtime fan-out message contract (`RealtimeMessage` subtype + mapper).
+5. Publish `ResourcePermissionsChangedEvent` for permission mutations and resource delete cleanup.
+6. Ensure action-aware cache key + invalidation paths are covered by tests.
+7. Ensure REST handlers for the entity declare explicit scope annotations
+   (`@RequireReadScope` / `@RequireWriteScope` / `@RequireAdminScope`) and pass ArchUnit checks.
+8. Update documentation (`README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`) for topic and
+   owner-routed auth behavior.
+
 ### Critical Constraints
 
 **Hub MUST NOT:** Store domain data, have database dependencies, implement business logic, call REST APIs, define repositories/entities.
@@ -1779,6 +2037,7 @@ public class TmGrpcHealthIndicator implements HealthIndicator {
                 .setUserId(UserIds.DEFAULT_USER.toString())
                 .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
                 .setResourceId("00000000-0000-0000-0000-000000000000")
+                .setAction(catnib.authz.v1.ResourceAction.SUBSCRIBE)
                 .build();
 
             authzCheck.apply(request);  // We don't care about result, just that it responds
@@ -1845,6 +2104,21 @@ Create **both** profile-conditional implementations (`SaasCondition`/`DesktopCon
 
 > [!WARNING]
 > In desktop mode, `InProcessServerBuilder.directExecutor()` runs gRPC callbacks **on the calling thread**. Do NOT perform blocking I/O in gRPC handlers — blocking work will block the caller.
+
+### AuthorizationService Hardening Rules (MUST)
+
+For resource-authorization gRPC endpoints (`AuthorizationService`):
+
+1. Register interceptors in this order:
+   - `TenantContextServerInterceptor`
+   - `AuthorizationRequestValidationInterceptor`
+2. `AuthorizationRequestValidationInterceptor` must enforce:
+   - request `tenant_id`/`user_id` match metadata principal context
+   - `action != RESOURCE_ACTION_UNSPECIFIED`
+3. Realtime gRPC clients must forward actual caller authorities (`x-authority`) from session
+   context; do **not** synthesize fallback read/write authorities.
+4. Server runners should bind only module-owned gRPC API handlers (package filter) to avoid
+   accidentally exposing unrelated bindable services.
 
 **Configuration:**
 ```yaml

@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-02-08
+**Last Updated:** 2026-02-09
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -10,10 +10,10 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 25 | 🟠 |
+| Medium Priority | 23 | 🟠 |
 | Minor (Nitpicks) | 14 | 🟢 |
-| **Total Open** | **40** | — |
-| Resolved / Closed | 29 | ✅ |
+| **Total Open** | **38** | — |
+| Resolved / Closed | 31 | ✅ |
 | Total Tracked | 69 | — |
 
 ---
@@ -22,7 +22,7 @@
 
 The following buckets group non-resolved issues that should be fixed together in the same PR.
 
-Ignored for now (per request): `A13`, `A14`, `A16`, `A17`, `A37`, `A40`, `A41`.
+Ignored for now (per request): `A13`, `A14`, `A16`, `A37`, `A40`, `A41`.
 
 ### P1. Authorization + API Safety Hardening
 
@@ -110,7 +110,8 @@ on tenant isolation, not explicit write authorization decisions at the use-case 
 ### A2. **Network gRPC Clients Hardcode Plaintext Transport**
 
 **Location:** `editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java`,
-`realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`
+`realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`
 
 **Issue:** SaaS-path channel creation uses `ManagedChannelBuilder.forAddress(...).usePlaintext()`
 with no TLS/mTLS toggle.
@@ -118,6 +119,7 @@ with no TLS/mTLS toggle.
 **Impact:**
 - Inter-service authorization traffic is unencrypted unless network-level protections are perfect.
 - Harder to move safely to zero-trust or multi-network deployments.
+- Scope now covers both owner-routed authz upstreams from realtime (`TM` and `PROJECT`).
 
 **Fix:**
 1. Add configurable transport mode (plaintext/TLS) with secure default for non-local environments.
@@ -248,12 +250,16 @@ without an upper bound under blocking/slow handlers.
 **Impact:**
 - Thread growth is unbounded under bursty or blocked gRPC workloads.
 - Desktop runtime can degrade into high CPU/memory pressure and unstable latency.
+- Broader impact after owner-routed realtime authz: both TM and editor authorization clients can
+  drive concurrent in-process gRPC load through the same unbounded executor.
 
 **Verification (2026-02-07):**
 - `GrpcExecutorConfig` uses `Executors.newCachedThreadPool(...)` with no max thread bound.
 - This executor is wired into desktop in-process gRPC server/client paths (`tm-service`
   `InProcessGrpcServerRunner`, `editor-service`/`realtime-hub` `TmGrpcClient`), so the risk is in
   active runtime paths.
+- `realtime-hub` now also includes `EditorGrpcClient`, increasing total authorization-call pressure
+  on the same desktop gRPC executor.
 
 **Fix:**
 1. Replace with a bounded `ThreadPoolExecutor` (fixed core/max and bounded queue).
@@ -321,6 +327,8 @@ iterating stale bindings.
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`,
 `realtime-hub/src/main/resources/application.yml`
 
+**Status:** ✅ Resolved (2026-02-09)
+
 **Issue:** `catnib.websocket.trust-forwarded-for` defaults to `true`, and handshake fallback
 rate-limits by extracted client IP. When realtime-hub is reachable without a trusted proxy boundary,
 clients can spoof `X-Forwarded-For` to evade IP-based handshake limits.
@@ -336,10 +344,10 @@ clients can spoof `X-Forwarded-For` to evade IP-based handshake limits.
 - Realtime hub supports direct endpoint access (`ws://localhost:8082/ws` in docs), so in non-proxy
   or misconfigured proxy deployments this is spoofable.
 
-**Fix:**
-1. Default `trust-forwarded-for` to `false`.
-2. Enable only behind a trusted proxy chain.
-3. Optionally add trusted proxy validation/allowlist before honoring forwarded headers.
+**Resolution (2026-02-09):**
+1. Realtime default changed to `catnib.websocket.trust-forwarded-for: false`.
+2. Handshake interceptor tests now cover spoofed `X-Forwarded-For` behavior when trust is disabled.
+3. Trusted-proxy deployments must opt in explicitly.
 
 ---
 
@@ -499,6 +507,8 @@ public class CorsConfig implements WebMvcConfigurer {
 
 **Location:** Security configuration + authority constants
 
+**Status:** ✅ Resolved (2026-02-09)
+
 **Issue:** The application currently treats OAuth2 scopes as authorities (`SCOPE_*`) but does not
 define a long-term RBAC strategy or mapping between token claims and authorization rules. There is
 no consistent policy for when to use role-style authorities vs scope/permission authorities, and
@@ -509,11 +519,11 @@ no enforced mapping that guarantees future tokens align with access control expe
 - Authorization rules may be inconsistent across REST/gRPC/WebSocket paths.
 - Harder to reason about permission boundaries without a declared authority model.
 
-**Fix:**
-1. Decide and document the authority model (role-style vs scope/permission-style).
-2. Implement a single authoritative mapping from token claims to `GrantedAuthority`.
-3. Add explicit authorization rules (HTTP + method-level) based on the chosen model.
-4. Update tests and fixtures to use the same mapping rules.
+**Resolution (2026-02-09):**
+1. Added canonical authority mapping policy via `AuthorityMappings` (`scope` + `scp` claims -> allowlisted `Authorities.SCOPE_*`).
+2. Enabled method security in JWT + desktop security configs and added explicit scope annotations (`@RequireReadScope`, `@RequireWriteScope`, `@RequireAdminScope`) on protected REST handlers.
+3. Added shared scope gate + tests (`ApiScopeGateTest`, `JwtAuthorityMappingPolicyTest`) and architecture enforcement (`RestScopeAnnotationRulesTest`).
+4. Aligned gRPC authority propagation to allowlisted canonical authorities for consistent REST/WebSocket/gRPC behavior.
 
 ---
 
@@ -631,11 +641,14 @@ literal text.
 
 **Legacy ID:** #48
 
-**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
-`tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/DeleteTranslationMemory.java`
 
-**Issue:** `eventBus.publish(...)` is called inside `@Transactional` use cases before the enclosing
-database transaction commits. There is no outbox or after-commit hook.
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
+
+**Issue:** Remaining gap: `CreateTranslationUnits` publishes `TranslationUnitCreatedEvent` inside
+the transactional method before commit. If commit fails after publish, consumers can observe
+rolled-back state.
+
+`DeleteTranslationMemory` and role-binding permission-change events now publish after commit.
 
 **Impact:**
 - If commit fails after publish, downstream consumers can observe events for rolled-back writes.
@@ -843,27 +856,57 @@ so the constructor log can only observe the default field initializer value.
 
 ---
 
-### A32. **Production Beans Use Field Injection Instead of Constructor Injection**
+### A32. **Production Wiring Uses Non-Canonical Injection Patterns**
 
-**Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`,
-`realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`,
-`desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
+**Location:** `desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`,
+`realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`,
+`editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java`
 
-**Issue:** Several production components still rely on field injection (`@Autowired` on fields)
-instead of constructor injection.
+**Issue:** Production wiring still includes unresolved non-canonical injection patterns:
+- field injection (`@Autowired private ...`) and mutable field-level config injection in desktop
+  security startup paths,
+- parameter-level optional autowiring (`@Autowired(required=false)`) in constructor signatures.
 
 **Impact:**
-- Weaker immutability and testability.
-- Dependency requirements are less explicit and easier to misconfigure.
+- Dependency contracts are less explicit and harder to reason about across `saas` vs `desktop`
+  profile boundaries.
+- Immutability and constructor clarity are weakened.
+- Optional dependency semantics are spread across annotations instead of centralized constructor
+  logic.
 
-**Verification (2026-02-07):**
-- Field injection is present in production components (e.g.,
-  `WebSocketHandshakeInterceptor`, `CheckResourceAccess`, `DesktopSecretNegotiator`).
-- This is a maintainability/design issue (not an immediate functional defect), but it is a real
-  anti-pattern relative to constructor-injection conventions used elsewhere in the codebase.
+**Remaining anti-patterns identified:**
+1. Field injection in production component (`DesktopSecretNegotiator`):
+   - `@Autowired private DesktopSecurityFilter securityFilter;`
+   - field-level `@Value` mutable configuration.
+2. Parameter-level optional autowiring (`@Autowired(required=false)`) across constructor args in:
+   - `realtime-hub` gRPC clients (`TmGrpcClient`, `EditorGrpcClient`)
+   - `realtime-hub` websocket auth path (`AuthorizationChannelInterceptor`, `WebSocketHandshakeInterceptor`)
+   - `editor-service` gRPC client (`TmGrpcClient`)
 
-**Fix:** Prefer constructor injection for all mandatory/optional collaborators and configuration
-values, keeping fields `final` where possible.
+**Required fix pattern:**
+1. Use constructor injection with explicit, immutable dependencies.
+2. Remove field injection from production beans.
+3. Remove parameter-level `@Autowired(required=false)` in constructors.
+4. Model optional collaborators via `@Nullable` constructor parameters or `ObjectProvider<T>` with
+   explicit fallback/fail-fast logic.
+5. Keep startup fail-fast for profile-required dependencies.
+
+**Verification commands:**
+- `rg -n "@Autowired\\s+private" proof-of-concept/backend/**/src/main/java`
+- `rg -n "@Autowired\\(required\\s*=\\s*false\\)" proof-of-concept/backend/**/src/main/java`
+
+**Acceptance criteria for closure:**
+1. Both verification commands return no production hits.
+2. Security/realtime integration suites remain green after refactor.
+
+**Non-regression requirements:**
+1. Preserve canonical authority-only propagation.
+2. Preserve fail-closed metadata/authz handling.
+3. Preserve auth-pending websocket CONNECT behavior.
+4. Preserve split TM/editor gRPC ingress behavior for identical authz method paths.
 
 ---
 

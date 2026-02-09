@@ -108,11 +108,19 @@ class EditorServiceRlsTest extends AbstractEditorPostgresTest {
     // Clean up in each tenant's context
     SecurityTestUtils.setTenant(TENANT_A);
     TenantContext.set(TENANT_A);
-    txTemplate.executeWithoutResult(tx -> repository.deleteAll());
+    txTemplate.executeWithoutResult(
+        tx -> {
+          repository.deleteAll();
+          jdbcTemplate.update("DELETE FROM catnib_editor.resource_role_bindings");
+        });
 
     SecurityTestUtils.setTenant(TENANT_B);
     TenantContext.set(TENANT_B);
-    txTemplate.executeWithoutResult(tx -> repository.deleteAll());
+    txTemplate.executeWithoutResult(
+        tx -> {
+          repository.deleteAll();
+          jdbcTemplate.update("DELETE FROM catnib_editor.resource_role_bindings");
+        });
 
     SecurityTestUtils.clearContext();
     TenantContext.clear();
@@ -302,7 +310,8 @@ class EditorServiceRlsTest extends AbstractEditorPostgresTest {
     @Test
     @DisplayName("Verify standard RLS baseline for projects")
     void verifyStandardRlsBaseline() {
-      rlsAssertions.assertStandardRlsBaseline("catnib_editor", List.of("projects"), List.of());
+      rlsAssertions.assertStandardRlsBaseline(
+          "catnib_editor", List.of("projects", "resource_role_bindings"), List.of());
     }
 
     @Test
@@ -310,6 +319,8 @@ class EditorServiceRlsTest extends AbstractEditorPostgresTest {
     void verifyPolicyPredicates() {
       rlsAssertions.assertPolicyPredicateContains(
           "catnib_editor", "projects", RlsPolicyAssertions.directTenantPolicy());
+      rlsAssertions.assertPolicyPredicateContains(
+          "catnib_editor", "resource_role_bindings", RlsPolicyAssertions.directTenantPolicy());
     }
 
     @Test
@@ -343,6 +354,61 @@ class EditorServiceRlsTest extends AbstractEditorPostgresTest {
       assertThat(flywayUser).isEqualTo(configuredFlyway);
 
       assertThat(flywayUser).isNotEqualTo(runtimeUser);
+    }
+  }
+
+  @Nested
+  @DisplayName("Role Binding Constraints")
+  class RoleBindingConstraintTests {
+
+    @Test
+    @DisplayName("resource_role_bindings rejects unsupported resource_type")
+    void resourceRoleBindingsRejectUnsupportedResourceType() {
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+
+      assertThatThrownBy(
+              () ->
+                  jdbcTemplate.update(
+                      "INSERT INTO catnib_editor.resource_role_bindings "
+                          + "(tenant_id, resource_type, resource_id, user_id, role) "
+                          + "VALUES (?, ?, ?, ?, ?)",
+                      TENANT_A,
+                      "TRANSLATION_MEMORY",
+                      projectTenantA,
+                      UUID.randomUUID(),
+                      "VIEWER"))
+          .isInstanceOf(Exception.class);
+    }
+
+    @Test
+    @DisplayName("resource_role_bindings enforces one OWNER per resource tuple")
+    void resourceRoleBindingsEnforcesSingleOwner() {
+      SecurityTestUtils.setTenant(TENANT_A);
+      TenantContext.set(TENANT_A);
+
+      jdbcTemplate.update(
+          "INSERT INTO catnib_editor.resource_role_bindings "
+              + "(tenant_id, resource_type, resource_id, user_id, role) "
+              + "VALUES (?, ?, ?, ?, ?)",
+          TENANT_A,
+          "PROJECT",
+          projectTenantA,
+          UUID.randomUUID(),
+          "OWNER");
+
+      assertThatThrownBy(
+              () ->
+                  jdbcTemplate.update(
+                      "INSERT INTO catnib_editor.resource_role_bindings "
+                          + "(tenant_id, resource_type, resource_id, user_id, role) "
+                          + "VALUES (?, ?, ?, ?, ?)",
+                      TENANT_A,
+                      "PROJECT",
+                      projectTenantA,
+                      UUID.randomUUID(),
+                      "OWNER"))
+          .isInstanceOf(Exception.class);
     }
   }
 

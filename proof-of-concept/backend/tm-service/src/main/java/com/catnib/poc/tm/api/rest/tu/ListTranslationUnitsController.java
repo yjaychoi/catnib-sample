@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.api.rest.tu;
 
 import com.catnib.poc.common.pagination.PageOf;
+import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.usecase.tu.ListTranslationUnits;
@@ -30,6 +31,7 @@ public class ListTranslationUnitsController {
               + "Supports sorting and search.")
   @ApiResponse(responseCode = "200", description = "Successfully retrieved translation units")
   @GetMapping
+  @RequireReadScope
   PageOf<TranslationUnitSummary> list(
       @PathVariable UUID tmId, @ParameterObject @Valid ListTranslationUnitsQuery query) {
     return listTranslationUnits.execute(tmId, query);

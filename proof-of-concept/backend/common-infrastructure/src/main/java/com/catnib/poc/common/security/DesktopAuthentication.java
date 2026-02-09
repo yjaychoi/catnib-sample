@@ -31,7 +31,10 @@ public class DesktopAuthentication implements Authentication {
 
   @Override
   public Collection<? extends GrantedAuthority> getAuthorities() {
-    return List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ));
+    return List.of(
+        new SimpleGrantedAuthority(Authorities.SCOPE_READ),
+        new SimpleGrantedAuthority(Authorities.SCOPE_WRITE),
+        new SimpleGrantedAuthority(Authorities.SCOPE_ADMIN));
   }
 
   @Override

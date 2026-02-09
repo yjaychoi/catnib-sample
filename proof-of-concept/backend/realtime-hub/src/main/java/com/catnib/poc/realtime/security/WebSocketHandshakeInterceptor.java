@@ -1,11 +1,13 @@
 package com.catnib.poc.realtime.security;
 
+import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
 import com.catnib.poc.common.ratelimit.RateLimitScopes;
+import com.catnib.poc.common.security.AuthorityMappings;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
 import com.catnib.poc.common.security.JwtClaims;
 import java.time.Duration;
@@ -48,27 +50,32 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
   public static final String USER_ID_ATTR = "userId";
   public static final String TENANT_ID_ATTR = "tenantId";
+  public static final String AUTHORITIES_ATTR = "authorities";
   public static final String AUTH_PENDING_ATTR = "authPending";
 
   private static final String DESKTOP_AUTH_HEADER = "X-Catnib-Desktop-Auth";
   private static final String BEARER_PREFIX = "Bearer ";
   private static final String DEFAULT_AUTH_COOKIE_NAME = "catnib_auth";
 
-  @Autowired(required = false)
-  private @Nullable DesktopSecurityFilter desktopSecurityFilter;
+  private final @Nullable DesktopSecurityFilter desktopSecurityFilter;
+  private final @Nullable JwtDecoder jwtDecoder;
+  private final DistributedRateLimiter distributedRateLimiter;
+  private final boolean trustForwardedFor;
+  private final String authCookieName;
 
-  @Autowired(required = false)
-  private @Nullable JwtDecoder jwtDecoder;
-
-  @Autowired
-  @SuppressWarnings("NullAway.Init")
-  private DistributedRateLimiter distributedRateLimiter;
-
-  @Value("${catnib.websocket.trust-forwarded-for:true}")
-  private boolean trustForwardedFor = true;
-
-  @Value("${catnib.websocket.auth.cookie-name:" + DEFAULT_AUTH_COOKIE_NAME + "}")
-  private String authCookieName = DEFAULT_AUTH_COOKIE_NAME;
+  public WebSocketHandshakeInterceptor(
+      @Autowired(required = false) @Nullable DesktopSecurityFilter desktopSecurityFilter,
+      @Autowired(required = false) @Nullable JwtDecoder jwtDecoder,
+      DistributedRateLimiter distributedRateLimiter,
+      @Value("${catnib.websocket.trust-forwarded-for:false}") boolean trustForwardedFor,
+      @Value("${catnib.websocket.auth.cookie-name:" + DEFAULT_AUTH_COOKIE_NAME + "}")
+          String authCookieName) {
+    this.desktopSecurityFilter = desktopSecurityFilter;
+    this.jwtDecoder = jwtDecoder;
+    this.distributedRateLimiter = distributedRateLimiter;
+    this.trustForwardedFor = trustForwardedFor;
+    this.authCookieName = authCookieName;
+  }
 
   @Override
   public boolean beforeHandshake(
@@ -142,6 +149,9 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
       }
       attributes.put(USER_ID_ATTR, UserIds.DEFAULT_USER.toString());
       attributes.put(TENANT_ID_ATTR, TenantIds.DEFAULT_TENANT.toString());
+      attributes.put(
+          AUTHORITIES_ATTR,
+          List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE, Authorities.SCOPE_ADMIN));
       log.debug("WebSocket authenticated via desktop secret");
       return true;
     }
@@ -162,6 +172,9 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
       }
       attributes.put(USER_ID_ATTR, UserIds.DEFAULT_USER.toString());
       attributes.put(TENANT_ID_ATTR, TenantIds.DEFAULT_TENANT.toString());
+      attributes.put(
+          AUTHORITIES_ATTR,
+          List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE, Authorities.SCOPE_ADMIN));
       log.debug("WebSocket authenticated via desktop dev mode");
       return true;
     }
@@ -204,8 +217,9 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
     String tenantId = jwt.getClaimAsString(JwtClaims.TENANT_ID);
     String userId = jwt.getClaimAsString(JwtClaims.USER_ID);
+    List<String> authorities = AuthorityMappings.fromJwtClaims(jwt);
 
-    if (tenantId == null || userId == null) {
+    if (tenantId == null || userId == null || authorities.isEmpty()) {
       log.warn("JWT missing required claims (tenant_id, user_id)");
       return rejectUnauthorized(response);
     }
@@ -219,6 +233,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
     attributes.put(TENANT_ID_ATTR, tenantId);
     attributes.put(USER_ID_ATTR, userId);
+    attributes.put(AUTHORITIES_ATTR, authorities);
     attributes.remove(AUTH_PENDING_ATTR);
     log.debug("WebSocket authenticated via JWT: tenant={}, user={}", tenantId, userId);
     return true;

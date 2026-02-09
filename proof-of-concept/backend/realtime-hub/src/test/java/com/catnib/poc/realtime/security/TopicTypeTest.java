@@ -51,6 +51,18 @@ class TopicTypeTest {
   }
 
   @Test
+  void parse_validProjectTopic_returnsTopicInfo() {
+    UUID projectId = UUID.randomUUID();
+    String destination = "/topic/project/" + projectId;
+
+    Optional<TopicType.TopicInfo> result = TopicType.parse(destination);
+
+    assertThat(result).isPresent();
+    assertThat(result.get().type()).isEqualTo(TopicType.PROJECT);
+    assertThat(result.get().resourceId()).isEqualTo(projectId.toString());
+  }
+
+  @Test
   void parse_invalidUuidFormat_returnsEmpty() {
     // Given - various invalid UUID formats
     String[] invalidDestinations = {
@@ -134,6 +146,7 @@ class TopicTypeTest {
     // Verify that each TopicType maps to the correct ResourceType
     assertThat(TopicType.TRANSLATION_MEMORY.resourceType())
         .isEqualTo(ResourceTypes.TRANSLATION_MEMORY);
+    assertThat(TopicType.PROJECT.resourceType()).isEqualTo(ResourceTypes.PROJECT);
     assertThat(TopicType.DOCUMENT.resourceType()).isEqualTo(ResourceTypes.DOCUMENT);
   }
 
@@ -141,6 +154,7 @@ class TopicTypeTest {
   void topicType_pathPrefixMappings_areCorrect() {
     // Verify that each TopicType has the expected path prefix
     assertThat(TopicType.TRANSLATION_MEMORY.pathPrefix()).isEqualTo("tm");
+    assertThat(TopicType.PROJECT.pathPrefix()).isEqualTo("project");
     assertThat(TopicType.DOCUMENT.pathPrefix()).isEqualTo("document");
   }
 }

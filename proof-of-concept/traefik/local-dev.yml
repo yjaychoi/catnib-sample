@@ -8,8 +8,8 @@ http:
       headers:
         customRequestHeaders:
           # Temporary JWT for local debugging with default tenant/user IDs
-          # Payload: {"tenant_id": "00000000-0000-0000-0000-000000000002", "user_id": "00000000-0000-0000-0000-000000000002"}
-          Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0ZW5hbnRfaWQiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDIiLCJ1c2VyX2lkIjoiMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAyIiwiaWF0IjoxNzA0MDY3MjAwLCJleHAiOjE4OTM0NTYwMDB9.GSCQJ9mIHRYAVt8DQTJRcywQpS7096ebHxTRFqwr1cU"
+          # Payload: {"tenant_id": "00000000-0000-0000-0000-000000000002", "user_id": "00000000-0000-0000-0000-000000000002", "scope": "read write admin"}
+          Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE4OTM0NTYwMDAsImlhdCI6MTcwNDA2NzIwMCwic2NvcGUiOiJyZWFkIHdyaXRlIGFkbWluIiwidGVuYW50X2lkIjoiMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAyIiwidXNlcl9pZCI6IjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMiJ9.oQq3iWOpwNy7KtmS31B7qhlwMV3iW6XVdWej2WbFkTs"
 
     # StripPrefix middlewares for OpenAPI/Swagger paths
     strip-editor-prefix:
@@ -103,9 +103,15 @@ http:
 
     tm-grpc-router:
       entryPoints:
-        - grpc
+        - grpc-tm
       rule: "PathPrefix(`/catnib.authz.v1.AuthorizationService/`)"
       service: tm-grpc-service
+
+    editor-grpc-router:
+      entryPoints:
+        - grpc-editor
+      rule: "PathPrefix(`/catnib.authz.v1.AuthorizationService/`)"
+      service: editor-grpc-service
 
   services:
     editor-service:
@@ -122,6 +128,11 @@ http:
       loadBalancer:
         servers:
           - url: "h2c://host.docker.internal:50051"
+
+    editor-grpc-service:
+      loadBalancer:
+        servers:
+          - url: "h2c://host.docker.internal:50054"
 
     realtime-hub:
       loadBalancer:

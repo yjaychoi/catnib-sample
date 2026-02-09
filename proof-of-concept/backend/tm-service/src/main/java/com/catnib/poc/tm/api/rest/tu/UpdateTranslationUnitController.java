@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.api.rest.tu;
 
+import com.catnib.poc.common.security.RequireWriteScope;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.VariantInput;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
@@ -62,6 +63,7 @@ public class UpdateTranslationUnitController {
                 schema = @Schema(implementation = ErrorResponse.class)))
   })
   @PatchMapping("/{tuId}")
+  @RequireWriteScope
   TranslationUnitSummary update(
       @Parameter(
               description = "Translation memory ID",

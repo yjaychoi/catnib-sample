@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.api.rest.tu;
 
+import com.catnib.poc.common.security.RequireWriteScope;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.dto.tu.DeleteTranslationUnitsCommand;
 import com.catnib.poc.tm.usecase.tu.DeleteTranslationUnits;
@@ -51,6 +52,7 @@ public class DeleteTranslationUnitsController {
                 schema = @Schema(implementation = ErrorResponse.class)))
   })
   @DeleteMapping
+  @RequireWriteScope
   @ResponseStatus(HttpStatus.NO_CONTENT)
   void delete(
       @Parameter(

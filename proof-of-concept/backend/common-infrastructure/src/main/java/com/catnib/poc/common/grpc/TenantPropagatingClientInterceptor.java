@@ -8,6 +8,7 @@ import io.grpc.ClientInterceptor;
 import io.grpc.ForwardingClientCall;
 import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +43,8 @@ public class TenantPropagatingClientInterceptor implements ClientInterceptor {
       public void start(Listener<RespT> responseListener, Metadata headers) {
         UUID tenantId = principalContext.tenantIdOrNullIfUnauthenticated();
         UUID userId = principalContext.userIdOrNullIfUnauthenticated();
+        List<String> authorityNames =
+            principalContext.authorityNamesOrEmptyIfUnauthenticated().stream().sorted().toList();
 
         if (tenantId == null || userId == null) {
           String missing =
@@ -57,12 +60,25 @@ public class TenantPropagatingClientInterceptor implements ClientInterceptor {
                   + "withSystemUserForTenant(), or HTTP TenantContextFilter has set context before this call. "
                   + "Use withSystemContext() only for health checks.");
         }
+        if (authorityNames.isEmpty()) {
+          throw new IllegalStateException(
+              "Cannot make gRPC call to "
+                  + method.getFullMethodName()
+                  + " without canonical authorities context.");
+        }
 
         headers.put(GrpcMetadataKeys.TENANT_ID, tenantId.toString());
         headers.put(GrpcMetadataKeys.USER_ID, userId.toString());
+        for (String authority : authorityNames) {
+          headers.put(GrpcMetadataKeys.AUTHORITY, authority);
+        }
 
         log.trace(
-            "gRPC call {} with tenant={} user={}", method.getFullMethodName(), tenantId, userId);
+            "gRPC call {} with tenant={} user={} authorities={}",
+            method.getFullMethodName(),
+            tenantId,
+            userId,
+            authorityNames);
         super.start(responseListener, headers);
       }
     };

@@ -43,6 +43,11 @@ tm:
     host: localhost
     port: 50052
 
+editor:
+  grpc:
+    host: localhost
+    port: 50053
+
 catnib:
   jpa:
     enabled: false
@@ -84,7 +89,7 @@ catnib:
     allowed-origin-patterns:
       - http://localhost:5173
       - http://127.0.0.1:5173
-    trust-forwarded-for: true
+    trust-forwarded-for: false
     connection-lease:
       ttl: PT5M
       refresh-interval: PT30S

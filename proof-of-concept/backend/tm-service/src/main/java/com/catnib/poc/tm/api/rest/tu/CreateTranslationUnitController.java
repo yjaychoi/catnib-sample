@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.api.rest.tu;
 
+import com.catnib.poc.common.security.RequireWriteScope;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.TranslationUnitInput;
@@ -57,6 +58,7 @@ public class CreateTranslationUnitController {
                 schema = @Schema(implementation = ErrorResponse.class)))
   })
   @PostMapping("/single")
+  @RequireWriteScope
   @ResponseStatus(HttpStatus.CREATED)
   TranslationUnitSummary create(
       @Parameter(

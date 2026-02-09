@@ -34,6 +34,7 @@ import org.springframework.stereotype.Component;
 public class GrpcServerRunner implements ApplicationRunner {
 
   private static final Logger log = LoggerFactory.getLogger(GrpcServerRunner.class);
+  private static final String TM_GRPC_API_PACKAGE = "com.catnib.poc.tm.api.grpc.";
 
   private final List<BindableService> grpcServices;
   private final int port;
@@ -58,13 +59,14 @@ public class GrpcServerRunner implements ApplicationRunner {
   @Override
   public void run(ApplicationArguments args) throws Exception {
     ServerBuilder<?> builder = ServerBuilder.forPort(port);
-    grpcServices.forEach(
-        service ->
-            builder.addService(
-                GrpcInterceptors.interceptOrdered(
-                    service.bindService(), List.of(tenantInterceptor, authzInterceptor))));
+    List<BindableService> services = moduleGrpcServices();
+    for (BindableService service : services) {
+      builder.addService(
+          GrpcInterceptors.interceptOrdered(
+              service.bindService(), List.of(tenantInterceptor, authzInterceptor)));
+    }
     server = builder.build().start();
-    log.info("gRPC server started on port {}", port);
+    log.info("gRPC server started on port {} with {} TM services", port, services.size());
   }
 
   @PreDestroy
@@ -85,5 +87,16 @@ public class GrpcServerRunner implements ApplicationRunner {
         Thread.currentThread().interrupt();
       }
     }
+  }
+
+  private List<BindableService> moduleGrpcServices() {
+    List<BindableService> services =
+        grpcServices.stream()
+            .filter(service -> service.getClass().getName().startsWith(TM_GRPC_API_PACKAGE))
+            .toList();
+    if (services.isEmpty()) {
+      throw new IllegalStateException("No TM gRPC API services found to bind");
+    }
+    return services;
   }
 }

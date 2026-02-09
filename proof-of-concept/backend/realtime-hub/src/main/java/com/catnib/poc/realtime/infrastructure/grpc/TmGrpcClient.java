@@ -91,7 +91,7 @@ public class TmGrpcClient {
       }
       log.info("Creating in-process gRPC channel to TM service");
       builder =
-          InProcessChannelBuilder.forName(nameProvider.getServerName()).executor(grpcExecutor);
+          InProcessChannelBuilder.forName(nameProvider.getTmServerName()).executor(grpcExecutor);
     } else {
       log.info("Creating network gRPC channel to TM service at {}:{}", host, port);
       builder = ManagedChannelBuilder.forAddress(host, port).usePlaintext();
@@ -104,8 +104,8 @@ public class TmGrpcClient {
    *
    * <p>Each call has a deadline applied via {@link GrpcProperties#getDeadlineDefault()}.
    */
-  @Bean
-  public Function<ResourceAccessRequest, AccessResponse> authorizationCheck() {
+  @Bean("tmAuthorizationCheck")
+  public Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck() {
     AuthorizationServiceBlockingStub stub = AuthorizationServiceGrpc.newBlockingStub(channel);
     return request ->
         stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)

@@ -4,9 +4,11 @@ import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.rls.TenantContext;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +47,8 @@ class PrincipalContextTest {
           InternalPrincipalAuthentication internal = (InternalPrincipalAuthentication) auth;
           assertThat(internal.getTenantId()).isEqualTo(tenantId);
           assertThat(internal.getUserId()).isEqualTo(userId);
+          assertThat(principalContext.authorityNamesOrEmptyIfUnauthenticated())
+              .containsExactly(Authorities.SCOPE_READ);
         });
 
     assertThat(TenantContext.get()).isNull();
@@ -96,6 +100,22 @@ class PrincipalContextTest {
           InternalPrincipalAuthentication internal = (InternalPrincipalAuthentication) auth;
           assertThat(internal.getTenantId()).isEqualTo(TenantIds.SYSTEM);
           assertThat(internal.getUserId()).isEqualTo(UserIds.SYSTEM);
+          assertThat(principalContext.authorityNamesOrEmptyIfUnauthenticated())
+              .containsExactly(Authorities.SCOPE_SYSTEM);
+        });
+  }
+
+  @Test
+  void withPrincipalOverloadUsesExplicitAuthorities() {
+    UUID tenantId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    principalContext.withPrincipal(
+        tenantId,
+        userId,
+        List.of(Authorities.SCOPE_ADMIN, Authorities.SCOPE_READ),
+        () -> {
+          assertThat(principalContext.authorityNamesOrEmptyIfUnauthenticated())
+              .containsExactly(Authorities.SCOPE_ADMIN, Authorities.SCOPE_READ);
         });
   }
 }

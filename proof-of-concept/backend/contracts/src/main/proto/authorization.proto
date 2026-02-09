@@ -25,6 +25,9 @@ message ResourceAccessRequest {
   
   // UUID of the specific resource
   string resource_id = 4;
+
+  // Requested action on the resource.
+  ResourceAction action = 5;
 }
 
 message AccessResponse {
@@ -33,4 +36,13 @@ message AccessResponse {
   
   // Optional reason for denial (for debugging/logging)
   string reason = 2;
+}
+
+enum ResourceAction {
+  RESOURCE_ACTION_UNSPECIFIED = 0;
+  READ = 1;
+  WRITE = 2;
+  DELETE = 3;
+  SUBSCRIBE = 4;
+  MANAGE_PERMISSIONS = 5;
 }

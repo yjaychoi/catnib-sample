@@ -4,6 +4,7 @@ import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.rls.TenantContext;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -73,6 +74,15 @@ public class DefaultPrincipalContext implements PrincipalContext {
   }
 
   @Override
+  public List<String> authorityNamesOrEmptyIfUnauthenticated() {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+      return List.of();
+    }
+    return AuthorityMappings.fromAuthenticationAuthorities(auth.getAuthorities());
+  }
+
+  @Override
   public void withPrincipal(UUID tenantId, UUID userId, Runnable action) {
     withPrincipal(
         tenantId,
@@ -85,11 +95,34 @@ public class DefaultPrincipalContext implements PrincipalContext {
 
   @Override
   public <T> T withPrincipal(UUID tenantId, UUID userId, Supplier<T> action) {
+    List<String> authorities =
+        userId.equals(UserIds.SYSTEM)
+            ? List.of(Authorities.SCOPE_SYSTEM)
+            : List.of(Authorities.SCOPE_READ);
+    return withPrincipal(tenantId, userId, authorities, action);
+  }
+
+  @Override
+  public void withPrincipal(
+      UUID tenantId, UUID userId, Collection<String> authorities, Runnable action) {
+    withPrincipal(
+        tenantId,
+        userId,
+        authorities,
+        () -> {
+          action.run();
+          return null;
+        });
+  }
+
+  @Override
+  public <T> T withPrincipal(
+      UUID tenantId, UUID userId, Collection<String> authorities, Supplier<T> action) {
     UUID previousTenant = TenantContext.get();
     SecurityContext previousSecurity = SecurityContextHolder.getContext();
     try {
       TenantContext.set(tenantId);
-      setSecurityContext(tenantId, userId);
+      setSecurityContext(tenantId, userId, authorities);
       return action.get();
     } finally {
       restoreContext(previousTenant, previousSecurity);
@@ -125,11 +158,14 @@ public class DefaultPrincipalContext implements PrincipalContext {
     }
   }
 
-  private void setSecurityContext(UUID tenantId, UUID userId) {
+  private void setSecurityContext(UUID tenantId, UUID userId, Collection<String> authorityNames) {
+    List<String> canonicalAuthorities = AuthorityMappings.sanitizeAuthorityNames(authorityNames);
+    if (canonicalAuthorities.isEmpty()) {
+      throw new IllegalStateException(
+          "No canonical authorities available for principal context; refusing to create authentication.");
+    }
     List<GrantedAuthority> authorities =
-        userId.equals(UserIds.SYSTEM)
-            ? List.of(new SimpleGrantedAuthority(Authorities.SCOPE_SYSTEM))
-            : List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ));
+        canonicalAuthorities.stream().<GrantedAuthority>map(SimpleGrantedAuthority::new).toList();
     SecurityContext ctx = SecurityContextHolder.createEmptyContext();
     ctx.setAuthentication(new InternalPrincipalAuthentication(tenantId, userId, authorities));
     SecurityContextHolder.setContext(ctx);

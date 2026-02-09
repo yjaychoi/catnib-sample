@@ -2,11 +2,13 @@ package com.catnib.poc.realtime.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
@@ -18,6 +20,7 @@ import com.catnib.poc.realtime.usecase.AuthzResult;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +39,10 @@ import org.springframework.web.socket.CloseStatus;
 /** Unit tests for {@link AuthorizationChannelInterceptor}. */
 @SuppressWarnings("NullAway.Init")
 class AuthorizationChannelInterceptorTest {
+
+  private static final String TENANT_ID = "00000000-0000-0000-0000-000000000011";
+  private static final String USER_ID = "00000000-0000-0000-0000-000000000022";
+  private static final String SESSION_ID = "session-123";
 
   private AuthorizationChannelInterceptor interceptor;
   private CheckResourceAccess checkResourceAccess;
@@ -64,8 +71,8 @@ class AuthorizationChannelInterceptorTest {
 
     when(rateLimiter.tryConsume(any(), eq(1))).thenReturn(RateLimitDecision.allow(100));
     when(connectionRegistry.isActiveSessionEnforced()).thenReturn(true);
-    when(connectionRegistry.refreshLease("tenant-456", "user-123", "session-123")).thenReturn(true);
-    when(connectionRegistry.tryAcquireConnection("tenant-456", "user-123", "session-123"))
+    when(connectionRegistry.refreshLease(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
+    when(connectionRegistry.tryAcquireConnection(TENANT_ID, USER_ID, SESSION_ID))
         .thenReturn(AcquireResult.acquired());
   }
 
@@ -86,13 +93,11 @@ class AuthorizationChannelInterceptorTest {
     @Test
     void sendRefreshesLeaseForActiveOwnerSession() {
       Map<String, Object> sessionAttrs = authenticatedSession();
-      when(connectionRegistry.isActiveSession("tenant-456", "user-123", "session-123"))
-          .thenReturn(true);
-      when(connectionRegistry.refreshLease("tenant-456", "user-123", "session-123"))
-          .thenReturn(true);
+      when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
+      when(connectionRegistry.refreshLease(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
 
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
-      accessor.setSessionId("session-123");
+      accessor.setSessionId(SESSION_ID);
       accessor.setSessionAttributes(sessionAttrs);
       accessor.setDestination("/app/ping");
       Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
@@ -100,7 +105,7 @@ class AuthorizationChannelInterceptorTest {
       Message<?> result = interceptor.preSend(message, channel);
 
       assertThat(result).isSameAs(message);
-      verify(connectionRegistry).refreshLease("tenant-456", "user-123", "session-123");
+      verify(connectionRegistry).refreshLease(TENANT_ID, USER_ID, SESSION_ID);
     }
 
     @Test
@@ -109,8 +114,9 @@ class AuthorizationChannelInterceptorTest {
       Jwt jwt =
           Jwt.withTokenValue(token)
               .header("alg", "none")
-              .claim("tenant_id", "tenant-456")
-              .claim("user_id", "user-123")
+              .claim("tenant_id", TENANT_ID)
+              .claim("user_id", USER_ID)
+              .claim("scope", "read write")
               .build();
       when(jwtDecoder.decode(token)).thenReturn(jwt);
 
@@ -118,7 +124,7 @@ class AuthorizationChannelInterceptorTest {
       sessionAttrs.put(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR, true);
 
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
-      accessor.setSessionId("session-123");
+      accessor.setSessionId(SESSION_ID);
       accessor.setSessionAttributes(sessionAttrs);
       accessor.addNativeHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token);
       Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
@@ -127,24 +133,30 @@ class AuthorizationChannelInterceptorTest {
 
       assertThat(result).isSameAs(message);
       assertThat(sessionAttrs)
-          .containsEntry(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, "tenant-456")
-          .containsEntry(WebSocketHandshakeInterceptor.USER_ID_ATTR, "user-123");
+          .containsEntry(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, TENANT_ID)
+          .containsEntry(WebSocketHandshakeInterceptor.USER_ID_ATTR, USER_ID)
+          .containsEntry(
+              WebSocketHandshakeInterceptor.AUTHORITIES_ATTR,
+              List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE));
       assertThat(sessionAttrs).doesNotContainKey(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR);
-      verify(connectionRegistry).tryAcquireConnection("tenant-456", "user-123", "session-123");
+      verify(connectionRegistry).tryAcquireConnection(TENANT_ID, USER_ID, SESSION_ID);
     }
 
     @Test
     void connectDuplicate_returnsErrorAndClosesSession() {
       ConnectionInfo existing = new ConnectionInfo("existing-session", "other-node", Instant.now());
-      when(connectionRegistry.tryAcquireConnection("tenant-456", "user-123", "session-123"))
+      when(connectionRegistry.tryAcquireConnection(TENANT_ID, USER_ID, SESSION_ID))
           .thenReturn(AcquireResult.alreadyExists(existing));
 
       Map<String, Object> sessionAttrs = new HashMap<>();
-      sessionAttrs.put(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, "tenant-456");
-      sessionAttrs.put(WebSocketHandshakeInterceptor.USER_ID_ATTR, "user-123");
+      sessionAttrs.put(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, TENANT_ID);
+      sessionAttrs.put(WebSocketHandshakeInterceptor.USER_ID_ATTR, USER_ID);
+      sessionAttrs.put(
+          WebSocketHandshakeInterceptor.AUTHORITIES_ATTR,
+          List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE));
 
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
-      accessor.setSessionId("session-123");
+      accessor.setSessionId(SESSION_ID);
       accessor.setSessionAttributes(sessionAttrs);
       Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
@@ -153,17 +165,16 @@ class AuthorizationChannelInterceptorTest {
       StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
       assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
       assertThat(resultAccessor.getMessage()).contains("Connection limit exceeded");
-      verify(sessionHandleRegistry).closeSession("session-123", CloseStatus.POLICY_VIOLATION);
+      verify(sessionHandleRegistry).closeSession(SESSION_ID, CloseStatus.POLICY_VIOLATION);
     }
 
     @Test
     void subscribeRejectsUnknownTopicPattern() {
       Map<String, Object> sessionAttrs = authenticatedSession();
-      when(connectionRegistry.isActiveSession("tenant-456", "user-123", "session-123"))
-          .thenReturn(true);
+      when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
 
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
-      accessor.setSessionId("session-123");
+      accessor.setSessionId(SESSION_ID);
       accessor.setDestination("/topic/broadcast");
       accessor.setSessionAttributes(sessionAttrs);
       Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
@@ -178,11 +189,10 @@ class AuthorizationChannelInterceptorTest {
     @Test
     void subscribeRejectsWhenNotActiveSessionOwner() {
       Map<String, Object> sessionAttrs = authenticatedSession();
-      when(connectionRegistry.isActiveSession("tenant-456", "user-123", "session-123"))
-          .thenReturn(false);
+      when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(false);
 
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
-      accessor.setSessionId("session-123");
+      accessor.setSessionId(SESSION_ID);
       accessor.setDestination("/topic/tm/11111111-1111-1111-1111-111111111111");
       accessor.setSessionAttributes(sessionAttrs);
       Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
@@ -192,25 +202,25 @@ class AuthorizationChannelInterceptorTest {
       StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
       assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
       assertThat(resultAccessor.getMessage()).contains("Session is not active");
-      verify(sessionHandleRegistry).closeSession("session-123", CloseStatus.POLICY_VIOLATION);
+      verify(sessionHandleRegistry).closeSession(SESSION_ID, CloseStatus.POLICY_VIOLATION);
     }
 
     @Test
     void allowsAuthorizedSubscriptionWhenSessionIsActiveOwner() {
       String tmId = "11111111-1111-1111-1111-111111111111";
-      when(connectionRegistry.isActiveSession("tenant-456", "user-123", "session-123"))
-          .thenReturn(true);
+      when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
       when(checkResourceAccess.canAccessResource(
-              eq("tenant-456"),
-              eq("user-123"),
+              eq(TENANT_ID),
+              eq(USER_ID),
               eq("TRANSLATION_MEMORY"),
               eq(tmId),
-              eq(ResourceAction.SUBSCRIBE)))
+              eq(ResourceAction.SUBSCRIBE),
+              anyList()))
           .thenReturn(AuthzResult.allow());
 
       Map<String, Object> sessionAttrs = authenticatedSession();
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
-      accessor.setSessionId("session-123");
+      accessor.setSessionId(SESSION_ID);
       accessor.setDestination("/topic/tm/" + tmId);
       accessor.setSessionAttributes(sessionAttrs);
       Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
@@ -218,7 +228,32 @@ class AuthorizationChannelInterceptorTest {
       Message<?> result = interceptor.preSend(message, channel);
 
       assertThat(result).isSameAs(message);
-      verify(connectionRegistry).refreshLease("tenant-456", "user-123", "session-123");
+      verify(connectionRegistry).refreshLease(TENANT_ID, USER_ID, SESSION_ID);
+    }
+
+    @Test
+    void routesProjectTopicToProjectResourceTypeAuthorization() {
+      String projectId = "22222222-2222-2222-2222-222222222222";
+      when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
+      when(checkResourceAccess.canAccessResource(
+              eq(TENANT_ID),
+              eq(USER_ID),
+              eq("PROJECT"),
+              eq(projectId),
+              eq(ResourceAction.SUBSCRIBE),
+              anyList()))
+          .thenReturn(AuthzResult.allow());
+
+      Map<String, Object> sessionAttrs = authenticatedSession();
+      StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+      accessor.setSessionId(SESSION_ID);
+      accessor.setDestination("/topic/project/" + projectId);
+      accessor.setSessionAttributes(sessionAttrs);
+      Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+      Message<?> result = interceptor.preSend(message, channel);
+
+      assertThat(result).isSameAs(message);
     }
 
     @Test
@@ -227,7 +262,7 @@ class AuthorizationChannelInterceptorTest {
       sessionAttrs.put(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR, true);
 
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
-      accessor.setSessionId("session-123");
+      accessor.setSessionId(SESSION_ID);
       accessor.setDestination("/topic/tm/11111111-1111-1111-1111-111111111111");
       accessor.setSessionAttributes(sessionAttrs);
       Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
@@ -242,8 +277,11 @@ class AuthorizationChannelInterceptorTest {
 
   private Map<String, Object> authenticatedSession() {
     Map<String, Object> sessionAttrs = new HashMap<>();
-    sessionAttrs.put(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, "tenant-456");
-    sessionAttrs.put(WebSocketHandshakeInterceptor.USER_ID_ATTR, "user-123");
+    sessionAttrs.put(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, TENANT_ID);
+    sessionAttrs.put(WebSocketHandshakeInterceptor.USER_ID_ATTR, USER_ID);
+    sessionAttrs.put(
+        WebSocketHandshakeInterceptor.AUTHORITIES_ATTR,
+        List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE));
     return sessionAttrs;
   }
 }

@@ -3,6 +3,7 @@ package com.catnib.poc.common.grpc;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.security.InternalPrincipalAuthentication;
 import io.grpc.Attributes;
@@ -46,6 +47,7 @@ class TenantContextServerInterceptorTest {
     Metadata headers = new Metadata();
     headers.put(GrpcMetadataKeys.TENANT_ID, "not-a-uuid");
     headers.put(GrpcMetadataKeys.USER_ID, UUID.randomUUID().toString());
+    headers.put(GrpcMetadataKeys.AUTHORITY, Authorities.SCOPE_READ);
 
     interceptor.interceptCall(call, headers, (c, h) -> new ServerCall.Listener<>() {});
 
@@ -59,6 +61,7 @@ class TenantContextServerInterceptorTest {
     Metadata headers = new Metadata();
     headers.put(GrpcMetadataKeys.TENANT_ID, tenantId.toString());
     headers.put(GrpcMetadataKeys.USER_ID, userId.toString());
+    headers.put(GrpcMetadataKeys.AUTHORITY, Authorities.SCOPE_ADMIN);
 
     AtomicReference<UUID> observedTenant = new AtomicReference<>();
     AtomicReference<UUID> observedUser = new AtomicReference<>();
@@ -87,6 +90,18 @@ class TenantContextServerInterceptorTest {
     assertThat(observedUser.get()).isEqualTo(userId);
     assertThat(TenantContext.get()).isNull();
     assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+  }
+
+  @Test
+  void rejectsMissingAuthoritiesMetadata() {
+    TestServerCall call = new TestServerCall(testMethod());
+    Metadata headers = new Metadata();
+    headers.put(GrpcMetadataKeys.TENANT_ID, UUID.randomUUID().toString());
+    headers.put(GrpcMetadataKeys.USER_ID, UUID.randomUUID().toString());
+
+    interceptor.interceptCall(call, headers, (c, h) -> new ServerCall.Listener<>() {});
+
+    assertThat(call.closedStatus.getCode()).isEqualTo(Status.UNAUTHENTICATED.getCode());
   }
 
   private static MethodDescriptor<String, String> testMethod() {

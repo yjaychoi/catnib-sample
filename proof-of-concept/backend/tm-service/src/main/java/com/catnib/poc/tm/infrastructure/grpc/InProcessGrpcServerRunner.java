@@ -47,6 +47,7 @@ import org.springframework.stereotype.Component;
 public class InProcessGrpcServerRunner implements ApplicationRunner {
 
   private static final Logger log = LoggerFactory.getLogger(InProcessGrpcServerRunner.class);
+  private static final String TM_GRPC_API_PACKAGE = "com.catnib.poc.tm.api.grpc.";
 
   private final List<BindableService> grpcServices;
   private final GrpcProperties properties;
@@ -73,26 +74,30 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
 
   @Override
   public void run(ApplicationArguments args) throws Exception {
-    String serverName = nameProvider.getServerName();
+    String serverName = nameProvider.getTmServerName();
     InProcessServerBuilder builder = InProcessServerBuilder.forName(serverName);
     if (grpcExecutor != null) {
       builder.executor(grpcExecutor);
     } else {
       builder.directExecutor();
     }
-    grpcServices.forEach(
-        service ->
-            builder.addService(
-                GrpcInterceptors.interceptOrdered(
-                    service.bindService(), List.of(tenantInterceptor, authzInterceptor))));
+    List<BindableService> services = moduleGrpcServices();
+    for (BindableService service : services) {
+      builder.addService(
+          GrpcInterceptors.interceptOrdered(
+              service.bindService(), List.of(tenantInterceptor, authzInterceptor)));
+    }
     server = builder.build().start();
-    log.info("In-process gRPC server started with name: {}", serverName);
+    log.info(
+        "In-process gRPC server started with name: {} and {} TM services",
+        serverName,
+        services.size());
   }
 
   @PreDestroy
   public void shutdown() {
     if (server != null) {
-      String serverName = nameProvider.getServerName();
+      String serverName = nameProvider.getTmServerName();
       log.info("Shutting down in-process gRPC server: {}", serverName);
       server.shutdown();
       try {
@@ -108,5 +113,16 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
         Thread.currentThread().interrupt();
       }
     }
+  }
+
+  private List<BindableService> moduleGrpcServices() {
+    List<BindableService> services =
+        grpcServices.stream()
+            .filter(service -> service.getClass().getName().startsWith(TM_GRPC_API_PACKAGE))
+            .toList();
+    if (services.isEmpty()) {
+      throw new IllegalStateException("No TM gRPC API services found to bind");
+    }
+    return services;
   }
 }

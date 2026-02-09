@@ -87,10 +87,12 @@ services:
       - "--providers.file.directory=/etc/traefik"
       - "--providers.file.watch=true"
       - "--entrypoints.web.address=:8888"
-      - "--entrypoints.grpc.address=:50052"
+      - "--entrypoints.grpc-tm.address=:50052"
+      - "--entrypoints.grpc-editor.address=:50053"
     ports:
       - "8888:8888" # API Gateway
-      - "50052:50052" # gRPC Gateway
+      - "50052:50052" # gRPC TM ingress
+      - "50053:50053" # gRPC editor ingress
       - "8090:8080" # Traefik Dashboard
     volumes:
       - ./traefik:/etc/traefik:ro

@@ -43,6 +43,8 @@ public abstract class AbstractEditorPostgresTest {
     // Disable gRPC client for generic integration tests
     registry.add("tm.grpc.host", () -> "localhost");
     registry.add("tm.grpc.port", () -> 50051);
+    // Bind editor gRPC server to random ephemeral port for parallel-safe tests
+    registry.add("grpc.port", () -> 0);
     // Disable Kafka for integration tests (uses TestSecurityConfig's no-op EventBus)
     registry.add("catnib.kafka.enabled", () -> false);
     // Disable Redis cache for integration tests

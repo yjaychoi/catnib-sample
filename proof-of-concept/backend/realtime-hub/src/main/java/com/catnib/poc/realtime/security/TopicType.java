@@ -15,6 +15,9 @@ public enum TopicType {
   /** Translation Memory topics: /topic/tm/{tmId} */
   TRANSLATION_MEMORY("tm", ResourceTypes.TRANSLATION_MEMORY),
 
+  /** Project topics: /topic/project/{projectId} */
+  PROJECT("project", ResourceTypes.PROJECT),
+
   /** Document topics: /topic/document/{documentId} */
   DOCUMENT("document", ResourceTypes.DOCUMENT);
 

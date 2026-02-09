@@ -1,0 +1,114 @@
+package com.catnib.poc.tm.infrastructure.persistence.postgresql;
+
+import com.catnib.poc.common.SaasCondition;
+import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.RoleBinding;
+import com.catnib.poc.common.authz.RoleBindingMutation;
+import com.catnib.poc.common.authz.RoleBindingQuery;
+import com.catnib.poc.tm.usecase.authz.TmRoleBindingStore;
+import java.util.Optional;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/** PostgreSQL adapter for TM generic `resource_role_bindings` persistence. */
+@Repository
+@Conditional(SaasCondition.class)
+public class PostgresTmRoleBindingStore implements TmRoleBindingStore {
+
+  private final JdbcTemplate jdbc;
+
+  public PostgresTmRoleBindingStore(DataSource dataSource) {
+    this.jdbc = new JdbcTemplate(dataSource);
+  }
+
+  @Override
+  public Optional<RoleBinding> find(RoleBindingQuery query) {
+    String sql =
+        """
+        SELECT tenant_id, resource_type, resource_id, user_id, role
+        FROM resource_role_bindings
+        WHERE tenant_id = ?
+          AND resource_type = ?
+          AND resource_id = ?
+          AND user_id = ?
+        """;
+    return jdbc
+        .query(
+            sql,
+            (rs, rowNum) ->
+                new RoleBinding(
+                    uuid(rs.getObject("tenant_id")),
+                    rs.getString("resource_type"),
+                    uuid(rs.getObject("resource_id")),
+                    uuid(rs.getObject("user_id")),
+                    ResourceRole.valueOf(rs.getString("role"))),
+            query.tenantId(),
+            query.resourceType(),
+            query.resourceId(),
+            query.userId())
+        .stream()
+        .findFirst();
+  }
+
+  @Override
+  public void upsert(RoleBindingMutation mutation) {
+    jdbc.update(
+        """
+        INSERT INTO resource_role_bindings (tenant_id, resource_type, resource_id, user_id, role)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (tenant_id, resource_type, resource_id, user_id)
+        DO UPDATE SET role = EXCLUDED.role
+        """,
+        mutation.tenantId(),
+        mutation.resourceType(),
+        mutation.resourceId(),
+        mutation.userId(),
+        mutation.role().name());
+  }
+
+  @Override
+  public void delete(RoleBindingQuery query) {
+    jdbc.update(
+        """
+        DELETE FROM resource_role_bindings
+        WHERE tenant_id = ?
+          AND resource_type = ?
+          AND resource_id = ?
+          AND user_id = ?
+        """,
+        query.tenantId(),
+        query.resourceType(),
+        query.resourceId(),
+        query.userId());
+  }
+
+  @Override
+  public void deleteByResource(UUID tenantId, String resourceType, UUID resourceId) {
+    jdbc.update(
+        """
+        DELETE FROM resource_role_bindings
+        WHERE tenant_id = ?
+          AND resource_type = ?
+          AND resource_id = ?
+        """,
+        tenantId,
+        resourceType,
+        resourceId);
+  }
+
+  private static UUID uuid(@Nullable Object value) {
+    if (value instanceof UUID uuid) {
+      return uuid;
+    }
+    if (value instanceof String str) {
+      return UUID.fromString(str);
+    }
+    throw new IllegalStateException(
+        "Expected UUID-compatible value from JDBC row but got: "
+            + (value == null ? "null" : value.getClass().getName()));
+  }
+}

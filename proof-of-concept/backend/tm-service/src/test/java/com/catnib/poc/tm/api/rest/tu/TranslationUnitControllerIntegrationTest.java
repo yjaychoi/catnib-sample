@@ -46,6 +46,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
   static final String NON_OWNER_USER_ID = "00000000-0000-0000-0000-000000000003";
 
   static final String OWNER_READ_TOKEN = "owner-read-token";
+  static final String OWNER_WRITE_TOKEN = "owner-write-token";
   static final String NON_OWNER_READ_TOKEN = "non-owner-read-token";
   static final String NON_OWNER_WRITE_TOKEN = "non-owner-write-token";
   static final String NON_OWNER_ADMIN_TOKEN = "non-owner-admin-token";
@@ -58,6 +59,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
       return token ->
           switch (token) {
             case OWNER_READ_TOKEN -> jwt(token, OWNER_USER_ID, "read");
+            case OWNER_WRITE_TOKEN -> jwt(token, OWNER_USER_ID, "read write");
             case NON_OWNER_READ_TOKEN -> jwt(token, NON_OWNER_USER_ID, "read");
             case NON_OWNER_WRITE_TOKEN -> jwt(token, NON_OWNER_USER_ID, "read write");
             case NON_OWNER_ADMIN_TOKEN -> jwt(token, NON_OWNER_USER_ID, "read admin");
@@ -114,7 +116,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN));
+    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN));
 
     ResponseEntity<TranslationUnitSummary[]> response =
         restTemplate.postForEntity(
@@ -143,7 +145,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN));
+    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN));
 
     ResponseEntity<ErrorResponse> response =
         restTemplate.postForEntity(
@@ -170,7 +172,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         }
         """;
 
-    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN));
+    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN));
 
     ResponseEntity<TranslationUnitSummary> response =
         restTemplate.postForEntity(
@@ -197,7 +199,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         {"sourceSeg": "Updated"}
         """;
 
-    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN));
+    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN));
 
     ResponseEntity<TranslationUnitSummary> response =
         restTemplate.exchange(
@@ -224,7 +226,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     restTemplate.exchange(
         "/api/translation-memories/{tmId}/translation-units/{tuId}",
         HttpMethod.DELETE,
-        new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+        new HttpEntity<>(authHeaders(OWNER_WRITE_TOKEN)),
         Void.class,
         testTm.getId(),
         tu.getId());
@@ -259,7 +261,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         restTemplate.exchange(
             "/api/translation-memories/{tmId}/translation-units",
             HttpMethod.PATCH,
-            new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN)),
+            new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN)),
             ErrorResponse.class,
             testTm.getId());
 
@@ -282,7 +284,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         restTemplate.exchange(
             "/api/translation-memories/{tmId}/translation-units",
             HttpMethod.DELETE,
-            new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN)),
+            new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN)),
             ErrorResponse.class,
             testTm.getId());
 
@@ -309,7 +311,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         restTemplate.exchange(
             "/api/translation-memories/{tmId}/translation-units/{tuId}",
             HttpMethod.PATCH,
-            new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN)),
+            new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN)),
             ErrorResponse.class,
             testTm.getId(),
             outOfScope.getId());
@@ -332,7 +334,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         restTemplate.exchange(
             "/api/translation-memories/{tmId}/translation-units/{tuId}",
             HttpMethod.DELETE,
-            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            new HttpEntity<>(authHeaders(OWNER_WRITE_TOKEN)),
             ErrorResponse.class,
             testTm.getId(),
             outOfScope.getId());
@@ -368,8 +370,8 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
   }
 
   @Test
-  @DisplayName("PATCH /translation-units/{id} should allow non-owner with write scope")
-  void shouldAllowNonOwnerWithWriteScope() {
+  @DisplayName("PATCH /translation-units/{id} should deny non-owner with write scope only")
+  void shouldDenyNonOwnerWithWriteScopeOnly() {
     TranslationUnit existingTu =
         tuRepository.save(
             new TranslationUnit(
@@ -380,18 +382,17 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         {"sourceSeg": "Allowed by write scope"}
         """;
 
-    ResponseEntity<TranslationUnitSummary> response =
+    ResponseEntity<ErrorResponse> response =
         restTemplate.exchange(
             "/api/translation-memories/{tmId}/translation-units/{tuId}",
             HttpMethod.PATCH,
             new HttpEntity<>(json, jsonHeaders(NON_OWNER_WRITE_TOKEN)),
-            TranslationUnitSummary.class,
+            ErrorResponse.class,
             testTm.getId(),
             existingTu.getId());
 
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(Objects.requireNonNull(response.getBody()).sourceSeg())
-        .isEqualTo("Allowed by write scope");
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("AUTH_FORBIDDEN");
   }
 
   @Test
@@ -435,7 +436,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     ResponseEntity<ErrorResponse> response =
         restTemplate.postForEntity(
             "/api/translation-memories/{tmId}/translation-units",
-            new HttpEntity<>(json, jsonHeaders(OWNER_READ_TOKEN)),
+            new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN)),
             ErrorResponse.class,
             fakeTmId);
 

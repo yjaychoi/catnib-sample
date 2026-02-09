@@ -12,7 +12,6 @@ import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
 import java.util.HashMap;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -44,21 +43,19 @@ class WebSocketHandshakeInterceptorTest {
 
   @BeforeEach
   void setUp() {
-    interceptor = new WebSocketHandshakeInterceptor();
     request = mock(ServerHttpRequest.class);
     response = mock(ServerHttpResponse.class);
     wsHandler = mock(WebSocketHandler.class);
     jwtDecoder = mock(JwtDecoder.class);
     desktopSecurityFilter = mock(DesktopSecurityFilter.class);
     distributedRateLimiter = mock(DistributedRateLimiter.class);
+    interceptor =
+        new WebSocketHandshakeInterceptor(
+            desktopSecurityFilter, jwtDecoder, distributedRateLimiter, false, "catnib_auth");
     attributes = new HashMap<>();
     headers = new HttpHeaders();
     when(request.getHeaders()).thenReturn(headers);
     when(distributedRateLimiter.tryConsume(any(), eq(1))).thenReturn(RateLimitDecision.allow(100));
-
-    injectField("jwtDecoder", jwtDecoder);
-    injectField("desktopSecurityFilter", desktopSecurityFilter);
-    injectField("distributedRateLimiter", distributedRateLimiter);
   }
 
   @Nested
@@ -74,6 +71,7 @@ class WebSocketHandshakeInterceptorTest {
               .header("alg", "none")
               .claim("tenant_id", "tenant-123")
               .claim("user_id", "user-456")
+              .claim("scope", "read")
               .build();
       when(jwtDecoder.decode(token)).thenReturn(jwt);
 
@@ -94,6 +92,7 @@ class WebSocketHandshakeInterceptorTest {
               .header("alg", "none")
               .claim("tenant_id", "tenant-cookie")
               .claim("user_id", "user-cookie")
+              .claim("scope", "read")
               .build();
       when(jwtDecoder.decode(token)).thenReturn(jwt);
 
@@ -131,7 +130,9 @@ class WebSocketHandshakeInterceptorTest {
     @Test
     void allowsHandshakeWithoutTokenWhenJwtConfigured() {
       // No headers, SaaS mode (no desktop filter)
-      injectField("desktopSecurityFilter", null);
+      interceptor =
+          new WebSocketHandshakeInterceptor(
+              null, jwtDecoder, distributedRateLimiter, false, "catnib_auth");
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -160,6 +161,7 @@ class WebSocketHandshakeInterceptorTest {
               .header("alg", "none")
               .claim("tenant_id", "t-1")
               .claim("user_id", "u-1")
+              .claim("scope", "read")
               .build();
       when(jwtDecoder.decode(token)).thenReturn(jwt);
 
@@ -181,16 +183,6 @@ class WebSocketHandshakeInterceptorTest {
       // afterHandshake is a no-op, just verify it doesn't throw
       interceptor.afterHandshake(request, response, wsHandler, null);
       interceptor.afterHandshake(request, response, wsHandler, new RuntimeException("test"));
-    }
-  }
-
-  private void injectField(String name, @Nullable Object value) {
-    try {
-      var field = WebSocketHandshakeInterceptor.class.getDeclaredField(name);
-      field.setAccessible(true);
-      field.set(interceptor, value);
-    } catch (Exception e) {
-      throw new RuntimeException(e);
     }
   }
 }

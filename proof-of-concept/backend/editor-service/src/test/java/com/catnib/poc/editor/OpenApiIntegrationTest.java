@@ -3,6 +3,7 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
 import com.catnib.poc.editor.usecase.project.CreateProject;
 import com.catnib.poc.editor.usecase.project.GetProject;
 import com.catnib.poc.editor.usecase.project.ListProjects;
@@ -47,6 +48,10 @@ class OpenApiIntegrationTest {
   @SuppressWarnings("UnusedVariable")
   @MockitoBean
   private ListProjects listProjects;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private CheckResourceAccess checkResourceAccess;
 
   @Autowired private ApplicationContext applicationContext;
 

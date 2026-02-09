@@ -54,6 +54,12 @@ public final class AuthorizationRequestValidationInterceptor implements ServerIn
           try {
             GrpcRequestValidator.validateContextMatchesRequest(
                 tenantId, userId, req.getTenantId(), req.getUserId());
+            if (req.getAction()
+                == com.catnib.poc.contracts.authz.ResourceAction.RESOURCE_ACTION_UNSPECIFIED) {
+              throw Status.INVALID_ARGUMENT
+                  .withDescription("Resource action is required")
+                  .asRuntimeException();
+            }
           } catch (StatusRuntimeException e) {
             call.close(e.getStatus(), new Metadata());
             return;

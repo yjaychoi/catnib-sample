@@ -1,11 +1,14 @@
 package com.catnib.poc.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.realtime.config.WebSocketConfig;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.session.TrackingWebSocketHandlerDecoratorFactory;
@@ -23,7 +26,10 @@ class StompWebSocketConfigTest {
 
   @Test
   void webSocketHandshakeInterceptorInstantiates() {
-    WebSocketHandshakeInterceptor interceptor = new WebSocketHandshakeInterceptor();
+    DistributedRateLimiter rateLimiter = mock(DistributedRateLimiter.class);
+    when(rateLimiter.tryConsume(any(), anyInt())).thenReturn(RateLimitDecision.allow(100));
+    WebSocketHandshakeInterceptor interceptor =
+        new WebSocketHandshakeInterceptor(null, null, rateLimiter, false, "catnib_auth");
     assertThat(interceptor).isNotNull();
   }
 

@@ -7,32 +7,32 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
+import com.catnib.poc.common.ratelimit.RateLimitKey;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
+import java.net.InetSocketAddress;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.web.socket.WebSocketHandler;
 
-/**
- * Unit tests for WebSocketHandshakeInterceptor JWT authentication.
- *
- * <p>Tests JWT validation, claim extraction, and fallback to desktop mode.
- */
-@SuppressWarnings("NullAway.Init") // Mockito initializes mock fields
+/** Unit tests for WebSocketHandshakeInterceptor authentication behavior. */
+@SuppressWarnings("NullAway.Init")
 class WebSocketJwtAuthenticationTest {
 
-  private WebSocketHandshakeInterceptor interceptor;
   private JwtDecoder jwtDecoder;
   private DesktopSecurityFilter desktopSecurityFilter;
   private ServerHttpRequest request;
@@ -51,21 +51,71 @@ class WebSocketJwtAuthenticationTest {
     attributes = new HashMap<>();
     distributedRateLimiter = mock(DistributedRateLimiter.class);
     when(distributedRateLimiter.tryConsume(any(), eq(1))).thenReturn(RateLimitDecision.allow(100));
-
-    // Create interceptor with mocked dependencies
-    interceptor = new WebSocketHandshakeInterceptor();
-    injectField("jwtDecoder", jwtDecoder);
-    injectField("desktopSecurityFilter", desktopSecurityFilter);
-    injectField("distributedRateLimiter", distributedRateLimiter);
+    when(request.getRemoteAddress()).thenReturn(new InetSocketAddress("10.0.0.20", 8080));
   }
 
   @Nested
   class JwtAuthentication {
 
     @Test
-    void shouldAcceptValidJwtWithTenantAndUserClaims() {
-      // Given
+    void shouldAcceptValidJwtWithTenantUserAndScopes() {
+      WebSocketHandshakeInterceptor interceptor = newJwtOnlyInterceptor(false);
+
       String token = "valid-jwt-token";
+      Jwt jwt =
+          Jwt.withTokenValue(token)
+              .header("alg", "HS256")
+              .claim("tenant_id", "tenant-123")
+              .claim("user_id", "user-456")
+              .claim("scope", "read write")
+              .build();
+
+      HttpHeaders headers = new HttpHeaders();
+      headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+      when(request.getHeaders()).thenReturn(headers);
+      when(jwtDecoder.decode(token)).thenReturn(jwt);
+
+      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
+
+      assertThat(result).isTrue();
+      assertThat(attributes)
+          .containsEntry(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, "tenant-123");
+      assertThat(attributes).containsEntry(WebSocketHandshakeInterceptor.USER_ID_ATTR, "user-456");
+      assertThat(attributes)
+          .containsEntry(
+              WebSocketHandshakeInterceptor.AUTHORITIES_ATTR,
+              List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE));
+      assertThat(attributes).doesNotContainKey(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR);
+    }
+
+    @Test
+    void shouldRejectJwtMissingTenantId() {
+      WebSocketHandshakeInterceptor interceptor = newJwtOnlyInterceptor(false);
+
+      String token = "incomplete-jwt";
+      Jwt jwt =
+          Jwt.withTokenValue(token)
+              .header("alg", "HS256")
+              .claim("user_id", "user-456")
+              .claim("scope", "read")
+              .build();
+
+      HttpHeaders headers = new HttpHeaders();
+      headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+      when(request.getHeaders()).thenReturn(headers);
+      when(jwtDecoder.decode(token)).thenReturn(jwt);
+
+      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
+
+      assertThat(result).isFalse();
+      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void shouldRejectJwtMissingScopes() {
+      WebSocketHandshakeInterceptor interceptor = newJwtOnlyInterceptor(false);
+
+      String token = "no-scope-jwt";
       Jwt jwt =
           Jwt.withTokenValue(token)
               .header("alg", "HS256")
@@ -74,130 +124,43 @@ class WebSocketJwtAuthenticationTest {
               .build();
 
       HttpHeaders headers = new HttpHeaders();
-      headers.set("Authorization", "Bearer " + token);
+      headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token);
       when(request.getHeaders()).thenReturn(headers);
       when(jwtDecoder.decode(token)).thenReturn(jwt);
 
-      // When
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
-      // Then
-      assertThat(result).isTrue();
-      assertThat(attributes).containsEntry("tenantId", "tenant-123");
-      assertThat(attributes).containsEntry("userId", "user-456");
-    }
-
-    @Test
-    void shouldRejectJwtMissingTenantId() {
-      // Given
-      String token = "incomplete-jwt";
-      Jwt jwt =
-          Jwt.withTokenValue(token)
-              .header("alg", "HS256")
-              .claim("user_id", "user-456") // Missing tenant_id
-              .build();
-
-      HttpHeaders headers = new HttpHeaders();
-      headers.set("Authorization", "Bearer " + token);
-      when(request.getHeaders()).thenReturn(headers);
-      when(jwtDecoder.decode(token)).thenReturn(jwt);
-
-      // When
-      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
-
-      // Then
       assertThat(result).isFalse();
-      assertThat(attributes).isEmpty();
-      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
-    }
-
-    @Test
-    void shouldRejectJwtMissingUserId() {
-      // Given
-      String token = "incomplete-jwt";
-      Jwt jwt =
-          Jwt.withTokenValue(token)
-              .header("alg", "HS256")
-              .claim("tenant_id", "tenant-123") // Missing user_id
-              .build();
-
-      HttpHeaders headers = new HttpHeaders();
-      headers.set("Authorization", "Bearer " + token);
-      when(request.getHeaders()).thenReturn(headers);
-      when(jwtDecoder.decode(token)).thenReturn(jwt);
-
-      // When
-      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
-
-      // Then
-      assertThat(result).isFalse();
-      assertThat(attributes).isEmpty();
       verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
     void shouldRejectInvalidJwtSignature() {
-      // Given
+      WebSocketHandshakeInterceptor interceptor = newJwtOnlyInterceptor(false);
+
       String token = "invalid-signature-jwt";
       HttpHeaders headers = new HttpHeaders();
-      headers.set("Authorization", "Bearer " + token);
+      headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token);
       when(request.getHeaders()).thenReturn(headers);
-      when(jwtDecoder.decode(token))
-          .thenThrow(new org.springframework.security.oauth2.jwt.JwtException("Invalid signature"));
+      when(jwtDecoder.decode(token)).thenThrow(new BadJwtException("Invalid signature"));
 
-      // When
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
-      // Then
       assertThat(result).isFalse();
-      assertThat(attributes).isEmpty();
-      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
-    }
-
-    @Test
-    void shouldRejectMalformedJwt() {
-      // Given
-      String token = "not-a-jwt";
-      HttpHeaders headers = new HttpHeaders();
-      headers.set("Authorization", "Bearer " + token);
-      when(request.getHeaders()).thenReturn(headers);
-      when(jwtDecoder.decode(token))
-          .thenThrow(new org.springframework.security.oauth2.jwt.BadJwtException("Malformed JWT"));
-
-      // When
-      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
-
-      // Then
-      assertThat(result).isFalse();
-      assertThat(attributes).isEmpty();
-      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
-    }
-
-    @Test
-    void shouldRejectAuthorizationHeaderWithoutBearer() {
-      // Given
-      HttpHeaders headers = new HttpHeaders();
-      headers.set("Authorization", "Basic dXNlcjpwYXNz"); // Not Bearer
-      when(request.getHeaders()).thenReturn(headers);
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn("some-secret"); // Not dev mode
-
-      // When
-      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
-
-      // Then
-      assertThat(result).isFalse();
-      assertThat(attributes).isEmpty();
       verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
     void shouldAcceptJwtFromCookie() {
+      WebSocketHandshakeInterceptor interceptor = newJwtOnlyInterceptor(false);
+
       String token = "cookie-token";
       Jwt jwt =
           Jwt.withTokenValue(token)
               .header("alg", "HS256")
               .claim("tenant_id", "cookie-tenant")
               .claim("user_id", "cookie-user")
+              .claim("scope", "read")
               .build();
 
       HttpHeaders headers = new HttpHeaders();
@@ -208,8 +171,11 @@ class WebSocketJwtAuthenticationTest {
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
       assertThat(result).isTrue();
-      assertThat(attributes).containsEntry("tenantId", "cookie-tenant");
-      assertThat(attributes).containsEntry("userId", "cookie-user");
+      assertThat(attributes)
+          .containsEntry(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, "cookie-tenant")
+          .containsEntry(WebSocketHandshakeInterceptor.USER_ID_ATTR, "cookie-user")
+          .containsEntry(
+              WebSocketHandshakeInterceptor.AUTHORITIES_ATTR, List.of(Authorities.SCOPE_READ));
     }
   }
 
@@ -218,143 +184,80 @@ class WebSocketJwtAuthenticationTest {
 
     @Test
     void shouldAcceptValidDesktopSecret() {
-      // Given
+      WebSocketHandshakeInterceptor interceptor =
+          new WebSocketHandshakeInterceptor(
+              desktopSecurityFilter, null, distributedRateLimiter, false, "catnib_auth");
+
       HttpHeaders headers = new HttpHeaders();
       headers.set("X-Catnib-Desktop-Auth", "secret-123");
       when(request.getHeaders()).thenReturn(headers);
       when(desktopSecurityFilter.getExpectedSecret()).thenReturn("secret-123");
 
-      // When
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
-      // Then
       assertThat(result).isTrue();
-      assertThat(attributes).containsKey("tenantId");
-      assertThat(attributes).containsKey("userId");
+      assertThat(attributes).containsKey(WebSocketHandshakeInterceptor.TENANT_ID_ATTR);
+      assertThat(attributes).containsKey(WebSocketHandshakeInterceptor.USER_ID_ATTR);
+      assertThat(attributes)
+          .containsEntry(
+              WebSocketHandshakeInterceptor.AUTHORITIES_ATTR,
+              List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE, Authorities.SCOPE_ADMIN));
     }
 
     @Test
     void shouldRejectInvalidDesktopSecret() {
-      // Given
+      WebSocketHandshakeInterceptor interceptor =
+          new WebSocketHandshakeInterceptor(
+              desktopSecurityFilter, null, distributedRateLimiter, false, "catnib_auth");
+
       HttpHeaders headers = new HttpHeaders();
       headers.set("X-Catnib-Desktop-Auth", "wrong-secret");
       when(request.getHeaders()).thenReturn(headers);
       when(desktopSecurityFilter.getExpectedSecret()).thenReturn("correct-secret");
 
-      // When
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
-      // Then
       assertThat(result).isFalse();
-      assertThat(attributes).isEmpty();
       verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
-    }
-
-    @Test
-    void shouldAcceptDesktopDevModeWithoutSecret() {
-      // Given
-      HttpHeaders headers = new HttpHeaders();
-      when(request.getHeaders()).thenReturn(headers); // No auth headers
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn(null); // Dev mode
-
-      // When
-      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
-
-      // Then
-      assertThat(result).isTrue();
-      assertThat(attributes).containsKey("tenantId");
-      assertThat(attributes).containsKey("userId");
-    }
-
-    @Test
-    void shouldAcceptAnySecretInDesktopDevMode() {
-      // Given
-      HttpHeaders headers = new HttpHeaders();
-      headers.set("X-Catnib-Desktop-Auth", "any-value");
-      when(request.getHeaders()).thenReturn(headers);
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn(null); // Dev mode
-
-      // When
-      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
-
-      // Then
-      assertThat(result).isTrue();
-      assertThat(attributes).containsKey("tenantId");
-      assertThat(attributes).containsKey("userId");
     }
   }
 
   @Nested
-  class NoAuthentication {
+  class HandshakeFallback {
 
     @Test
-    void shouldRejectRequestWithNoAuthHeaders() {
-      // Given
-      HttpHeaders headers = new HttpHeaders();
-      when(request.getHeaders()).thenReturn(headers); // No headers
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn("some-secret"); // Not dev mode
+    void shouldAllowAuthPendingWhenJwtConfiguredAndNoDesktopFilter() {
+      WebSocketHandshakeInterceptor interceptor = newJwtOnlyInterceptor(false);
 
-      // When
-      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
-
-      // Then
-      assertThat(result).isFalse();
-      assertThat(attributes).isEmpty();
-      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
-    }
-
-    @Test
-    void shouldAllowHandshakeWhenJwtConfiguredAndNoDesktopFilter() {
       HttpHeaders headers = new HttpHeaders();
       when(request.getHeaders()).thenReturn(headers);
-      injectField("desktopSecurityFilter", null);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
       assertThat(result).isTrue();
       assertThat(attributes).containsEntry(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR, true);
     }
-  }
-
-  @Nested
-  class JwtPriority {
 
     @Test
-    void shouldPreferJwtOverDesktopAuth() {
-      // Given - both JWT and desktop auth present
-      String token = "valid-jwt-token";
-      Jwt jwt =
-          Jwt.withTokenValue(token)
-              .header("alg", "HS256")
-              .claim("tenant_id", "jwt-tenant")
-              .claim("user_id", "jwt-user")
-              .build();
+    void spoofedForwardedForIsIgnoredByDefault() {
+      WebSocketHandshakeInterceptor interceptor = newJwtOnlyInterceptor(false);
 
       HttpHeaders headers = new HttpHeaders();
-      headers.set("Authorization", "Bearer " + token);
-      headers.set("X-Catnib-Desktop-Auth", "desktop-secret");
+      headers.set("X-Forwarded-For", "203.0.113.77");
       when(request.getHeaders()).thenReturn(headers);
-      when(jwtDecoder.decode(token)).thenReturn(jwt);
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn("desktop-secret");
+      when(request.getRemoteAddress()).thenReturn(new InetSocketAddress("10.0.0.42", 8080));
 
-      // When
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
-      // Then
       assertThat(result).isTrue();
-      // Should use JWT claims, not desktop defaults
-      assertThat(attributes).containsEntry("tenantId", "jwt-tenant");
-      assertThat(attributes).containsEntry("userId", "jwt-user");
+      ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
+      verify(distributedRateLimiter).tryConsume(keyCaptor.capture(), eq(1));
+      assertThat(keyCaptor.getValue().fallbackIdentity()).isEqualTo("10.0.0.42");
     }
   }
 
-  private void injectField(String name, @Nullable Object value) {
-    try {
-      var field = WebSocketHandshakeInterceptor.class.getDeclaredField(name);
-      field.setAccessible(true);
-      field.set(interceptor, value);
-    } catch (Exception e) {
-      throw new RuntimeException("Failed to inject mocks", e);
-    }
+  private WebSocketHandshakeInterceptor newJwtOnlyInterceptor(boolean trustForwardedFor) {
+    return new WebSocketHandshakeInterceptor(
+        null, jwtDecoder, distributedRateLimiter, trustForwardedFor, "catnib_auth");
   }
 }

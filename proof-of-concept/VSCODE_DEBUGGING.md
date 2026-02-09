@@ -69,7 +69,7 @@ All tasks are defined in `.vscode/tasks.json`.
 | `PoC: Docker Logs (LocalStack)` | Tail LocalStack container logs (S3 service) |
 | `PoC: Docker Logs (Redis)` | Tail Redis container logs (cache service) |
 | `PoC: Docker Logs (Traefik)` | Tail Traefik container logs (gateway routing and access logs) |
-| `PoC: Verify Traefik gRPC Port` | Verify Traefik gRPC ingress is reachable on `localhost:50052` |
+| `PoC: Verify Traefik gRPC Ports` | Verify Traefik TM/editor gRPC ingress is reachable on `localhost:50052` and `localhost:50053` |
 
 > **Note:** Desktop mode uses embedded SQLite, in-memory event bus, filesystem storage, and Caffeine cache — no Docker infrastructure required.
 
@@ -183,13 +183,14 @@ For testing the distributed microservices architecture.
 3. **Start Realtime Hub:**
    - Press `F5` → Select **`PoC: Realtime Hub (SaaS)`**
    - Wait for "Started RealtimeHubApplication"
-   - Connects to TM authz gRPC via Traefik ingress on port 50052 (upstream TM server: 50051)
+   - Connects to TM authz via Traefik `50052 -> 50051` and editor authz via `50053 -> 50054`
    - WebSocket endpoint available at ws://localhost:8082/ws
 
 4. **Start Editor Service:**
    - Press `F5` → Select **`PoC: Editor Service (SaaS)`**
    - Wait for "Started EditorServiceApplication"
-   - Connects to TM authz gRPC via Traefik ingress on port 50052 (upstream TM server: 50051)
+   - Connects to TM authz gRPC via Traefik ingress `50052` (upstream `50051`)
+   - Exposes editor authz gRPC upstream on `50054` (Traefik ingress `50053`)
    - REST API available at http://localhost:8083
 
 5. **Start frontend:**
@@ -212,11 +213,17 @@ Browser SUBSCRIBE /topic/tm/123 → Traefik:8888 → Realtime Hub:8082 → Autho
   → CheckResourceAccess → TmGrpcClient → [network:50052 via Traefik] → [upstream:50051] → AuthorizationGrpcHandler (TM Service)
 ```
 
+Project-topic authz flow:
+```
+Browser SUBSCRIBE /topic/project/123 → Traefik:8888 → Realtime Hub:8082 → AuthorizationChannelInterceptor
+  → CheckResourceAccess → EditorGrpcClient → [network:50053 via Traefik] → [upstream:50054] → AuthorizationGrpcHandler (Editor Service)
+```
+
 #### Or Use Compound Configuration
 
 1. Press `F5` → Select **`PoC: Full Stack (SaaS)`**
-2. This launches TM Service + Editor Service + Web Client together
-3. All three are debuggable simultaneously
+2. This launches TM Service + Realtime Hub + Editor Service + Web Client together
+3. All four are debuggable simultaneously
 
 ### Debugging Specific Scenarios
 
@@ -501,7 +508,7 @@ You can run and debug specific tests directly from VS Code.
 
 ### Running Tests with Debugger
 
-1. Open a test file (e.g., `DesktopGrpcIntegrationTest.java`)
+1. Open a test file (e.g., `RealtimeEventFlowIntegrationTest.java`)
 2. Click the green play button next to a test method
 3. Select "Debug Test"
 4. Breakpoints in test code and application code are hit
@@ -510,32 +517,33 @@ You can run and debug specific tests directly from VS Code.
 
 | Module | Test Class | Type | Description |
 |--------|------------|------|-------------|
-| **Common** | `InMemoryEventBusTest` | Unit | Verifies synchronous event delivery for desktop |
+| **Common** | `TenantAwareEventHandlerTest` | Unit | Verifies tenant context wrapping for event handlers |
 | **Common** | `KafkaEventBusIntegrationTest` | Integration | Tests Kafka pub/sub using Testcontainers |
 | **Common** | `RedisCacheStoreIntegrationTest` | Integration | Tests Redis cache using Testcontainers (`redis:8.4.0`) |
 | **Common** | `S3BlobStoreIntegrationTest` | Integration | Tests S3 blob store using Testcontainers (LocalStack) |
 | **Common** | `BlobStoreContractTest` | TestFixture | Abstract contract test extended by S3 and FileSystem implementations |
 | **Common** | `GlobalExceptionHandlerTest` | WebMvc | Tests error response structure (validation, 404s) |
 | **Common** | `GlobalErrorResponseOpenApiCustomizerTest` | Unit | Ensures all exceptions with ERROR_CODE have OpenAPI examples |
-| **Common** | `ProfileConditionsTest` | Unit | Verifies `@Conditional` logic for profile selection |
+| **Common** | `RequiredJwtClaimsValidatorTest` | Unit | Verifies JWT requires tenant/user claims in SaaS mode |
 | **Common** | `Bcp47LanguageCodeValidatorTest` | Unit | BCP 47 language code validation |
-| **Editor** | `SaasGrpcIntegrationTest` | Integration | Tests network gRPC using in-memory H2 + mock gRPC server |
-| **Editor** | `TmGrpcClientTest` | Unit | Mock test for the gRPC client adapter |
+| **Editor** | `EditorServiceRlsTest` | Integration | Verifies PostgreSQL RLS policies and tenant isolation invariants |
+| **Editor** | `GrpcPropertiesTest` | Unit | Verifies gRPC client/server properties binding and defaults |
 | **Editor** | `TmGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for TM service connectivity |
-| **Editor** | `RelayGreetingTest` | Unit | Tests the Relay Pattern logic |
+| **Editor** | `JwtMissingClaimsHttpTest` | Integration | Verifies fail-closed JWT claim validation behavior |
 | **Editor** | `OpenApiIntegrationTest` | Integration | Verifies OpenAPI spec generation |
 | **Editor** | `PostgresFlywayIntegrationTest` | Integration | Verifies strict separation of Flyway and JPA |
 | **Editor** | `PostgresJpaAuditTest` | Integration | Verifies JPA auditing fields with PostgreSQL (Testcontainers) |
 | **Editor** | `PostgresMultiTenancyTest` | Integration | Verifies Hibernate `@TenantId` filtering with PostgreSQL |
 | **Editor** | `PostgresOptimisticLockingTest` | Integration | Verifies `@Version` optimistic locking with PostgreSQL |
-| **TM** | `HelloGrpcHandlerTest` | Unit | Verifies gRPC server implementation |
+| **TM** | `GrpcInterceptorIntegrationTest` | Integration | Verifies gRPC metadata/interceptor validation and authz request binding |
 | **TM** | `TranslationUnitRepositoryIntegrationTest` | Integration | PostgreSQL repository with search modes (Testcontainers) |
 | **TM** | `TranslationUnitControllerIntegrationTest` | Integration | Full CRUD HTTP tests |
 | **Realtime** | `TmGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for TM service connectivity |
+| **Realtime** | `EditorGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for editor service connectivity |
 | **Realtime** | `CheckResourceAccessTest` | Unit | Tests authorization cache, error handling, and AuthzResult types |
 | **Realtime** | `AuthorizationCacheInvalidationTest` | Unit | Tests cache invalidation on ResourcePermissionsChangedEvent |
 | **Realtime** | `WebSocketJwtAuthenticationTest` | Unit | Tests JWT validation in WebSocket handshake |
-| **Desktop** | `DesktopGrpcIntegrationTest` | Integration | **Critical:** Verifies in-process gRPC + dual SQLite DBs |
+| **Desktop** | `RealtimeEventFlowIntegrationTest` | Integration | **Critical:** Verifies end-to-end in-process gRPC + realtime fan-out flow |
 | **Desktop** | `CaffeineCacheStoreTest` | Unit | Tests Caffeine cache with YAML config binding and all cache operations |
 | **Desktop** | `InMemoryEventBusTest` | Unit | Tests synchronous event pub/sub |
 | **Desktop** | `FileSystemBlobStoreTest` | Unit | Tests local filesystem blob storage extending `BlobStoreContractTest` |
@@ -558,7 +566,7 @@ cd proof-of-concept/backend
 
 ```bash
 # Example: Run only the Desktop integration test
-./gradlew :desktop-bundle:test --tests "DesktopGrpcIntegrationTest"
+./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"
 
 # Example: Run TranslationUnit repository tests (PostgreSQL)
 ./gradlew :tm-service:test --tests "TranslationUnitRepositoryIntegrationTest"
@@ -607,8 +615,9 @@ kill -9 <PID>
 **In SaaS mode:**
 - TM service must be running before Realtime Hub and Editor service
 - Check TM service logs for "gRPC server started on port 50051"
-- Verify Traefik gRPC ingress on port 50052 is reachable
-- Verify no port conflicts on 50051 (TM upstream) and 50052 (Traefik ingress)
+- Check editor-service logs for "Editor gRPC server started on port 50054"
+- Verify Traefik gRPC ingress ports 50052 (TM) and 50053 (editor) are reachable
+- Verify no port conflicts on 50051/50052 and 50054/50053 port pairs
 
 **In Desktop mode:**
 - gRPC uses in-process transport (no network ports)

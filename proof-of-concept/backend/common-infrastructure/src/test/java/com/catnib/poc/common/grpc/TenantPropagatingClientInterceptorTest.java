@@ -64,6 +64,8 @@ class TenantPropagatingClientInterceptorTest {
     assertThat(channel.capturedHeaders.get(GrpcMetadataKeys.TENANT_ID))
         .isEqualTo(tenantId.toString());
     assertThat(channel.capturedHeaders.get(GrpcMetadataKeys.USER_ID)).isEqualTo(userId.toString());
+    assertThat(channel.capturedHeaders.get(GrpcMetadataKeys.AUTHORITY))
+        .isEqualTo(Authorities.SCOPE_READ);
   }
 
   @Test
@@ -119,6 +121,35 @@ class TenantPropagatingClientInterceptorTest {
     assertThatThrownBy(() -> call.start(new Listener<>() {}, new Metadata()))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("user_id");
+    SecurityContextHolder.clearContext();
+  }
+
+  @Test
+  void failsFastWhenCanonicalAuthoritiesMissing() {
+    TenantPropagatingClientInterceptor interceptor =
+        new TenantPropagatingClientInterceptor(principalContext);
+    MethodDescriptor<String, String> method = testMethod();
+    CapturingChannel channel = new CapturingChannel();
+
+    Jwt jwt =
+        Jwt.withTokenValue("test-token")
+            .header("alg", "none")
+            .claim("tenant_id", UUID.randomUUID().toString())
+            .claim("user_id", UUID.randomUUID().toString())
+            .issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(60))
+            .build();
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new JwtAuthenticationToken(
+                jwt, java.util.List.of(new SimpleGrantedAuthority("ROLE_not_scope"))));
+
+    ClientCall<String, String> call =
+        interceptor.interceptCall(method, CallOptions.DEFAULT, channel);
+
+    assertThatThrownBy(() -> call.start(new Listener<>() {}, new Metadata()))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("canonical authorities");
     SecurityContextHolder.clearContext();
   }
 

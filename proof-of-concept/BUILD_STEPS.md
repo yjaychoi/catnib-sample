@@ -163,11 +163,14 @@ cd proof-of-concept/backend
 
 | Service | HTTP Port | gRPC Port | WebSocket | Database Schema |
 |---------|-----------|-----------|-----------|-----------------|
-| Editor Service | 8083 | — | — | `catnib_editor` |
+| Editor Service | 8083 | 50054 (authz server) | — | `catnib_editor` |
 | TM Service | 8081 | 50051 | — | `catnib_tm` |
 | Realtime Hub | 8082 | — | /ws | None (stateless) |
 
-SaaS gRPC clients (`editor-service`, `realtime-hub`) target Traefik ingress on `localhost:50052` by default; Traefik forwards to tm-service upstream `localhost:50051`.
+SaaS gRPC routing in local dev:
+- `localhost:50052` (Traefik `grpc-tm`) -> TM authz upstream `localhost:50051`
+- `localhost:50053` (Traefik `grpc-editor`) -> editor authz upstream `localhost:50054`
+- Realtime Hub uses both routes (`tm.grpc.*` and `editor.grpc.*`) based on resource type.
 
 **SaaS mode configuration:**
 - PostgreSQL database: `catnib_poc` with per-service schemas
@@ -196,7 +199,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 | Kafka | localhost | 29092 | — |
 | LocalStack (S3) | localhost | 4566 | — |
 | Redis | localhost | 6379 | — |
-| Traefik | localhost | 8888 (HTTP/WS gateway), 50052 (gRPC ingress), 8090 (dashboard) | — |
+| Traefik | localhost | 8888 (HTTP/WS gateway), 50052 (TM gRPC ingress), 50053 (editor gRPC ingress), 8090 (dashboard) | — |
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
 
@@ -488,7 +491,7 @@ curl http://localhost:8085/v3/api-docs
 
 - Update/delete APIs are strict: if any TU ID is missing or outside path `{tmId}`, response is `404`.
 - Non-owner read-only users receive `403` (`AUTH_FORBIDDEN`) on update/delete.
-- Transitional compatibility: non-owner users with `write` or `admin` scope are allowed.
+- Non-owner `write` scope alone is denied; owner/role binding (or admin/system bypass) is required.
 
 **SaaS Mode - Via Traefik Gateway:**
 
@@ -666,7 +669,10 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 ### "gRPC unavailable"
 
-**In SaaS mode**, ensure TM service is running first (upstream gRPC server on port `50051`) and Traefik gRPC ingress is up on `50052` (Realtime Hub and Editor connect through Traefik by default).
+**In SaaS mode**, verify all authz hops:
+- TM authz: upstream `50051`, ingress `50052`
+- editor authz: upstream `50054`, ingress `50053`
+- Realtime Hub depends on both for `/topic/tm/*` and `/topic/project/*` authorization.
 
 **In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for `In-process gRPC server started with name: tm-service-<uuid>`.
 

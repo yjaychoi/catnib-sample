@@ -19,12 +19,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class InProcessServerNameProvider {
 
-  private final String serverName;
+  private final String tmServerName;
+  private final String editorServerName;
 
   public InProcessServerNameProvider() {
-    // Generate unique name per instance to support multiple test contexts in same JVM
-    this.serverName =
-        GrpcServerNames.TM_SERVICE + "-" + UUID.randomUUID().toString().substring(0, 8);
+    String suffix = UUID.randomUUID().toString().substring(0, 8);
+    this.tmServerName = GrpcServerNames.TM_SERVICE + "-" + suffix;
+    this.editorServerName = GrpcServerNames.EDITOR_SERVICE + "-" + suffix;
   }
 
   /**
@@ -33,6 +34,16 @@ public class InProcessServerNameProvider {
    * @return the server name used by both InProcessServerBuilder and InProcessChannelBuilder
    */
   public String getServerName() {
-    return serverName;
+    return tmServerName;
+  }
+
+  /** Returns the TM in-process server name. */
+  public String getTmServerName() {
+    return tmServerName;
+  }
+
+  /** Returns the editor in-process server name. */
+  public String getEditorServerName() {
+    return editorServerName;
   }
 }

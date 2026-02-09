@@ -33,7 +33,8 @@ import org.springframework.test.context.TestPropertySource;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(classes = DesktopBundleApplication.class)
-@ContextConfiguration(initializers = DesktopFlywayInitializer.class)
+@ContextConfiguration(
+    initializers = {DesktopTestDataResetInitializer.class, DesktopFlywayInitializer.class})
 @ActiveProfiles(ProfileNames.DESKTOP)
 @TestPropertySource(
     properties = {

@@ -7,7 +7,9 @@ import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.catnib.poc.contracts.authz.ResourceAction;
 import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.context.annotation.Conditional;
@@ -27,7 +29,7 @@ public class TmGrpcHealthIndicator implements HealthIndicator {
   private final PrincipalContext principalContext;
 
   public TmGrpcHealthIndicator(
-      Function<ResourceAccessRequest, AccessResponse> authzCheck,
+      @Qualifier("tmAuthorizationCheck") Function<ResourceAccessRequest, AccessResponse> authzCheck,
       PrincipalContext principalContext) {
     this.authzCheck = authzCheck;
     this.principalContext = principalContext;
@@ -44,6 +46,7 @@ public class TmGrpcHealthIndicator implements HealthIndicator {
                     .setUserId(UserIds.SYSTEM.toString())
                     .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
                     .setResourceId("00000000-0000-0000-0000-000000000000")
+                    .setAction(ResourceAction.SUBSCRIBE)
                     .build();
 
             var unused = authzCheck.apply(request);

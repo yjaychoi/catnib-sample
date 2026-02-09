@@ -14,4 +14,7 @@ public final class GrpcServerNames {
 
   /** The in-process server name for the TM service. */
   public static final String TM_SERVICE = "tm-service";
+
+  /** The in-process server name for the Editor service authz server. */
+  public static final String EDITOR_SERVICE = "editor-service";
 }

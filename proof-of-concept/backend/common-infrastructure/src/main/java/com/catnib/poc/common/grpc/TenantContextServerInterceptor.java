@@ -1,8 +1,7 @@
 package com.catnib.poc.common.grpc;
 
-import com.catnib.poc.common.Authorities;
-import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.rls.TenantContext;
+import com.catnib.poc.common.security.AuthorityMappings;
 import com.catnib.poc.common.security.InternalPrincipalAuthentication;
 import io.grpc.ForwardingServerCallListener;
 import io.grpc.Metadata;
@@ -10,13 +9,13 @@ import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
 import io.grpc.ServerInterceptor;
 import io.grpc.Status;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -31,6 +30,13 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
       ServerCall<ReqT, RespT> call, Metadata headers, ServerCallHandler<ReqT, RespT> next) {
     String tenantIdStr = headers.get(GrpcMetadataKeys.TENANT_ID);
     String userIdStr = headers.get(GrpcMetadataKeys.USER_ID);
+    List<String> authorityHeaderValues = new ArrayList<>();
+    @Nullable Iterable<String> authoritiesMetadata = headers.getAll(GrpcMetadataKeys.AUTHORITY);
+    if (authoritiesMetadata != null) {
+      for (String value : authoritiesMetadata) {
+        authorityHeaderValues.add(value);
+      }
+    }
 
     if (tenantIdStr == null) {
       call.close(
@@ -41,6 +47,14 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
     if (userIdStr == null) {
       call.close(
           Status.UNAUTHENTICATED.withDescription("Missing required x-user-id metadata"),
+          new Metadata());
+      return new ServerCall.Listener<>() {};
+    }
+    List<String> canonicalAuthorities =
+        AuthorityMappings.sanitizeAuthorityNames(authorityHeaderValues);
+    if (canonicalAuthorities.isEmpty()) {
+      call.close(
+          Status.UNAUTHENTICATED.withDescription("Missing required x-authority metadata"),
           new Metadata());
       return new ServerCall.Listener<>() {};
     }
@@ -64,7 +78,7 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
         userId);
 
     ServerCall.Listener<ReqT> delegate = next.startCall(call, headers);
-    return new ContextSettingListener<>(delegate, tenantId, userId);
+    return new ContextSettingListener<>(delegate, tenantId, userId, canonicalAuthorities);
   }
 
   private static class ContextSettingListener<ReqT>
@@ -72,11 +86,17 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
 
     private final UUID tenantId;
     private final UUID userId;
+    private final List<String> canonicalAuthorities;
 
-    ContextSettingListener(ServerCall.Listener<ReqT> delegate, UUID tenantId, UUID userId) {
+    ContextSettingListener(
+        ServerCall.Listener<ReqT> delegate,
+        UUID tenantId,
+        UUID userId,
+        List<String> canonicalAuthorities) {
       super(delegate);
       this.tenantId = tenantId;
       this.userId = userId;
+      this.canonicalAuthorities = canonicalAuthorities;
     }
 
     @Override
@@ -123,9 +143,10 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
 
     private void setSecurityContext(UUID tenantId, UUID userId) {
       List<GrantedAuthority> authorities =
-          userId.equals(UserIds.SYSTEM)
-              ? List.of(new SimpleGrantedAuthority(Authorities.SCOPE_SYSTEM))
-              : List.of(new SimpleGrantedAuthority(Authorities.SCOPE_READ));
+          canonicalAuthorities.stream()
+              .map(org.springframework.security.core.authority.SimpleGrantedAuthority::new)
+              .map(GrantedAuthority.class::cast)
+              .toList();
       SecurityContext ctx = SecurityContextHolder.createEmptyContext();
       ctx.setAuthentication(new InternalPrincipalAuthentication(tenantId, userId, authorities));
       SecurityContextHolder.setContext(ctx);

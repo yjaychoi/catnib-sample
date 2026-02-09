@@ -1,0 +1,99 @@
+package com.catnib.poc.editor.infrastructure.grpc;
+
+import com.catnib.poc.common.SaasCondition;
+import com.catnib.poc.common.grpc.GrpcInterceptors;
+import com.catnib.poc.common.grpc.GrpcProperties;
+import com.catnib.poc.common.grpc.TenantContextServerInterceptor;
+import io.grpc.BindableService;
+import io.grpc.Server;
+import io.grpc.ServerBuilder;
+import jakarta.annotation.PreDestroy;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.stereotype.Component;
+
+/**
+ * gRPC server runner for editor-service in SaaS mode.
+ *
+ * <p>Starts a network-bound gRPC server on the configured editor gRPC port.
+ */
+@Component
+@Conditional(SaasCondition.class)
+@EnableConfigurationProperties(GrpcProperties.class)
+public class GrpcServerRunner implements ApplicationRunner {
+
+  private static final Logger log = LoggerFactory.getLogger(GrpcServerRunner.class);
+  private static final String EDITOR_GRPC_API_PACKAGE = "com.catnib.poc.editor.api.grpc.";
+
+  private final List<BindableService> grpcServices;
+  private final int port;
+  private final GrpcProperties properties;
+  private final TenantContextServerInterceptor tenantInterceptor;
+  private final AuthorizationRequestValidationInterceptor authzInterceptor;
+  private @Nullable Server server;
+
+  public GrpcServerRunner(
+      List<BindableService> grpcServices,
+      @Value("${grpc.port:50054}") int port,
+      GrpcProperties properties,
+      TenantContextServerInterceptor tenantInterceptor,
+      AuthorizationRequestValidationInterceptor authzInterceptor) {
+    this.grpcServices = grpcServices;
+    this.port = port;
+    this.properties = properties;
+    this.tenantInterceptor = tenantInterceptor;
+    this.authzInterceptor = authzInterceptor;
+  }
+
+  @Override
+  public void run(ApplicationArguments args) throws Exception {
+    ServerBuilder<?> builder = ServerBuilder.forPort(port);
+    List<BindableService> services = moduleGrpcServices();
+    for (BindableService service : services) {
+      builder.addService(
+          GrpcInterceptors.interceptOrdered(
+              service.bindService(), List.of(tenantInterceptor, authzInterceptor)));
+    }
+    server = builder.build().start();
+    log.info("Editor gRPC server started on port {} with {} services", port, services.size());
+  }
+
+  @PreDestroy
+  public void shutdown() {
+    if (server != null) {
+      log.info("Shutting down editor gRPC server on port {}", port);
+      server.shutdown();
+      try {
+        long timeoutSeconds = properties.getShutdownTimeout().toSeconds();
+        if (!server.awaitTermination(timeoutSeconds, TimeUnit.SECONDS)) {
+          log.warn("gRPC server did not terminate gracefully, forcing shutdown");
+          server.shutdownNow();
+          server.awaitTermination(timeoutSeconds, TimeUnit.SECONDS);
+        }
+      } catch (InterruptedException e) {
+        log.warn("Interrupted while waiting for gRPC server shutdown", e);
+        server.shutdownNow();
+        Thread.currentThread().interrupt();
+      }
+    }
+  }
+
+  private List<BindableService> moduleGrpcServices() {
+    List<BindableService> services =
+        grpcServices.stream()
+            .filter(service -> service.getClass().getName().startsWith(EDITOR_GRPC_API_PACKAGE))
+            .toList();
+    if (services.isEmpty()) {
+      throw new IllegalStateException("No editor gRPC API services found to bind");
+    }
+    return services;
+  }
+}

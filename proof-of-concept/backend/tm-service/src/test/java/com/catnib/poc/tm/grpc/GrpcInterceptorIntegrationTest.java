@@ -13,6 +13,7 @@ import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.catnib.poc.contracts.authz.ResourceAction;
 import com.catnib.poc.tm.infrastructure.grpc.AuthorizationRequestValidationInterceptor;
 import io.grpc.ManagedChannel;
 import io.grpc.Status;
@@ -121,6 +122,7 @@ class GrpcInterceptorIntegrationTest {
             .setUserId(userId.toString())
             .setResourceType("TRANSLATION_MEMORY")
             .setResourceId(UUID.randomUUID().toString())
+            .setAction(ResourceAction.SUBSCRIBE)
             .build();
 
     // Wrap call to capture context on server thread via server interceptor
@@ -147,6 +149,7 @@ class GrpcInterceptorIntegrationTest {
             .setUserId(UUID.randomUUID().toString())
             .setResourceType("TRANSLATION_MEMORY")
             .setResourceId(UUID.randomUUID().toString())
+            .setAction(ResourceAction.SUBSCRIBE)
             .build();
 
     assertThatThrownBy(() -> stub.canAccessResource(request))
@@ -168,6 +171,7 @@ class GrpcInterceptorIntegrationTest {
             .setUserId(UUID.randomUUID().toString())
             .setResourceType("TRANSLATION_MEMORY")
             .setResourceId(UUID.randomUUID().toString())
+            .setAction(ResourceAction.SUBSCRIBE)
             .build();
 
     assertThatThrownBy(

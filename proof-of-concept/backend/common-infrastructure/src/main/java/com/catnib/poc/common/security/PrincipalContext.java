@@ -43,6 +43,13 @@ public interface PrincipalContext {
   @Nullable UUID userIdOrNullIfUnauthenticated();
 
   /**
+   * Returns canonical authority names for current authentication, or empty when unauthenticated.
+   *
+   * <p>Returned values are allowlisted `Authorities.SCOPE_*` constants.
+   */
+  java.util.List<String> authorityNamesOrEmptyIfUnauthenticated();
+
+  /**
    * Execute runnable with full principal context. Restores previous context after. Use for
    * operations where both tenant and user are known.
    */
@@ -50,6 +57,14 @@ public interface PrincipalContext {
 
   /** Execute supplier with full principal context. Restores previous context after. */
   <T> T withPrincipal(UUID tenantId, UUID userId, Supplier<T> action);
+
+  /** Execute runnable with explicit authorities for non-HTTP contexts. */
+  void withPrincipal(
+      UUID tenantId, UUID userId, java.util.Collection<String> authorities, Runnable action);
+
+  /** Execute supplier with explicit authorities for non-HTTP contexts. */
+  <T> T withPrincipal(
+      UUID tenantId, UUID userId, java.util.Collection<String> authorities, Supplier<T> action);
 
   /**
    * Execute runnable with system user for a specific tenant. Use for seeders, background jobs, and

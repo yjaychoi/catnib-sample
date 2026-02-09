@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.api.rest.tm;
 
+import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import com.catnib.poc.tm.usecase.tm.GetTranslationMemory;
@@ -38,6 +39,7 @@ public class GetTranslationMemoryController {
                 schema = @Schema(implementation = ErrorResponse.class)))
   })
   @GetMapping("/{id}")
+  @RequireReadScope
   TranslationMemorySummary get(
       @Parameter(
               description = "Translation memory ID",

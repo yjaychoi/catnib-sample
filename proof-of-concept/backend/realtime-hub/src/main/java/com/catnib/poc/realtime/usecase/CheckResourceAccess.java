@@ -3,16 +3,18 @@ package com.catnib.poc.realtime.usecase;
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.cache.CacheStore;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
+import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -28,7 +30,8 @@ public class CheckResourceAccess {
   private static final Logger log = LoggerFactory.getLogger(CheckResourceAccess.class);
   private static final String CACHE_KEY_PREFIX = "authz:";
 
-  private final Function<ResourceAccessRequest, AccessResponse> authorizationCheck;
+  private final Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck;
+  private final Function<ResourceAccessRequest, AccessResponse> editorAuthorizationCheck;
   private final @Nullable CacheStore<Boolean> authzCacheStore;
   private final PrincipalContext principalContext;
   private final int authzCacheTtlSeconds;
@@ -36,16 +39,20 @@ public class CheckResourceAccess {
   /**
    * Creates a CheckResourceAccess use case.
    *
-   * @param authorizationCheck the function to call for authorization checks
+   * @param tmAuthorizationCheck TM authorization client function
+   * @param editorAuthorizationCheck editor authorization client function
    * @param authzCacheStore optional cache store for authorization results
    */
-  @Autowired
   public CheckResourceAccess(
-      Function<ResourceAccessRequest, AccessResponse> authorizationCheck,
-      @Autowired(required = false) @Nullable CacheStore<Boolean> authzCacheStore,
+      @Qualifier("tmAuthorizationCheck")
+          Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck,
+      @Qualifier("editorAuthorizationCheck")
+          Function<ResourceAccessRequest, AccessResponse> editorAuthorizationCheck,
+      @Nullable CacheStore<Boolean> authzCacheStore,
       PrincipalContext principalContext,
       @Value("${catnib.authz.cache-ttl-seconds:300}") int authzCacheTtlSeconds) {
-    this.authorizationCheck = authorizationCheck;
+    this.tmAuthorizationCheck = tmAuthorizationCheck;
+    this.editorAuthorizationCheck = editorAuthorizationCheck;
     this.authzCacheStore = authzCacheStore;
     this.principalContext = principalContext;
     this.authzCacheTtlSeconds = authzCacheTtlSeconds;
@@ -73,7 +80,17 @@ public class CheckResourceAccess {
       String userId,
       String resourceType,
       String resourceId,
-      ResourceAction action) {
+      ResourceAction action,
+      List<String> authorityNames) {
+    if (ResourceTypes.DOCUMENT.equals(resourceType)) {
+      return AuthzResult.deny("Document authorization not yet implemented");
+    }
+
+    Function<ResourceAccessRequest, AccessResponse> authzClient = resolveAuthzClient(resourceType);
+    if (authzClient == null) {
+      return AuthzResult.deny("Unknown resource type: " + resourceType);
+    }
+
     String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId, action);
 
     // Check cache first
@@ -87,13 +104,21 @@ public class CheckResourceAccess {
     }
 
     // Cache miss - call authorization service WITH context set
-    UUID tenantUuid = UUID.fromString(tenantId);
-    UUID userUuid = UUID.fromString(userId);
+    UUID tenantUuid;
+    UUID userUuid;
+    try {
+      tenantUuid = UUID.fromString(tenantId);
+      userUuid = UUID.fromString(userId);
+    } catch (IllegalArgumentException e) {
+      return AuthzResult.error("Invalid tenant/user ID format");
+    }
     AuthzResult result =
         principalContext.withPrincipal(
             tenantUuid,
             userUuid,
-            () -> callAuthzService(tenantId, userId, resourceType, resourceId));
+            authorityNames,
+            () ->
+                callAuthzService(authzClient, tenantId, userId, resourceType, resourceId, action));
 
     // Only cache successful results (ALLOWED or DENIED), not ERRORs
     if (authzCacheStore != null && !result.isError()) {
@@ -140,7 +165,12 @@ public class CheckResourceAccess {
   }
 
   private AuthzResult callAuthzService(
-      String tenantId, String userId, String resourceType, String resourceId) {
+      Function<ResourceAccessRequest, AccessResponse> authorizationCheck,
+      String tenantId,
+      String userId,
+      String resourceType,
+      String resourceId,
+      ResourceAction action) {
     try {
       ResourceAccessRequest request =
           ResourceAccessRequest.newBuilder()
@@ -148,6 +178,7 @@ public class CheckResourceAccess {
               .setTenantId(tenantId)
               .setResourceType(resourceType)
               .setResourceId(resourceId)
+              .setAction(toProtoAction(action))
               .build();
 
       AccessResponse response = authorizationCheck.apply(request);
@@ -185,6 +216,25 @@ public class CheckResourceAccess {
           e.getMessage());
       return AuthzResult.error("Authorization service error: " + e.getMessage());
     }
+  }
+
+  private @Nullable Function<ResourceAccessRequest, AccessResponse> resolveAuthzClient(
+      String resourceType) {
+    return switch (resourceType) {
+      case ResourceTypes.TRANSLATION_MEMORY -> tmAuthorizationCheck;
+      case ResourceTypes.PROJECT -> editorAuthorizationCheck;
+      default -> null;
+    };
+  }
+
+  private com.catnib.poc.contracts.authz.ResourceAction toProtoAction(ResourceAction action) {
+    return switch (action) {
+      case READ -> com.catnib.poc.contracts.authz.ResourceAction.READ;
+      case WRITE -> com.catnib.poc.contracts.authz.ResourceAction.WRITE;
+      case DELETE -> com.catnib.poc.contracts.authz.ResourceAction.DELETE;
+      case SUBSCRIBE -> com.catnib.poc.contracts.authz.ResourceAction.SUBSCRIBE;
+      case MANAGE_PERMISSIONS -> com.catnib.poc.contracts.authz.ResourceAction.MANAGE_PERMISSIONS;
+    };
   }
 
   private String buildCacheKey(

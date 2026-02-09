@@ -83,7 +83,7 @@ flowchart TB
   end
 
   subgraph SaaS["SaaS Mode (separate JVMs)"]
-    Traefik["Traefik<br>:8888 HTTP/WS<br>:50052 gRPC"]
+    Traefik["Traefik<br>:8888 HTTP/WS<br>:50052 TM gRPC<br>:50053 Editor gRPC"]
     Editor["Editor Service<br>Port 8083<br>REST API"]
     TM["TM Service<br>Port 8081<br>gRPC :50051"]
     Hub["Realtime Hub<br>Port 8082<br>WebSocket/STOMP"]
@@ -190,6 +190,13 @@ flowchart TB
 34. **Strict TM-Scoped TU Mutations** — TranslationUnit update/delete require both TM path scoping (`{tmId}`) and app-layer authorization; any missing/out-of-scope ID fails the whole request with 404
 35. **Action-Aware Authz Cache Keys** — Realtime authorization cache keys include action (`authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`) to support precise prefix invalidation
 36. **Sanitized Runtime Error Responses** — REST runtime 500 responses always use a generic message; app-layer `AccessDeniedException` maps to stable `403` + `AUTH_FORBIDDEN`
+37. **Service-Owned Generic Role Bindings** — Each resource-owning service persists authorization bindings in a single `resource_role_bindings` table (service-local ownership, not global/shared)
+38. **Shared Resource Authorization Engine** — `ResourceAuthorizer` + `RolePermissionMatrix` enforce one canonical decision order: global bypass -> owner -> role binding -> deny
+39. **Explicit API Scope Gates** — `ApiScopePolicy`/`ApiScopeGate` + `@RequireReadScope`/`@RequireWriteScope`/`@RequireAdminScope` provide coarse entry gating, separate from final resource authorization
+40. **Canonical Authority Mapping** — `AuthorityMappings` maps JWT `scope`/`scp` claims to allowlisted `Authorities.SCOPE_*` values and strips unknown/non-canonical authorities
+41. **Fail-Closed gRPC Authority Propagation** — `TenantPropagatingClientInterceptor` and `TenantContextServerInterceptor` require `x-tenant-id`, `x-user-id`, and repeated `x-authority` metadata for all internal authz calls
+42. **Owner-Routed Realtime Authorization** — Realtime routes authz checks by resource ownership (`TRANSLATION_MEMORY -> tm-service`, `PROJECT -> editor-service`, `DOCUMENT -> deny (deferred)`)
+43. **Authz Request/Context Binding Validation** — `AuthorizationRequestValidationInterceptor` rejects caller/subject mismatches and `RESOURCE_ACTION_UNSPECIFIED` before use-case execution
 
 ---
 
@@ -582,6 +589,41 @@ proof-of-concept/
 └── README.md                         # This file
 ```
 
+### Project Structure Addendum (Authorization + Routing)
+
+The tree above is intentionally condensed. The current authorization/routing implementation adds
+these critical files and seams:
+
+- `backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/`
+  - `ApiScopeGate`, `ApiScopePolicy` (coarse API scope checks)
+  - `ResourceAuthorizer`, `ResourceRole`, `RolePermissionMatrix` (shared final authorization engine)
+  - `RoleBinding`, `RoleBindingQuery`, `RoleBindingMutation`, `RoleBindingStore` (generic binding contracts)
+- `backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/`
+  - `AuthorityMappings` (canonical scope/authority allowlist mapping)
+  - `RequireReadScope`, `RequireWriteScope`, `RequireAdminScope` (method-security annotations)
+- `backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/`
+  - `GrpcMetadataKeys` (`x-tenant-id`, `x-user-id`, `x-authority`)
+  - `TenantPropagatingClientInterceptor` (outbound metadata propagation, fail-fast)
+  - `TenantContextServerInterceptor` (inbound context reconstruction, fail-closed)
+- `backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/authz/`
+  - `CheckResourceAccess`, `EditorRoleBindingStore` (PROJECT authorization in owning service)
+- `backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/persistence/{postgresql,sqlite}/`
+  - `PostgresEditorRoleBindingStore`, `SqliteEditorRoleBindingStore` (service-local generic binding persistence)
+- `backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`
+  and `backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
+- `backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/authz/`
+  - `CheckResourceAccess`, `TmRoleBindingStore` (TRANSLATION_MEMORY authorization in owning service)
+- `backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/{postgresql,sqlite}/`
+  - `PostgresTmRoleBindingStore`, `SqliteTmRoleBindingStore`
+- `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`
+  and `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/health/EditorGrpcHealthIndicator.java`
+  (owner-routed authz to editor-service for PROJECT topics)
+- `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
+  and `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
+  (typed topic parsing + owner-routed authz dispatch)
+- `backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RestScopeAnnotationRulesTest.java`
+  (architecture test enforcing scope annotations on REST handlers)
+
 ---
 
 ## Module Dependencies
@@ -682,10 +724,10 @@ docker compose up -d
 cd backend
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 
-# 3. Run Realtime Hub (terminal 2) - connects to TM gRPC via Traefik (:50052), subscribes to Kafka
+# 3. Run Realtime Hub (terminal 2) - connects to TM (:50052) + editor (:50053) authz gRPC via Traefik, subscribes to Kafka
 ./gradlew :realtime-hub:bootRun --args='--spring.profiles.active=saas'
 
-# 4. Run Editor service (terminal 3) - connects to TM gRPC via Traefik (:50052)
+# 4. Run Editor service (terminal 3) - connects to TM authz gRPC (:50052) and serves editor authz gRPC on :50054
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 
 # 5. Run frontend (terminal 4)
@@ -746,6 +788,144 @@ public class CommonInfrastructureAutoConfiguration {
 ```
 
 The ordering is enforced with `@AutoConfigureBefore(...)` so the manual bean exists before Jackson auto-config runs.
+
+#### Authorization Stack (Scope Gate + Resource Authorizer)
+
+Authorization is intentionally split into two layers:
+
+1. **API entry scope gate** (coarse): method-level scope annotations enforce JWT/desktop scope requirements.
+2. **Resource authorization** (final decision): owner/role/bypass evaluation decides allow/deny per resource tuple.
+
+This split prevents a common footgun where broad API scope is incorrectly treated as final resource permission.
+
+**Scope gate layer** (`common-infrastructure`):
+
+- `ApiScopePolicy` defines canonical scope sets:
+  - read-capable: `SCOPE_read`, `SCOPE_write`, `SCOPE_admin`, `SCOPE_system`
+  - write-capable: `SCOPE_write`, `SCOPE_admin`, `SCOPE_system`
+  - admin-capable: `SCOPE_admin`, `SCOPE_system`
+- `ApiScopeGate` exposes these checks for SpEL method security.
+- REST handlers use composed annotations:
+  - `@RequireReadScope`
+  - `@RequireWriteScope`
+  - `@RequireAdminScope`
+
+> [!NOTE]
+> Scope gates are mandatory but not sufficient. `SCOPE_write` alone must not bypass resource-level owner/role checks.
+
+**Resource authorization layer** (`common-infrastructure`):
+
+- `ResourceAuthorizer.decide(...)` is the shared final-decision engine.
+- Decision order is fixed and fail-closed:
+  1. global bypass (`AuthorityBypassPolicy`, admin/system only)
+  2. owner check (`created_by_user_id`)
+  3. role binding lookup (`resource_role_bindings`)
+  4. deny
+- `RolePermissionMatrix` is canonical:
+  - `VIEWER`: `READ`, `SUBSCRIBE`
+  - `EDITOR`: `READ`, `SUBSCRIBE`, `WRITE`
+  - `OWNER`: all `ResourceAction` values
+
+**Generic binding contract**:
+
+- Shared contracts: `RoleBinding`, `RoleBindingQuery`, `RoleBindingMutation`, `RoleBindingStore`
+- Persistence ownership is service-local (`TmRoleBindingStore`, `EditorRoleBindingStore`)
+- One generic table per service: `resource_role_bindings`
+
+**Authority canonicalization contract**:
+
+- `AuthorityMappings` maps JWT `scope` and `scp` claims to canonical `Authorities.SCOPE_*`.
+- Unknown authority strings are dropped (allowlist only).
+- Internal context creation (`PrincipalContext.withPrincipal(...)`) requires at least one canonical authority.
+
+**Architecture guardrail test**:
+
+- `desktop-bundle` ArchUnit test `RestScopeAnnotationRulesTest` enforces that REST handler methods declare one of the scope annotations.
+
+#### New Entity Vertical Slice Playbook (Authorization + gRPC + Realtime)
+
+When adding a new entity that has REST endpoints and client-visible realtime updates, use this
+sequence. Do not skip steps.
+
+**Primary files by layer (reference map):**
+
+- Shared contracts/policies:
+  - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/ResourceTypes.java`
+  - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/*`
+  - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/Require*Scope.java`
+- Owning service authz path:
+  - `backend/<owner-service>/src/main/java/.../usecase/authz/CheckResourceAccess.java`
+  - `backend/<owner-service>/src/main/java/.../api/grpc/authz/AuthorizationGrpcHandler.java`
+  - `backend/<owner-service>/src/main/java/.../infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
+  - `backend/<owner-service>/src/main/java/.../infrastructure/grpc/{GrpcServerRunner,InProcessGrpcServerRunner}.java`
+- Realtime routing path:
+  - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
+  - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
+  - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`
+  - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
+- Local SaaS debug wiring:
+  - `proof-of-concept/traefik/local-dev.yml`
+  - `.vscode/launch.json`
+  - `.vscode/tasks.json`
+
+1. **Define ownership and resource type**
+   - Choose one owning service for authorization (TM/editor/new service).
+   - Add a `ResourceTypes` constant for the entity.
+   - Decide topic path and owner routing matrix entry:
+     - example: `/topic/my-entity/{id}` -> `MY_ENTITY` -> owning service authz client
+
+2. **Enforce API scope gate at REST entry**
+   - Add `@RequireReadScope`, `@RequireWriteScope`, or `@RequireAdminScope` to each handler.
+   - Keep scope checks coarse; final allow/deny still comes from resource authorization.
+   - Ensure `RestScopeAnnotationRulesTest` still covers the controller package.
+
+3. **Implement service-owned role-binding lifecycle**
+   - Persist initial `OWNER` binding at create time (`resource_role_bindings`).
+   - Delete bindings by resource tuple at delete time.
+   - Publish `ResourcePermissionsChangedEvent` **after commit**:
+     - specific users when known
+     - `affected_user_ids=[]` for tenant-wide invalidation when needed
+
+4. **Wire final resource authorization**
+   - Extend owning service authz use case (`CheckResourceAccess`) switch for the new `resource_type`.
+   - Use shared `ResourceAuthorizer` (global bypass -> owner -> role binding -> deny).
+   - Keep unsupported resource types explicit deny (do not silently fall through).
+
+5. **Wire gRPC authz server path**
+   - gRPC handler (`AuthorizationGrpcHandler`) must map proto action to domain action.
+   - `AuthorizationRequestValidationInterceptor` must reject:
+     - request/context tenant-user mismatch
+     - `RESOURCE_ACTION_UNSPECIFIED`
+   - Server runners must register interceptors in order:
+     - `TenantContextServerInterceptor`
+     - `AuthorizationRequestValidationInterceptor`
+
+6. **Wire realtime dual-client routing**
+   - Add `TopicType` enum/parser entry and tests.
+   - Extend realtime `CheckResourceAccess.resolveAuthzClient(...)` for new `resource_type`.
+   - Add gRPC client bean + qualifier + health indicator for the owning service if needed.
+   - Realtime must pass session authorities downstream (no synthesized fallback authorities).
+
+7. **Preserve cache/invalidation invariants**
+   - Keep action-aware cache key: `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`.
+   - User-specific invalidation must clear all actions for that resource/user tuple.
+   - Tenant-wide invalidation must use prefix invalidation for the tuple.
+
+8. **Update local-dev ingress and debugger wiring**
+   - If authz is served by a new service, add Traefik gRPC ingress for that upstream.
+   - For identical gRPC method paths (`AuthorizationService/CanAccessResource`), use separate
+     entrypoints/ports; path-only split is not safe.
+   - Update `.vscode/launch.json` gRPC host/port args and `.vscode/tasks.json` port checks.
+
+9. **Validate local debug JWT prerequisites**
+   - Traefik debug JWT must include `scope` or `scp` claims, not only tenant/user IDs.
+   - Without scopes, API scope gate and WebSocket JWT auth fail closed (`403`/unauthorized).
+
+10. **Add test coverage before merge**
+   - Common: authority mapping + scope gate + grpc metadata propagation tests.
+   - Owning service: authz use case + role-binding persistence + interceptor/handler validation.
+   - Realtime: topic parsing + route selection + authz result handling + invalidation behavior.
+   - Desktop/architecture: scope-annotation ArchUnit guardrail remains green.
 
 #### EventBus System
 
@@ -1527,213 +1707,82 @@ public class CreateProject {
 
 #### Relay Pattern (gRPC Client)
 
-The `RelayGreeting` use case depends on a functional interface, decoupling from gRPC:
-
-```java
-@Service
-public class RelayGreeting {
-    private final Function<HelloRequest, HelloResponse> tmClient;
-    
-    public RelayGreeting(Function<HelloRequest, HelloResponse> tmClient) {
-        this.tmClient = tmClient;
-    }
-    
-    public GreetingInfo execute(String name) {
-        // Special handling for "error" and "local" names (testing)
-        if ("error".equalsIgnoreCase(name)) {
-            throw new IllegalArgumentException("Simulated error in RelayGreeting");
-        }
-        if ("local".equalsIgnoreCase(name)) {
-            return new GreetingInfo("Hello from Editor (Local)");
-        }
-        
-        HelloRequest request = HelloRequest.newBuilder().setName(name).build();
-        HelloResponse response = tmClient.apply(request);
-        // Post-processing: enhance response from TM
-        return new GreetingInfo(response.getMessage() + " [Relayed via Editor]");
-    }
-}
-```
-
-The `TmGrpcClient` provides the implementation with configurable deadlines:
+Use cases depend on functional seams (`Function<Request, Response>`) instead of gRPC stubs
+directly. This keeps transport concerns (channels/interceptors/deadlines) in infrastructure.
 
 ```java
 @Configuration
-@EnableConfigurationProperties(GrpcProperties.class)
 public class TmGrpcClient {
-    private final ManagedChannel channel;
-    private final GrpcProperties properties;
-    
-    @Bean
-    public Function<HelloRequest, HelloResponse> helloRelay() {
-        var stub = TmHelloServiceGrpc.newBlockingStub(channel);
+    @Bean("tmAuthorizationCheck")
+    public Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck() {
+        AuthorizationServiceBlockingStub stub = AuthorizationServiceGrpc.newBlockingStub(channel);
         return request -> stub
             .withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
-            .sayHello(request);
+            .canAccessResource(request);
     }
 }
 ```
 
-#### Event Publishing Example
+Channels are profile-aware:
+- desktop: in-process (`InProcessServerNameProvider`)
+- saas: network (`tm.grpc.host` / `tm.grpc.port`, default ingress `localhost:50052`)
 
-Domain services publish type-safe protobuf events when entities are created/updated/deleted:
+#### Service-Owned Authorization + Binding Lifecycle
+
+`editor-service` owns authorization for `PROJECT` resources.
+
+- On create (`CreateProject`), it persists both the project and initial `OWNER` binding in
+  `resource_role_bindings`.
+- It emits `ResourcePermissionsChangedEvent` **after transaction commit** for precise realtime
+  cache invalidation.
+- It serves gRPC authz (`AuthorizationService.CanAccessResource`) and uses shared
+  `ResourceAuthorizer` for final decisions.
 
 ```java
-// CreateTranslationUnits use case - publishes TranslationUnitCreatedEvent
-public List<TranslationUnitSummary> execute(UUID tmId, CreateTranslationUnitsCommand command) {
-    // ... entity creation logic ...
-    List<TranslationUnit> saved = tuRepository.saveAll(units);
-
-    // Publish protobuf event for each created TU
-    for (TranslationUnit tu : saved) {
-        TranslationUnitCreatedEvent event = TranslationUnitCreatedEvent.newBuilder()
-            .setTmId(tmId.toString())
-            .setTuId(tu.getId().toString())
-            .setSourceLang(tu.getSourceLang())
-            .setSourceSeg(tu.getSourceSeg())
-            .addAllVariants(mapVariants(tu.getVariants()))
-            .build();
-        eventBus.publish(event);  // Topic: catnib.events.translation-unit-created
-    }
-
-    return saved.stream().map(TranslationUnitSummary::from).toList();
-}
-
-// DeleteTranslationMemory use case - publishes cache invalidation event
-public void execute(UUID tmId) {
-    // Fetch TM to verify existence and get tenant ID
-    TranslationMemory tm = repository.findById(tmId)
-        .orElseThrow(() -> new ResourceNotFoundException("TranslationMemory", tmId));
-
-    // Delete TM (cascade deletes translation units)
-    repository.delete(tm);
-
-    // Publish cache invalidation event for ALL users in tenant
-    ResourcePermissionsChangedEvent event = ResourcePermissionsChangedEvent.newBuilder()
-        .setTenantId(tm.getTenantId().toString())
-        .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
-        .setResourceId(tmId.toString())
-        .addAllAffectedUserIds(List.of())  // Empty = all users
-        .setReason("Resource deleted")
-        .build();
-    eventBus.publish(event);  // Triggers cache invalidation in realtime-hub
-}
+Project project = repository.save(CreateProjectCommand.from(command));
+roleBindingStore.upsert(new RoleBindingMutation(
+    tenantId, ResourceTypes.PROJECT, project.getId(), userId, ResourceRole.OWNER));
+publishAfterCommit(ResourcePermissionsChangedEvent.newBuilder()
+    .setTenantId(tenantId.toString())
+    .setResourceType(ResourceTypes.PROJECT)
+    .setResourceId(project.getId().toString())
+    .addAllAffectedUserIds(List.of(userId.toString()))
+    .setReason("Role bindings changed")
+    .build());
 ```
 
-**Event delivery:**
+#### gRPC Topology (Editor Service)
 
-- **SaaS mode**: Events published to Kafka, consumed by `realtime-hub` for WebSocket fan-out and cache invalidation
-- **Desktop mode**: Events delivered in-process to `realtime-hub` subscribers via async executor
+| Flow | Desktop | SaaS |
+|------|---------|------|
+| Editor -> TM authz client (`TmGrpcClient`) | In-process channel (`InProcessServerNameProvider`) | Network gRPC via Traefik ingress `:50052` |
+| Editor authz server (`AuthorizationGrpcHandler`) | In-process runner (`InProcessGrpcServerRunner`) | Network server (`GrpcServerRunner`, default `grpc.port=50054`) |
 
-**Cache Invalidation**: When permissions change (TM deletion, access revocation), services publish `ResourcePermissionsChangedEvent`. Realtime-hub subscribers immediately invalidate affected authorization cache entries instead of waiting for TTL expiry.
-- Empty `affected_user_ids` means tenant-wide invalidation for the affected resource
-- Cache key namespace is action-aware (`authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`)
+Server-side interceptor chain for authz handlers:
 
-#### gRPC Client Configuration
+1. `TenantContextServerInterceptor` (metadata -> principal/tenant context)
+2. `AuthorizationRequestValidationInterceptor` (context/request match + action required)
 
-The `GrpcClientConfig` creates profile-aware gRPC channels:
-
-```java
-@Bean("tmChannel")
-ManagedChannel tmChannel(Environment environment, ...) {
-    if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
-        return InProcessChannelBuilder.forName(GrpcServerNames.TM_SERVICE).directExecutor().build();
-    } else {
-        return ManagedChannelBuilder.forAddress(host, port).usePlaintext().build();
-    }
-}
-```
-
-| Profile | Channel Type | Target |
-|---------|--------------|--------|
-| `desktop` | In-Process | `tm-service` (same JVM) |
-| `saas` | Network | `localhost:50052` (Traefik gRPC ingress; configurable via `tm.grpc.host`/`tm.grpc.port`) |
-
-In SaaS mode, `tm-service` still listens on `localhost:50051`; Traefik forwards gRPC from `:50052` to that upstream.
-
-#### gRPC Hardening
-
-All gRPC calls use configurable deadlines and graceful shutdown:
-
-| Property | Default | Description |
-|----------|---------|-------------|
-| `catnib.grpc.deadline-default` | `5s` | Timeout for blocking gRPC calls |
-| `catnib.grpc.shutdown-timeout` | `5s` | Max wait time for graceful shutdown |
-
-> [!NOTE]
-> **directExecutor() Warning:** In desktop mode, `InProcessServerBuilder.directExecutor()` runs gRPC callbacks on the calling thread. Do not perform blocking I/O in gRPC handlers.
-
-> [!TIP]
-> **TLS not required:** gRPC is internal-only (service-to-service). Traefik handles SSL offloading for external traffic via REST APIs.
+All gRPC client calls apply deadline/shutdown settings from `GrpcProperties`.
 
 #### gRPC Health Indicators
 
-Services with gRPC dependencies include custom health indicators to detect connectivity issues:
-
-**Editor Service** (`TmGrpcHealthIndicator`):
-
-```java
-@Component
-@Conditional(SaasCondition.class)  // Only for SaaS (desktop uses in-process gRPC)
-public class TmGrpcHealthIndicator implements HealthIndicator {
-    @Override
-    public Health health() {
-        try {
-            // Lightweight authz check with well-known test resource
-            ResourceAccessRequest request = ResourceAccessRequest.newBuilder()
-                .setTenantId(TenantIds.SYSTEM.toString())
-                .setUserId(UserIds.DEFAULT_USER.toString())
-                .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
-                .setResourceId("00000000-0000-0000-0000-000000000000")
-                .build();
-            authzCheck.apply(request);
-            return Health.up().withDetail("grpc", "TM service reachable").build();
-        } catch (StatusRuntimeException e) {
-            return Health.down()
-                .withDetail("grpc", "TM service unreachable")
-                .withDetail("grpc_status", e.getStatus().getCode().name())
-                .build();
-        }
-    }
-}
-```
-
-**Realtime Hub** (`TmGrpcHealthIndicator`):
-
-- Identical implementation to Editor Service
-- Uses authorization check to verify tm-service connectivity
-- Exposed via `/actuator/health` endpoint
-
-**Benefits**:
-
-- Kubernetes/load balancers can detect degraded instances
-- `readiness` probe fails if tm-service is unavailable
-- Desktop mode skips health check (in-process gRPC always available)
-
-**Endpoint**: `curl http://localhost:8083/actuator/health` (editor) or `http://localhost:8082/actuator/health` (realtime-hub)
+- `editor-service` includes `TmGrpcHealthIndicator` (SaaS-only) to verify TM authz upstream.
+- `realtime-hub` includes both `TmGrpcHealthIndicator` and `EditorGrpcHealthIndicator`.
+- Health probes use lightweight authorization requests under `PrincipalContext.withSystemContext(...)`.
 
 #### Adding New gRPC Services
 
-To add a new gRPC service (e.g., Termbase, QA, DocumentConverter):
+To add a new internal gRPC service:
 
 | Step | What to Create | Reference Implementation |
 |------|----------------|-------------------------|
-| 1. Proto definition | `contracts/src/main/proto/{service}.proto` | [tm_hello.proto](backend/contracts/src/main/proto/tm_hello.proto) |
-| 2. Channel config | Profile-aware beans (SaaS=network, Desktop=in-process) | [GrpcClientConfig.java](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/GrpcClientConfig.java) |
-| 3. Client class | Inject `GrpcProperties`, apply deadline, implement shutdown | [TmGrpcClient.java](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java) |
-| 4. gRPC handler | Map proto→DTO→use case→DTO→proto | [HelloGrpcHandler.java](backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/hello/HelloGrpcHandler.java) |
-| 5. Server runners | Create **both** SaaS (network) and Desktop (in-process) | [GrpcServerRunner.java](backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/GrpcServerRunner.java), [InProcessGrpcServerRunner.java](backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/InProcessGrpcServerRunner.java) |
-| 6. Server name | Add constant for in-process transport routing | [GrpcServerNames.java](backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java) |
-
-**Key implementation patterns:**
-
-1. **Relay Pattern** — Client exposes `Function<Request, Response>` bean; use case injects the function, not the gRPC stub directly. This decouples domain logic from transport.
-
-2. **Profile-aware channels** — `@Conditional(SaasCondition.class)` creates network channel; `@Conditional(DesktopCondition.class)` creates in-process channel. Same client code works in both modes.
-
-3. **Deadline enforcement** — Every blocking call uses `stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)`.
-
-4. **Graceful shutdown** — `@PreDestroy` method calls `channel.shutdown()` then `awaitTermination()` with fallback to `shutdownNow()`.
+| 1. Proto definition | `contracts/src/main/proto/{service}.proto` | [`authorization.proto`](backend/contracts/src/main/proto/authorization.proto) |
+| 2. Client class | Profile-aware channel + interceptor + deadline + graceful shutdown | [`TmGrpcClient.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java), [`EditorGrpcClient.java`](backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java) |
+| 3. gRPC handler | Map proto -> DTO -> use case -> proto | [`AuthorizationGrpcHandler.java`](backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java), [`AuthorizationGrpcHandler.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java) |
+| 4. Server runners | Add both SaaS (network) and desktop (in-process) runners | [`GrpcServerRunner.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/GrpcServerRunner.java), [`InProcessGrpcServerRunner.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/InProcessGrpcServerRunner.java) |
+| 5. Request validation | Add request/context validation interceptor for authz-style APIs | [`AuthorizationRequestValidationInterceptor.java`](backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java) |
+| 6. In-process naming | Add stable name constant + provider accessor | [`GrpcServerNames.java`](backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java), [`InProcessServerNameProvider.java`](backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/InProcessServerNameProvider.java) |
 
 #### ArchUnit Guardrails
 
@@ -1750,7 +1799,8 @@ See [GrpcHardeningRulesTest.java](backend/desktop-bundle/src/test/java/com/catni
 
 #### Future Evolution
 
-When the codebase has 3+ gRPC clients, extract shared shutdown logic to `AbstractGrpcClient` in `common-infrastructure`. Until then, ArchUnit rules provide sufficient guardrails without adding inheritance.
+When the codebase has 3+ additional gRPC clients beyond current authz links, extract shared
+shutdown/metadata/deadline boilerplate to a reusable base in `common-infrastructure`.
 
 
 ### TM Service (`tm-service`)
@@ -1763,6 +1813,22 @@ Translation memory service with gRPC server.
 |---------|-----------|-----------|----------|
 | `saas` | 8081 | 50051 | PostgreSQL (`catnib_tm` schema) |
 | `desktop` | — | — (in-process) | Via desktop-bundle |
+
+#### Authorization Ownership (TM Resources)
+
+`tm-service` owns authorization for `TRANSLATION_MEMORY` resources.
+
+- gRPC authz entrypoint: `api/grpc/authz/AuthorizationGrpcHandler`
+- Final policy engine: shared `ResourceAuthorizer`
+- Binding persistence: `TmRoleBindingStore` (`PostgresTmRoleBindingStore` / `SqliteTmRoleBindingStore`)
+- Lifecycle hooks:
+  - `CreateTranslationMemory` creates initial `OWNER` binding and publishes
+    `ResourcePermissionsChangedEvent` after commit
+  - `DeleteTranslationMemory` deletes bindings via `deleteByResource(...)` and publishes
+    tenant-wide invalidation event (`affected_user_ids = []`) after commit
+
+`DOCUMENT` authorization remains intentionally deferred and returns explicit deny until a document
+ownership model is introduced.
 
 #### Domain Model
 
@@ -1807,20 +1873,29 @@ public class TranslationUnit extends BaseEntity {
 
 ```java
 @Component
-public class HelloGrpcHandler extends TmHelloServiceGrpc.TmHelloServiceImplBase {
-    private final RespondToHello respondToHello;
-    
+public class AuthorizationGrpcHandler
+    extends AuthorizationServiceGrpc.AuthorizationServiceImplBase {
+    private final CheckResourceAccess checkResourceAccess;
+    private final PrincipalContext principalContext;
+
     @Override
-    public void sayHello(HelloRequest request, StreamObserver<HelloResponse> responseObserver) {
-        // Map proto → DTO
-        HelloQuery query = new HelloQuery(request.getName());
-        
-        // Delegate to use case
-        HelloInfo result = respondToHello.execute(query);
-        
-        // Map DTO → proto
-        responseObserver.onNext(HelloResponse.newBuilder()
-            .setMessage(result.message())
+    public void canAccessResource(
+        ResourceAccessRequest request, StreamObserver<AccessResponse> responseObserver) {
+        UUID contextTenant = principalContext.tenantId();
+        UUID contextUser = principalContext.userId();
+        GrpcRequestValidator.validateContextMatchesRequest(
+            contextTenant, contextUser, request.getTenantId(), request.getUserId());
+
+        ResourceAccessInfo result = checkResourceAccess.execute(new ResourceAccessQuery(
+            request.getUserId(),
+            request.getTenantId(),
+            request.getResourceType(),
+            request.getResourceId(),
+            toDomainAction(request.getAction())));
+
+        responseObserver.onNext(AccessResponse.newBuilder()
+            .setAllowed(result.isAllowed())
+            .setReason(result.denyReason() != null ? result.denyReason() : "")
             .build());
         responseObserver.onCompleted();
     }
@@ -1844,7 +1919,9 @@ public class GrpcServerRunner implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) throws Exception {
         ServerBuilder<?> builder = ServerBuilder.forPort(port);
-        grpcServices.forEach(builder::addService);
+        grpcServices.forEach(service ->
+            builder.addService(GrpcInterceptors.interceptOrdered(
+                service.bindService(), List.of(tenantInterceptor, authzInterceptor))));
         server = builder.build().start();
     }
 }
@@ -1856,13 +1933,18 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) throws Exception {
         InProcessServerBuilder builder = InProcessServerBuilder
-            .forName(GrpcServerNames.TM_SERVICE)
-            .directExecutor();
-        grpcServices.forEach(builder::addService);
+            .forName(nameProvider.getTmServerName())
+            .executor(grpcExecutor);
+        grpcServices.forEach(service ->
+            builder.addService(GrpcInterceptors.interceptOrdered(
+                service.bindService(), List.of(tenantInterceptor, authzInterceptor))));
         server = builder.build().start();
     }
 }
 ```
+
+`AuthorizationRequestValidationInterceptor` also rejects `RESOURCE_ACTION_UNSPECIFIED` so authz
+handlers never receive ambiguous requests.
 
 #### Optimized Pagination with JdbcTemplate
 
@@ -1900,7 +1982,7 @@ WebSocket service providing real-time event delivery to browser/Electron clients
 
 | Profile | HTTP Port | WebSocket Endpoint | Authorization | EventBus Source |
 |---------|-----------|-------------------|---------------|-----------------|
-| `saas` | 8082 | `/ws` | gRPC to tm-service | Kafka topics |
+| `saas` | 8082 | `/ws` | gRPC to TM + editor authz services | Kafka topics |
 | `desktop` | — (bundled) | `/ws` | In-process gRPC | InMemoryEventBus |
 
 **Key Realtime-Hub Config (application.yml):**
@@ -1912,7 +1994,7 @@ catnib:
       - http://localhost:5173
       - http://127.0.0.1:5173
     allow-all-origins: false
-    trust-forwarded-for: true
+    trust-forwarded-for: false
     connection-lease:
       ttl: PT5M
       refresh-interval: PT30S
@@ -1946,7 +2028,7 @@ EventBusSubscriber
 SimpMessagingTemplate
      │ STOMP Protocol
      ▼
-WebSocket Clients (subscribed to /topic/tm/{tmId})
+WebSocket Clients (subscribed to /topic/tm/{tmId} or /topic/project/{projectId})
 ```
 
 #### WebSocket Message Types
@@ -1974,21 +2056,28 @@ public record TranslationUnitCreatedMessage(
 
 #### Subscription Authorization
 
-When a client sends a STOMP `SUBSCRIBE` frame to `/topic/tm/{tmId}`:
+When a client sends a STOMP `SUBSCRIBE` frame:
 
-1. `AuthorizationChannelInterceptor` intercepts the frame
-2. Parses destination using `TopicType.parse()` → extract resource type + ID
-3. Calls `CheckResourceAccess` use case (cached)
-4. Use case calls tm-service via gRPC: `CanAccessResource(tenant, user, "TRANSLATION_MEMORY", tmId)`
-5. tm-service checks `tmRepository.existsById(tmId)` with `@TenantId` filtering
-6. Result returned as `AuthzResult` (ALLOWED, DENIED, or ERROR)
-7. **Error Handling**:
+1. `AuthorizationChannelInterceptor` intercepts the frame.
+2. `TopicType.parse()` resolves a typed topic (`TRANSLATION_MEMORY`, `PROJECT`, `DOCUMENT`) + UUID resource ID.
+3. Session authorities are loaded and checked with `ApiScopePolicy.hasReadScope(...)` (coarse gate).
+4. `CheckResourceAccess` resolves the owning authz client:
+   - `TRANSLATION_MEMORY` -> `tmAuthorizationCheck` (tm-service)
+   - `PROJECT` -> `editorAuthorizationCheck` (editor-service)
+   - `DOCUMENT` -> explicit deny (ownership model deferred)
+5. Realtime calls the selected gRPC authz service with context metadata:
+   - `x-tenant-id`
+   - `x-user-id`
+   - repeated `x-authority` (canonical `Authorities.SCOPE_*`)
+6. Owning service performs final resource authorization using shared `ResourceAuthorizer` (global bypass -> owner -> role binding -> deny).
+7. Result returned as `AuthzResult` (ALLOWED, DENIED, or ERROR).
+8. **Error Handling**:
    - **ALLOWED**: Subscription proceeds normally
    - **DENIED**: STOMP ERROR frame sent with "Access denied: \{reason\}"
    - **ERROR**: STOMP ERROR frame sent with "Service temporarily unavailable. Please try again later."
-8. **Caching**: Only ALLOWED and DENIED results are cached (default TTL: 5 minutes). ERROR results are NOT cached to allow retry on transient failures.
+9. **Caching**: Only ALLOWED and DENIED results are cached (default TTL: 5 minutes). ERROR results are NOT cached to allow retry on transient failures.
    - Key format: `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`
-9. **Active Invalidation**: When permissions change (TM deleted, access revoked), tm-service publishes `ResourcePermissionsChangedEvent` → realtime-hub invalidates affected cache entries immediately
+10. **Active Invalidation**: When permissions change (resource create/delete/binding mutations), owning service publishes `ResourcePermissionsChangedEvent` after transaction commit -> realtime-hub invalidates affected cache entries immediately
    - Empty `affected_user_ids`: tenant-wide prefix invalidation for that resource
    - Non-empty `affected_user_ids`: per-user invalidation across all `ResourceAction` variants
 
@@ -2098,7 +2187,8 @@ private void handleTuCreated(TranslationUnitCreatedEvent event) {
 private void handlePermissionsChanged(ResourcePermissionsChangedEvent event) {
     // Invalidate authorization cache entries for affected users
     if (event.getAffectedUserIdsList().isEmpty()) {
-        log.warn("Received invalidation for ALL users - full cache invalidation not yet implemented");
+        checkResourceAccess.invalidateAuthzCacheForTenantResource(
+            event.getTenantId(), event.getResourceType(), event.getResourceId());
     } else {
         for (String userId : event.getAffectedUserIdsList()) {
             checkResourceAccess.invalidateAuthzCache(
@@ -2774,7 +2864,7 @@ docker compose -f proof-of-concept/docker-compose.yml down
 | Kafka | `apache/kafka:4.1.1` | 29092 | — |
 | LocalStack | `localstack/localstack:4.6` | 4566 | — |
 | Redis | `redis:8.4.0` | 6379 | — |
-| Traefik | `traefik:3.6` | 8888 (HTTP/WS gateway), 50052 (gRPC ingress), 8090 (dashboard) | — |
+| Traefik | `traefik:3.6` | 8888 (HTTP/WS gateway), 50052 (TM gRPC ingress), 50053 (editor gRPC ingress), 8090 (dashboard) | — |
 
 > [!NOTE]
 > **LocalStack** provides a local S3 service for SaaS mode testing. The `catnib-blobs` bucket is automatically created on startup via the `localstack-init` service defined in `docker-compose.yml`.
@@ -2861,7 +2951,7 @@ curl http://localhost:8085/api/projects
 **Write-path semantics:**
 - Update/delete reject with `404` if any requested TU ID is missing or belongs to a different TM than `{tmId}`
 - Write authorization failures return `403` with `AUTH_FORBIDDEN`
-- Transitional write compatibility currently allows non-owner users with `write` or `admin` scope
+- Non-owner `write` scope alone does not grant update/delete access; owner/role binding (or admin/system bypass) is required
 - For bulk endpoints, `400` is only for request validation errors (for example `>200` IDs/units); valid-but-missing IDs resolve to strict `404`
 
 ### Realtime Hub WebSocket Endpoints
@@ -2875,10 +2965,13 @@ curl http://localhost:8085/api/projects
 | Destination | Description | Events |
 |-------------|-------------|--------|
 | `/topic/tm/{tmId}` | Translation Memory events | `TRANSLATION_UNIT_CREATED`, `TRANSLATION_UNIT_UPDATED`, `TRANSLATION_UNIT_DELETED` (future) |
-| `/topic/document/{docId}` | Document events (future) | Collaborative editing, cursor positions, etc. |
+| `/topic/project/{projectId}` | Project-scoped events | Project lifecycle and collaboration events (incremental rollout) |
+| `/topic/document/{docId}` | Document events (future) | Currently fail-closed (authorization denied until document ownership model is implemented) |
 
 **Authorization:**
-- All subscriptions are authorized via gRPC call to the owning service (e.g., tm-service for TMs)
+- Subscriptions route to the owning authz service: `TRANSLATION_MEMORY -> tm-service`, `PROJECT -> editor-service`, `DOCUMENT -> deny (out-of-scope)`
+- Session authorities are required; SUBSCRIBE uses read-capable scope gate, SEND uses write-capable scope gate
+- Realtime forwards canonical authorities to gRPC as repeated `x-authority` metadata (along with `x-tenant-id`, `x-user-id`)
 - Results cached for 5 minutes (configurable via `catnib.authz.cache-ttl-seconds`)
 - **Active cache invalidation**: When permissions change (TM deleted, access revoked), `ResourcePermissionsChangedEvent` is published to immediately invalidate affected cache entries
 - Empty `affected_user_ids` now invalidates cached decisions for **all users/actions** under the affected tenant/resource
@@ -2900,7 +2993,7 @@ curl http://localhost:8085/api/projects
 | JWT Claims | N/A | Requires `tenant_id` and `user_id` claims |
 | Event Bus | InMemoryEventBus | Kafka |
 | Realtime Hub | Bundled in desktop-bundle | Separate service on port 8082 |
-| Health Check | Built-in (in-process gRPC) | Custom `TmGrpcHealthIndicator` verifies gRPC connectivity |
+| Health Check | Built-in (in-process gRPC) | `TmGrpcHealthIndicator` + `EditorGrpcHealthIndicator` verify upstream authz connectivity |
 | Active Session Enforcement | In-memory lease store | Redis lease store |
 
 **SaaS Cookie Auth:**
@@ -2983,6 +3076,16 @@ message ResourceAccessRequest {
   string user_id = 2;
   string resource_type = 3;  // "TRANSLATION_MEMORY", "DOCUMENT", etc.
   string resource_id = 4;
+  ResourceAction action = 5;
+}
+
+enum ResourceAction {
+  RESOURCE_ACTION_UNSPECIFIED = 0;
+  READ = 1;
+  WRITE = 2;
+  DELETE = 3;
+  SUBSCRIBE = 4;
+  MANAGE_PERMISSIONS = 5;
 }
 
 message AccessResponse {
@@ -2992,9 +3095,23 @@ message AccessResponse {
 ```
 
 > [!NOTE]
-> The gRPC authorization contract is intentionally actionless in this phase.
-> Action-specific semantics are carried in service-local authorization seams (`ResourceAction`) and
-> realtime cache keys for forward compatibility with role-binding architecture work.
+> Clients must set `action` explicitly. `RESOURCE_ACTION_UNSPECIFIED` is rejected by authz request
+> validation interceptors in TM and editor services.
+
+**gRPC metadata contract (mandatory):**
+
+- `x-tenant-id`: caller tenant UUID
+- `x-user-id`: caller user UUID
+- `x-authority`: repeated canonical authorities (`Authorities.SCOPE_*`)
+
+Propagation and validation:
+
+- Outbound clients use `TenantPropagatingClientInterceptor` to propagate tenant/user/authorities.
+- Inbound servers use `TenantContextServerInterceptor` to reconstruct security context.
+- Unknown authority values are dropped by `AuthorityMappings` allowlist logic.
+- Missing/empty canonical authorities are rejected (fail-closed, `UNAUTHENTICATED`).
+- Authz servers also run `AuthorizationRequestValidationInterceptor` to ensure request
+  `tenant_id`/`user_id` match caller metadata and `action` is not unspecified.
 
 ```protobuf
 // tm_events.proto
@@ -3145,7 +3262,7 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 
 # gRPC integration tests (use io.grpc:grpc-testing for InProcessServer)
 ./gradlew :editor-service:test --tests "SaasGrpcIntegrationTest"
-./gradlew :tm-service:test --tests "HelloGrpcHandlerTest"
+./gradlew :tm-service:test --tests "GrpcInterceptorIntegrationTest"
 ./gradlew :desktop-bundle:test --tests "DesktopGrpcIntegrationTest"
 
 # PostgreSQL JPA audit, multi-tenancy, optimistic locking tests (editor-service)
@@ -3336,9 +3453,14 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 
 #### "gRPC call failed"
 
-**SaaS mode:** TM service must be running first (upstream gRPC on port `50051`), and Traefik gRPC ingress must be reachable on `50052`:
+**SaaS mode:** TM and editor authz gRPC paths must both be reachable via Traefik:
+- TM authz ingress `50052` -> upstream TM server `50051`
+- Editor authz ingress `50053` -> upstream editor server `50054`
+
+Start order:
 ```bash
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
+./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 ```
 
 **Desktop mode:** Check logs for `In-process gRPC server started with name: tm-service-<uuid>`

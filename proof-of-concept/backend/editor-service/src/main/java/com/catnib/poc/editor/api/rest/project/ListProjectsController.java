@@ -2,6 +2,7 @@ package com.catnib.poc.editor.api.rest.project;
 
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.pagination.SortDirection;
+import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.editor.dto.project.ListProjectsQuery;
 import com.catnib.poc.editor.dto.project.ListProjectsQuery.ProjectSortField;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
@@ -30,6 +31,7 @@ public class ListProjectsController {
           "Lists all projects with offset pagination. Supports sorting and filtering by name.")
   @ApiResponse(responseCode = "200", description = "Successfully retrieved projects")
   @GetMapping
+  @RequireReadScope
   PageOf<ProjectSummary> list(
       @Parameter(description = "Starting index (0-based)", example = "0")
           @RequestParam(defaultValue = "0")

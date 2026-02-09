@@ -7,6 +7,7 @@ import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.catnib.poc.contracts.authz.ResourceAction;
 import java.util.function.Function;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
@@ -44,6 +45,7 @@ public class TmGrpcHealthIndicator implements HealthIndicator {
                     .setUserId(UserIds.SYSTEM.toString())
                     .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
                     .setResourceId("00000000-0000-0000-0000-000000000000")
+                    .setAction(ResourceAction.SUBSCRIBE)
                     .build();
 
             var unused = authzCheck.apply(request);

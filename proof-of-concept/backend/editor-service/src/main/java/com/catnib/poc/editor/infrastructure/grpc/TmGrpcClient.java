@@ -94,7 +94,7 @@ public class TmGrpcClient {
       }
       log.info("Creating in-process gRPC channel to TM service");
       builder =
-          InProcessChannelBuilder.forName(nameProvider.getServerName()).executor(grpcExecutor);
+          InProcessChannelBuilder.forName(nameProvider.getTmServerName()).executor(grpcExecutor);
     } else {
       log.info("Creating network gRPC channel to TM service at {}:{}", host, port);
       builder = ManagedChannelBuilder.forAddress(host, port).usePlaintext();

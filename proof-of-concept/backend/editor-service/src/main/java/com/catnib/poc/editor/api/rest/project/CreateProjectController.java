@@ -1,5 +1,6 @@
 package com.catnib.poc.editor.api.rest.project;
 
+import com.catnib.poc.common.security.RequireWriteScope;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.editor.dto.project.CreateProjectCommand;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
@@ -40,6 +41,7 @@ public class CreateProjectController {
                 schema = @Schema(implementation = ErrorResponse.class)))
   })
   @PostMapping
+  @RequireWriteScope
   @ResponseStatus(HttpStatus.CREATED)
   ProjectSummary create(@RequestBody @Valid CreateProjectCommand command) {
     return createProject.execute(command);

@@ -7,6 +7,8 @@ public final class GrpcMetadataKeys {
       Metadata.Key.of("x-tenant-id", Metadata.ASCII_STRING_MARSHALLER);
   public static final Metadata.Key<String> USER_ID =
       Metadata.Key.of("x-user-id", Metadata.ASCII_STRING_MARSHALLER);
+  public static final Metadata.Key<String> AUTHORITY =
+      Metadata.Key.of("x-authority", Metadata.ASCII_STRING_MARSHALLER);
 
   private GrpcMetadataKeys() {
     // Utility class

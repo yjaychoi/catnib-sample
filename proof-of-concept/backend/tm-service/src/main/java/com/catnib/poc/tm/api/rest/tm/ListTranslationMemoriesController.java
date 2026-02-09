@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.api.rest.tm;
 
 import com.catnib.poc.common.pagination.PageOf;
+import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.tm.dto.tm.ListTranslationMemoriesQuery;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import com.catnib.poc.tm.usecase.tm.ListTranslationMemories;
@@ -27,6 +28,7 @@ public class ListTranslationMemoriesController {
           "Lists all translation memories with offset pagination. Supports sorting and filtering by name.")
   @ApiResponse(responseCode = "200", description = "Successfully retrieved translation memories")
   @GetMapping
+  @RequireReadScope
   PageOf<TranslationMemorySummary> list(
       @ParameterObject @Valid ListTranslationMemoriesQuery query) {
     return listTranslationMemories.execute(query);

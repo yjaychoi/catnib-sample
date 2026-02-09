@@ -1,5 +1,6 @@
 package com.catnib.poc.editor.api.rest.project;
 
+import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.project.GetProject;
@@ -38,6 +39,7 @@ public class GetProjectController {
                 schema = @Schema(implementation = ErrorResponse.class)))
   })
   @GetMapping("/{id}")
+  @RequireReadScope
   ProjectSummary get(
       @Parameter(description = "Project ID", example = "550e8400-e29b-41d4-a716-446655440000")
           @PathVariable

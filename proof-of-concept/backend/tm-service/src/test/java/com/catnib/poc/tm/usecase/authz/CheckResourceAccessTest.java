@@ -2,12 +2,17 @@ package com.catnib.poc.tm.usecase.authz;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.TenantIds;
-import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.authz.ResourceAuthorizer;
+import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.RoleBinding;
+import com.catnib.poc.common.authz.RoleBindingQuery;
 import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.security.DefaultPrincipalContext;
 import com.catnib.poc.common.security.DesktopAuthentication;
@@ -35,8 +40,10 @@ class CheckResourceAccessTest {
   private static final UUID TENANT_ID = TenantIds.DEFAULT_TENANT;
 
   private final TranslationMemoryRepository tmRepository = mock(TranslationMemoryRepository.class);
+  private final TmRoleBindingStore roleBindingStore = mock(TmRoleBindingStore.class);
   private final CheckResourceAccess checkResourceAccess =
-      new CheckResourceAccess(tmRepository, new DefaultPrincipalContext());
+      new CheckResourceAccess(
+          tmRepository, roleBindingStore, new ResourceAuthorizer(), new DefaultPrincipalContext());
 
   @AfterEach
   void tearDown() {
@@ -46,7 +53,7 @@ class CheckResourceAccessTest {
 
   @Test
   void desktopLocalPrincipalCanWriteSystemSeededTranslationMemory() {
-    TranslationMemory tm = translationMemoryOwnedBy(UserIds.SYSTEM);
+    TranslationMemory tm = translationMemoryOwnedBy(OWNER_USER_ID);
     setDesktopAuthentication();
 
     var decision =
@@ -70,9 +77,29 @@ class CheckResourceAccessTest {
   void nonOwnerWithWriteScopeIsAllowedForTransitionalWritePaths() {
     TranslationMemory tm = translationMemoryOwnedBy(OWNER_USER_ID);
     setJwtAuthentication(TENANT_ID, NON_OWNER_USER_ID, Authorities.SCOPE_WRITE);
+    when(roleBindingStore.find(any(RoleBindingQuery.class))).thenReturn(java.util.Optional.empty());
 
     var decision =
         checkResourceAccess.decideTranslationMemoryWriteAccess(tm, ResourceAction.DELETE);
+
+    assertThat(decision.allowed()).isFalse();
+  }
+
+  @Test
+  void nonOwnerWithEditorRoleBindingIsAllowedForWrite() {
+    TranslationMemory tm = translationMemoryOwnedBy(OWNER_USER_ID);
+    setJwtAuthentication(TENANT_ID, NON_OWNER_USER_ID, Authorities.SCOPE_WRITE);
+    when(roleBindingStore.find(any(RoleBindingQuery.class)))
+        .thenReturn(
+            java.util.Optional.of(
+                new RoleBinding(
+                    TENANT_ID,
+                    "TRANSLATION_MEMORY",
+                    tm.getId(),
+                    NON_OWNER_USER_ID,
+                    ResourceRole.EDITOR)));
+
+    var decision = checkResourceAccess.decideTranslationMemoryWriteAccess(tm, ResourceAction.WRITE);
 
     assertThat(decision.allowed()).isTrue();
   }
