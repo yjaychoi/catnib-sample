@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
+import com.catnib.poc.common.security.DesktopSecurityFilter;
 import com.catnib.poc.realtime.config.WebSocketConfig;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.session.TrackingWebSocketHandlerDecoratorFactory;
@@ -17,6 +18,7 @@ import com.catnib.poc.realtime.security.AuthorizationChannelInterceptor;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.StompWebSocketEndpointRegistration;
 
@@ -29,7 +31,8 @@ class StompWebSocketConfigTest {
     DistributedRateLimiter rateLimiter = mock(DistributedRateLimiter.class);
     when(rateLimiter.tryConsume(any(), anyInt())).thenReturn(RateLimitDecision.allow(100));
     WebSocketHandshakeInterceptor interceptor =
-        new WebSocketHandshakeInterceptor(null, null, rateLimiter, false, "catnib_auth");
+        new WebSocketHandshakeInterceptor(
+            (DesktopSecurityFilter) null, (JwtDecoder) null, rateLimiter, false, "catnib_auth");
     assertThat(interceptor).isNotNull();
   }
 
@@ -41,7 +44,7 @@ class StompWebSocketConfigTest {
     DistributedRateLimiter rateLimiter = mock(DistributedRateLimiter.class);
     AuthorizationChannelInterceptor interceptor =
         new AuthorizationChannelInterceptor(
-            mockUseCase, connectionRegistry, sessionRegistry, rateLimiter, null);
+            mockUseCase, connectionRegistry, sessionRegistry, rateLimiter, (JwtDecoder) null);
     assertThat(interceptor).isNotNull();
   }
 

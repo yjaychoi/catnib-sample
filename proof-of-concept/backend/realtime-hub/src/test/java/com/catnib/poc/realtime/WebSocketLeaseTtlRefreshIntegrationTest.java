@@ -10,12 +10,12 @@ import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -34,6 +34,7 @@ class WebSocketLeaseTtlRefreshIntegrationTest {
       new GenericContainer<>(DockerImageName.parse("redis:8.4.0")).withExposedPorts(REDIS_PORT);
 
   private static LettuceConnectionFactory connectionFactory;
+  private static StringRedisTemplate redisTemplate;
   private static RedisClient nativeClient;
 
   private RedisConnectionLeaseStore leaseStore;
@@ -45,6 +46,8 @@ class WebSocketLeaseTtlRefreshIntegrationTest {
         new LettuceConnectionFactory(
             redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT));
     connectionFactory.afterPropertiesSet();
+    redisTemplate = new StringRedisTemplate(connectionFactory);
+    redisTemplate.afterPropertiesSet();
     nativeClient =
         RedisClient.create(
             RedisURI.create(redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT)));
@@ -66,16 +69,9 @@ class WebSocketLeaseTtlRefreshIntegrationTest {
     WebSocketLeaseProperties leaseProperties = new WebSocketLeaseProperties();
     leaseProperties.setTtl(Duration.ofMillis(500));
     leaseProperties.setEnforceActiveSession(true);
-    leaseStore = new RedisConnectionLeaseStore(connectionFactory);
+    leaseStore = new RedisConnectionLeaseStore(redisTemplate);
     registry =
         new WebSocketConnectionRegistry(leaseStore, leaseProperties, "realtime-hub", "node-a");
-  }
-
-  @AfterEach
-  void tearDown() {
-    if (leaseStore != null) {
-      leaseStore.destroy();
-    }
   }
 
   @Test

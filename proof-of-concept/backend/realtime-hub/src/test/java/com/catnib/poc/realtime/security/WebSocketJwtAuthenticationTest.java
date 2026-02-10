@@ -254,6 +254,23 @@ class WebSocketJwtAuthenticationTest {
       verify(distributedRateLimiter).tryConsume(keyCaptor.capture(), eq(1));
       assertThat(keyCaptor.getValue().fallbackIdentity()).isEqualTo("10.0.0.42");
     }
+
+    @Test
+    void trustedForwardedForUsesForwardedIdentityWhenOptedIn() {
+      WebSocketHandshakeInterceptor interceptor = newJwtOnlyInterceptor(true);
+
+      HttpHeaders headers = new HttpHeaders();
+      headers.set("X-Forwarded-For", "203.0.113.77, 198.51.100.10");
+      when(request.getHeaders()).thenReturn(headers);
+      when(request.getRemoteAddress()).thenReturn(new InetSocketAddress("10.0.0.42", 8080));
+
+      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
+
+      assertThat(result).isTrue();
+      ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
+      verify(distributedRateLimiter).tryConsume(keyCaptor.capture(), eq(1));
+      assertThat(keyCaptor.getValue().fallbackIdentity()).isEqualTo("203.0.113.77");
+    }
   }
 
   private WebSocketHandshakeInterceptor newJwtOnlyInterceptor(boolean trustForwardedFor) {

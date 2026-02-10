@@ -1750,12 +1750,18 @@ public void subscribeToEvents() {
 When a client subscribes to `/topic/tm/{tmId}`:
 
 1. `AuthorizationChannelInterceptor` intercepts `STOMP SUBSCRIBE` frame
-2. Parse destination using `TopicType.parse()` → extract resource type + ID
-   - **Validation**: Resource ID MUST be a valid UUID. Invalid UUIDs (e.g. `abc-123`) are rejected immediately.
-3. Call `CheckResourceAccess` use case (cached for 5 minutes unless invalidated)
-4. Use case calls owning service via gRPC: `CanAccessResource(tenant, user, type, id, action)`
-5. Owning service checks `repository.existsById()` with `@TenantId` filtering
-6. Result returned as `AuthzResult` (ALLOWED, DENIED, or ERROR)
+2. Validate session context and read-capable scope (`ApiScopePolicy.hasReadScope(...)`)
+3. Enforce active-session lease ownership for `(tenantId, userId, sessionId)`
+4. Resolve subscribe limiter route key by topic type (`topic-type:<TYPE>`) with fallback
+   `topic-type:UNKNOWN`
+5. Consume `ws-subscribe` limiter tokens before destination validation/authz checks
+   - Missing/invalid/unknown destinations must still consume fallback key and can be throttled
+6. Parse destination via `TopicType.parse()` and reject unknown/invalid topic patterns
+   - **Validation**: Resource ID MUST be a valid UUID. Invalid UUIDs (e.g. `abc-123`) are rejected.
+7. Call `CheckResourceAccess` use case (cached for 5 minutes unless invalidated)
+8. Use case calls owning service via gRPC: `CanAccessResource(tenant, user, type, id, action)`
+9. Owning service checks `repository.existsById()` with `@TenantId` filtering
+10. Result returned as `AuthzResult` (ALLOWED, DENIED, or ERROR)
 
 **Why not implement authz in hub?** Domain services own authorization rules. Hub only orchestrates.
 
@@ -1764,14 +1770,31 @@ When a client subscribes to `/topic/tm/{tmId}`:
 The hub enforces one active session per `(tenantId, userId)` using `ConnectionLeaseStore`:
 
 - **Lease key:** `ws:lease:{tenantId}:{userId}`
-- **Acquire:** atomic (Redis `SET NX PX` / in-memory `putIfAbsent`)
+- **Acquire:** atomic (Redis Lua set-or-read script / in-memory `putIfAbsent`)
 - **Refresh:** owner-checked (`refreshIfOwner`) so only the owning session can extend TTL
 - **Release:** owner-checked (`releaseIfOwner`) on disconnect
+
+Lease-store invariants:
+
+- Do not report `ACQUIRED` unless lease ownership is persisted and retrievable.
+- Malformed/unreadable existing Redis payloads must fail closed as duplicate conflicts (metadata may
+  be unavailable).
+- Use `AcquireResult.alreadyExistsUnknown()` for metadata-unavailable duplicate conflicts; do not
+  construct ad-hoc nullable `AcquireResult` records in production call sites.
+- Redis lease-store beans must use Spring-managed command execution boundaries; do not use raw
+  native-client downcasts / owned stateful connection lifecycles.
+- Local session-subject tracking is local liveness state and must be removed on disconnect even when
+  remote release fails.
+- `unregisterConnection(...)` must preserve remote release return value while still removing local
+  binding state unconditionally.
+- `ActiveSessionLeaseRefresher` must prune stale local bindings when no live session handle exists.
 
 **Authoritative enforcement path:**
 1. Handshake resolves/defers identity (`WebSocketHandshakeInterceptor`)
 2. STOMP CONNECT (`AuthorizationChannelInterceptor`) performs atomic lease acquire
 3. Duplicate CONNECT gets STOMP ERROR and the new socket is closed with `CloseStatus.POLICY_VIOLATION`
+   - when existing-session metadata is unavailable, emit the generic duplicate message (no session-id
+     disclosure)
 4. STOMP SUBSCRIBE checks active lease owner; non-owner sessions are rejected and closed
 
 Server-side close capability is provided by `WebSocketSessionHandleRegistry`, populated via
@@ -1795,6 +1818,7 @@ Connection lease TTL is intentionally short and continuously refreshed:
 Refresh happens via:
 - accepted inbound STOMP traffic (`refreshLease(...)` in interceptor)
 - scheduled refresher (`ActiveSessionLeaseRefresher`) for idle-but-open sessions
+- stale local bindings must be pruned before refresh attempts when no live session handle exists
 
 `RealtimeHubApplication` must keep scheduling enabled (`@EnableScheduling`) or active leases can
 expire unexpectedly.
@@ -1808,6 +1832,16 @@ Rate limiting is enforced in-app via `DistributedRateLimiter` and is **always en
 - `ws-handshake-ip` (auth-pending fallback keyed by client IP)
 - `ws-connect`
 - `ws-subscribe`
+
+Keying invariants:
+
+- `ws-subscribe` per-user buckets must use low-cardinality route keys by topic type
+  (`topic-type:TRANSLATION_MEMORY`, `topic-type:PROJECT`, etc.), never raw destination IDs.
+- `ws-subscribe` rate limiting must execute before destination validation/authz checks so invalid
+  payloads cannot bypass throttling.
+- Missing destinations must not bypass throttling; rate-limit first, then validate/reject.
+- Missing/invalid/unknown subscribe destinations must still consume a low-cardinality fallback
+  bucket (`topic-type:UNKNOWN`) before rejection.
 
 `catnib.websocket.trust-forwarded-for` must default to `false`; enable it only when realtime-hub
 is strictly behind a trusted proxy chain.
@@ -1833,6 +1867,10 @@ Critical wiring rules:
 - register filter **after authentication** so tenant/user are available
 - keep OpenAPI + actuator paths excluded (`/v3/api-docs/**`, `/swagger-ui/**`, `/actuator/**`)
 - keep OpenAPI system context filter ordering intact before rate-limit filter
+- route key must remain low-cardinality (`HTTP method` only); do not include raw request URI/path
+  IDs in per-user limiter keys
+- keep route-key derivation deterministic (`request.getMethod()`); do not attempt template
+  reconstruction in the filter path
 
 Error contract:
 
@@ -2116,6 +2154,20 @@ public class NewServiceGrpcClient {  // Must end with "GrpcClient"
      boundary; do **not** add per-service key/cert wiring in application modules
 4. No parameter-level `@Autowired(required=false)` in production gRPC clients; use constructor
    contracts with `ObjectProvider<T>` / `@Nullable` where optionality is intentional.
+
+**Control-plane wiring convention (realtime interceptors + desktop secret negotiation):**
+
+- No parameter-level `@Autowired(required=false)` in production constructors.
+- No production field injection (`@Autowired private ...`).
+- Optional dependencies must be explicit in constructor contracts (`ObjectProvider<T>` preferred;
+  `@Nullable` only where intentional and behavior is tested).
+- Prefer a dual-constructor pattern when needed:
+  - Spring-facing constructor resolves optional dependencies through `ObjectProvider<T>`
+  - explicit secondary constructor with `@Nullable` parameters is test-only seam
+- `DesktopSecretNegotiator` runtime config (for example secret timeout) must be constructor-injected
+  and immutable.
+- `DesktopSecretNegotiatorTest` fixtures must be constructor-based; do not mutate production fields
+  via `ReflectionTestUtils.setField(...)`.
 
 **Ingress target validation rules (enforced by `GrpcIngressChannelFactory`):**
 

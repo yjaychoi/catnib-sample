@@ -112,7 +112,7 @@ All tasks are defined in `.vscode/tasks.json`.
 
 | Task | Description |
 |------|-------------|
-| `PoC: Vite (web-client)` | Bounded readiness wait (SaaS + Traefik, max 150s) → Generate Orval clients if ready → Start Vite (fallback starts with existing generated clients) |
+| `PoC: Vite (web-client)` | Strict bounded readiness wait (SaaS + Traefik, max 600s) → Generate Orval clients → Start Vite (fails prelaunch if not ready) |
 | `PoC: Vite (desktop-renderer)` | Bounded readiness wait (desktop bundle, max 120s) → Generate Orval clients if ready → Start renderer (fallback starts with existing generated clients) |
 | `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients from OpenAPI specs |
 | `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
@@ -217,7 +217,9 @@ For testing the distributed microservices architecture.
 
 5. **Start frontend:**
    - Run task: `PoC: Vite (web-client)`
-   - The task will wait for all three services, generate Orval clients through Traefik, then start Vite
+   - The task waits up to 600s for all three service health endpoints plus Traefik OpenAPI endpoints,
+     regenerates Orval clients through Traefik, then starts Vite
+   - If readiness or client generation fails, the task aborts intentionally (no stale-client fallback)
    - No `VITE_API_URL` needed (default proxy routes to Traefik gateway)
 
 6. **Open browser:** http://localhost:5173
@@ -414,9 +416,15 @@ To debug startup issues in the desktop bundle:
 ### Automatic Generation (During Launch)
 
 The `PoC: Vite (web-client)` task automatically:
-1. Waits for backend health checks (and Traefik availability in SaaS mode)
+1. Waits for SaaS readiness (max 600s):
+   - `http://localhost:8081/actuator/health`
+   - `http://localhost:8082/actuator/health`
+   - `http://localhost:8083/actuator/health`
+   - `http://localhost:8888/editor/v3/api-docs`
+   - `http://localhost:8888/tm/v3/api-docs`
+   - `http://localhost:8888/realtime/v3/api-docs`
 2. Runs `npm run generate:api` to regenerate Orval clients
-3. Starts the Vite dev server
+3. Starts the Vite dev server only if both readiness and generation succeed
 
 **Full Stack launches (`PoC: Full Stack (Desktop)`, `PoC: Full Stack (SaaS)`) handle generation automatically.**
 
@@ -673,8 +681,13 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 ### "Orval generation fails"
 
+`PoC: Vite (web-client)` prelaunch fails fast by design when readiness or generation fails.
+
 1. Ensure backend services are running and accessible
-2. Check OpenAPI endpoints through Traefik gateway:
+2. Check readiness/OpenAPI endpoints expected by the task:
+   - `http://localhost:8081/actuator/health`
+   - `http://localhost:8082/actuator/health`
+   - `http://localhost:8083/actuator/health`
    - Desktop: http://localhost:8085/v3/api-docs
    - SaaS Editor: http://localhost:8888/editor/v3/api-docs
    - SaaS TM: http://localhost:8888/tm/v3/api-docs
@@ -748,5 +761,5 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
 2. F5 → PoC: TM Service (SaaS)    # Start first (gRPC server)
 3. F5 → PoC: Realtime Hub (SaaS)    # Start second (WebSocket + dual authz clients)
 4. F5 → PoC: Editor Service (SaaS)  # Start third (REST + editor authz server)
-5. Task → PoC: Vite (web-client)    # Generates clients, starts Vite
+5. Task → PoC: Vite (web-client)    # Strict readiness + Orval generation gate, then starts Vite
 ```

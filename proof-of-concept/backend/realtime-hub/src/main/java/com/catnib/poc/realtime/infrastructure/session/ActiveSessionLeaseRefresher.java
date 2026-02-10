@@ -27,6 +27,12 @@ public class ActiveSessionLeaseRefresher {
   void refreshActiveLeases() {
     for (SessionSubjectBinding binding : connectionRegistry.activeSessionSubjects()) {
       if (sessionHandleRegistry.get(binding.sessionId()).isEmpty()) {
+        connectionRegistry.removeLocalBinding(binding.sessionId());
+        log.debug(
+            "Pruned stale local session binding {} (tenant={}, user={})",
+            binding.sessionId(),
+            binding.tenantId(),
+            binding.userId());
         continue;
       }
       boolean refreshed =

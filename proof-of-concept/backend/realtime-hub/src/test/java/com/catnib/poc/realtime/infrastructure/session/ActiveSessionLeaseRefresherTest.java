@@ -44,6 +44,7 @@ class ActiveSessionLeaseRefresherTest {
 
     verify(connectionRegistry).activeSessionSubjects();
     verify(connectionRegistry).refreshLease("tenant-1", "user-1", "session-1");
+    verify(connectionRegistry).removeLocalBinding("session-2");
     verifyNoMoreInteractions(connectionRegistry);
   }
 }

@@ -21,6 +21,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
@@ -63,12 +64,27 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
   private final DistributedRateLimiter distributedRateLimiter;
   private final @Nullable JwtDecoder jwtDecoder;
 
+  @Autowired
   public AuthorizationChannelInterceptor(
       CheckResourceAccess checkResourceAccess,
       WebSocketConnectionRegistry connectionRegistry,
       WebSocketSessionHandleRegistry sessionHandleRegistry,
       DistributedRateLimiter distributedRateLimiter,
-      @Autowired(required = false) @Nullable JwtDecoder jwtDecoder) {
+      ObjectProvider<JwtDecoder> jwtDecoderProvider) {
+    this(
+        checkResourceAccess,
+        connectionRegistry,
+        sessionHandleRegistry,
+        distributedRateLimiter,
+        jwtDecoderProvider.getIfAvailable());
+  }
+
+  public AuthorizationChannelInterceptor(
+      CheckResourceAccess checkResourceAccess,
+      WebSocketConnectionRegistry connectionRegistry,
+      WebSocketSessionHandleRegistry sessionHandleRegistry,
+      DistributedRateLimiter distributedRateLimiter,
+      @Nullable JwtDecoder jwtDecoder) {
     this.checkResourceAccess = checkResourceAccess;
     this.connectionRegistry = connectionRegistry;
     this.sessionHandleRegistry = sessionHandleRegistry;
@@ -97,11 +113,7 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       return message;
     }
 
-    String destination = accessor.getDestination();
-    if (destination == null) {
-      log.warn("SUBSCRIBE without destination");
-      return createErrorMessage(accessor.getSessionId(), "Missing destination", null);
-    }
+    @Nullable String destination = accessor.getDestination();
 
     // Extract session attributes (set during handshake)
     Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
@@ -147,23 +159,28 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       return createErrorMessage(sessionId, "Session is not active for this user", destination);
     }
 
+    SubscribeRoute subscribeRoute = resolveSubscribeRoute(destination);
     RateLimitDecision subscribeDecision =
         distributedRateLimiter.tryConsume(
-            RateLimitKey.forUser(RateLimitScopes.WS_SUBSCRIBE, tenantId, userId, destination), 1);
+            RateLimitKey.forUser(
+                RateLimitScopes.WS_SUBSCRIBE, tenantId, userId, subscribeRoute.routeKey()),
+            1);
     if (!subscribeDecision.allowed()) {
       return createErrorMessage(sessionId, toRateLimitErrorMessage(subscribeDecision), destination);
     }
 
-    // Parse the topic using type-safe registry
-    Optional<TopicType.TopicInfo> topicInfo = TopicType.parse(destination);
-    if (topicInfo.isEmpty()) {
+    if (destination == null) {
+      log.warn("SUBSCRIBE without destination");
+      return createErrorMessage(sessionId, "Missing destination", null);
+    }
+    if (subscribeRoute.topicInfo() == null) {
       // Unknown topic pattern - reject for security
       log.warn("Rejected SUBSCRIBE to unknown topic pattern: {}", destination);
       return createErrorMessage(accessor.getSessionId(), "Invalid destination", destination);
     }
 
-    String resourceType = topicInfo.get().type().resourceType();
-    String resourceId = topicInfo.get().resourceId();
+    String resourceType = subscribeRoute.topicInfo().type().resourceType();
+    String resourceId = subscribeRoute.topicInfo().resourceId();
 
     // Check authorization via gRPC
     AuthzResult result =
@@ -394,4 +411,15 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     }
     return List.of();
   }
+
+  private SubscribeRoute resolveSubscribeRoute(@Nullable String destination) {
+    Optional<TopicType.TopicInfo> topicInfo = TopicType.parse(destination);
+    if (topicInfo.isPresent()) {
+      String routeKey = "topic-type:" + topicInfo.get().type().name();
+      return new SubscribeRoute(routeKey, topicInfo.get());
+    }
+    return new SubscribeRoute("topic-type:UNKNOWN", null);
+  }
+
+  private record SubscribeRoute(String routeKey, TopicType.@Nullable TopicInfo topicInfo) {}
 }

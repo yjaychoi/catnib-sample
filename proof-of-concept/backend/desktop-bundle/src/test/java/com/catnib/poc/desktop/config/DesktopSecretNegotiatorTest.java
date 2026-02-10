@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Unit test for {@link DesktopSecretNegotiator}.
@@ -33,9 +32,7 @@ class DesktopSecretNegotiatorTest {
 
   @BeforeEach
   void setUp() {
-    negotiator = new DesktopSecretNegotiator();
-    ReflectionTestUtils.setField(negotiator, "securityFilter", securityFilter);
-    ReflectionTestUtils.setField(negotiator, "secretTimeoutSeconds", 1);
+    negotiator = new DesktopSecretNegotiator(securityFilter, 1);
   }
 
   @Test
@@ -109,10 +106,11 @@ class DesktopSecretNegotiatorTest {
   }
 
   @Test
-  @DisplayName("DesktopSecurityFilter should be injectable")
-  void securityFilterShouldBeInjectable() {
-    // Verify negotiator has filter injected
-    Object filter = ReflectionTestUtils.getField(negotiator, "securityFilter");
-    assertThat(filter).isSameAs(securityFilter);
+  @DisplayName("getExpectedSecret delegates to DesktopSecurityFilter")
+  void getExpectedSecretDelegatesToSecurityFilter() {
+    when(securityFilter.getExpectedSecret()).thenReturn(TEST_SECRET);
+
+    assertThat(negotiator.getExpectedSecret()).isEqualTo(TEST_SECRET);
+    verify(securityFilter).getExpectedSecret();
   }
 }

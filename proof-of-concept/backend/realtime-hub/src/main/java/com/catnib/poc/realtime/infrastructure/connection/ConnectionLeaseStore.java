@@ -33,5 +33,9 @@ public interface ConnectionLeaseStore {
     public static AcquireResult alreadyExists(ConnectionInfo existingConnection) {
       return new AcquireResult(AcquireStatus.ALREADY_EXISTS, existingConnection);
     }
+
+    public static AcquireResult alreadyExistsUnknown() {
+      return new AcquireResult(AcquireStatus.ALREADY_EXISTS, null);
+    }
   }
 }

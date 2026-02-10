@@ -50,10 +50,12 @@ public class WebSocketConnectionRegistry {
 
   public boolean unregisterConnection(String tenantId, String userId, String sessionId) {
     boolean released = connectionLeaseStore.releaseIfOwner(tenantId, userId, sessionId);
-    if (released) {
-      sessionSubjects.remove(sessionId);
-    }
+    removeLocalBinding(sessionId);
     return released;
+  }
+
+  public void removeLocalBinding(String sessionId) {
+    sessionSubjects.remove(sessionId);
   }
 
   public boolean isActiveSession(String tenantId, String userId, String sessionId) {

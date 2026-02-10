@@ -1656,6 +1656,16 @@ token buckets.
 - `ws-connect`
 - `ws-subscribe`
 
+**Keying contract**
+
+- REST per-user API limiting uses low-cardinality route keys (`HTTP method` only), not raw URI IDs.
+- WebSocket subscribe limiting uses low-cardinality route keys by topic type
+  (`topic-type:TRANSLATION_MEMORY`, `topic-type:PROJECT`, etc.), not raw destination IDs.
+- WebSocket subscribe limiter is consumed before destination validation/authz checks so malformed or
+  unknown destinations cannot bypass throttling.
+- Missing/invalid/unknown subscribe destinations still consume the fallback
+  `topic-type:UNKNOWN` bucket before rejection.
+
 **Config example**
 
 ```yaml
@@ -2136,25 +2146,28 @@ public record TranslationUnitCreatedMessage(
 When a client sends a STOMP `SUBSCRIBE` frame:
 
 1. `AuthorizationChannelInterceptor` intercepts the frame.
-2. `TopicType.parse()` resolves a typed topic (`TRANSLATION_MEMORY`, `PROJECT`, `DOCUMENT`) + UUID resource ID.
-3. Session authorities are loaded and checked with `ApiScopePolicy.hasReadScope(...)` (coarse gate).
-4. `CheckResourceAccess` resolves the owning authz client:
+2. Session authorities are loaded and checked with `ApiScopePolicy.hasReadScope(...)` (coarse gate).
+3. Active-session lease ownership is verified for `(tenantId, userId, sessionId)`.
+4. Realtime resolves a low-cardinality subscribe limiter route key (`topic-type:<TYPE>` or fallback `topic-type:UNKNOWN`) and consumes `ws-subscribe` tokens.
+   - Missing/invalid/unknown destinations are still rate-limited before rejection.
+5. Destination/topic validation runs after limiter consumption.
+6. `CheckResourceAccess` resolves the owning authz client:
    - `TRANSLATION_MEMORY` -> `tmAuthorizationCheck` (tm-service)
    - `PROJECT` -> `editorAuthorizationCheck` (editor-service)
    - `DOCUMENT` -> explicit deny (ownership model deferred)
-5. Realtime calls the selected gRPC authz service with context metadata:
+7. Realtime calls the selected gRPC authz service with context metadata:
    - `x-tenant-id`
    - `x-user-id`
    - repeated `x-authority` (canonical `Authorities.SCOPE_*`)
-6. Owning service performs final resource authorization using shared `ResourceAuthorizer` (global bypass -> owner -> role binding -> deny).
-7. Result returned as `AuthzResult` (ALLOWED, DENIED, or ERROR).
-8. **Error Handling**:
+8. Owning service performs final resource authorization using shared `ResourceAuthorizer` (global bypass -> owner -> role binding -> deny).
+9. Result returned as `AuthzResult` (ALLOWED, DENIED, or ERROR).
+10. **Error Handling**:
    - **ALLOWED**: Subscription proceeds normally
    - **DENIED**: STOMP ERROR frame sent with "Access denied: \{reason\}"
    - **ERROR**: STOMP ERROR frame sent with "Service temporarily unavailable. Please try again later."
-9. **Caching**: Only ALLOWED and DENIED results are cached (default TTL: 5 minutes). ERROR results are NOT cached to allow retry on transient failures.
+11. **Caching**: Only ALLOWED and DENIED results are cached (default TTL: 5 minutes). ERROR results are NOT cached to allow retry on transient failures.
    - Key format: `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`
-10. **Active Invalidation**: When permissions change (resource create/delete/binding mutations), owning service publishes `ResourcePermissionsChangedEvent` after transaction commit -> realtime-hub invalidates affected cache entries immediately
+12. **Active Invalidation**: When permissions change (resource create/delete/binding mutations), owning service publishes `ResourcePermissionsChangedEvent` after transaction commit -> realtime-hub invalidates affected cache entries immediately
    - Empty `affected_user_ids`: tenant-wide prefix invalidation for that resource
    - Non-empty `affected_user_ids`: per-user invalidation across all `ResourceAction` variants
 
@@ -2169,7 +2182,8 @@ When a client sends a STOMP `SUBSCRIBE` frame:
    - duplicate -> STOMP ERROR + force-close new socket
 2. `SUBSCRIBE`:
    - enforces active lease ownership for `(tenantId, userId, sessionId)`
-   - applies `ws-subscribe` rate limit
+   - applies `ws-subscribe` rate limit using topic-type route keys (fallback `topic-type:UNKNOWN`)
+   - missing/invalid/unknown destinations are still rate-limited before validation rejection
    - performs gRPC authorization check
    - refreshes lease on success
 3. `SEND`:
@@ -2199,14 +2213,23 @@ When a client sends a STOMP `SUBSCRIBE` frame:
 The hub enforces one active session per `(tenantId, userId)` using atomic leases:
 
 - **Lease key**: `ws:lease:{tenantId}:{userId}`
-- **Acquire**: atomic (`SET NX PX` in Redis, `putIfAbsent` in in-memory fallback)
+- **Acquire**: atomic (Redis Lua set-or-read script, `putIfAbsent` in in-memory fallback)
 - **Refresh**: owner-checked (`refreshIfOwner`) so only the current owner extends TTL
 - **Release**: owner-checked (`releaseIfOwner`) on disconnect
+
+**Lease-store invariants:**
+- `ACQUIRED` must only be returned when lease ownership is actually persisted and retrievable.
+- Malformed/unreadable existing Redis lease payloads must fail closed as duplicate conflicts (`ALREADY_EXISTS` with unknown existing metadata).
+- Metadata-unavailable duplicate conflicts are represented explicitly (`AcquireResult.alreadyExistsUnknown()`), not via ad-hoc nullable constructor calls.
+- Redis lease-store script execution must stay inside Spring-managed `StringRedisTemplate` boundaries (no raw native-client downcasts / owned connection lifecycles).
+- `unregisterConnection(...)` always removes local session-subject bindings, even when remote `releaseIfOwner(...)` returns `false`.
+- `ActiveSessionLeaseRefresher` prunes stale local bindings when no live `WebSocketSession` handle exists.
 
 **Enforcement sequence:**
 1. Handshake resolves identity or marks auth-pending.
 2. STOMP `CONNECT` performs atomic lease acquire.
 3. Duplicate `CONNECT` gets STOMP ERROR and the new socket is forcibly closed (`POLICY_VIOLATION`).
+   - if existing-session metadata is unavailable, hub returns a generic duplicate message (no stale/unknown session ID leakage)
 4. `SUBSCRIBE` verifies active lease owner; non-owner sessions are rejected and closed.
 
 **Session close mechanism:** `WebSocketSessionHandleRegistry` + `TrackingWebSocketHandlerDecoratorFactory`
@@ -2220,6 +2243,9 @@ captures live `WebSocketSession` handles for deterministic server-side close.
 Refresh happens on accepted inbound frames and via scheduled background refresh
 (`ActiveSessionLeaseRefresher`) for idle-but-open sessions.
 
+When the refresher sees a local binding but no live session handle, it prunes that local binding
+before attempting lease refresh to prevent stale-entry churn.
+
 #### WebSocket Rate Limiting (Always-On)
 
 Application-level limits are always active through `DistributedRateLimiter`:
@@ -2228,6 +2254,18 @@ Application-level limits are always active through `DistributedRateLimiter`:
 - `ws-handshake-ip` (auth-pending fallback keyed by client IP)
 - `ws-connect`
 - `ws-subscribe`
+
+Subscribe keying is low-cardinality by topic type. The limiter is applied before destination
+validation/authz checks, and missing/invalid/unknown destinations are still throttled through an
+`UNKNOWN` fallback route key before rejection.
+
+#### Control-Plane Wiring Conventions
+
+Realtime control-plane components avoid field injection and parameter-level optional autowiring:
+- optional dependencies are resolved via constructor contracts (`ObjectProvider<T>` preferred)
+- explicit `@Nullable` constructors are used as test seams where needed
+- `DesktopSecretNegotiator` uses constructor-injected immutable dependencies/config
+- `DesktopSecretNegotiatorTest` uses constructor-based fixtures (no reflection mutation of production fields)
 
 Limiter backend failures fail-open (availability-first), while lease enforcement is fail-closed on
 CONNECT/SUBSCRIBE (security-first).
@@ -3065,6 +3103,9 @@ curl http://localhost:8085/api/projects
   - `DENIED`: "Access denied: \{reason\}" - user lacks permission
   - `ERROR`: "Service temporarily unavailable. Please try again later." - gRPC service down/timeout
 - **Rate limiting**: handshake/connect/subscribe paths are always limited by `DistributedRateLimiter`
+  - REST API limiting is keyed per-user and HTTP method (not raw URI IDs)
+  - SUBSCRIBE limiting is keyed per-user and topic type (not raw destination IDs)
+  - missing/invalid/unknown SUBSCRIBE destinations still consume an `UNKNOWN` fallback limiter key
 
 **Desktop vs SaaS Mode:**
 

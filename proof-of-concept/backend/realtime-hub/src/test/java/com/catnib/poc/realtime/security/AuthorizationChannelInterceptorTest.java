@@ -3,8 +3,10 @@ package com.catnib.poc.realtime.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +14,7 @@ import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
+import com.catnib.poc.common.ratelimit.RateLimitKey;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireResult;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.ConnectionInfo;
@@ -26,6 +29,7 @@ import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -169,6 +173,27 @@ class AuthorizationChannelInterceptorTest {
     }
 
     @Test
+    void connectDuplicateWithoutExistingMetadata_returnsGenericLimitError() {
+      when(connectionRegistry.tryAcquireConnection(TENANT_ID, USER_ID, SESSION_ID))
+          .thenReturn(AcquireResult.alreadyExistsUnknown());
+
+      Map<String, Object> sessionAttrs = authenticatedSession();
+      StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+      accessor.setSessionId(SESSION_ID);
+      accessor.setSessionAttributes(sessionAttrs);
+      Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+      Message<?> result = interceptor.preSend(message, channel);
+
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage())
+          .contains("Connection limit exceeded. An active session already exists.");
+      assertThat(resultAccessor.getMessage()).doesNotContain("Active session id is");
+      verify(sessionHandleRegistry).closeSession(SESSION_ID, CloseStatus.POLICY_VIOLATION);
+    }
+
+    @Test
     void subscribeRejectsUnknownTopicPattern() {
       Map<String, Object> sessionAttrs = authenticatedSession();
       when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
@@ -184,6 +209,10 @@ class AuthorizationChannelInterceptorTest {
       StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
       assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
       assertThat(resultAccessor.getMessage()).contains("Invalid destination");
+
+      ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
+      verify(rateLimiter).tryConsume(keyCaptor.capture(), eq(1));
+      assertThat(keyCaptor.getValue().routeKey()).isEqualTo("topic-type:UNKNOWN");
     }
 
     @Test
@@ -232,6 +261,64 @@ class AuthorizationChannelInterceptorTest {
     }
 
     @Test
+    void subscribeLimiterRouteKey_isStableAcrossResourceIdsForSameTopicType() {
+      when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
+      when(checkResourceAccess.canAccessResource(
+              eq(TENANT_ID),
+              eq(USER_ID),
+              anyString(),
+              anyString(),
+              eq(ResourceAction.SUBSCRIBE),
+              anyList()))
+          .thenReturn(AuthzResult.allow());
+
+      Message<?> first =
+          subscribeMessage(
+              "/topic/tm/11111111-1111-1111-1111-111111111111", authenticatedSession());
+      Message<?> second =
+          subscribeMessage(
+              "/topic/tm/22222222-2222-2222-2222-222222222222", authenticatedSession());
+
+      interceptor.preSend(first, channel);
+      interceptor.preSend(second, channel);
+
+      ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
+      verify(rateLimiter, times(2)).tryConsume(keyCaptor.capture(), eq(1));
+      assertThat(keyCaptor.getAllValues())
+          .extracting(RateLimitKey::routeKey)
+          .containsExactly("topic-type:TRANSLATION_MEMORY", "topic-type:TRANSLATION_MEMORY");
+    }
+
+    @Test
+    void subscribeLimiterRouteKey_distinguishesTopicTypes() {
+      when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
+      when(checkResourceAccess.canAccessResource(
+              eq(TENANT_ID),
+              eq(USER_ID),
+              anyString(),
+              anyString(),
+              eq(ResourceAction.SUBSCRIBE),
+              anyList()))
+          .thenReturn(AuthzResult.allow());
+
+      Message<?> tmMessage =
+          subscribeMessage(
+              "/topic/tm/11111111-1111-1111-1111-111111111111", authenticatedSession());
+      Message<?> projectMessage =
+          subscribeMessage(
+              "/topic/project/22222222-2222-2222-2222-222222222222", authenticatedSession());
+
+      interceptor.preSend(tmMessage, channel);
+      interceptor.preSend(projectMessage, channel);
+
+      ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
+      verify(rateLimiter, times(2)).tryConsume(keyCaptor.capture(), eq(1));
+      assertThat(keyCaptor.getAllValues())
+          .extracting(RateLimitKey::routeKey)
+          .containsExactly("topic-type:TRANSLATION_MEMORY", "topic-type:PROJECT");
+    }
+
+    @Test
     void routesProjectTopicToProjectResourceTypeAuthorization() {
       String projectId = "22222222-2222-2222-2222-222222222222";
       when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
@@ -273,6 +360,28 @@ class AuthorizationChannelInterceptorTest {
       assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
       assertThat(resultAccessor.getMessage()).contains("CONNECT with Authorization required");
     }
+
+    @Test
+    void subscribeMissingDestination_isRateLimitedBeforeValidation() {
+      when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
+      when(rateLimiter.tryConsume(any(RateLimitKey.class), eq(1)))
+          .thenReturn(RateLimitDecision.deny(0, java.time.Duration.ofSeconds(2)));
+
+      StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+      accessor.setSessionId(SESSION_ID);
+      accessor.setSessionAttributes(authenticatedSession());
+      Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+      Message<?> result = interceptor.preSend(message, channel);
+
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("Rate limit exceeded");
+
+      ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
+      verify(rateLimiter).tryConsume(keyCaptor.capture(), eq(1));
+      assertThat(keyCaptor.getValue().routeKey()).isEqualTo("topic-type:UNKNOWN");
+    }
   }
 
   private Map<String, Object> authenticatedSession() {
@@ -283,5 +392,13 @@ class AuthorizationChannelInterceptorTest {
         WebSocketHandshakeInterceptor.AUTHORITIES_ATTR,
         List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE));
     return sessionAttrs;
+  }
+
+  private Message<?> subscribeMessage(String destination, Map<String, Object> sessionAttributes) {
+    StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+    accessor.setSessionId(SESSION_ID);
+    accessor.setDestination(destination);
+    accessor.setSessionAttributes(sessionAttributes);
+    return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
   }
 }

@@ -10,10 +10,10 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 22 | 🟠 |
-| Minor (Nitpicks) | 13 | 🟢 |
-| **Total Open** | **35** | — |
-| Resolved / Closed | 34 | ✅ |
+| Medium Priority | 19 | 🟠 |
+| Minor (Nitpicks) | 12 | 🟢 |
+| **Total Open** | **31** | — |
+| Resolved / Closed | 38 | ✅ |
 | Total Tracked | 69 | — |
 
 ---
@@ -34,7 +34,7 @@ Issues: _(resolved on 2026-02-10)_ `A2`, `A8`
 
 ### P3. Realtime Control Plane Hardening (Rate-Limit + Lease)
 
-Issues: `A4`, `A5`, `A10`, `A11`
+Issues: _(resolved on 2026-02-10)_ `A4`, `A5`, `A10`, `A11`
 
 ### P4. Cache + Async Backpressure Reliability
 
@@ -58,7 +58,7 @@ Issues: `A27`, `A30`, `A35`, `A36`, `A42`
 
 ### P9. Maintainability + Operational Guardrails
 
-Issues: `A32`, `A33`, `A34`, `A39`
+Issues: `A33`, `A34`, `A39`
 
 ### P10. Build Toolchain Compatibility
 
@@ -165,6 +165,8 @@ with no TLS/mTLS toggle.
 
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
 
+**Status:** ✅ Resolved (2026-02-10)
+
 **Issue:** When `SET ... NX PX` fails, code reads existing value with `GET`. If the key expires
 between those two operations, `GET` is empty and the method returns `AcquireResult.acquired()`
 without actually writing a new lease.
@@ -179,16 +181,22 @@ without actually writing a new lease.
 - Current Redis lease tests cover parallel races and owner checks, but do not cover
   `SET`-fail/`GET`-empty expiry interleaving.
 
-**Fix:**
-1. On empty `GET` after failed `SET NX`, retry `SET NX` (or use a Lua script for atomic semantics).
-2. Return `ALREADY_EXISTS` unless lease ownership is definitively acquired.
-3. Add race-focused tests (short TTL + concurrent connects) for this edge case.
+**Resolution (2026-02-10):**
+1. Replaced split `SET NX` + `GET` acquire flow with one atomic Redis Lua set-or-read script.
+2. Added explicit metadata-unavailable conflict modeling (`AcquireResult.alreadyExistsUnknown()`),
+   so malformed/unreadable existing payloads fail closed and never report false `ACQUIRED`.
+3. Removed raw native Redis client ownership from lease-store wiring; the implementation now uses
+   Spring-managed `StringRedisTemplate` command execution boundaries.
+4. Added regression tests asserting "acquired implies retrievable lease" and malformed-payload
+   fail-closed behavior.
 
 ---
 
 ### A5. **Per-User REST Rate Limiting Can Be Bypassed by High-Cardinality URI Keys**
 
 **Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java`
+
+**Status:** ✅ Resolved (2026-02-10)
 
 **Issue:** The limiter key includes raw request URI (`method + ":" + requestURI`), so each path
 variant (e.g., different IDs) creates a separate bucket.
@@ -203,10 +211,12 @@ and `/api/projects/2` are isolated buckets for the same user.
   limits.
 - Redis key cardinality grows with path variability, increasing memory overhead.
 
-**Fix:**
-1. Key by stable endpoint template (handler mapping pattern), not raw concrete URI.
-2. Keep route dimension low-cardinality (or remove route from key and enforce per-scope/per-user).
-3. Add tests proving `/api/projects/{id}` variants share the same bucket.
+**Resolution (2026-02-10):**
+1. Switched REST per-user limiter route key from raw `method + URI` to low-cardinality
+   `HTTP method` only.
+2. Preserved per-method isolation while removing path-ID spray bypass behavior.
+3. Added key-capture tests proving `/api/projects/{id}` variants share a bucket and `GET`/`POST`
+   remain distinct.
 
 ---
 
@@ -316,6 +326,8 @@ all subsequent callers for that key block indefinitely.
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/WebSocketConnectionRegistry.java`,
 `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/session/ActiveSessionLeaseRefresher.java`
 
+**Status:** ✅ Resolved (2026-02-10)
+
 **Issue:** `unregisterConnection(...)` removes `sessionSubjects` only when lease release succeeds.
 If release fails (expired/non-owner), local tracking is retained indefinitely, and refresher keeps
 iterating stale bindings.
@@ -332,10 +344,12 @@ iterating stale bindings.
 - Existing unit test `unregisterConnection_nonOwnerDoesNotRemoveTrackedSession` in
   `WebSocketConnectionRegistryTest` reproduces/locks in this behavior.
 
-**Fix:**
-1. Remove local `sessionSubjects` binding on disconnect regardless of remote lease release result.
-2. Add opportunistic stale-entry cleanup in the refresher when no live session handle exists.
-3. Add tests for expiry/non-owner disconnect cleanup.
+**Resolution (2026-02-10):**
+1. `unregisterConnection(...)` now always removes local session bindings regardless of remote
+   lease-release outcome while preserving release return status.
+2. Added explicit local-binding prune API used by `ActiveSessionLeaseRefresher` when no live
+   session handle exists.
+3. Updated unit tests to lock in non-owner disconnect cleanup and stale-refresher pruning behavior.
 
 ---
 
@@ -365,6 +379,7 @@ clients can spoof `X-Forwarded-For` to evade IP-based handshake limits.
 1. Realtime default changed to `catnib.websocket.trust-forwarded-for: false`.
 2. Handshake interceptor tests now cover spoofed `X-Forwarded-For` behavior when trust is disabled.
 3. Trusted-proxy deployments must opt in explicitly.
+4. Added explicit opt-in regression test for `trust-forwarded-for=true` forwarding behavior.
 
 ---
 
@@ -881,48 +896,21 @@ so the constructor log can only observe the default field initializer value.
 `realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`,
 `editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java`
 
-**Issue:** Production wiring still includes unresolved non-canonical injection patterns:
-- field injection (`@Autowired private ...`) and mutable field-level config injection in desktop
-  security startup paths,
-- parameter-level optional autowiring (`@Autowired(required=false)`) in constructor signatures.
+**Status:** ✅ Resolved (2026-02-10)
 
-**Impact:**
-- Dependency contracts are less explicit and harder to reason about across `saas` vs `desktop`
-  profile boundaries.
-- Immutability and constructor clarity are weakened.
-- Optional dependency semantics are spread across annotations instead of centralized constructor
-  logic.
+**Issue:** Production wiring previously used non-canonical patterns:
+- field injection in desktop secret negotiation startup wiring,
+- parameter-level optional autowiring in realtime control-plane constructors.
 
-**Remaining anti-patterns identified:**
-1. Field injection in production component (`DesktopSecretNegotiator`):
-   - `@Autowired private DesktopSecurityFilter securityFilter;`
-   - field-level `@Value` mutable configuration.
-2. Parameter-level optional autowiring (`@Autowired(required=false)`) across constructor args in:
-   - `realtime-hub` gRPC clients (`TmGrpcClient`, `EditorGrpcClient`)
-   - `realtime-hub` websocket auth path (`AuthorizationChannelInterceptor`, `WebSocketHandshakeInterceptor`)
-   - `editor-service` gRPC client (`TmGrpcClient`)
-
-**Required fix pattern:**
-1. Use constructor injection with explicit, immutable dependencies.
-2. Remove field injection from production beans.
-3. Remove parameter-level `@Autowired(required=false)` in constructors.
-4. Model optional collaborators via `@Nullable` constructor parameters or `ObjectProvider<T>` with
-   explicit fallback/fail-fast logic.
-5. Keep startup fail-fast for profile-required dependencies.
-
-**Verification commands:**
-- `rg -n "@Autowired\\s+private" proof-of-concept/backend/**/src/main/java`
-- `rg -n "@Autowired\\(required\\s*=\\s*false\\)" proof-of-concept/backend/**/src/main/java`
-
-**Acceptance criteria for closure:**
-1. Both verification commands return no production hits.
-2. Security/realtime integration suites remain green after refactor.
-
-**Non-regression requirements:**
-1. Preserve canonical authority-only propagation.
-2. Preserve fail-closed metadata/authz handling.
-3. Preserve auth-pending websocket CONNECT behavior.
-4. Preserve split TM/editor gRPC ingress behavior for identical authz method paths.
+**Resolution (2026-02-10):**
+1. Removed production field injection from `DesktopSecretNegotiator`; wiring is now explicit
+   constructor injection with immutable dependencies/config.
+2. Replaced optional constructor parameter autowiring in realtime control-plane interceptors with
+   explicit constructor contracts (`ObjectProvider` + `@Nullable` testing seam), preserving runtime
+   behavior.
+3. Updated `DesktopSecretNegotiatorTest` to constructor-based setup (no reflection field mutation).
+4. Verified no production hits remain for `@Autowired private` or
+   `@Autowired(required=false)` across backend modules.
 
 ---
 
@@ -1300,7 +1288,7 @@ This leads to false assumptions about handshake authentication.
 **Issue (historical):** Traefik's built-in rate limiting is instance-local unless backed by a
 shared store/plugin. Calling it "distributed" was misleading.
 
-**Resolution (2026-02-07):**
+**Resolution (2026-02-07, updated 2026-02-10):**
 1. Documentation now explicitly states Traefik limits are edge/per-instance guardrails.
 2. Identity-based distributed rate limiting is enforced in services via `DistributedRateLimiter`
    (REST + WebSocket handshake/connect/subscribe).
@@ -1472,8 +1460,8 @@ across multiple instances.
 
 **Resolution (2026-02-07):**
 1. Introduced `ConnectionLeaseStore` abstraction with atomic acquire/refresh/release operations.
-2. SaaS path now uses `RedisConnectionLeaseStore` with `SET ... NX PX` for acquire and
-   owner-checked Lua scripts for refresh/release.
+2. SaaS path now uses `RedisConnectionLeaseStore` Lua scripts for atomic acquire (set-or-read) and
+   owner-checked refresh/release.
 3. Registry key scope is now tenant+user (`ws:lease:{tenantId}:{userId}`).
 
 **Verification:** `WebSocketConnectionRegistryTest` and `InMemoryConnectionLeaseStoreTest` cover

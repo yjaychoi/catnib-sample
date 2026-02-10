@@ -18,12 +18,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -42,6 +42,7 @@ class WebSocketAtomicRegistrationConcurrencyTest {
       new GenericContainer<>(DockerImageName.parse("redis:8.4.0")).withExposedPorts(REDIS_PORT);
 
   private static LettuceConnectionFactory connectionFactory;
+  private static StringRedisTemplate redisTemplate;
   private static RedisClient nativeClient;
 
   private RedisConnectionLeaseStore leaseStoreA;
@@ -55,6 +56,8 @@ class WebSocketAtomicRegistrationConcurrencyTest {
         new LettuceConnectionFactory(
             redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT));
     connectionFactory.afterPropertiesSet();
+    redisTemplate = new StringRedisTemplate(connectionFactory);
+    redisTemplate.afterPropertiesSet();
     nativeClient =
         RedisClient.create(
             RedisURI.create(redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT)));
@@ -77,22 +80,12 @@ class WebSocketAtomicRegistrationConcurrencyTest {
     leaseProperties.setTtl(Duration.ofMinutes(5));
     leaseProperties.setEnforceActiveSession(true);
 
-    leaseStoreA = new RedisConnectionLeaseStore(connectionFactory);
-    leaseStoreB = new RedisConnectionLeaseStore(connectionFactory);
+    leaseStoreA = new RedisConnectionLeaseStore(redisTemplate);
+    leaseStoreB = new RedisConnectionLeaseStore(redisTemplate);
     registryA =
         new WebSocketConnectionRegistry(leaseStoreA, leaseProperties, "realtime-hub", "node-a");
     registryB =
         new WebSocketConnectionRegistry(leaseStoreB, leaseProperties, "realtime-hub", "node-b");
-  }
-
-  @AfterEach
-  void tearDown() {
-    if (leaseStoreA != null) {
-      leaseStoreA.destroy();
-    }
-    if (leaseStoreB != null) {
-      leaseStoreB.destroy();
-    }
   }
 
   @Test

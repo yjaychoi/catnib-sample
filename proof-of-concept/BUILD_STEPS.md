@@ -372,6 +372,14 @@ npm install
 npm run generate:api
 ```
 
+SaaS OpenAPI availability checks (same readiness contract used by VS Code prelaunch tasks):
+- `http://localhost:8081/actuator/health`
+- `http://localhost:8082/actuator/health`
+- `http://localhost:8083/actuator/health`
+- `http://localhost:8888/editor/v3/api-docs`
+- `http://localhost:8888/tm/v3/api-docs`
+- `http://localhost:8888/realtime/v3/api-docs`
+
 **For Desktop Mode:**
 ```bash
 # Ensure Desktop Bundle is running (8085)
@@ -599,7 +607,7 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 
 | Task | Description |
 |------|-------------|
-| `PoC: Vite (web-client)` | Bounded SaaS readiness wait (services + Traefik) → Generate Orval clients when ready → Start Vite (fallback starts with existing generated clients) |
+| `PoC: Vite (web-client)` | Strict bounded SaaS readiness wait (services + Traefik, max 600s) → Generate Orval clients when ready → Start Vite (fails if readiness/generation checks fail) |
 | `PoC: Vite (desktop-renderer)` | Bounded desktop readiness wait → Generate Orval clients when ready → Start Vite renderer (fallback starts with existing generated clients) |
 | `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients |
 | `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
@@ -607,6 +615,9 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 Run with: `Cmd+Shift+P` → `Tasks: Run Task` → Select task
 
 > **Note:** Full Stack launches automatically regenerate Orval clients after backends are healthy.
+> `PoC: Vite (web-client)` is intentionally strict: it aborts if SaaS readiness is incomplete after
+> 600 seconds or if `npm run generate:api` fails, to avoid starting Vite with stale/missing generated
+> clients.
 
 ---
 
@@ -776,12 +787,19 @@ Realtime Hub is stateless and does not use a database. Ensure `catnib.jpa.enable
 
 ### "Orval generation failed"
 
+`PoC: Vite (web-client)` now fails fast by design if readiness/generation checks fail.
+
 1. Ensure backend services are running and accessible
-2. Check OpenAPI endpoint:
-   - Desktop: http://localhost:8085/v3/api-docs
-   - SaaS: http://localhost:8888/editor/v3/api-docs (via Traefik)
-3. Verify `orval.config.ts` matches running mode (Desktop vs SaaS)
-4. In SaaS mode, ensure Traefik is running on port 8888 and routing to services
+2. In SaaS mode, verify readiness endpoints expected by the task:
+   - `http://localhost:8081/actuator/health`
+   - `http://localhost:8082/actuator/health`
+   - `http://localhost:8083/actuator/health`
+   - `http://localhost:8888/editor/v3/api-docs`
+   - `http://localhost:8888/tm/v3/api-docs`
+   - `http://localhost:8888/realtime/v3/api-docs`
+3. In desktop mode, verify `http://localhost:8085/v3/api-docs`
+4. Verify `orval.config.ts` matches running mode (Desktop vs SaaS)
+5. In SaaS mode, ensure Traefik is running on port 8888 and routing to services
 
 ### "Failed to fetch" or CORS errors (Frontend)
 

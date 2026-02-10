@@ -16,6 +16,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -63,13 +64,28 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
   private final boolean trustForwardedFor;
   private final String authCookieName;
 
+  @Autowired
   public WebSocketHandshakeInterceptor(
-      @Autowired(required = false) @Nullable DesktopSecurityFilter desktopSecurityFilter,
-      @Autowired(required = false) @Nullable JwtDecoder jwtDecoder,
+      ObjectProvider<DesktopSecurityFilter> desktopSecurityFilterProvider,
+      ObjectProvider<JwtDecoder> jwtDecoderProvider,
       DistributedRateLimiter distributedRateLimiter,
       @Value("${catnib.websocket.trust-forwarded-for:false}") boolean trustForwardedFor,
       @Value("${catnib.websocket.auth.cookie-name:" + DEFAULT_AUTH_COOKIE_NAME + "}")
           String authCookieName) {
+    this(
+        desktopSecurityFilterProvider.getIfAvailable(),
+        jwtDecoderProvider.getIfAvailable(),
+        distributedRateLimiter,
+        trustForwardedFor,
+        authCookieName);
+  }
+
+  public WebSocketHandshakeInterceptor(
+      @Nullable DesktopSecurityFilter desktopSecurityFilter,
+      @Nullable JwtDecoder jwtDecoder,
+      DistributedRateLimiter distributedRateLimiter,
+      boolean trustForwardedFor,
+      String authCookieName) {
     this.desktopSecurityFilter = desktopSecurityFilter;
     this.jwtDecoder = jwtDecoder;
     this.distributedRateLimiter = distributedRateLimiter;

@@ -1,21 +1,71 @@
 # Implementation Plan: Realtime Control Plane Hardening (A4, A5, A10, A11)
 
 **Date:** 2026-02-09
-**Type:** Implementation Plan
-**Status:** Ready for Approval
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Last Validated:** 2026-02-10
-**Scope:** Fix remaining P3 control-plane defects in lease acquisition/tracking, remove high-cardinality rate-limit key dimensions in REST and STOMP subscribe paths, remove non-canonical optional autowiring/field injection in realtime interceptors + desktop secret negotiation wiring, verify predecessor-owned gRPC-client A32 cleanup compatibility, and lock in A11 spoof-protection behavior with explicit regression coverage.
-**Target Issues:** A4, A5, A10, A11, A32 (+ validation findings F1, F2, F3, F4, F5, F7, F8; F7 is a predecessor compatibility gate)
-**Dependency Gate:** Hard (`F7` outputs from `docs/journal/2026-02-09_grpc-transport-and-desktop-executor-hardening-plan.md` must be green before implementation starts)
+**Scope:** Fix remaining P3 control-plane defects in lease acquisition/tracking, remove high-cardinality rate-limit key dimensions in REST and STOMP subscribe paths, remove non-canonical optional autowiring/field injection in realtime interceptors + desktop secret negotiation wiring, and lock in A11 spoof-protection behavior with explicit regression coverage.
+**Target Issues:** A4, A5, A10, A11, A32 (+ validation findings F1, F2, F3, F4, F5, F8)
 **Execution Order Position:** 2 of 3
 
 ## Executive Summary
 
-This plan addresses the remaining open defects in P3 (`A4`, `A5`, `A10`) and closes the loop on already-resolved `A11` through explicit regression verification and documentation cleanup. Revalidation on 2026-02-10 confirms these defects are still open and the remediation plan remains required. Validation also found seven adjacent control-plane findings in this same surface: websocket subscribe throttling keyed by full destinations with an unthrottled missing-destination early-return path (`F1`), parameter-level optional autowiring in realtime control-plane constructors (`F2`), missing regression coverage for duplicate-connect handling when existing lease metadata is unavailable (`F3`), a missing explicit `AcquireResult` helper for metadata-unavailable duplicate conflicts (`F4`), non-Spring native Redis connection ownership in the lease store (`F5`), predecessor-owned gRPC-client A32 cleanup not yet landed in current code (`F7`), and a test-fixture coupling gap in desktop secret-negotiation tests that must be fixed alongside constructor-injection cleanup (`F8`). The primary changes are: (1) make Redis lease acquire semantics fail-safe under expiry races and malformed payloads, (2) remove high-cardinality URI/destination dimensions from per-user limiter buckets in REST and STOMP subscribe paths while preserving throttling for missing/invalid destinations, (3) guarantee local session-subject cleanup even when lease release is non-owner/expired, (4) replace non-canonical optional autowiring/field injection in realtime interceptors + desktop secret negotiation wiring with explicit constructor contracts, (5) add explicit metadata-unavailable duplicate conflict modeling, (6) remove raw native Redis client ownership from lease-store wiring in favor of Spring-aligned command execution boundaries, (7) lock in deterministic duplicate-connect error behavior for metadata-unavailable lease conflicts, (8) keep desktop secret-negotiation tests aligned with constructor-based wiring, and (9) enforce a predecessor compatibility gate that gRPC-client A32 cleanup from `docs/journal/2026-02-09_grpc-transport-and-desktop-executor-hardening-plan.md` is already green before closing A32 globally. `A11` already has correct runtime defaults (`trust-forwarded-for: false`), so this plan treats it as verification and regression lock-in, not behavior redesign.
+Implemented and verified all in-scope hardening work for `A4`, `A5`, `A10`, `A11`, and the
+in-scope `A32` control-plane wiring cleanup. The final implementation now uses atomic Redis
+set-or-read lease acquisition with fail-closed malformed-payload handling, low-cardinality
+rate-limit keying for REST and STOMP subscribe paths (including missing/invalid/unknown subscribe
+destination throttling), deterministic duplicate CONNECT handling when existing metadata is
+unavailable, unconditional local binding cleanup on disconnect, stale-binding pruning in scheduled
+refresh, and constructor-based optional dependency wiring in realtime interceptors + desktop secret
+negotiation. Predecessor-owned gRPC-client A32 cleanup from
+`docs/journal/2026-02-09_grpc-transport-and-desktop-executor-hardening-plan.md` remains green and
+was verified as compatibility context.
 
-## Context and Problem Statement
+## Implementation Report Snapshot (2026-02-10)
 
-The realtime control plane currently has four correctness gaps and seven consistency/convention gaps:
+Implemented code changes:
+
+1. `A4`/`F4`/`F5` lease-store hardening:
+   - Added `AcquireResult.alreadyExistsUnknown()`.
+   - Replaced split `SET NX` + `GET` acquire path with atomic Redis Lua set-or-read script.
+   - Mapped malformed/unreadable existing payloads to fail-closed duplicate conflict.
+   - Removed native Redis client downcast/owned connection lifecycle from lease store; now uses
+     Spring-managed `StringRedisTemplate` script execution boundaries.
+2. `A10` local lifecycle hardening:
+   - `unregisterConnection(...)` now always removes local session binding regardless of remote
+     release result.
+   - `ActiveSessionLeaseRefresher` now prunes stale local bindings when no live session handle
+     exists.
+3. `A5`/`F1` limiter key hardening:
+   - `UserRateLimitFilter` route key changed to method-only (`HTTP method`).
+   - `AuthorizationChannelInterceptor` subscribe key changed to topic-type
+     (`topic-type:<TYPE>`), with `topic-type:UNKNOWN` fallback.
+   - Missing/invalid/unknown subscribe destinations now consume limiter tokens before rejection.
+4. `F2`/`F8` constructor wiring cleanup:
+   - Removed parameter-level optional autowiring from realtime interceptors.
+   - Replaced production field injection in `DesktopSecretNegotiator` with constructor injection.
+   - Updated `DesktopSecretNegotiatorTest` to constructor-based fixtures (no reflection mutation).
+5. `A11` regression lock-in:
+   - Added explicit opt-in test coverage for `trust-forwarded-for=true` forwarded-IP behavior while
+     preserving default `false` fail-safe behavior.
+
+Verification snapshot:
+
+1. Targeted suites:
+   - `./gradlew :common-infrastructure:test --tests "*UserRateLimitFilterTest" :realtime-hub:test --tests "*RedisConnectionLeaseStoreTest" --tests "*WebSocketConnectionRegistryTest" --tests "*ActiveSessionLeaseRefresherTest" --tests "*AuthorizationChannelInterceptorTest" --tests "*WebSocketJwtAuthenticationTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest"`
+   - Result: `BUILD SUCCESSFUL`.
+2. Full suite:
+   - `./gradlew test`
+   - Result: `BUILD SUCCESSFUL` in `10m 57s` (`35 actionable tasks: 24 executed, 11 up-to-date`).
+3. Static guardrails:
+   - Verified no production hits for `@Autowired(required=false)` in in-scope control-plane files.
+   - Verified no production `@Autowired private` in `DesktopSecretNegotiator`.
+   - Verified no raw native Redis client ownership patterns in `RedisConnectionLeaseStore`.
+   - Verified no reflection-based fixture mutation in `DesktopSecretNegotiatorTest`.
+
+## Historical Context and Problem Statement
+
+The realtime control plane currently has four correctness gaps and six consistency/convention gaps:
 
 - `A4`: lease acquire can return `ACQUIRED` without persisting a lease under a `SET NX` fail + `GET` empty interleaving.
 - `A5`: per-user REST limiter key uses raw concrete URI, making key cardinality proportional to path IDs and enabling practical bypass.
@@ -26,7 +76,6 @@ The realtime control plane currently has four correctness gaps and seven consist
 - `F3` (validation finding): duplicate-connect handling has an explicit generic-message path when existing lease metadata is unavailable, but this branch is currently untested.
 - `F4` (validation finding): `ConnectionLeaseStore.AcquireResult` supports nullable `existingConnection`, but only exposes `alreadyExists(ConnectionInfo)` helper, which pushes metadata-unavailable duplicate conflicts toward ad-hoc record-constructor usage.
 - `F5` (validation finding): `RedisConnectionLeaseStore` currently uses `LettuceConnectionFactory.getNativeClient()` with direct `RedisClient.connect()` ownership, which bypasses Spring-managed Redis operation boundaries and introduces provider-coupled lifecycle wiring.
-- `F7` (validation finding, sequencing/dependency gate): predecessor-owned A32 cleanup in gRPC clients (`realtime-hub` + `editor-service`) is still open in current code and must be verified green from `docs/journal/2026-02-09_grpc-transport-and-desktop-executor-hardening-plan.md` before global A32 closure.
 - `F8` (validation finding): `DesktopSecretNegotiatorTest` currently relies on no-arg construction plus `ReflectionTestUtils.setField(...)` mutation of production wiring fields, which must be refactored in-scope with `DesktopSecretNegotiator` constructor-injection cleanup.
 
 These issues affect security semantics (auth/session enforcement), stability (flaky disconnects, stale refresh loops), and operational reliability (unbounded key cardinality and provider-coupled Redis lease-store wiring).
@@ -44,7 +93,7 @@ These issues affect security semantics (auth/session enforcement), stability (fl
 - Add/adjust unit and integration tests for all affected paths.
 - Update issue/documentation status and behavior notes.
 - Remove parameter-level optional autowiring and field injection from control-plane components in scope (realtime interceptors + desktop secret negotiator) in favor of explicit constructor contracts.
-- Verify predecessor-owned gRPC-client constructor-wiring cleanup as a compatibility gate (no duplicate implementation in this plan).
+- Keep predecessor-owned gRPC-client constructor-wiring cleanup in verification-only scope (no duplicate implementation in this plan).
 
 ### Non-Goals
 
@@ -53,9 +102,9 @@ These issues affect security semantics (auth/session enforcement), stability (fl
 - No schema/Flyway migrations.
 - No changes to websocket topic authz routing logic.
 
-## Validated Current State
+## Historical Baseline (Pre-Implementation Validation)
 
-Validated from current codebase on 2026-02-10:
+Validated from the pre-implementation baseline on 2026-02-10:
 
 1. `A4` is still open in code:
    - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
@@ -111,11 +160,11 @@ Validated from current codebase on 2026-02-10:
    - no explicit duplicate-connect `existing == null` assertion,
    - no guardrail asserting lease-store wiring avoids raw native Redis client downcasts/ownership,
    - no coverage plan yet for desktop secret-negotiation test fixture migration away from reflection field mutation.
-11. `F7` dependency gate is still red in current code (predecessor-owned scope):
-   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java` constructor uses `@Autowired(required=false)` optional parameters.
-   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java` constructor uses `@Autowired(required=false)` optional parameters.
-   - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java` constructor uses `@Autowired(required=false)` optional parameters.
-   - This is a historical baseline snapshot; in the sequential execution order this plan starts only after this gate is green.
+11. Predecessor-owned gRPC-client A32 cleanup is already green in current code (verification-only context):
+   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java` constructor has no `@Autowired(required=false)` optional parameters.
+   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java` constructor has no `@Autowired(required=false)` optional parameters.
+   - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java` constructor has no `@Autowired(required=false)` optional parameters.
+   - This remains out-of-scope for code edits in this plan and is tracked as compatibility context only.
 12. Remaining in-scope A32 site exists in code:
    - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java` uses field injection (`@Autowired private`).
 13. `F8` exists in tests:
@@ -155,7 +204,6 @@ Validated from current codebase on 2026-02-10:
 - Keep desktop secret-negotiation test coverage aligned with constructor wiring changes (no reflection mutation of production wiring fields).
 - Prefer Spring-managed Redis operation boundaries in lease-store infrastructure; avoid `getNativeClient()` downcasts and ad-hoc owned native connections in service beans.
 - gRPC-client A32 cleanup in `realtime-hub`/`editor-service` `..infrastructure.grpc..` remains predecessor-owned by `docs/journal/2026-02-09_grpc-transport-and-desktop-executor-hardening-plan.md`; this plan verifies outcome and does not duplicate those edits.
-- Do not start this plan until predecessor `F7` compatibility checks are green.
 
 ## Alternatives Considered and Decision Rationale
 
@@ -197,12 +245,12 @@ Decision: **Option B**. Local bookkeeping should represent local liveness only; 
 
 Decision: **Option B** to prevent drift and stale issue bookkeeping.
 
-### F2/F7 (optional autowiring and field-injection anti-patterns)
+### F2 (optional autowiring and field-injection anti-patterns)
 
 - Option A: keep parameter-level `@Autowired(required=false)` / field injection and rely on runtime behavior.
-- Option B: use explicit constructor contracts (`ObjectProvider` preferred; `@Nullable` only where strictly necessary) and eliminate production field injection in in-scope components, while treating gRPC-client cleanup as a predecessor verification gate.
+- Option B: use explicit constructor contracts (`ObjectProvider` preferred; `@Nullable` only where strictly necessary) and eliminate production field injection in in-scope components.
 
-Decision: **Option B**. Keep optional dependency behavior explicit in constructor signatures and fail-path logic while removing non-canonical autowiring annotations and field injection in in-scope components; verify predecessor-owned gRPC-client cleanup without duplicating implementation.
+Decision: **Option B**. Keep optional dependency behavior explicit in constructor signatures and fail-path logic while removing non-canonical autowiring annotations and field injection in in-scope components.
 
 ### F4 (metadata-unavailable duplicate conflict modeling)
 
@@ -264,14 +312,14 @@ Decision: **Option B**. Keep production wiring refactor and test fixture updates
 4. Keep tenant/user identity dimensions unchanged.
 5. Adjust tests to assert key stability across variable resource IDs and unknown-topic fallback behavior.
 
-### Phase 4: F2/F7/F8 injection cleanup + predecessor compatibility gate
+### Phase 4: F2/F8 injection cleanup
 
 1. Remove parameter-level `@Autowired(required=false)` from realtime interceptors in this call graph.
 2. Remove field injection from `DesktopSecretNegotiator`; move to explicit constructor injection.
 3. Keep optional dependency semantics explicit via constructor `ObjectProvider`-first patterns (`@Nullable` only where strictly necessary) with unchanged runtime behavior.
 4. Ensure fail-closed behavior remains unchanged for missing optional dependencies in SaaS/desktop split paths.
 5. Update desktop secret-negotiation tests to constructor-based fixture setup (no reflection mutation of production wiring fields).
-6. Add predecessor compatibility verification for gRPC clients (`realtime-hub` + `editor-service`) and treat failures as dependency blockers from `docs/journal/2026-02-09_grpc-transport-and-desktop-executor-hardening-plan.md` rather than adding duplicate refactors in this plan.
+6. Keep predecessor compatibility verification for gRPC clients (`realtime-hub` + `editor-service`) as a regression guard without adding duplicate refactors in this plan.
 
 ### Phase 5: A11 verification and docs consistency
 
@@ -336,7 +384,7 @@ Decision: **Option B**. Keep production wiring refactor and test fixture updates
 - `proof-of-concept/ISSUES.md`
   - Mark A4/A5/A10 resolved once implemented.
   - Keep A11 resolved and remove stale grouping ambiguity in P3 list.
-  - Update A32 note to reflect explicit closure across realtime interceptors + desktop secret negotiator in this plan, and predecessor-verified gRPC-client cleanup from `docs/journal/2026-02-09_grpc-transport-and-desktop-executor-hardening-plan.md`.
+  - Update A32 note to reflect explicit closure across realtime interceptors + desktop secret negotiator in this plan.
 - `proof-of-concept/README.md`
   - Update rate-limit keying note (low-cardinality REST and subscribe key behavior).
 
@@ -375,7 +423,7 @@ Decision: **Option B**. Keep production wiring refactor and test fixture updates
   - lease-store production code has no `LettuceConnectionFactory.getNativeClient()` downcast/owned connection pattern.
   - desktop secret-negotiation test fixture no longer mutates production wiring fields via reflection.
   - `AcquireResult` constructor grep excludes `ConnectionLeaseStore` helper factories to avoid false-positive failures.
-  - predecessor-owned gRPC-client optional-autowiring cleanup is verified green before plan closure.
+  - predecessor-owned gRPC-client optional-autowiring cleanup remains green in verification-only scope.
 
 ### Integration/Behavioral Tests
 
@@ -387,7 +435,7 @@ Decision: **Option B**. Keep production wiring refactor and test fixture updates
   - `./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"`
 - Static verification:
   - `rg -n "@Autowired\\(required\\s*=\\s*false\\)" proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
-  - `rg -n "@Autowired\\(required\\s*=\\s*false\\)" proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java` (predecessor compatibility gate)
+  - `rg -n "@Autowired\\(required\\s*=\\s*false\\)" proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java` (verification-only predecessor regression guard)
   - `rg -n "@Autowired\\s+private" proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
   - `rg -n "new\\s+AcquireResult\\s*\\(" proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security --glob '!**/ConnectionLeaseStore.java'`
   - `rg -n "getNativeClient\\(|RedisClient\\.|StatefulRedisConnection" proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
@@ -452,8 +500,6 @@ Expected post-rollback state:
   - Mitigation: keep explicit config + tests + issue status consistency.
 - Risk: Constructor wiring refactor across interceptors/desktop secret negotiation can accidentally change auth-optional behavior across desktop/saas.
   - Mitigation: preserve behavior-focused tests (auth-pending CONNECT path, missing decoder/desktop filter cases) and keep fallback semantics unchanged.
-- Risk: Predecessor gRPC-client cleanup may not be landed when this plan is executed.
-  - Mitigation: enforce explicit predecessor compatibility gate checks and block final A32 closure until green.
 - Risk: Subscribe key refactor can accidentally skip limiter consumption for invalid topics.
   - Mitigation: consume fallback subscribe key before rejection and add explicit missing/invalid/unknown throttling tests.
 - Risk: Lease-store Redis wiring refactor can introduce command-path regressions if script invocation semantics change.
@@ -480,6 +526,8 @@ Residual risk:
 13. `DesktopSecretNegotiatorTest` remains green with constructor-based setup and no reflection mutation of production wiring fields.
 14. Predecessor-owned gRPC-client optional-autowiring cleanup is verified green in `realtime-hub` + `editor-service` before global A32 closure is claimed.
 
+Acceptance criteria result (2026-02-10): **All criteria met**.
+
 ## Open Questions and Decisions
 
 ### Open Questions
@@ -494,7 +542,7 @@ Residual risk:
 - D4: Use method-only REST limiter keying (low cardinality, no raw URI).
 - D5: Use topic-type subscribe limiter keying (low cardinality, no raw destination IDs).
 - D6: Treat `A11` as verification + documentation consistency, not new feature work.
-- D7: Remove parameter-level optional autowiring/field injection across this plan’s in-scope control-plane wiring (interceptors + desktop secret negotiation) and keep explicit constructor contracts; treat gRPC-client cleanup as a predecessor verification gate.
+- D7: Remove parameter-level optional autowiring/field injection across this plan’s in-scope control-plane wiring (interceptors + desktop secret negotiation) and keep explicit constructor contracts.
 - D8: Preserve generic duplicate-connect response when existing lease metadata is unavailable, and add explicit regression coverage for that branch.
 - D9: Model metadata-unavailable duplicate conflicts via explicit `AcquireResult` helper instead of ad-hoc nullable constructors.
 - D10: Keep invalid-topic subscribe throttling by using a low-cardinality unknown-route key before rejection.
@@ -507,7 +555,7 @@ Residual risk:
 - Update `proof-of-concept/ISSUES.md`:
   - set A4/A5/A10 to resolved with resolution date,
   - keep A11 resolved and remove stale ambiguity from P3 bucket listing,
-  - note A32 closure across realtime interceptors + desktop secret negotiator in this plan, with gRPC-client closure verified from predecessor plan.
+  - note A32 closure across realtime interceptors + desktop secret negotiator in this plan.
 - Update `proof-of-concept/README.md`:
   - document REST and websocket subscribe limiter keying at low-cardinality dimensions (no raw URI/destination ID discriminator).
 - Update `AGENTS.md`:
@@ -515,23 +563,32 @@ Residual risk:
   - capture unknown-topic subscribe throttling invariant,
   - capture control-plane optional dependency wiring convention (no parameter-level optional autowiring / no production field injection),
   - capture lease-store Redis wiring convention (no raw native-client downcasts/owned connection lifecycles in Spring beans).
+- Update `proof-of-concept/BUILD_STEPS.md` and `proof-of-concept/VSCODE_DEBUGGING.md`:
+  - document strict `PoC: Vite (web-client)` readiness/generation gating semantics (max 600s, hard-fail),
+  - document exact SaaS readiness endpoints used by the task,
+  - document troubleshooting for fail-fast prelaunch behavior.
 
-## Addendum (2026-02-10 Validation Refresh)
+## Addendum (2026-02-10 Implementation Completion)
 
-- Re-ran targeted verification with fresh task execution:
-  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.web.UserRateLimitFilterTest" --rerun-tasks`
-  - `./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest" --tests "com.catnib.poc.realtime.security.WebSocketJwtAuthenticationTest" --tests "com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistryTest" --tests "com.catnib.poc.realtime.infrastructure.session.ActiveSessionLeaseRefresherTest" --tests "com.catnib.poc.realtime.infrastructure.connection.RedisConnectionLeaseStoreTest" --rerun-tasks`
-  - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest" --rerun-tasks`
-- Confirmed all three targeted rerun commands completed `BUILD SUCCESSFUL` in this validation pass.
-- Captured an additional `F1` nuance: missing-destination `SUBSCRIBE` currently returns before limiter consumption and must be covered by the same low-cardinality fallback throttling rule as invalid/unknown destinations.
-- Added `F7` to capture predecessor-owned gRPC-client A32 cleanup as an explicit dependency gate for global A32 closure.
-- Added `F8` to capture desktop secret-negotiation test-fixture coupling that must be updated alongside constructor-injection cleanup.
+- Targeted execution completed with `BUILD SUCCESSFUL`:
+  - `./gradlew :common-infrastructure:test --tests "*UserRateLimitFilterTest" :realtime-hub:test --tests "*RedisConnectionLeaseStoreTest" --tests "*WebSocketConnectionRegistryTest" --tests "*ActiveSessionLeaseRefresherTest" --tests "*AuthorizationChannelInterceptorTest" --tests "*WebSocketJwtAuthenticationTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest"`
+- Full repository suite completed with `BUILD SUCCESSFUL`:
+  - `./gradlew test`
+  - Build summary: `BUILD SUCCESSFUL in 10m 57s` (`35 actionable tasks: 24 executed, 11 up-to-date`).
+- Static verification checks completed:
+  - no in-scope `@Autowired(required=false)` hits in realtime control-plane constructors,
+  - no production `@Autowired private` in `DesktopSecretNegotiator`,
+  - no raw native Redis client ownership patterns in `RedisConnectionLeaseStore`,
+  - no reflection fixture mutation in `DesktopSecretNegotiatorTest`,
+  - predecessor-owned gRPC-client optional-autowiring cleanup remains green in verification-only scope.
 
 ## References
 
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 - `AGENTS.md`
 - `proof-of-concept/ISSUES.md`
+- `proof-of-concept/BUILD_STEPS.md`
+- `proof-of-concept/VSCODE_DEBUGGING.md`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/ConnectionLeaseStore.java`
 - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java`
@@ -543,4 +600,4 @@ Residual risk:
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopSecretNegotiatorTest.java`
 - `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
-- `docs/journal/2026-02-09_grpc-transport-and-desktop-executor-hardening-plan.md` (predecessor verification gate for gRPC-client A32 cleanup)
+- `docs/journal/2026-02-09_grpc-transport-and-desktop-executor-hardening-plan.md` (predecessor context for gRPC-client A32 cleanup)

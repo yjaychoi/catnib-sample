@@ -8,12 +8,14 @@ import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
+import com.catnib.poc.common.security.DesktopSecurityFilter;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
 import com.catnib.poc.realtime.security.TopicType;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 /**
  * Basic tests for realtime-hub components that don't require Spring context.
@@ -29,7 +31,12 @@ class RealtimeHubComponentsTest {
     when(distributedRateLimiter.tryConsume(any(), anyInt()))
         .thenReturn(RateLimitDecision.allow(100));
     WebSocketHandshakeInterceptor interceptor =
-        new WebSocketHandshakeInterceptor(null, null, distributedRateLimiter, false, "catnib_auth");
+        new WebSocketHandshakeInterceptor(
+            (DesktopSecurityFilter) null,
+            (JwtDecoder) null,
+            distributedRateLimiter,
+            false,
+            "catnib_auth");
     assertThat(interceptor).isNotNull();
   }
 

@@ -11,7 +11,6 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -48,12 +47,17 @@ public class DesktopSecretNegotiator {
   private static final Logger log = LoggerFactory.getLogger(DesktopSecretNegotiator.class);
   private static final String SECRET_PREFIX = "SECRET:";
 
-  @Value("${catnib.desktop.secret-timeout-seconds:5}")
-  private int secretTimeoutSeconds = 5;
-
-  @Autowired private DesktopSecurityFilter securityFilter;
+  private final int secretTimeoutSeconds;
+  private final DesktopSecurityFilter securityFilter;
 
   private final CountDownLatch negotiationComplete = new CountDownLatch(1);
+
+  public DesktopSecretNegotiator(
+      DesktopSecurityFilter securityFilter,
+      @Value("${catnib.desktop.secret-timeout-seconds:5}") int secretTimeoutSeconds) {
+    this.securityFilter = securityFilter;
+    this.secretTimeoutSeconds = secretTimeoutSeconds;
+  }
 
   @EventListener(ApplicationReadyEvent.class)
   public void onApplicationReady() {

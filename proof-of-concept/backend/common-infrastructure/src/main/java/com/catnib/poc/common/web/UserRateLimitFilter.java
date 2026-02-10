@@ -64,7 +64,7 @@ public class UserRateLimitFilter extends OncePerRequestFilter {
       return;
     }
 
-    String routeKey = request.getMethod() + ":" + request.getRequestURI();
+    String routeKey = request.getMethod();
     RateLimitDecision decision =
         distributedRateLimiter.tryConsume(
             RateLimitKey.forUser(RateLimitScopes.API, tenantId, userId, routeKey), 1);

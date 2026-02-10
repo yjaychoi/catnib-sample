@@ -85,7 +85,7 @@ class WebSocketConnectionRegistryTest {
   }
 
   @Test
-  void unregisterConnection_nonOwnerDoesNotRemoveTrackedSession() {
+  void unregisterConnection_nonOwnerStillRemovesTrackedSession() {
     when(leaseStore.acquire(
             eq("tenant-1"), eq("user-1"), any(ConnectionInfo.class), any(Duration.class)))
         .thenReturn(AcquireResult.acquired());
@@ -96,9 +96,25 @@ class WebSocketConnectionRegistryTest {
     boolean released = registry.unregisterConnection("tenant-1", "user-1", "session-1");
 
     assertThat(released).isFalse();
+    assertThat(registry.activeSessionSubjects()).isEmpty();
+  }
+
+  @Test
+  void removeLocalBinding_prunesOnlyRequestedSession() {
+    when(leaseStore.acquire(
+            eq("tenant-1"), eq("user-1"), any(ConnectionInfo.class), any(Duration.class)))
+        .thenReturn(AcquireResult.acquired());
+    when(leaseStore.acquire(
+            eq("tenant-1"), eq("user-2"), any(ConnectionInfo.class), any(Duration.class)))
+        .thenReturn(AcquireResult.acquired());
+    registry.tryAcquireConnection("tenant-1", "user-1", "session-1");
+    registry.tryAcquireConnection("tenant-1", "user-2", "session-2");
+
+    registry.removeLocalBinding("session-1");
+
     assertThat(registry.activeSessionSubjects())
         .extracting(WebSocketConnectionRegistry.SessionSubjectBinding::sessionId)
-        .containsExactly("session-1");
+        .containsExactly("session-2");
   }
 
   @Test
