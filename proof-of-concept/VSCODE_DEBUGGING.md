@@ -46,6 +46,24 @@ All launch configurations are in `.vscode/launch.json`.
 | `PoC: Web Client (Vite)` | Chrome | Debug React app via Chrome DevTools |
 | `PoC: Electron Main` | Node | Debug Electron main process |
 
+### Launch VM Args Contract (gRPC)
+
+SaaS Java launch configs must use the namespaced keys:
+
+- server bind: `-Dcatnib.grpc.server-port=...`
+- TM upstream: `-Dcatnib.grpc.tm.host=... -Dcatnib.grpc.tm.port=... -Dcatnib.grpc.tm.transport-mode=...`
+- editor upstream: `-Dcatnib.grpc.editor.host=... -Dcatnib.grpc.editor.port=... -Dcatnib.grpc.editor.transport-mode=...`
+
+Legacy launch keys are obsolete and should not be reintroduced:
+
+- `-Dgrpc.port=...`
+- `-Dtm.grpc.*=...`
+- `-Deditor.grpc.*=...`
+
+Local SaaS debug intentionally uses `transport-mode=PLAINTEXT` for Traefik h2c ingress ports
+(`50052`, `50053`). If ingress is later switched to TLS, update launch configs to
+`transport-mode=TLS` for affected upstreams.
+
 ### Compound Configurations (Full Stack)
 
 | Configuration | Components | Use Case |
@@ -94,8 +112,8 @@ All tasks are defined in `.vscode/tasks.json`.
 
 | Task | Description |
 |------|-------------|
-| `PoC: Vite (web-client)` | Wait for backend + Traefik → Generate Orval clients → Start Vite dev server |
-| `PoC: Vite (desktop-renderer)` | Wait for desktop bundle → Generate Orval clients → Start Vite |
+| `PoC: Vite (web-client)` | Bounded readiness wait (SaaS + Traefik, max 150s) → Generate Orval clients if ready → Start Vite (fallback starts with existing generated clients) |
+| `PoC: Vite (desktop-renderer)` | Bounded readiness wait (desktop bundle, max 120s) → Generate Orval clients if ready → Start renderer (fallback starts with existing generated clients) |
 | `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients from OpenAPI specs |
 | `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
 
@@ -120,6 +138,8 @@ The simplest setup for local development with a single JVM.
      - `In-process gRPC server started with name: tm-service-<uuid>`
      - `Editor in-process gRPC server started with name: editor-service-<uuid>`
    - WebSocket endpoint available at `ws://localhost:8085/ws`
+   - Desktop in-process gRPC uses bounded `grpcExecutor` settings from
+     `desktop-bundle` `catnib.grpc.desktop-executor.*` (not per-service SaaS YAML)
 
 2. **Start the frontend:**
    - Run task: `PoC: Vite (desktop-renderer)` (`Cmd+Shift+P` → "Tasks: Run Task")
@@ -192,7 +212,7 @@ For testing the distributed microservices architecture.
    - Press `F5` → Select **`PoC: Editor Service (SaaS)`**
    - Wait for "Started EditorServiceApplication"
    - Connects to TM authz gRPC via Traefik ingress `50052` (upstream `50051`)
-   - Exposes editor authz gRPC upstream on `50054` (Traefik ingress `50053`)
+   - Exposes editor authz gRPC upstream on `50054` (Traefik ingress `50053`) via `catnib.grpc.server-port`
    - REST API available at http://localhost:8083
 
 5. **Start frontend:**
@@ -220,6 +240,11 @@ Project-topic authz flow:
 Browser SUBSCRIBE /topic/project/123 → Traefik:8888 → Realtime Hub:8082 → AuthorizationChannelInterceptor
   → CheckResourceAccess → EditorGrpcClient → [network:50053 via Traefik] → [upstream:50054] → AuthorizationGrpcHandler (Editor Service)
 ```
+
+**Ingress transport mode note:** Launch configs pin local SaaS gRPC clients to
+`catnib.grpc.tm.transport-mode=PLAINTEXT` /
+`catnib.grpc.editor.transport-mode=PLAINTEXT` for Traefik h2c
+entrypoints. Non-local ingress targets must be configured with `transport-mode=TLS`.
 
 #### Or Use Compound Configuration
 

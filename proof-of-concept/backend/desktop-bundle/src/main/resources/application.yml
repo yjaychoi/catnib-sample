@@ -48,6 +48,13 @@ catnib:
   grpc:
     deadline-default: 5s
     shutdown-timeout: 5s
+    desktop-executor:
+      core-pool-size: 2
+      max-pool-size: 6
+      queue-capacity: 256
+      keep-alive: 30s
+      allow-core-timeout: true
+      rejection-policy: ABORT
   flyway:
     contexts:
       editor-service:

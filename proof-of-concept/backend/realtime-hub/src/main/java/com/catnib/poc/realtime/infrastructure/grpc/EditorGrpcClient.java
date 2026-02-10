@@ -1,6 +1,7 @@
 package com.catnib.poc.realtime.infrastructure.grpc;
 
 import com.catnib.poc.common.ProfileNames;
+import com.catnib.poc.common.grpc.GrpcIngressChannelFactory;
 import com.catnib.poc.common.grpc.GrpcProperties;
 import com.catnib.poc.common.grpc.InProcessServerNameProvider;
 import com.catnib.poc.common.grpc.TenantPropagatingClientInterceptor;
@@ -9,26 +10,23 @@ import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc;
 import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc.AuthorizationServiceBlockingStub;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import io.grpc.ManagedChannel;
-import io.grpc.ManagedChannelBuilder;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
-/** gRPC client configuration for communicating with editor-service authorization API. */
+/** gRPC client configuration for communicating with editor authorization APIs. */
 @Configuration
-@EnableConfigurationProperties(GrpcProperties.class)
+@EnableConfigurationProperties({GrpcProperties.class, EditorGrpcClientProperties.class})
 public class EditorGrpcClient {
 
   private static final Logger log = LoggerFactory.getLogger(EditorGrpcClient.class);
@@ -39,41 +37,47 @@ public class EditorGrpcClient {
   public EditorGrpcClient(
       Environment environment,
       GrpcProperties properties,
-      @Autowired(required = false) @Nullable InProcessServerNameProvider nameProvider,
-      @Qualifier("grpcExecutor") @Autowired(required = false) @Nullable Executor grpcExecutor,
+      EditorGrpcClientProperties clientProperties,
+      InProcessServerNameProvider nameProvider,
+      @Qualifier("grpcExecutor") ObjectProvider<Executor> grpcExecutorProvider,
       TenantPropagatingClientInterceptor tenantInterceptor,
-      @Value("${editor.grpc.host:localhost}") String host,
-      @Value("${editor.grpc.port:50053}") int port) {
+      GrpcIngressChannelFactory ingressChannelFactory) {
     this.properties = properties;
     this.channel =
-        createChannel(environment, nameProvider, grpcExecutor, tenantInterceptor, host, port);
+        createChannel(
+            environment,
+            nameProvider,
+            grpcExecutorProvider,
+            tenantInterceptor,
+            ingressChannelFactory,
+            clientProperties);
   }
 
   private ManagedChannel createChannel(
       Environment environment,
-      @Nullable InProcessServerNameProvider nameProvider,
-      @Nullable Executor grpcExecutor,
+      InProcessServerNameProvider nameProvider,
+      ObjectProvider<Executor> grpcExecutorProvider,
       TenantPropagatingClientInterceptor tenantInterceptor,
-      String host,
-      int port) {
-    ManagedChannelBuilder<?> builder;
+      GrpcIngressChannelFactory ingressChannelFactory,
+      EditorGrpcClientProperties clientProperties) {
     if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
-      if (nameProvider == null) {
-        throw new IllegalStateException(
-            "InProcessServerNameProvider is required in desktop profile");
-      }
+      Executor grpcExecutor = grpcExecutorProvider.getIfAvailable();
       if (grpcExecutor == null) {
         throw new IllegalStateException("grpcExecutor bean required for desktop profile");
       }
       log.info("Creating in-process gRPC channel to editor-service");
-      builder =
-          InProcessChannelBuilder.forName(nameProvider.getEditorServerName())
-              .executor(grpcExecutor);
-    } else {
-      log.info("Creating network gRPC channel to editor-service at {}:{}", host, port);
-      builder = ManagedChannelBuilder.forAddress(host, port).usePlaintext();
+      return InProcessChannelBuilder.forName(nameProvider.getEditorServerName())
+          .executor(grpcExecutor)
+          .intercept(tenantInterceptor)
+          .build();
     }
-    return builder.intercept(tenantInterceptor).build();
+
+    return ingressChannelFactory.createChannel(
+        "editor-service",
+        clientProperties.getHost(),
+        clientProperties.getPort(),
+        clientProperties.getTransportMode(),
+        tenantInterceptor);
   }
 
   @Bean("editorAuthorizationCheck")

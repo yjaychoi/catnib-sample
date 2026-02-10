@@ -40,7 +40,7 @@ public abstract class AbstractTmPostgresTest {
     // registry.add("spring.datasource.hikari.connection-init-sql", ...);
 
     // Use random gRPC port
-    registry.add("grpc.port", () -> 0);
+    registry.add("catnib.grpc.server-port", () -> 0);
     // Disable Kafka for integration tests (uses TestSecurityConfig's no-op EventBus)
     registry.add("catnib.kafka.enabled", () -> false);
     // Disable Redis cache for integration tests

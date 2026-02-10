@@ -1,6 +1,7 @@
 package com.catnib.poc.realtime.infrastructure.grpc;
 
 import com.catnib.poc.common.ProfileNames;
+import com.catnib.poc.common.grpc.GrpcIngressChannelFactory;
 import com.catnib.poc.common.grpc.GrpcProperties;
 import com.catnib.poc.common.grpc.InProcessServerNameProvider;
 import com.catnib.poc.common.grpc.TenantPropagatingClientInterceptor;
@@ -9,41 +10,27 @@ import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc;
 import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc.AuthorizationServiceBlockingStub;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import io.grpc.ManagedChannel;
-import io.grpc.ManagedChannelBuilder;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 /**
- * gRPC client configuration for communicating with the TM service.
+ * gRPC client configuration for communicating with TM authorization APIs.
  *
- * <p>Manages the lifecycle of the gRPC channel used to communicate with the TM service. Creates the
- * appropriate channel based on the active profile:
- *
- * <ul>
- *   <li>{@code saas} - Network channel to remote TM service
- *   <li>{@code desktop} - In-process channel for same-JVM communication
- * </ul>
- *
- * <p>Deadlines are applied to all gRPC calls via {@link GrpcProperties#getDeadlineDefault()}.
- *
- * @see GrpcProperties
- * @see InProcessServerNameProvider
+ * <p>Desktop profile uses in-process transport; SaaS profile routes through ingress endpoints.
  */
 @Configuration
-@EnableConfigurationProperties(GrpcProperties.class)
+@EnableConfigurationProperties({GrpcProperties.class, TmGrpcClientProperties.class})
 public class TmGrpcClient {
 
   private static final Logger log = LoggerFactory.getLogger(TmGrpcClient.class);
@@ -51,52 +38,50 @@ public class TmGrpcClient {
   private final ManagedChannel channel;
   private final GrpcProperties properties;
 
-  /**
-   * Creates a new TM gRPC client with appropriate channel for the active profile.
-   *
-   * @param environment Spring environment for profile detection
-   * @param properties gRPC configuration properties for deadlines and timeouts
-   * @param nameProvider provider for in-process server name (desktop mode only, may be null)
-   * @param host TM service host (SaaS mode only)
-   * @param port TM service port (SaaS mode only)
-   */
   public TmGrpcClient(
       Environment environment,
       GrpcProperties properties,
-      @Autowired(required = false) @Nullable InProcessServerNameProvider nameProvider,
-      @Qualifier("grpcExecutor") @Autowired(required = false) @Nullable Executor grpcExecutor,
+      TmGrpcClientProperties clientProperties,
+      InProcessServerNameProvider nameProvider,
+      @Qualifier("grpcExecutor") ObjectProvider<Executor> grpcExecutorProvider,
       TenantPropagatingClientInterceptor tenantInterceptor,
-      @Value("${tm.grpc.host:localhost}") String host,
-      @Value("${tm.grpc.port:50052}") int port) {
+      GrpcIngressChannelFactory ingressChannelFactory) {
     this.properties = properties;
     this.channel =
-        createChannel(environment, nameProvider, grpcExecutor, tenantInterceptor, host, port);
+        createChannel(
+            environment,
+            nameProvider,
+            grpcExecutorProvider,
+            tenantInterceptor,
+            ingressChannelFactory,
+            clientProperties);
   }
 
   private ManagedChannel createChannel(
       Environment environment,
-      @Nullable InProcessServerNameProvider nameProvider,
-      @Nullable Executor grpcExecutor,
+      InProcessServerNameProvider nameProvider,
+      ObjectProvider<Executor> grpcExecutorProvider,
       TenantPropagatingClientInterceptor tenantInterceptor,
-      String host,
-      int port) {
-    ManagedChannelBuilder<?> builder;
+      GrpcIngressChannelFactory ingressChannelFactory,
+      TmGrpcClientProperties clientProperties) {
     if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
-      if (nameProvider == null) {
-        throw new IllegalStateException(
-            "InProcessServerNameProvider is required in desktop profile");
-      }
+      Executor grpcExecutor = grpcExecutorProvider.getIfAvailable();
       if (grpcExecutor == null) {
         throw new IllegalStateException("grpcExecutor bean required for desktop profile");
       }
       log.info("Creating in-process gRPC channel to TM service");
-      builder =
-          InProcessChannelBuilder.forName(nameProvider.getTmServerName()).executor(grpcExecutor);
-    } else {
-      log.info("Creating network gRPC channel to TM service at {}:{}", host, port);
-      builder = ManagedChannelBuilder.forAddress(host, port).usePlaintext();
+      return InProcessChannelBuilder.forName(nameProvider.getTmServerName())
+          .executor(grpcExecutor)
+          .intercept(tenantInterceptor)
+          .build();
     }
-    return builder.intercept(tenantInterceptor).build();
+
+    return ingressChannelFactory.createChannel(
+        "tm-service",
+        clientProperties.getHost(),
+        clientProperties.getPort(),
+        clientProperties.getTransportMode(),
+        tenantInterceptor);
   }
 
   /**

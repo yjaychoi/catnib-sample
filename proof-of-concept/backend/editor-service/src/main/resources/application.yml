@@ -45,26 +45,23 @@ spring:
 server:
   port: 8083
 
-grpc:
-  port: 50054
-
 springdoc:
   api-docs:
     enabled: true
   swagger-ui:
     enabled: true
 
-tm:
-  grpc:
-    host: localhost
-    port: 50052
-
 catnib:
   security:
     mode: jwt
   grpc:
+    server-port: 50054
     deadline-default: 5s
     shutdown-timeout: 5s
+    tm:
+      host: localhost
+      port: 50052
+      transport-mode: PLAINTEXT
   storage:
     enabled: true
     s3:

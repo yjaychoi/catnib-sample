@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -30,7 +29,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Conditional(SaasCondition.class)
-@EnableConfigurationProperties(GrpcProperties.class)
+@EnableConfigurationProperties({GrpcProperties.class, GrpcServerProperties.class})
 public class GrpcServerRunner implements ApplicationRunner {
 
   private static final Logger log = LoggerFactory.getLogger(GrpcServerRunner.class);
@@ -45,12 +44,12 @@ public class GrpcServerRunner implements ApplicationRunner {
 
   public GrpcServerRunner(
       List<BindableService> grpcServices,
-      @Value("${grpc.port:50051}") int port,
+      GrpcServerProperties serverProperties,
       GrpcProperties properties,
       TenantContextServerInterceptor tenantInterceptor,
       AuthorizationRequestValidationInterceptor authzInterceptor) {
     this.grpcServices = grpcServices;
-    this.port = port;
+    this.port = serverProperties.getServerPort();
     this.properties = properties;
     this.tenantInterceptor = tenantInterceptor;
     this.authzInterceptor = authzInterceptor;

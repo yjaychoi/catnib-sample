@@ -107,6 +107,11 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop'
 ```
 
+Desktop gRPC executor tuning lives in:
+- `catnib.grpc.desktop-executor.*` in `desktop-bundle/src/main/resources/application.yml`
+- defaults: core 2, max 6, queue 256, keep-alive 30s, core-timeout enabled, `ABORT` on rejection
+- do not duplicate this block in SaaS service module YAML unless a desktop-specific override is intentional
+
 | Aspect | Configuration |
 |--------|---------------|
 | **HTTP Port** | 8085 |
@@ -170,13 +175,36 @@ cd proof-of-concept/backend
 SaaS gRPC routing in local dev:
 - `localhost:50052` (Traefik `grpc-tm`) -> TM authz upstream `localhost:50051`
 - `localhost:50053` (Traefik `grpc-editor`) -> editor authz upstream `localhost:50054`
-- Realtime Hub uses both routes (`tm.grpc.*` and `editor.grpc.*`) based on resource type.
+- Realtime Hub uses both routes (`catnib.grpc.tm.*` and `catnib.grpc.editor.*`) based on
+  resource type.
 
 **SaaS mode configuration:**
 - PostgreSQL database: `catnib_poc` with per-service schemas
 - `pg_trgm` extension for trigram-based fuzzy search
 - Kafka for event bus (topics are derived from event type, e.g. `catnib.events.translation-unit-created`)
 - Network gRPC transport (TCP)
+- gRPC server bind key: `catnib.grpc.server-port` (`50051` TM, `50054` editor)
+- Outbound authz clients use typed ingress settings:
+  - `catnib.grpc.tm.host` / `catnib.grpc.tm.port` / `catnib.grpc.tm.transport-mode`
+  - `catnib.grpc.editor.host` / `catnib.grpc.editor.port` /
+    `catnib.grpc.editor.transport-mode`
+  - local Traefik dev uses `transport-mode=PLAINTEXT`; non-local targets must use `TLS`
+
+**Ingress validation guardrails (startup fail-fast):**
+- local hosts are restricted to `localhost`, `127.0.0.1`, `::1`, `host.docker.internal`
+- local targets must use Traefik ingress ports `50052` (TM) and `50053` (editor)
+- direct local runtime service ports `50051`/`50054` are rejected for clients
+- non-local `PLAINTEXT` is rejected; set `catnib.grpc.<upstream>.transport-mode=TLS`
+- TLS here means gRPC `useTransportSecurity()` + JVM trust-store validation at ingress boundary;
+  service modules do not manage per-service cert/key material
+
+**Desktop executor source-of-truth:**
+- `catnib.grpc.desktop-executor.*` belongs in `desktop-bundle` only (desktop runtime owner)
+- do not copy this block into SaaS service YAML unless a desktop-specific override is required
+- runtime metrics:
+  - `catnib.grpc.desktop.executor.active-threads`
+  - `catnib.grpc.desktop.executor.queue-depth`
+  - `catnib.grpc.desktop.executor.rejections`
 
 ---
 
@@ -571,8 +599,8 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 
 | Task | Description |
 |------|-------------|
-| `PoC: Vite (web-client)` | Wait for backend → Generate Orval clients → Start Vite |
-| `PoC: Vite (desktop-renderer)` | Wait for desktop bundle → Generate Orval clients → Start Vite |
+| `PoC: Vite (web-client)` | Bounded SaaS readiness wait (services + Traefik) → Generate Orval clients when ready → Start Vite (fallback starts with existing generated clients) |
+| `PoC: Vite (desktop-renderer)` | Bounded desktop readiness wait → Generate Orval clients when ready → Start Vite renderer (fallback starts with existing generated clients) |
 | `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients |
 | `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
 

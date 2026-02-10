@@ -2068,10 +2068,11 @@ This exposes the dependency status via `/actuator/health`, enabling Kubernetes r
 
 ```java
 @Configuration
-@EnableConfigurationProperties(GrpcProperties.class)
+@EnableConfigurationProperties({GrpcProperties.class, UpstreamGrpcClientProperties.class})
 public class NewServiceGrpcClient {  // Must end with "GrpcClient"
     private final ManagedChannel channel;
     private final GrpcProperties properties;
+    private final GrpcIngressChannelFactory ingressChannelFactory;
     
     @Bean
     public Function<SomeRequest, SomeResponse> someOperation() {
@@ -2098,12 +2099,64 @@ public class NewServiceGrpcClient {  // Must end with "GrpcClient"
 }
 ```
 
+**Mandatory client wiring rules:**
+
+1. Network channels must be created through `GrpcIngressChannelFactory` (do not call
+   `ManagedChannelBuilder.forAddress(...)` in service modules).
+2. Client endpoint config must be typed via `@ConfigurationProperties`
+   (`catnib.grpc.<service>.*`), not scalar `@Value`.
+   - Standard upstream keys are `catnib.grpc.tm.*` and `catnib.grpc.editor.*`.
+   - Do **not** introduce top-level `tm.grpc.*` or `editor.grpc.*` blocks.
+3. Every network client must define explicit `transport-mode`:
+   - `PLAINTEXT` is local-ingress-only (`localhost`/`host.docker.internal` via Traefik in dev)
+   - non-local targets must use `TLS`
+   - if any ingress endpoint (including future local Traefik gRPC entrypoints) is configured for
+     TLS, callers of that endpoint must set `catnib.grpc.<upstream>.transport-mode=TLS`
+   - `TLS` maps to gRPC `useTransportSecurity()` and JVM trust-store validation at the ingress
+     boundary; do **not** add per-service key/cert wiring in application modules
+4. No parameter-level `@Autowired(required=false)` in production gRPC clients; use constructor
+   contracts with `ObjectProvider<T>` / `@Nullable` where optionality is intentional.
+
+**Ingress target validation rules (enforced by `GrpcIngressChannelFactory`):**
+
+1. Local hosts are allowlisted: `localhost`, `127.0.0.1`, `::1`, `host.docker.internal`.
+2. Local ports must be Traefik gRPC ingress endpoints only:
+   - TM: `50052`
+   - editor: `50053`
+3. Direct local runtime service ports are rejected:
+   - TM runtime: `50051`
+   - editor runtime: `50054`
+4. Non-local plaintext targets are rejected at startup; use `transport-mode=TLS`.
+5. If mesh/ingress topology changes, update config and keep channel construction centralized;
+   never bypass the factory with ad-hoc channel creation.
+
 ### Adding a New gRPC Server Runner
 
 Create **both** profile-conditional implementations (`SaasCondition`/`DesktopCondition`). See `GrpcServerRunner.java` and `InProcessGrpcServerRunner.java` for reference.
 
-> [!WARNING]
-> In desktop mode, `InProcessServerBuilder.directExecutor()` runs gRPC callbacks **on the calling thread**. Do NOT perform blocking I/O in gRPC handlers — blocking work will block the caller.
+**Mandatory runner wiring rules:**
+
+1. Server bind port is `catnib.grpc.server-port` (no legacy `grpc.port`).
+2. Desktop in-process runners must require `@Qualifier("grpcExecutor") Executor` and call
+   `.executor(grpcExecutor)`; do not use production `directExecutor()` fallback.
+3. `grpcExecutor` is bounded and configured under `catnib.grpc.desktop-executor.*`
+   (`core-pool-size`, `max-pool-size`, `queue-capacity`, `keep-alive`,
+   `allow-core-timeout`, `rejection-policy`).
+   - Configure this block in `desktop-bundle` (desktop runtime source of truth).
+   - Do **not** duplicate desktop-executor blocks in SaaS service YAML unless intentionally
+     overriding defaults for a desktop-specific launch profile.
+4. Server runner port/config wiring must use typed `@ConfigurationProperties`, not scalar `@Value`.
+
+**Desktop executor observability contract (MUST):**
+
+1. Keep metrics wired for bounded executor health:
+   - `catnib.grpc.desktop.executor.active-threads`
+   - `catnib.grpc.desktop.executor.queue-depth`
+   - `catnib.grpc.desktop.executor.rejections`
+2. Rejection policy must be explicit:
+   - `ABORT`: throw `TaskRejectedException`
+   - `CALLER_RUNS`: execute on caller when not shutdown
+3. Shutdown path must remain graceful first, then forced fallback (`shutdownNow`) if timeout is exceeded.
 
 ### AuthorizationService Hardening Rules (MUST)
 
@@ -2124,9 +2177,30 @@ For resource-authorization gRPC endpoints (`AuthorizationService`):
 ```yaml
 catnib:
   grpc:
-    deadline-default: 5s    # Client-side deadline for blocking calls
-    shutdown-timeout: 5s    # Max wait for graceful shutdown
+    server-port: 50054       # Service-owned gRPC bind port (TM default 50051, editor default 50054)
+    deadline-default: 5s     # Client-side deadline for blocking calls
+    shutdown-timeout: 5s     # Max wait for graceful shutdown
+    desktop-executor:
+      core-pool-size: 2
+      max-pool-size: 6
+      queue-capacity: 256
+      keep-alive: 30s
+      allow-core-timeout: true
+      rejection-policy: ABORT
+    tm:
+      host: localhost
+      port: 50052
+      transport-mode: PLAINTEXT
+    editor:
+      host: localhost
+      port: 50053
+      transport-mode: PLAINTEXT
 ```
+
+> [!CAUTION]
+> **Proxy-only local ingress footgun:** local gRPC clients must target Traefik ingress ports
+> (`50052` TM, `50053` editor). Direct local runtime ports (`50051`, `50054`) are intentionally
+> rejected by startup validation.
 
 ---
 

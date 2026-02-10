@@ -1,8 +1,8 @@
 # Implementation Plan: gRPC Ingress Transport and Desktop Executor Hardening
 
 **Date:** 2026-02-10
-**Type:** Implementation Plan
-**Status:** Ready for Approval
+**Type:** Hybrid Plan+Report
+**Status:** Implemented and Verified (2026-02-10)
 **Scope:** Harden gRPC client/server wiring for proxy-boundary transport, remove legacy `grpc.port` usage immediately, and bound desktop in-process gRPC execution without changing business behavior.
 **Target Issues:** A2, A8 (plus A32 touchpoints in gRPC wiring)
 **Execution Order Position:** 1 of 3 (must complete before `docs/journal/2026-02-09_realtime-control-plane-hardening-plan.md`)
@@ -19,6 +19,38 @@ Key decisions incorporated into this plan:
 4. Initial desktop executor defaults are set for entry-level 2020 Windows/macOS hardware.
 5. Partial A32 scope is explicit: this plan owns `..infrastructure.grpc..` wiring cleanup only; realtime interceptor and desktop secret-negotiation A32 cleanup stays in `docs/journal/2026-02-09_realtime-control-plane-hardening-plan.md`.
 6. Sequencing is hard: downstream plans treat this plan's `F7` outputs as a predecessor gate, so this plan must be fully verified before plan 2 starts.
+
+## Implementation Report Snapshot (2026-02-10)
+
+Implemented in code/config:
+
+1. Centralized network channel creation via `GrpcIngressChannelFactory` + explicit
+   `GrpcTransportMode` (`PLAINTEXT` local ingress only, `TLS` for non-local).
+2. Migrated outbound client config namespace from top-level `tm.grpc.*` / `editor.grpc.*` to:
+   - `catnib.grpc.tm.*`
+   - `catnib.grpc.editor.*`
+3. Migrated server bind key to `catnib.grpc.server-port` across runners, app config, tests, and
+   VS Code launch wiring.
+4. Replaced desktop cached executor with bounded, configurable `catnib.grpc.desktop-executor.*`
+   executor and saturation metrics.
+5. Removed production runner `directExecutor()` fallback and tightened ArchUnit gRPC hardening
+   checks (including realtime-hub anchors).
+
+Verification snapshot:
+
+1. Focused gRPC tests passed:
+   - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.grpc.GrpcIngressChannelFactoryTest"`
+   - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.infrastructure.grpc.GrpcPropertiesTest"`
+   - `./gradlew :realtime-hub:test --tests "*Grpc*"`
+2. Full suite passes:
+   - `./gradlew test --rerun-tasks`
+   - Result: `BUILD SUCCESSFUL` (`35 actionable tasks: 35 executed`)
+3. Historical note (resolved during verification):
+   - An earlier `./gradlew test` run produced transient failures in `:desktop-bundle:test`
+     including missing test result index (`output.bin.idx`) and cascading class loading/context
+     errors.
+   - Targeted reruns plus full-suite forced rerun completed cleanly with no remaining functional
+     regressions.
 
 ## Context and Problem Statement
 
@@ -105,6 +137,7 @@ Validated against code and docs on 2026-02-10.
 
 3. Namespaced typed port wiring only.
 - Server runners use `catnib.grpc.server-port` typed properties.
+- Outbound upstream clients use `catnib.grpc.tm.*` and `catnib.grpc.editor.*`.
 - `grpc.port` is removed immediately from runtime/test/launch/docs wiring.
 
 4. Desktop executor is bounded and observable.
@@ -136,6 +169,46 @@ Validated against code and docs on 2026-02-10.
   - explicit environment transport policy (local ingress h2c, non-local ingress TLS where enabled),
   - no direct peer-service endpoint dialing.
 - Non-gRPC A32 sites remain intentionally untouched here so downstream control-plane implementation can land without merge-scope collision.
+
+## Service Mesh Transition Guidance (Multi-Cloud)
+
+This implementation is designed to transition to service mesh without reworking business use-cases
+or gRPC client call sites. The migration surface is configuration + platform topology choice.
+
+### Compatibility Matrix
+
+| Topology | App dials | `transport-mode` | Crypto termination point | Works with current validation |
+|---|---|---|---|---|
+| Current local dev (Traefik h2c) | `localhost:50052/50053` | `PLAINTEXT` | none on local hop | Yes |
+| Mesh ingress/gateway TLS | non-local ingress DNS/LB | `TLS` | ingress/mesh boundary | Yes |
+| Sidecar local listener (capture/forward) | `localhost`/`127.0.0.1` sidecar port | `PLAINTEXT` | sidecar-to-sidecar mTLS | Yes |
+| Sidecar non-local plaintext endpoint | non-local service/sidecar DNS | `PLAINTEXT` | sidecar/mesh | No (rejected) |
+
+### Why this mostly transitions cleanly
+
+1. Outbound channels are centralized in `GrpcIngressChannelFactory`; services do not build ad-hoc
+   channels.
+2. Policy is explicit per upstream (`catnib.grpc.tm.*`, `catnib.grpc.editor.*`) with a narrow
+   `transport-mode` contract (`PLAINTEXT` or `TLS`).
+3. Application modules do not own TLS key/cert handling; boundary/platform layers own cryptography.
+
+### Explicit caveat for sidecar models
+
+Current guardrails intentionally fail closed for non-local plaintext targets. That protects against
+accidental east-west h2c bypass, but means a sidecar design that requires dialing a non-local
+plaintext endpoint will not boot under current policy.
+
+If a target mesh mandates that pattern, handle it via explicit future policy extension (for example
+mesh mode flag + constrained allowlist), not by weakening default validation globally.
+
+### Future migration checklist
+
+1. Choose topology: ingress-gateway TLS vs sidecar local listener.
+2. Keep app-layer contract unchanged:
+   - gateway TLS: set `catnib.grpc.<upstream>.transport-mode=TLS`
+   - sidecar local listener: keep `PLAINTEXT`, but dial sidecar on local host
+3. Keep service code free of per-service TLS cert/key wiring.
+4. Re-run gRPC routing and authz health checks in target environment before cutover.
 
 ## Alternatives Considered and Decision Rationale
 
@@ -260,50 +333,50 @@ Chosen approach:
 
 ### Common Infrastructure
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcExecutorConfig.java`
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcProperties.java` (or new sibling properties type for desktop executor)
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/*` (shared ingress channel factory and validation seam)
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/*`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcExecutorConfig.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcProperties.java` (or new sibling properties type for desktop executor)
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/*` (shared ingress channel factory and validation seam)
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/*`
 
 ### Editor Service
 
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/InProcessGrpcServerRunner.java`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/GrpcServerRunner.java`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/*Properties.java`
-- [ ] `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/AbstractEditorPostgresTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/infrastructure/grpc/*`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/InProcessGrpcServerRunner.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/GrpcServerRunner.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/*Properties.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/AbstractEditorPostgresTest.java`
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/infrastructure/grpc/*`
 
 ### TM Service
 
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/InProcessGrpcServerRunner.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/GrpcServerRunner.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/*Properties.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/resources/application.yml`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/AbstractTmPostgresTest.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/InProcessGrpcServerRunner.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/GrpcServerRunner.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/*Properties.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/resources/application.yml`
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/AbstractTmPostgresTest.java`
 
 ### Realtime Hub
 
-- [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`
-- [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`
-- [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/*Properties.java`
-- [ ] `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
-- [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/infrastructure/grpc/*`
+- [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`
+- [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`
+- [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/*Properties.java`
+- [x] `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
+- [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/infrastructure/grpc/*`
 
 ### Architecture and Tooling
 
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/GrpcHardeningRulesTest.java`
-- [ ] `.vscode/launch.json`
-- [ ] `.vscode/tasks.json`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/GrpcHardeningRulesTest.java`
+- [x] `.vscode/launch.json`
+- [x] `.vscode/tasks.json`
 
 ### Documentation
 
-- [ ] `AGENTS.md`
-- [ ] `proof-of-concept/README.md`
-- [ ] `proof-of-concept/BUILD_STEPS.md`
-- [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
-- [ ] `proof-of-concept/ISSUES.md`
+- [x] `AGENTS.md`
+- [x] `proof-of-concept/README.md`
+- [x] `proof-of-concept/BUILD_STEPS.md`
+- [x] `proof-of-concept/VSCODE_DEBUGGING.md`
+- [x] `proof-of-concept/ISSUES.md`
 
 ## Testing and Verification Plan
 
@@ -389,6 +462,14 @@ rg -n "grpc\.port" \
   proof-of-concept/BUILD_STEPS.md \
   proof-of-concept/VSCODE_DEBUGGING.md
 
+rg -n "\btm\.grpc\.|\beditor\.grpc\." \
+  proof-of-concept/backend \
+  .vscode/launch.json \
+  proof-of-concept/README.md \
+  proof-of-concept/BUILD_STEPS.md \
+  proof-of-concept/VSCODE_DEBUGGING.md \
+  AGENTS.md
+
 rg -n "\.directExecutor\(" proof-of-concept/backend/*/src/main/java
 rg -n "directExecutor\(" AGENTS.md proof-of-concept/README.md \
   proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/InProcessGrpcServerRunner.java \
@@ -402,12 +483,14 @@ rg -n "ManagedChannelBuilder\.forAddress\(" proof-of-concept/backend/*/src/main/
 rg -n "catnib:\\s*$|server-port:" proof-of-concept/backend/editor-service/src/main/resources/application.yml proof-of-concept/backend/tm-service/src/main/resources/application.yml
 rg -n "awaitTermination|shutdownNow" proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcExecutorConfig.java
 rg -n "RealtimeHubApplication\.class" proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/GrpcHardeningRulesTest.java
+./gradlew clean test --no-parallel --max-workers=1
 ./gradlew test
 ```
 
 Expected verification outcome:
 
 - No active runtime/test/tooling `grpc.port` references remain.
+- No active runtime/test/tooling top-level `tm.grpc.*` / `editor.grpc.*` references remain.
 - No production `directExecutor()` call sites remain.
 - No `@Autowired(required=false)` remains in touched `..infrastructure.grpc..` files.
 - Direct channel construction is centralized in approved seam.
@@ -552,13 +635,16 @@ Superseded historical item:
 - Update gRPC section to boundary TLS policy, proxy-only routing, bounded desktop executor, and removal of `directExecutor()` runtime guidance.
 
 2. `proof-of-concept/README.md`
-- Update gRPC transport topology guidance to proxy-only routing and namespaced server-port key.
+- Update gRPC transport topology guidance to proxy-only routing and namespaced keys:
+  `catnib.grpc.server-port`, `catnib.grpc.tm.*`, and `catnib.grpc.editor.*`.
 
 3. `proof-of-concept/BUILD_STEPS.md`
-- Update run/debug commands and config examples for `catnib.grpc.server-port` and proxy-only gRPC.
+- Update run/debug commands and config examples for `catnib.grpc.server-port`,
+  `catnib.grpc.tm.*`, and `catnib.grpc.editor.*`.
 
 4. `proof-of-concept/VSCODE_DEBUGGING.md`
-- Update expected gRPC routing paths and launch args.
+- Update expected gRPC routing paths and launch args, including transport-mode keys under
+  `catnib.grpc.tm.*` and `catnib.grpc.editor.*`.
 
 5. `proof-of-concept/ISSUES.md`
 - Mark A2 and A8 resolved after verification completion.

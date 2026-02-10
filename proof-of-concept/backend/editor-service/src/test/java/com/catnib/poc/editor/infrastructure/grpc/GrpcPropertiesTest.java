@@ -18,7 +18,16 @@ import org.springframework.test.context.TestPropertySource;
  */
 @BaseSpringBootTest(classes = GrpcPropertiesTest.TestConfig.class)
 @TestPropertySource(
-    properties = {"catnib.grpc.deadline-default=3s", "catnib.grpc.shutdown-timeout=7s"})
+    properties = {
+      "catnib.grpc.deadline-default=3s",
+      "catnib.grpc.shutdown-timeout=7s",
+      "catnib.grpc.desktop-executor.core-pool-size=3",
+      "catnib.grpc.desktop-executor.max-pool-size=7",
+      "catnib.grpc.desktop-executor.queue-capacity=512",
+      "catnib.grpc.desktop-executor.keep-alive=45s",
+      "catnib.grpc.desktop-executor.allow-core-timeout=false",
+      "catnib.grpc.desktop-executor.rejection-policy=CALLER_RUNS"
+    })
 class GrpcPropertiesTest {
 
   @Autowired private GrpcProperties properties;
@@ -37,9 +46,20 @@ class GrpcPropertiesTest {
   }
 
   @Test
+  void desktopExecutorShouldBeConfigurable() {
+    GrpcProperties.DesktopExecutorProperties desktop = properties.getDesktopExecutor();
+    assertThat(desktop.getCorePoolSize()).isEqualTo(3);
+    assertThat(desktop.getMaxPoolSize()).isEqualTo(7);
+    assertThat(desktop.getQueueCapacity()).isEqualTo(512);
+    assertThat(desktop.getKeepAlive()).isEqualTo(Duration.ofSeconds(45));
+    assertThat(desktop.isAllowCoreTimeout()).isFalse();
+    assertThat(desktop.getRejectionPolicy()).isEqualTo(GrpcProperties.RejectionPolicy.CALLER_RUNS);
+  }
+
+  @Test
   void defaultsShouldApplyWhenNotConfigured() {
     // Create properties with null values (simulating missing YAML config)
-    GrpcProperties defaults = new GrpcProperties(null, null);
+    GrpcProperties defaults = new GrpcProperties(null, null, null);
 
     assertThat(defaults.getDeadlineDefault())
         .isEqualTo(GrpcProperties.DEFAULT_DEADLINE)
@@ -48,5 +68,13 @@ class GrpcPropertiesTest {
     assertThat(defaults.getShutdownTimeout())
         .isEqualTo(GrpcProperties.DEFAULT_SHUTDOWN_TIMEOUT)
         .isEqualTo(Duration.ofSeconds(5));
+
+    assertThat(defaults.getDesktopExecutor().getCorePoolSize()).isEqualTo(2);
+    assertThat(defaults.getDesktopExecutor().getMaxPoolSize()).isEqualTo(6);
+    assertThat(defaults.getDesktopExecutor().getQueueCapacity()).isEqualTo(256);
+    assertThat(defaults.getDesktopExecutor().getKeepAlive()).isEqualTo(Duration.ofSeconds(30));
+    assertThat(defaults.getDesktopExecutor().isAllowCoreTimeout()).isTrue();
+    assertThat(defaults.getDesktopExecutor().getRejectionPolicy())
+        .isEqualTo(GrpcProperties.RejectionPolicy.ABORT);
   }
 }

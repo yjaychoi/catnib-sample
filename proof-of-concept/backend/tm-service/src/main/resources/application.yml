@@ -53,13 +53,11 @@ springdoc:
   swagger-ui:
     enabled: true
 
-grpc:
-  port: 50051
-
 catnib:
   security:
     mode: jwt
   grpc:
+    server-port: 50051
     deadline-default: 5s
     shutdown-timeout: 5s
   storage:

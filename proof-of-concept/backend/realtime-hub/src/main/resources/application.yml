@@ -38,16 +38,6 @@ springdoc:
   swagger-ui:
     enabled: true
 
-tm:
-  grpc:
-    host: localhost
-    port: 50052
-
-editor:
-  grpc:
-    host: localhost
-    port: 50053
-
 catnib:
   jpa:
     enabled: false
@@ -74,6 +64,14 @@ catnib:
   grpc:
     deadline-default: 5s
     shutdown-timeout: 5s
+    tm:
+      host: localhost
+      port: 50052
+      transport-mode: PLAINTEXT
+    editor:
+      host: localhost
+      port: 50053
+      transport-mode: PLAINTEXT
   storage:
     enabled: false
   cache:

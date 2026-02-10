@@ -163,7 +163,7 @@ flowchart TB
 6. **Security-Context-Driven Multi-Tenancy** — Tenant/user extracted from `SecurityContextHolder` instead of manual ThreadLocal; `SecurityTenantResolver` and `SecurityAuditorAware` read from JWT or `DesktopAuthentication`
 7. **Desktop Flyway Initialization** — `DesktopFlywayInitializer` runs multi-context SQLite migrations before JPA
 8. **Proto-First Contracts** — gRPC services and events defined in `.proto` files, Java stubs generated in `com.catnib.poc.contracts.{authz,events}`
-9. **In-Process gRPC with Unique Names** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` with `InProcessServerNameProvider` (UUID-suffixed names prevent test context collisions). Note: `directExecutor()` runs callbacks on the calling thread (great for tests, beware blocking work). gRPC is internal-only (service-to-service); external traffic uses REST.
+9. **In-Process gRPC with Unique Names** — Desktop uses `InProcessServerBuilder`/`InProcessChannelBuilder` with `InProcessServerNameProvider` (UUID-suffixed names prevent test context collisions). Production runners use a bounded dedicated `grpcExecutor` (configured via `catnib.grpc.desktop-executor.*`) to avoid unbounded growth and same-thread callback coupling. gRPC is internal-only (service-to-service); external traffic uses REST.
 10. **Global Exception Handling** — `GlobalExceptionHandler` provides consistent `ErrorResponse` format
 11. **Type-Safe API Clients** — Orval generates React Query hooks from OpenAPI specifications
 12. **Composed Annotations** — Reduce boilerplate with purpose-specific annotations like `@ProjectRestController` (combines `@RestController`, `@RequestMapping`, `@Tag`)
@@ -1155,7 +1155,7 @@ When users/tenants service integration is added, implement a dedicated gRPC rela
 
 - Profile-aware channel selection:
   - desktop: `InProcessChannelBuilder` + shared `grpcExecutor`
-  - saas: `ManagedChannelBuilder.forAddress(...).usePlaintext()`
+  - saas: `GrpcIngressChannelFactory` + typed `transport-mode` (`PLAINTEXT` for local ingress, `TLS` for non-local ingress)
 - `TenantPropagatingClientInterceptor` on the channel
 - Function relay beans (`Function<Request, Response>`) exposed to use cases
 - Deadline handling via `GrpcProperties`
@@ -1745,7 +1745,49 @@ public class TmGrpcClient {
 
 Channels are profile-aware:
 - desktop: in-process (`InProcessServerNameProvider`)
-- saas: network (`tm.grpc.host` / `tm.grpc.port`, default ingress `localhost:50052`)
+- saas: network ingress (`catnib.grpc.tm.host` / `catnib.grpc.tm.port` +
+  `catnib.grpc.tm.transport-mode`, default local ingress `localhost:50052` + `PLAINTEXT`)
+
+gRPC config namespace layout:
+- server bind: `catnib.grpc.server-port`
+- TM upstream: `catnib.grpc.tm.*`
+- editor upstream: `catnib.grpc.editor.*`
+- top-level `tm.grpc.*` / `editor.grpc.*` keys are deprecated and must not be reintroduced
+
+Ingress routing validation (`GrpcIngressChannelFactory`):
+- local targets are restricted to `localhost`, `127.0.0.1`, `::1`, `host.docker.internal`
+- local ports must be Traefik gRPC ingress ports `50052` (TM) or `50053` (editor)
+- direct local service runtime ports `50051` (TM) and `50054` (editor) are rejected
+- non-local targets fail startup when configured with `PLAINTEXT`
+- network channels are centralized through this factory; service modules must not call
+  `ManagedChannelBuilder.forAddress(...)` directly
+
+`catnib.grpc.tm.transport-mode` / `catnib.grpc.editor.transport-mode` semantics:
+- `PLAINTEXT`: uses h2c (`usePlaintext()`), allowed only for local ingress endpoints in dev
+- `TLS`: uses `useTransportSecurity()` with JVM trust-store validation at ingress boundary
+- per-service cert/key wiring is intentionally out of scope (TLS terminates at ingress/mesh)
+- if Traefik/ingress is later configured for TLS on these gRPC entrypoints, all calling services
+  must switch their corresponding `catnib.grpc.<upstream>.transport-mode` to `TLS`
+
+#### Service Mesh Transition (Multi-Cloud)
+
+The current app-layer transport contract is designed to migrate to service mesh with minimal code
+change.
+
+| Mesh topology | App target | App `transport-mode` | Where encryption/mTLS is enforced | Supported by current guardrails |
+|---|---|---|---|---|
+| Traefik local dev (today) | `localhost:50052/50053` | `PLAINTEXT` | none on local hop | Yes |
+| Mesh ingress/gateway TLS | non-local ingress DNS/LB | `TLS` | ingress/mesh boundary | Yes |
+| Sidecar local listener | `localhost`/`127.0.0.1` sidecar port | `PLAINTEXT` | sidecar-to-sidecar mTLS | Yes |
+| Sidecar non-local plaintext endpoint | non-local service/sidecar DNS | `PLAINTEXT` | sidecar/mesh | No (rejected by validation) |
+
+Important caveat:
+- `GrpcIngressChannelFactory` intentionally rejects non-local plaintext targets to fail closed
+  against accidental direct east-west h2c.
+- If a future mesh requires non-local plaintext dialing, add an explicit mesh-mode policy extension
+  (constrained and opt-in), instead of relaxing defaults globally.
+- Do not add per-service TLS key/cert wiring in application modules; keep cryptographic ownership
+  at ingress/mesh layer.
 
 #### Service-Owned Authorization + Binding Lifecycle
 
@@ -1776,7 +1818,7 @@ publishAfterCommit(ResourcePermissionsChangedEvent.newBuilder()
 | Flow | Desktop | SaaS |
 |------|---------|------|
 | Editor -> TM authz client (`TmGrpcClient`) | In-process channel (`InProcessServerNameProvider`) | Network gRPC via Traefik ingress `:50052` |
-| Editor authz server (`AuthorizationGrpcHandler`) | In-process runner (`InProcessGrpcServerRunner`) | Network server (`GrpcServerRunner`, default `grpc.port=50054`) |
+| Editor authz server (`AuthorizationGrpcHandler`) | In-process runner (`InProcessGrpcServerRunner`) | Network server (`GrpcServerRunner`, default `catnib.grpc.server-port=50054`) |
 
 Server-side interceptor chain for authz handlers:
 
@@ -1784,6 +1826,19 @@ Server-side interceptor chain for authz handlers:
 2. `AuthorizationRequestValidationInterceptor` (context/request match + action required)
 
 All gRPC client calls apply deadline/shutdown settings from `GrpcProperties`.
+
+Desktop executor settings are under `catnib.grpc.desktop-executor.*` and are configured in
+`desktop-bundle` (desktop runtime source of truth). SaaS service YAMLs do not need to duplicate
+that block unless a desktop-specific override is intentional.
+
+Desktop executor behavior:
+- bounded `ThreadPoolExecutor` replaces cached/unbounded growth
+- rejection policies: `ABORT` (throws `TaskRejectedException`) or `CALLER_RUNS`
+- graceful shutdown: `shutdown` -> bounded await -> `shutdownNow` fallback
+- runtime metrics:
+  - `catnib.grpc.desktop.executor.active-threads`
+  - `catnib.grpc.desktop.executor.queue-depth`
+  - `catnib.grpc.desktop.executor.rejections`
 
 #### gRPC Health Indicators
 
@@ -1814,6 +1869,8 @@ ArchUnit tests enforce these patterns at build time. Violating classes will fail
 | `*GrpcServerRunner` must depend on `GrpcProperties` | Forces shutdown timeout configuration |
 | Channel builders only in `infrastructure.grpc` | Prevents ad-hoc channel creation scattered across codebase |
 | Server builders only in `infrastructure.grpc` | Prevents ad-hoc server creation scattered across codebase |
+| `ManagedChannelBuilder.forAddress(...)` only in `GrpcIngressChannelFactory` | Enforces centralized ingress routing policy |
+| In-process runners must not call `directExecutor()` | Ensures bounded `grpcExecutor` is always used in desktop runtime |
 
 See [GrpcHardeningRulesTest.java](backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/GrpcHardeningRulesTest.java) for implementation.
 

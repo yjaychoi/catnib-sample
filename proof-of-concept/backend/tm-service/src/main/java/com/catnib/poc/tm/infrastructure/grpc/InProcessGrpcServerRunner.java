@@ -31,10 +31,8 @@ import org.springframework.stereotype.Component;
  * <p>Automatically registers all {@link BindableService} beans from the application context,
  * allowing multiple gRPC API handlers to be served.
  *
- * <p><b>Note on {@code directExecutor()}:</b> This runner uses {@link
- * InProcessServerBuilder#directExecutor()}, which means gRPC callbacks run inline on the calling
- * thread. This is appropriate for the desktop environment where all services run in the same JVM,
- * but gRPC handlers <b>must not perform blocking I/O</b> or the calling thread will be blocked.
+ * <p>The runner uses a dedicated bounded desktop gRPC executor (`grpcExecutor`) so callback
+ * execution stays isolated from calling threads.
  *
  * <p>Uses {@link GrpcProperties#getShutdownTimeout()} for graceful shutdown.
  *
@@ -54,7 +52,7 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
   private final InProcessServerNameProvider nameProvider;
   private final TenantContextServerInterceptor tenantInterceptor;
   private final AuthorizationRequestValidationInterceptor authzInterceptor;
-  private final @Nullable Executor grpcExecutor;
+  private final Executor grpcExecutor;
   private @Nullable Server server;
 
   public InProcessGrpcServerRunner(
@@ -63,7 +61,7 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
       InProcessServerNameProvider nameProvider,
       TenantContextServerInterceptor tenantInterceptor,
       AuthorizationRequestValidationInterceptor authzInterceptor,
-      @Qualifier("grpcExecutor") @Nullable Executor grpcExecutor) {
+      @Qualifier("grpcExecutor") Executor grpcExecutor) {
     this.grpcServices = grpcServices;
     this.properties = properties;
     this.nameProvider = nameProvider;
@@ -75,12 +73,8 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
   @Override
   public void run(ApplicationArguments args) throws Exception {
     String serverName = nameProvider.getTmServerName();
-    InProcessServerBuilder builder = InProcessServerBuilder.forName(serverName);
-    if (grpcExecutor != null) {
-      builder.executor(grpcExecutor);
-    } else {
-      builder.directExecutor();
-    }
+    InProcessServerBuilder builder =
+        InProcessServerBuilder.forName(serverName).executor(grpcExecutor);
     List<BindableService> services = moduleGrpcServices();
     for (BindableService service : services) {
       builder.addService(

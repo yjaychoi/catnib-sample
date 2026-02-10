@@ -36,7 +36,7 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
   private final InProcessServerNameProvider nameProvider;
   private final TenantContextServerInterceptor tenantInterceptor;
   private final AuthorizationRequestValidationInterceptor authzInterceptor;
-  private final @Nullable Executor grpcExecutor;
+  private final Executor grpcExecutor;
   private @Nullable Server server;
 
   public InProcessGrpcServerRunner(
@@ -45,7 +45,7 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
       InProcessServerNameProvider nameProvider,
       TenantContextServerInterceptor tenantInterceptor,
       AuthorizationRequestValidationInterceptor authzInterceptor,
-      @Qualifier("grpcExecutor") @Nullable Executor grpcExecutor) {
+      @Qualifier("grpcExecutor") Executor grpcExecutor) {
     this.grpcServices = grpcServices;
     this.properties = properties;
     this.nameProvider = nameProvider;
@@ -57,12 +57,8 @@ public class InProcessGrpcServerRunner implements ApplicationRunner {
   @Override
   public void run(ApplicationArguments args) throws Exception {
     String serverName = nameProvider.getEditorServerName();
-    InProcessServerBuilder builder = InProcessServerBuilder.forName(serverName);
-    if (grpcExecutor != null) {
-      builder.executor(grpcExecutor);
-    } else {
-      builder.directExecutor();
-    }
+    InProcessServerBuilder builder =
+        InProcessServerBuilder.forName(serverName).executor(grpcExecutor);
     List<BindableService> services = moduleGrpcServices();
     for (BindableService service : services) {
       builder.addService(

@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-02-09
+**Last Updated:** 2026-02-10
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -9,11 +9,11 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 1 | 🔴 |
-| Medium Priority | 23 | 🟠 |
+| High Priority | 0 | 🔴 |
+| Medium Priority | 22 | 🟠 |
 | Minor (Nitpicks) | 13 | 🟢 |
-| **Total Open** | **37** | — |
-| Resolved / Closed | 32 | ✅ |
+| **Total Open** | **35** | — |
+| Resolved / Closed | 34 | ✅ |
 | Total Tracked | 69 | — |
 
 ---
@@ -30,7 +30,7 @@ Issues: _(resolved on 2026-02-08)_ `A1`, `A3`, `A7`
 
 ### P2. gRPC Transport + Executor Hardening
 
-Issues: `A2`, `A8`
+Issues: _(resolved on 2026-02-10)_ `A2`, `A8`
 
 ### P3. Realtime Control Plane Hardening (Rate-Limit + Lease)
 
@@ -70,7 +70,7 @@ Issues: `A15`, `A38`
 
 ---
 
-## 🔴 High-Priority Issues (2 Resolved, 1 Open)
+## 🔴 High-Priority Issues (3 Resolved, 0 Open)
 
 ### A1. **TM Write Endpoints Lack Full Resource Scoping + App-Layer Authorization Checks**
 
@@ -113,7 +113,9 @@ on tenant isolation, not explicit write authorization decisions at the use-case 
 `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`,
 `realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`
 
-**Issue:** SaaS-path channel creation uses `ManagedChannelBuilder.forAddress(...).usePlaintext()`
+**Status:** ✅ Resolved (2026-02-10)
+
+**Issue:** SaaS-path channel creation used `ManagedChannelBuilder.forAddress(...).usePlaintext()`
 with no TLS/mTLS toggle.
 
 **Impact:**
@@ -121,10 +123,16 @@ with no TLS/mTLS toggle.
 - Harder to move safely to zero-trust or multi-network deployments.
 - Scope now covers both owner-routed authz upstreams from realtime (`TM` and `PROJECT`).
 
-**Fix:**
-1. Add configurable transport mode (plaintext/TLS) with secure default for non-local environments.
-2. Support server cert validation (and mTLS where applicable).
-3. Keep plaintext only for explicit local-dev profile settings.
+**Resolution (2026-02-10):**
+1. Added shared `GrpcIngressChannelFactory` in `common-infrastructure` so network channel
+   creation is centralized.
+2. Added typed client properties with explicit `transport-mode` (`PLAINTEXT` / `TLS`) for TM and
+   editor upstreams.
+3. Enforced fail-fast routing policy:
+   - local hosts must use ingress ports (`50052` / `50053`)
+   - direct local runtime ports (`50051` / `50054`) are rejected
+   - non-local targets reject plaintext and require `TLS`.
+4. Removed ad-hoc network channel creation from editor/realtime gRPC clients.
 
 ---
 
@@ -244,6 +252,8 @@ In shared-database multi-schema deployments, extension placement can become sear
 
 **Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcExecutorConfig.java`
 
+**Status:** ✅ Resolved (2026-02-10)
+
 **Issue:** Desktop gRPC execution uses `Executors.newCachedThreadPool(...)`, which can grow threads
 without an upper bound under blocking/slow handlers.
 
@@ -261,10 +271,17 @@ without an upper bound under blocking/slow handlers.
 - `realtime-hub` now also includes `EditorGrpcClient`, increasing total authorization-call pressure
   on the same desktop gRPC executor.
 
-**Fix:**
-1. Replace with a bounded `ThreadPoolExecutor` (fixed core/max and bounded queue).
-2. Add explicit rejection policy/metrics for saturation visibility.
-3. Align pool sizing with desktop concurrency expectations.
+**Resolution (2026-02-10):**
+1. Replaced cached pool with bounded executor configuration under
+   `catnib.grpc.desktop-executor.*` (defaults: core 2, max 6, queue 256, keep-alive 30s, core
+   timeout enabled, rejection policy `ABORT`).
+2. Added saturation metrics:
+   - `catnib.grpc.desktop.executor.active-threads`
+   - `catnib.grpc.desktop.executor.queue-depth`
+   - `catnib.grpc.desktop.executor.rejections`
+3. Added deterministic shutdown lifecycle (`shutdown`, bounded await, `shutdownNow` fallback).
+4. Removed production in-process runner `directExecutor()` fallback and required bounded
+   `grpcExecutor` wiring.
 
 ---
 
