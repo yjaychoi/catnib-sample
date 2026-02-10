@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Cache store abstraction for distributed/local caching.
@@ -21,6 +22,11 @@ import java.util.function.Function;
  * <p><b>TTL Behavior:</b> Per-entry TTL via {@link CacheWriteOptions#ttl()} is supported in both
  * Redis (SaaS) and Caffeine (Desktop). If no TTL is specified, entries expire according to the
  * default configuration.
+ *
+ * <p><b>Null-caching Behavior:</b> When {@link CacheWriteOptions#cacheNulls()} is enabled,
+ * implementations store an internal sentinel so loader paths can avoid recomputing known-missing
+ * values. Optional-returning methods still return {@link Optional#empty()} for cached nulls, and
+ * map-returning {@code getAllPresent(...)} methods omit cached-null entries.
  *
  * <p>Thread safety: Implementations must be thread-safe for concurrent operations.
  *
@@ -58,7 +64,7 @@ public interface CacheStore<V> {
    * @param value Value to cache
    * @param options Write options (TTL, etc.)
    */
-  void put(String key, V value, CacheWriteOptions options);
+  void put(String key, @Nullable V value, CacheWriteOptions options);
 
   /**
    * Invalidate a cached entry.
@@ -73,7 +79,7 @@ public interface CacheStore<V> {
    * Get multiple cached values at once.
    *
    * @param keys Collection of cache keys
-   * @return Map of key→value for present entries (missing keys omitted)
+   * @return Map of key→value for present entries (missing keys and cached-null entries omitted)
    */
   Map<String, V> getAllPresent(Collection<String> keys);
 
@@ -137,7 +143,7 @@ public interface CacheStore<V> {
    * @param options Write options (TTL, etc.)
    * @throws CacheReplicationException if required replicas not reached (Redis only)
    */
-  void putStrong(String key, V value, CacheWriteOptions options);
+  void putStrong(String key, @Nullable V value, CacheWriteOptions options);
 
   /**
    * Store multiple values with replica acknowledgement. Replica count and timeout are configured
@@ -173,7 +179,7 @@ public interface CacheStore<V> {
    * @param keys Collection of cache keys
    * @param typeRef Type reference for deserialization
    * @param <T> Target type
-   * @return Map of key→value for present entries (missing keys omitted)
+   * @return Map of key→value for present entries (missing keys and cached-null entries omitted)
    */
   <T> Map<String, T> getAllPresent(Collection<String> keys, TypeReference<T> typeRef);
 }

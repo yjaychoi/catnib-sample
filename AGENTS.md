@@ -1652,8 +1652,27 @@ require a `DataSource` (OpenAPI-only tests should run with DB auto-config disabl
 
 ### Desktop EventBus Concurrency
 
-`InMemoryEventBus` delivers events asynchronously via a thread pool. Ordering is not guaranteed,
-and handlers may run concurrently. Use a single-threaded executor if strict ordering is required.
+`InMemoryEventBus` uses a bounded `ThreadPoolExecutor` configured by
+`catnib.eventbus.inmemory.*`:
+- `pool-size` (default `4`)
+- `queue-capacity` (default `5000`)
+- `shutdown-timeout` (default `5s`)
+
+Delivery is asynchronous and ordering is not guaranteed. When the queue is saturated, the policy
+is caller-runs (publisher thread executes handler work) and saturation is counted by
+`catnib.eventbus.inmemory.saturation-events`.
+
+Footgun:
+- Under sustained saturation, handler execution can shift to request/publisher threads. Event
+  handlers must avoid long blocking calls and recursive publish loops that can amplify latency.
+
+Desktop EventBus runtime metrics:
+- `catnib.eventbus.inmemory.queue-depth`
+- `catnib.eventbus.inmemory.queue-remaining-capacity`
+- `catnib.eventbus.inmemory.active-threads`
+
+Do **not** replace this with `Executors.newFixedThreadPool(...)` or per-handler
+`CompletableFuture.runAsync(...)`; those patterns remove explicit bounded backpressure guarantees.
 
 ## JobRunr Compatibility Notes
 
@@ -1942,6 +1961,31 @@ Footguns:
 - For per-user invalidation, iterate `ResourceAction.values()` and invalidate each action key; do
   not assume a single action key exists.
 - Treat `SCAN COUNT` as a hint, not an exact batch size.
+
+### Cache Null-Caching and Loader Hardening
+
+`CacheWriteOptions.cacheNulls=true` means known-missing values are cached via internal sentinels:
+- Redis stores a marker envelope (`{"__catnib_cache_null__": true}`)
+- Caffeine stores an in-memory sentinel object
+- Optional-returning APIs still return `Optional.empty()` for cached-null values
+- `getAllPresent(...)` omits cached-null entries
+- Loader paths (`get` / `getAll`) treat cached-null as a cache hit and skip recomputation
+- Shared helpers (`CacheNullCodec`, `CacheNullSentinel`) are mandatory for cross-adapter parity.
+- New cache adapters MUST extend `CacheStoreNullCachingContractTest` (or equivalent shared contract)
+  to prove null-caching parity before merge.
+
+Redis cache/ratelimiter hardening rules:
+- `RedisCacheStore` must stay conditional on `LettuceConnectionFactory` bean presence.
+- Use `StringRedisTemplate` operation boundaries + `RedisCommandSupport` for exception mapping.
+- Do **not** do constructor-time Redis `connect()` in `RedisCacheStore` or
+  `RedisDistributedRateLimiter`.
+- Loader timeout/cancellation/rejection must surface as `CacheLoadException` (not generic
+  `RuntimeException`).
+- Keep loader path bounded via `catnib.cache.redis.loader-timeout`,
+  `catnib.cache.redis.loader-max-threads`, and `catnib.cache.redis.loader-queue-capacity`.
+- Keep loader timeout metric wired: `catnib.cache.redis.loader-timeouts`.
+- `RedisDistributedRateLimiter` must keep fail-open behavior on backend failures and must not own
+  native client lifecycle directly.
 
 ### WebSocket JWT Authentication
 

@@ -7,7 +7,8 @@ import org.jspecify.annotations.Nullable;
  * Options for cache write operations.
  *
  * @param ttl Time-to-live for the cached entry (null = use default from config)
- * @param cacheNulls Whether to cache null values (prevents repeated lookups for missing data)
+ * @param cacheNulls Whether to cache null values via an internal sentinel (prevents repeated
+ *     lookups for known-missing data)
  */
 public record CacheWriteOptions(@Nullable Duration ttl, boolean cacheNulls) {
 
@@ -26,6 +27,9 @@ public record CacheWriteOptions(@Nullable Duration ttl, boolean cacheNulls) {
 
   /**
    * Create options that cache null values.
+   *
+   * <p>Optional-returning cache APIs still return {@code Optional.empty()} for cached-null entries,
+   * but loader paths can treat the entry as a hit and skip recomputation.
    *
    * @return New options instance with cacheNulls=true
    */

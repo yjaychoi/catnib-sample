@@ -439,6 +439,72 @@ class CaffeineCacheStoreTest {
     }
   }
 
+  @Nested
+  @DisplayName("Null Caching")
+  class NullCachingTests {
+
+    @Test
+    void put_withCacheNullsFalse_doesNotStoreNull() {
+      store.put("null-key", null, CacheWriteOptions.DEFAULT);
+
+      assertThat(store.getIfPresent("null-key")).isEmpty();
+    }
+
+    @Test
+    void put_withCacheNullsTrue_storesKnownMissingWithoutNpe() {
+      store.put("null-key", null, CacheWriteOptions.cachingNulls());
+
+      assertThat(store.getIfPresent("null-key")).isEmpty();
+
+      var loaderCalls = new java.util.concurrent.atomic.AtomicInteger(0);
+      Object value =
+          store.get(
+              "null-key",
+              key -> {
+                loaderCalls.incrementAndGet();
+                return "unexpected";
+              },
+              CacheWriteOptions.cachingNulls());
+
+      assertThat(value).isNull();
+      assertThat(loaderCalls.get()).isZero();
+    }
+
+    @Test
+    void getAllPresent_omitsCachedNullEntries() {
+      Map<String, Object> entries = new java.util.HashMap<>();
+      entries.put("present", "value");
+      entries.put("null-entry", null);
+      store.putAll(entries, CacheWriteOptions.cachingNulls());
+
+      Map<String, Object> values = store.getAllPresent(List.of("present", "null-entry"));
+
+      assertThat(values).containsEntry("present", "value");
+      assertThat(values).doesNotContainKey("null-entry");
+    }
+
+    @Test
+    void getAll_doesNotInvokeLoaderForCachedNullEntries() {
+      store.put("known-null", null, CacheWriteOptions.cachingNulls());
+
+      var loaderCalls = new java.util.concurrent.atomic.AtomicInteger(0);
+      Map<String, Object> values =
+          store.getAll(
+              List.of("known-null", "missing"),
+              missingKeys -> {
+                loaderCalls.incrementAndGet();
+                assertThat(missingKeys).containsExactly("missing");
+                return Map.of("missing", "loaded");
+              },
+              CacheWriteOptions.cachingNulls());
+
+      assertThat(loaderCalls.get()).isEqualTo(1);
+      assertThat(values).containsEntry("missing", "loaded");
+      assertThat(values).containsKey("known-null");
+      assertThat(values.get("known-null")).isNull();
+    }
+  }
+
   // ==================== Basic Operations Tests ====================
 
   @Test

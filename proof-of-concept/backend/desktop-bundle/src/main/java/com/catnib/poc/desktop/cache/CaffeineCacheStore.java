@@ -2,6 +2,7 @@ package com.catnib.poc.desktop.cache;
 
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.cache.CacheStore;
+import com.catnib.poc.common.cache.internal.CacheNullCodec;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -145,7 +146,11 @@ public class CaffeineCacheStore implements CacheStore<Object> {
 
   @Override
   public Optional<Object> getIfPresent(String key) {
-    return Optional.ofNullable(cache.getIfPresent(key));
+    Object cached = cache.getIfPresent(key);
+    if (CacheNullCodec.isLocalNullSentinel(cached)) {
+      return Optional.empty();
+    }
+    return Optional.ofNullable(cached);
   }
 
   @Override
@@ -153,16 +158,21 @@ public class CaffeineCacheStore implements CacheStore<Object> {
   public <T> Optional<T> getIfPresent(String key, TypeReference<T> typeRef) {
     // Caffeine stores objects in-memory, no deserialization needed
     // TypeReference is ignored since objects retain their type
-    return (Optional<T>) Optional.ofNullable(cache.getIfPresent(key));
+    Object cached = cache.getIfPresent(key);
+    if (CacheNullCodec.isLocalNullSentinel(cached)) {
+      return Optional.empty();
+    }
+    return (Optional<T>) Optional.ofNullable(cached);
   }
 
   @Override
-  public void put(String key, Object value, CacheWriteOptions options) {
-    if (value == null && !options.cacheNulls()) {
+  public void put(String key, @Nullable Object value, CacheWriteOptions options) {
+    Object encoded = CacheNullCodec.encodeForLocal(value, options.cacheNulls());
+    if (encoded == null) {
       return;
     }
     Duration ttl = options.ttl() != null ? options.ttl() : defaultExpiry;
-    var unused = varExpiration.put(key, value, ttl);
+    var unused = varExpiration.put(key, encoded, ttl);
   }
 
   @Override
@@ -172,15 +182,23 @@ public class CaffeineCacheStore implements CacheStore<Object> {
 
   @Override
   public Map<String, Object> getAllPresent(Collection<String> keys) {
-    return cache.getAllPresent(keys);
+    Map<String, Object> raw = cache.getAllPresent(keys);
+    Map<String, Object> filtered = new HashMap<>();
+    for (Map.Entry<String, Object> entry : raw.entrySet()) {
+      if (!CacheNullCodec.isLocalNullSentinel(entry.getValue())) {
+        filtered.put(entry.getKey(), entry.getValue());
+      }
+    }
+    return filtered;
   }
 
   @Override
   public void putAll(Map<String, Object> entries, CacheWriteOptions options) {
     Duration ttl = options.ttl() != null ? options.ttl() : defaultExpiry;
     for (Map.Entry<String, Object> entry : entries.entrySet()) {
-      if (entry.getValue() != null || options.cacheNulls()) {
-        var unused = varExpiration.put(entry.getKey(), entry.getValue(), ttl);
+      Object encoded = CacheNullCodec.encodeForLocal(entry.getValue(), options.cacheNulls());
+      if (encoded != null) {
+        var unused = varExpiration.put(entry.getKey(), encoded, ttl);
       }
     }
   }
@@ -202,10 +220,14 @@ public class CaffeineCacheStore implements CacheStore<Object> {
     }
   }
 
+  @SuppressWarnings("NullAway")
   @Override
   public Object get(String key, Function<String, Object> loader, CacheWriteOptions options) {
     // Check cache first
     Object value = cache.getIfPresent(key);
+    if (CacheNullCodec.isLocalNullSentinel(value)) {
+      return null;
+    }
     if (value != null) {
       return value;
     }
@@ -223,8 +245,16 @@ public class CaffeineCacheStore implements CacheStore<Object> {
       Collection<String> keys,
       Function<Collection<String>, Map<String, Object>> loader,
       CacheWriteOptions options) {
-    // Get cached values first
-    Map<String, Object> result = new HashMap<>(getAllPresent(keys));
+    // Use raw map to keep sentinel hits out of the missing-key loader set.
+    Map<String, Object> rawCached = cache.getAllPresent(keys);
+    Map<String, Object> result = new HashMap<>();
+    for (String key : keys) {
+      if (!rawCached.containsKey(key)) {
+        continue;
+      }
+      Object cached = rawCached.get(key);
+      result.put(key, CacheNullCodec.decodeFromLocal(cached));
+    }
 
     // Find missing keys
     Collection<String> missingKeys = keys.stream().filter(k -> !result.containsKey(k)).toList();
@@ -243,7 +273,7 @@ public class CaffeineCacheStore implements CacheStore<Object> {
   // === Strong-Consistency Operations (delegate to regular) ===
 
   @Override
-  public void putStrong(String key, Object value, CacheWriteOptions options) {
+  public void putStrong(String key, @Nullable Object value, CacheWriteOptions options) {
     put(key, value, options);
   }
 
@@ -266,7 +296,14 @@ public class CaffeineCacheStore implements CacheStore<Object> {
   @SuppressWarnings("unchecked")
   public <T> Map<String, T> getAllPresent(Collection<String> keys, TypeReference<T> typeRef) {
     // Caffeine stores objects in-memory, no deserialization needed
-    return (Map<String, T>) cache.getAllPresent(keys);
+    Map<String, Object> raw = cache.getAllPresent(keys);
+    Map<String, T> filtered = new HashMap<>();
+    for (Map.Entry<String, Object> entry : raw.entrySet()) {
+      if (!CacheNullCodec.isLocalNullSentinel(entry.getValue())) {
+        filtered.put(entry.getKey(), (T) entry.getValue());
+      }
+    }
+    return filtered;
   }
 
   /** Returns the default expiry duration for testing purposes. */

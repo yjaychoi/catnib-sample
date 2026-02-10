@@ -3,17 +3,25 @@ package com.catnib.poc.common.cache.redis;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catnib.poc.common.cache.exception.CacheConnectionException;
+import com.catnib.poc.common.cache.exception.CacheLoadException;
 import com.catnib.poc.common.cache.exception.CacheReplicationException;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,9 +30,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.PropertySource;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -116,6 +126,19 @@ class RedisCacheStoreIntegrationTest {
     @EnableConfigurationProperties(RedisCacheProperties.class)
     static class Config {}
 
+    @Configuration
+    static class RedisStoreConfig {
+      @Bean
+      @ConditionalOnBean(LettuceConnectionFactory.class)
+      RedisCacheStore redisCacheStore(
+          LettuceConnectionFactory connectionFactory,
+          ObjectMapper objectMapper,
+          RedisCacheProperties properties,
+          MeterRegistry meterRegistry) {
+        return new RedisCacheStore(connectionFactory, objectMapper, properties, meterRegistry);
+      }
+    }
+
     @Test
     @DisplayName("binds properties correctly from yaml")
     void bindsPropertiesFromYaml(@TempDir Path tempDir) throws IOException {
@@ -133,6 +156,9 @@ class RedisCacheStoreIntegrationTest {
                 prefix-invalidation-scan-count: 700
                 prefix-invalidation-unlink-batch-size: 300
                 prefix-invalidation-max-keys: 200000
+                loader-timeout: 9s
+                loader-max-threads: 6
+                loader-queue-capacity: 512
           """);
 
       contextRunner
@@ -163,7 +189,41 @@ class RedisCacheStoreIntegrationTest {
                 assertThat(props.prefixInvalidationScanCount()).isEqualTo(700);
                 assertThat(props.prefixInvalidationUnlinkBatchSize()).isEqualTo(300);
                 assertThat(props.prefixInvalidationMaxKeys()).isEqualTo(200000);
+                assertThat(props.loaderTimeout()).isEqualTo(Duration.ofSeconds(9));
+                assertThat(props.loaderMaxThreads()).isEqualTo(6);
+                assertThat(props.loaderQueueCapacity()).isEqualTo(512);
               });
+    }
+
+    @Test
+    @DisplayName("RedisCacheStore bean is not created without LettuceConnectionFactory")
+    void redisCacheStore_notCreatedWithoutLettuceFactory() {
+      contextRunner
+          .withInitializer(context -> context.getEnvironment().setActiveProfiles("saas"))
+          .withUserConfiguration(RedisStoreConfig.class)
+          .withBean(ObjectMapper.class, ObjectMapper::new)
+          .withBean(MeterRegistry.class, SimpleMeterRegistry::new)
+          .run(context -> assertThat(context).doesNotHaveBean(RedisCacheStore.class));
+    }
+
+    @Test
+    @DisplayName("RedisCacheStore bean is created when LettuceConnectionFactory is present")
+    void redisCacheStore_createdWithLettuceFactory() {
+      contextRunner
+          .withInitializer(context -> context.getEnvironment().setActiveProfiles("saas"))
+          .withUserConfiguration(RedisStoreConfig.class)
+          .withBean(ObjectMapper.class, ObjectMapper::new)
+          .withBean(MeterRegistry.class, SimpleMeterRegistry::new)
+          .withBean(
+              LettuceConnectionFactory.class,
+              () -> {
+                LettuceConnectionFactory factory =
+                    new LettuceConnectionFactory(
+                        redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT));
+                factory.afterPropertiesSet();
+                return factory;
+              })
+          .run(context -> assertThat(context).hasSingleBean(RedisCacheStore.class));
     }
   }
 
@@ -445,31 +505,51 @@ class RedisCacheStoreIntegrationTest {
     assertThat(store.getStrong("key")).contains("value");
   }
 
-  // === Critical Issue #1: Connection Lifecycle Tests ===
+  // === Constructor / Lifecycle Safety Tests ===
 
   @Nested
-  @DisplayName("Critical: Connection Lifecycle Management")
+  @DisplayName("Lifecycle Safety")
   class ConnectionLifecycleTests {
 
     @Test
-    @DisplayName("destroy() closes Redis connection")
-    void destroy_closesConnection() throws Exception {
-      // Create a dedicated store instance
-      var properties =
-          RedisCacheProperties.withDefaultPrefixInvalidation(
-              Duration.ofHours(1), 0, Duration.ofSeconds(5));
-      var testStore = new RedisCacheStore(connectionFactory, objectMapper, properties);
+    @DisplayName("constructor does not require immediate Redis socket connect")
+    void constructor_doesNotRequireImmediateRedisConnect() {
+      LettuceConnectionFactory unreachableFactory = new LettuceConnectionFactory("127.0.0.1", 6399);
+      unreachableFactory.afterPropertiesSet();
+      try {
+        var properties =
+            RedisCacheProperties.withDefaultPrefixInvalidation(
+                Duration.ofHours(1), 0, Duration.ofSeconds(5));
+        // Constructor should succeed without touching the network.
+        RedisCacheStore unreachableStore =
+            new RedisCacheStore(unreachableFactory, objectMapper, properties);
+        assertThat(unreachableStore).isNotNull();
+      } finally {
+        unreachableFactory.destroy();
+      }
+    }
 
-      // Verify store works before destroy
-      testStore.put("test-key", "test-value", CacheWriteOptions.DEFAULT);
-      assertThat(testStore.getIfPresent("test-key")).contains("test-value");
-
-      // Call destroy
-      testStore.destroy();
-
-      // After destroy, operations should fail with connection closed error
-      assertThatThrownBy(() -> testStore.put("new-key", "value", CacheWriteOptions.DEFAULT))
-          .isInstanceOf(Exception.class);
+    @Test
+    @DisplayName("runtime redis failures are mapped to CacheConnectionException")
+    void runtimeRedisFailures_mapToCacheConnectionException() {
+      LettuceConnectionFactory destroyedFactory =
+          new LettuceConnectionFactory(
+              redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT));
+      destroyedFactory.afterPropertiesSet();
+      RedisCacheStore destroyedStore =
+          new RedisCacheStore(
+              destroyedFactory,
+              objectMapper,
+              RedisCacheProperties.withDefaultPrefixInvalidation(
+                  Duration.ofHours(1), 0, Duration.ofSeconds(5)));
+      destroyedFactory.destroy();
+      try {
+        assertThatThrownBy(() -> destroyedStore.getIfPresent("key-after-destroy"))
+            .isInstanceOf(CacheConnectionException.class)
+            .hasMessageContaining("Redis operation failed");
+      } finally {
+        destroyedStore.destroy();
+      }
     }
   }
 
@@ -639,6 +719,140 @@ class RedisCacheStoreIntegrationTest {
       assertThat(testStore.getIfPresent("stampede-key")).contains("loaded-value");
 
       testStore.destroy();
+    }
+
+    @Test
+    @DisplayName("hanging loader times out and retries on subsequent call")
+    void get_withHangingLoader_timesOutAndCleansInflight() {
+      RedisCacheProperties timeoutProperties =
+          new RedisCacheProperties(
+              Duration.ofHours(1),
+              0,
+              Duration.ofSeconds(5),
+              500,
+              250,
+              100_000,
+              Duration.ofMillis(150),
+              2,
+              4);
+      RedisCacheStore timeoutStore =
+          new RedisCacheStore(connectionFactory, objectMapper, timeoutProperties);
+      CountDownLatch blocker = new CountDownLatch(1);
+
+      assertThatThrownBy(
+              () ->
+                  timeoutStore.get(
+                      "hanging-loader",
+                      key -> {
+                        try {
+                          blocker.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                          Thread.currentThread().interrupt();
+                        }
+                        return "late-value";
+                      },
+                      CacheWriteOptions.DEFAULT))
+          .isInstanceOf(CacheLoadException.class)
+          .hasMessageContaining("timed out");
+
+      // Verify timeout does not leave in-flight entry stuck.
+      AtomicInteger calls = new AtomicInteger(0);
+      Object value =
+          timeoutStore.get(
+              "hanging-loader",
+              key -> {
+                calls.incrementAndGet();
+                return "retry-value";
+              },
+              CacheWriteOptions.DEFAULT);
+
+      assertThat(value).isEqualTo("retry-value");
+      assertThat(calls.get()).isEqualTo(1);
+      blocker.countDown();
+      timeoutStore.destroy();
+    }
+  }
+
+  @Nested
+  @DisplayName("Null Caching")
+  class NullCachingTests {
+
+    @Test
+    void put_withCacheNullsFalse_doesNotStoreNull() {
+      store.put("null-disabled", null, CacheWriteOptions.DEFAULT);
+
+      assertThat(store.getIfPresent("null-disabled")).isEmpty();
+      assertThat(store.getAllPresent(List.of("null-disabled"))).isEmpty();
+    }
+
+    @Test
+    void put_withCacheNullsTrue_omitsFromOptionalAndTypedAccessors() {
+      store.put("null-enabled", null, CacheWriteOptions.cachingNulls());
+
+      assertThat(store.getIfPresent("null-enabled")).isEmpty();
+      assertThat(
+              store.getIfPresent(
+                  "null-enabled", new com.fasterxml.jackson.core.type.TypeReference<Object>() {}))
+          .isEmpty();
+      assertThat(store.getAllPresent(List.of("null-enabled"))).isEmpty();
+      assertThat(
+              store.getAllPresent(
+                  List.of("null-enabled"),
+                  new com.fasterxml.jackson.core.type.TypeReference<Object>() {}))
+          .isEmpty();
+    }
+
+    @Test
+    void get_withCachedNull_doesNotInvokeLoaderAgain() {
+      store.put("known-missing", null, CacheWriteOptions.cachingNulls());
+
+      AtomicInteger calls = new AtomicInteger(0);
+      Object value =
+          store.get(
+              "known-missing",
+              key -> {
+                calls.incrementAndGet();
+                return "unexpected";
+              },
+              CacheWriteOptions.cachingNulls());
+
+      assertThat(value).isNull();
+      assertThat(calls.get()).isZero();
+    }
+
+    @Test
+    void getAll_withCachedNull_skipsLoaderForNullSentinelHits() {
+      store.put("known-null", null, CacheWriteOptions.cachingNulls());
+
+      AtomicInteger calls = new AtomicInteger(0);
+      Map<String, Object> values =
+          store.getAll(
+              List.of("known-null", "missing"),
+              missingKeys -> {
+                calls.incrementAndGet();
+                assertThat(missingKeys).containsExactly("missing");
+                return Map.of("missing", "loaded");
+              },
+              CacheWriteOptions.cachingNulls());
+
+      assertThat(calls.get()).isEqualTo(1);
+      assertThat(values).containsEntry("missing", "loaded");
+      assertThat(values).containsKey("known-null");
+      assertThat(values.get("known-null")).isNull();
+    }
+
+    @Test
+    void putAll_withCacheNullsTrue_handlesMixedValues() {
+      Map<String, Object> entries = new HashMap<>();
+      entries.put("a", "value-a");
+      entries.put("b", null);
+      entries.put("c", "value-c");
+      store.putAll(entries, CacheWriteOptions.cachingNulls());
+
+      assertThat(store.getIfPresent("a")).contains("value-a");
+      assertThat(store.getIfPresent("b")).isEmpty();
+      assertThat(store.getIfPresent("c")).contains("value-c");
+      assertThat(store.getAllPresent(List.of("a", "b", "c"))).containsOnlyKeys("a", "c");
     }
   }
 }

@@ -23,6 +23,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     invalidation (default: 250)
  * @param prefixInvalidationMaxKeys Safety cap for keys deleted in one prefix invalidation operation
  *     (default: 100000)
+ * @param loaderTimeout Maximum time to wait for a single cache-loader execution before timing out
+ *     (default: 5 seconds)
+ * @param loaderMaxThreads Maximum worker threads used by Redis loader execution (default: 4)
+ * @param loaderQueueCapacity Queue capacity for Redis loader execution (default: 256)
  */
 @ConfigurationProperties(prefix = "catnib.cache.redis")
 public record RedisCacheProperties(
@@ -31,13 +35,24 @@ public record RedisCacheProperties(
     Duration strongWriteTimeout,
     int prefixInvalidationScanCount,
     int prefixInvalidationUnlinkBatchSize,
-    int prefixInvalidationMaxKeys) {
+    int prefixInvalidationMaxKeys,
+    Duration loaderTimeout,
+    int loaderMaxThreads,
+    int loaderQueueCapacity) {
 
   /** Factory for tests and callers that only need legacy properties plus default prefix tuning. */
   public static RedisCacheProperties withDefaultPrefixInvalidation(
       Duration defaultTtl, int strongWriteMinReplicas, Duration strongWriteTimeout) {
     return new RedisCacheProperties(
-        defaultTtl, strongWriteMinReplicas, strongWriteTimeout, 500, 250, 100_000);
+        defaultTtl,
+        strongWriteMinReplicas,
+        strongWriteTimeout,
+        500,
+        250,
+        100_000,
+        Duration.ofSeconds(5),
+        4,
+        256);
   }
 
   /** Constructor with defaults for optional properties. */
@@ -56,6 +71,15 @@ public record RedisCacheProperties(
     }
     if (prefixInvalidationMaxKeys <= 0) {
       prefixInvalidationMaxKeys = 100_000;
+    }
+    if (loaderTimeout == null) {
+      loaderTimeout = Duration.ofSeconds(5);
+    }
+    if (loaderMaxThreads <= 0) {
+      loaderMaxThreads = 4;
+    }
+    if (loaderQueueCapacity <= 0) {
+      loaderQueueCapacity = 256;
     }
   }
 }

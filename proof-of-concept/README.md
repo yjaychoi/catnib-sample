@@ -126,7 +126,7 @@ flowchart TB
     EditorComp["Editor Service components<br>- In-process TM gRPC client<br>- In-process PROJECT authz gRPC server"]
     TMComp["TM Service components<br>- In-process TRANSLATION_MEMORY authz gRPC server"]
     HubComp["Realtime Hub components<br>- WebSocket/STOMP endpoint<br>- In-process TM + PROJECT authz gRPC clients"]
-    MemBus["InMemoryEventBus<br>(async pub/sub)"]
+    MemBus["InMemoryEventBus<br>(bounded async pub/sub)"]
     Caffeine["CaffeineCacheStore"]
     FileStore["FileSystemBlobStore"]
     EditorDB["~/.catnib-poc/editor.db<br>(SQLite)"]
@@ -149,7 +149,7 @@ flowchart TB
 
 | Profile | Database | Event Bus | Cache | BlobStore | gRPC Transport | Realtime | Gateway | Security |
 |---------|----------|-----------|-------|-----------|----------------|----------|---------|----------|
-| `desktop` | SQLite (per-service files) | InMemoryEventBus (protobuf) | Caffeine | FileSystem | In-Process | STOMP (bundled) | None | Shared secret (stdin) |
+| `desktop` | SQLite (per-service files) | InMemoryEventBus (protobuf, bounded caller-runs backpressure) | Caffeine | FileSystem | In-Process | STOMP (bundled) | None | Shared secret (stdin) |
 | `saas` | PostgreSQL (per-service schemas) | KafkaEventBus (protobuf) | Redis | S3 | Network (TCP) | STOMP (8082) | Traefik (8888) | JWT (via gateway) |
 
 
@@ -227,13 +227,18 @@ proof-of-concept/
 │   │   │   │   ├── exception/
 │   │   │   │   │   ├── CacheException.java          # Base cache exception
 │   │   │   │   │   ├── CacheConnectionException.java # Connection failures
+│   │   │   │   │   ├── CacheLoadException.java      # Loader timeout/cancel/rejection failures
 │   │   │   │   │   ├── CacheReplicationException.java # WAIT failed (replicas not reached)
 │   │   │   │   │   └── CacheSerializationException.java # JSON ser/deser errors
+│   │   │   │   ├── internal/
+│   │   │   │   │   ├── CacheNullCodec.java          # Shared null-sentinel encode/decode helpers
+│   │   │   │   │   └── CacheNullSentinel.java       # In-memory sentinel singleton
 │   │   │   │   ├── model/
 │   │   │   │   │   └── CacheWriteOptions.java       # TTL, cacheNulls options
 │   │   │   │   └── redis/
 │   │   │   │       ├── RedisCacheStore.java         # @Conditional(SaasCondition.class)
-│   │   │   │       └── RedisCacheProperties.java    # defaultTtl, strongWrite*, prefix-invalidation* config
+│   │   │   │       ├── RedisCacheProperties.java    # defaultTtl, strongWrite*, prefix-invalidation*, loader* config
+│   │   │   │       └── RedisCommandSupport.java     # Standardized Redis command failure mapping
 │   │   │   ├── config/
 │   │   │   │   └── CommonInfrastructureAutoConfiguration.java  # Manual ObjectMapper bean
 │   │   │   ├── event/
@@ -553,7 +558,8 @@ proof-of-concept/
 │       │   │   ├── FtsFilteringDataSource.java      # Hides FTS tables from Hibernate
 │       │   │   └── SqleanRegexLoader.java           # SQLite regex extension loader
 │       │   ├── event/
-│       │   │   └── InMemoryEventBus.java             # @Conditional(DesktopCondition.class)
+│       │   │   ├── InMemoryEventBus.java             # @Conditional(DesktopCondition.class)
+│       │   │   └── InMemoryEventBusProperties.java   # pool-size, queue-capacity, shutdown-timeout
 │       │   └── storage/
 │       │       ├── FileSystemBlobStore.java          # @Conditional(DesktopCondition.class)
 │       │       ├── FileSystemStorageProperties.java
@@ -562,7 +568,11 @@ proof-of-concept/
 │       │   ├── ModuleDependencyRulesTest.java        # ArchUnit dependency enforcement
 │       │   └── NullSafetyConfigurationTest.java     # JSpecify null-safety validation
 │       ├── src/test/java/.../cache/
-│       │   └── CaffeineCacheStoreTest.java           # Unit tests with YAML config binding
+│       │   ├── CaffeineCacheStoreTest.java           # Unit tests with YAML config binding
+│       │   └── CaffeineCacheStoreNullCachingContractTest.java  # Null-caching contract
+│       ├── src/test/java/.../event/
+│       │   ├── InMemoryEventBusTest.java             # Bounded queue + caller-runs behavior
+│       │   └── InMemoryEventBusPropertiesTest.java   # Property defaults/binding
 │       ├── src/test/java/.../integration/
 │       │   ├── SqliteJpaAuditTest.java               # Audit fields with SQLite
 │       │   ├── SqliteMultiTenancyTest.java           # Tenant isolation with SQLite
@@ -969,7 +979,7 @@ eventBus.subscribe(TranslationUnitCreatedEvent.class, event -> {
 
 | Implementation | Profile | Serialization | Features |
 |----------------|---------|---------------|----------|
-| `InMemoryEventBus` | desktop | N/A (in-process) | Async delivery via fixed thread pool (4 threads). Validates protobuf on publish. |
+| `InMemoryEventBus` | desktop | N/A (in-process) | Async delivery via bounded `ThreadPoolExecutor` (`catnib.eventbus.inmemory.*`) with caller-runs backpressure and saturation metrics. Validates protobuf on publish. |
 | `KafkaEventBus` | saas | Protobuf → JSON | Async delivery via Kafka topics. `@PreDestroy` ensures graceful consumer shutdown. |
 
 #### Protobuf Events
@@ -1468,24 +1478,28 @@ The `CacheStore` interface provides a unified caching API with profile-specific 
 public interface CacheStore<V> {
     // Single-key operations
     Optional<V> getIfPresent(String key);
-    void put(String key, V value, CacheWriteOptions options);
+    <T> Optional<T> getIfPresent(String key, TypeReference<T> typeRef);
+    void put(String key, @Nullable V value, CacheWriteOptions options);
     void invalidate(String key);
 
     // Bulk operations (MGET/MSET for Redis, loops for Caffeine)
     Map<String, V> getAllPresent(Collection<String> keys);
+    <T> Map<String, T> getAllPresent(Collection<String> keys, TypeReference<T> typeRef);
     void putAll(Map<String, V> entries, CacheWriteOptions options);
     void invalidateAll(Collection<String> keys);
+    void invalidateByPrefix(String keyPrefix);
 
     // Loader operations (compute-if-absent)
     V get(String key, Function<String, V> loader, CacheWriteOptions options);
-    Map<String, V> getAll(Collection<String> keys, 
+    Map<String, V> getAll(Collection<String> keys,
                           Function<Collection<String>, Map<String, V>> loader,
                           CacheWriteOptions options);
 
     // Strong-consistency operations (Redis: WAIT command, Caffeine: no-op)
-    void putStrong(String key, V value, CacheWriteOptions options);
+    void putStrong(String key, @Nullable V value, CacheWriteOptions options);
     void putAllStrong(Map<String, V> entries, CacheWriteOptions options);
     Optional<V> getStrong(String key);
+    <T> Optional<T> getStrong(String key, TypeReference<T> typeRef);
 }
 ```
 
@@ -1494,28 +1508,41 @@ public interface CacheStore<V> {
 ```java
 public record CacheWriteOptions(
     @Nullable Duration ttl,    // Custom TTL (null = use default)
-    boolean cacheNulls         // Whether to cache null/missing values
+    boolean cacheNulls         // Cache known-missing values via internal sentinel
 ) {
     public static final CacheWriteOptions DEFAULT = new CacheWriteOptions(null, false);
     public static CacheWriteOptions withTtl(Duration ttl) { ... }
 }
 ```
 
+Null-caching behavior:
+- `cacheNulls=true` stores an internal sentinel (Redis marker envelope / Caffeine sentinel object)
+- Optional-returning APIs still return `Optional.empty()` for cached-null values
+- `getAllPresent(...)` omits cached-null entries
+- loader paths (`get` / `getAll`) treat cached-null entries as hits and skip recomputation
+- shared implementation lives in `CacheNullCodec` / `CacheNullSentinel` to keep Redis and Caffeine semantics identical
+
 **Implementations**
 
 | Implementation | Profile | Backend | Features |
 |----------------|---------|---------|----------|
-| `RedisCacheStore` | saas | Redis via Lettuce | MGET/MSET bulk ops, UNLINK async delete, WAIT for strong writes, JSON serialization |
+| `RedisCacheStore` | saas | Redis via Lettuce | MGET/MSET bulk ops, UNLINK async delete, WAIT for strong writes, JSON serialization, bounded loader executor + timeout safeguards |
 | `CaffeineCacheStore` | desktop | Caffeine in-memory | Local JVM cache, loop-based bulk ops, no network overhead |
 
 **Redis Implementation (`RedisCacheStore`)**
 
 - Uses Spring Boot's auto-configured `LettuceConnectionFactory`
-- Accesses native Lettuce `RedisCommands` for operations not exposed by Spring Cache
+- Uses `StringRedisTemplate` operation boundaries with `RedisCommandSupport` exception mapping
 - JSON serialization via Jackson `ObjectMapper`
 - Strong-consistency via `WAIT` command (configurable replicas/timeout)
 - Prefix invalidation via SCAN + batched UNLINK with configurable safety cap
+- Loader-path hardening:
+  - bounded lazy executor (`loader-max-threads`, `loader-queue-capacity`)
+  - timeout (`loader-timeout`)
+  - timeout/cancellation/rejection surfaced as `CacheLoadException`
+  - timeout count metric: `catnib.cache.redis.loader-timeouts`
 - Conditional on both `SaasCondition` and `LettuceConnectionFactory` bean presence
+- No constructor-time Redis socket connect (backend failures are handled at operation boundaries)
 
 ```java
 @Service
@@ -1550,12 +1577,20 @@ catnib:
       prefix-invalidation-scan-count: 500
       prefix-invalidation-unlink-batch-size: 250
       prefix-invalidation-max-keys: 100000
+      loader-timeout: PT5S
+      loader-max-threads: 4
+      loader-queue-capacity: 256
 ```
 
 Prefix invalidation tuning controls `CacheStore.invalidateByPrefix(...)` behavior in Redis:
 - `prefix-invalidation-scan-count`: SCAN `COUNT` hint per iteration
 - `prefix-invalidation-unlink-batch-size`: batch size for `UNLINK`
 - `prefix-invalidation-max-keys`: safety cap for one invalidation operation (prevents unbounded scans)
+
+Loader-path tuning controls bounded asynchronous cache loads:
+- `loader-timeout`: timeout per cache-loader execution
+- `loader-max-threads`: max loader worker threads
+- `loader-queue-capacity`: bounded queue size before rejections
 
 Desktop mode (`application.yml`):
 ```yaml
@@ -1573,6 +1608,7 @@ spring:
 |-----------|-------|
 | `CacheException` | Base class for all cache errors |
 | `CacheConnectionException` | Redis connection failed |
+| `CacheLoadException` | Loader timeout/cancellation/executor saturation failures |
 | `CacheReplicationException` | Redis WAIT command failed to reach required replicas |
 | `CacheSerializationException` | JSON serialization/deserialization failed |
 
@@ -1611,8 +1647,11 @@ cacheStore.putStrong("session:abc", sessionData, CacheWriteOptions.DEFAULT);
 
 **Testing**
 
+- `CacheStoreNullCachingContractTest` — shared cache null-caching contract fixture
 - `RedisCacheStoreIntegrationTest` — Uses Testcontainers with `redis:8.4.0`
+- `RedisCacheStoreNullCachingContractTest` — Redis null-caching contract behavior
 - `CaffeineCacheStoreTest` — Pure unit tests (no Spring context needed)
+- `CaffeineCacheStoreNullCachingContractTest` — Caffeine null-caching contract behavior
 
 **Docker Compose**
 
@@ -1637,12 +1676,15 @@ token buckets.
 
 | Implementation | Runtime | Notes |
 |----------------|---------|-------|
-| `RedisDistributedRateLimiter` | SaaS (when Redis is present) | Distributed, `@Primary`, Lua script for atomic token updates |
+| `RedisDistributedRateLimiter` | SaaS (when Redis is present) | Distributed, `@Primary`, Lua script for atomic token updates via `StringRedisTemplate`; no manual native connection ownership |
 | `InMemoryDistributedRateLimiter` | Desktop/tests fallback | Local process token bucket |
 
 **Important behavior**
 
-- Always-on policy: there is no runtime enable/disable switch.
+- Always-on policy: there is no global runtime disable switch for rate limiting.
+- Redis backend selection:
+  - activated only when `LettuceConnectionFactory` exists and `catnib.ratelimit.redis.enabled=true` (default)
+  - on Redis unavailability/error, limiter fails open by policy
 - Failure policy:
   - limiter backend failure -> fail-open (availability)
   - lease enforcement failure (WebSocket ownership checks) -> fail-closed (security)
@@ -2427,19 +2469,44 @@ The extension is loaded via SQLite's `load_extension()` function in the connecti
 #### In-Memory Event Bus
 
 The `InMemoryEventBus` is activated by `@Conditional(DesktopCondition.class)` and provides
-asynchronous event delivery via a fixed thread pool. Ordering is not guaranteed and handlers may
-run concurrently.
+asynchronous event delivery via a bounded `ThreadPoolExecutor`. Ordering is not guaranteed and
+handlers may run concurrently.
+
+Backpressure/diagnostics behavior:
+- queue is bounded by `catnib.eventbus.inmemory.queue-capacity` (default `5000`)
+- saturation policy is caller-runs (publisher thread executes handler when queue is full)
+- settings are bound by `InMemoryEventBusProperties`
+- metrics:
+  - `catnib.eventbus.inmemory.saturation-events`
+  - `catnib.eventbus.inmemory.queue-depth`
+  - `catnib.eventbus.inmemory.queue-remaining-capacity`
+  - `catnib.eventbus.inmemory.active-threads`
+
+Operational footgun:
+- because saturation executes handlers on the publisher thread, handlers must avoid long blocking work
+  or synchronous publish loops that can amplify latency under bursts
 
 ```java
 @Service
 @Conditional(DesktopCondition.class)
 public class InMemoryEventBus implements EventBus {
     // ConcurrentHashMap + CopyOnWriteArrayList for thread-safe pub/sub
-    // Events delivered asynchronously on a fixed thread pool
+    // Events delivered asynchronously on bounded executor with caller-runs backpressure
 }
 ```
 
 This replaces Kafka (used in SaaS mode) for single-JVM desktop deployment.
+
+Desktop EventBus tuning (`desktop-bundle/src/main/resources/application.yml`):
+
+```yaml
+catnib:
+  eventbus:
+    inmemory:
+      pool-size: 4
+      queue-capacity: 5000
+      shutdown-timeout: 5s
+```
 
 #### Caffeine Cache
 
@@ -3114,7 +3181,7 @@ curl http://localhost:8085/api/projects
 | WebSocket URL | `ws://localhost:8085/ws` | `ws://localhost:8888/realtime/ws` (via Traefik) |
 | Authentication | Shared secret (if enabled) or dev mode | **JWT (required)** — HttpOnly cookie at handshake (primary) or `Authorization` on STOMP CONNECT (fallback). Traefik injects Authorization in local dev. |
 | JWT Claims | N/A | Requires `tenant_id` and `user_id` claims |
-| Event Bus | InMemoryEventBus | Kafka |
+| Event Bus | InMemoryEventBus (bounded caller-runs backpressure) | Kafka |
 | Realtime Hub | Bundled in desktop-bundle | Separate service on port 8082 |
 | Health Check | Built-in (in-process gRPC) | `TmGrpcHealthIndicator` + `EditorGrpcHealthIndicator` verify upstream authz connectivity |
 | Active Session Enforcement | In-memory lease store | Redis lease store |

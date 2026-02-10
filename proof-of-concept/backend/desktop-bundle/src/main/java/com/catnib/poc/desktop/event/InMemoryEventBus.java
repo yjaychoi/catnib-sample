@@ -5,55 +5,81 @@ import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.event.EventBusSchemaException;
 import com.catnib.poc.common.event.EventTopics;
 import com.google.protobuf.Message;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
 
 /**
  * In-memory implementation of {@link EventBus} for desktop deployment.
  *
- * <p>Events are delivered asynchronously to all subscribers via a fixed thread pool. This aligns
- * with the asynchronous behavior of the Kafka-backed implementation used in SaaS mode. Handler
- * exceptions are logged but do not affect the publisher or other handlers.
- *
- * <p>This implementation is thread-safe for concurrent publish/subscribe operations.
+ * <p>Events are delivered asynchronously to subscribers through a bounded executor. When the queue
+ * is saturated, publisher threads apply caller-runs backpressure instead of dropping events.
+ * Handler exceptions are logged but do not affect other handlers.
  */
 @Service
 @Conditional(DesktopCondition.class)
+@EnableConfigurationProperties(InMemoryEventBusProperties.class)
 public class InMemoryEventBus implements EventBus {
 
   private static final Logger log = LoggerFactory.getLogger(InMemoryEventBus.class);
 
   private final Map<Class<?>, List<Consumer<?>>> subscribers = new ConcurrentHashMap<>();
+  private final ThreadPoolExecutor executor;
+  private final Counter saturationCounter;
+  private final InMemoryEventBusProperties properties;
 
-  // Fixed pool: 4 threads should suffice for single-user desktop;
-  // prevents runaway thread creation
-  private final ExecutorService executor =
-      Executors.newFixedThreadPool(
-          4,
-          r -> {
-            Thread t = new Thread(r, "eventbus-async");
-            t.setDaemon(true); // Don't block JVM shutdown
-            return t;
-          });
+  public InMemoryEventBus(InMemoryEventBusProperties properties, MeterRegistry meterRegistry) {
+    this.properties = properties;
+    this.saturationCounter =
+        Counter.builder("catnib.eventbus.inmemory.saturation-events")
+            .description("Count of in-memory EventBus submissions handled with caller-runs")
+            .register(meterRegistry);
+    this.executor =
+        new ThreadPoolExecutor(
+            properties.getPoolSize(),
+            properties.getPoolSize(),
+            30L,
+            TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(properties.getQueueCapacity()),
+            runnable -> {
+              Thread thread = new Thread(runnable, "eventbus-async");
+              thread.setDaemon(true);
+              return thread;
+            },
+            (runnable, rejectedExecutor) -> {
+              saturationCounter.increment();
+              if (!rejectedExecutor.isShutdown()) {
+                runnable.run();
+              }
+            });
+    this.executor.allowCoreThreadTimeOut(true);
+
+    meterRegistry.gauge("catnib.eventbus.inmemory.queue-depth", executor, e -> e.getQueue().size());
+    meterRegistry.gauge(
+        "catnib.eventbus.inmemory.queue-remaining-capacity",
+        executor,
+        e -> e.getQueue().remainingCapacity());
+    meterRegistry.gauge(
+        "catnib.eventbus.inmemory.active-threads", executor, ThreadPoolExecutor::getActiveCount);
+  }
 
   @Override
   public <E extends Message> void publish(E event) {
     Objects.requireNonNull(event, "Event cannot be null");
-
-    // Validate that event is a valid protobuf message
     if (!event.isInitialized()) {
       throw new EventBusSchemaException(
           String.format(
@@ -67,23 +93,22 @@ public class InMemoryEventBus implements EventBus {
       log.debug("No subscribers for {} (topic: {})", event.getClass().getSimpleName(), topic);
       return;
     }
+
     for (Consumer<?> handler : handlers) {
       @SuppressWarnings("unchecked")
-      Consumer<E> typed = (Consumer<E>) handler;
-      var unused =
-          CompletableFuture.runAsync(
-              () -> {
-                try {
-                  typed.accept(event);
-                } catch (Exception e) {
-                  log.error(
-                      "Event handler failed for '{}': {}",
-                      event.getClass().getSimpleName(),
-                      e.getMessage(),
-                      e);
-                }
-              },
-              executor);
+      Consumer<E> typedHandler = (Consumer<E>) handler;
+      executor.execute(
+          () -> {
+            try {
+              typedHandler.accept(event);
+            } catch (Exception e) {
+              log.error(
+                  "Event handler failed for '{}': {}",
+                  event.getClass().getSimpleName(),
+                  e.getMessage(),
+                  e);
+            }
+          });
     }
     log.debug("Published {} to {} handler(s)", event.getClass().getSimpleName(), handlers.size());
   }
@@ -98,7 +123,8 @@ public class InMemoryEventBus implements EventBus {
   void shutdown() {
     executor.shutdown();
     try {
-      if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+      if (!executor.awaitTermination(
+          properties.getShutdownTimeout().toMillis(), TimeUnit.MILLISECONDS)) {
         executor.shutdownNow();
       }
     } catch (InterruptedException e) {

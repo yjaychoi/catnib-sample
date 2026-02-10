@@ -264,6 +264,9 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
    - `InMemoryEventBus.publish()` dispatches by event class
    - `EventBusSubscriber.handleTuCreated()` receives event
    - `SimpMessagingTemplate.convertAndSend()` broadcasts to WebSocket clients
+4. For saturation diagnostics, watch:
+   - `catnib.eventbus.inmemory.saturation-events`
+   - `catnib.eventbus.inmemory.queue-depth`
 
 **Protobuf Event Bus (SaaS):**
 1. Set breakpoints in `KafkaEventBus.publish()`, `parseJson()`, and `handleRecord()`
@@ -337,14 +340,25 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 
 **Cache Store (SaaS - Redis):**
 1. Set breakpoints in `RedisCacheStore.put()`, `getIfPresent()`, or `get()` (with loader)
-2. Observe JSON serialization via `ObjectMapper` and Lettuce Redis commands
+2. Observe JSON serialization via `ObjectMapper` and command execution through
+   `StringRedisTemplate`/`RedisCommandSupport` wrappers
 3. For strong-consistency debugging, set breakpoints in `putStrong()` to see `WAIT` command execution
-4. Check `CacheReplicationException` if replicas are not reached
+4. For loader diagnostics, set a breakpoint in `executeLoaderWithTimeout()` and confirm timeout/
+   cancellation/rejection paths throw `CacheLoadException`
+5. Check `CacheReplicationException` if replicas are not reached
+6. Watch timeout metric: `catnib.cache.redis.loader-timeouts`
 
 **Cache Store (Desktop - Caffeine):**
 1. Set breakpoints in `CaffeineCacheStore.put()`, `getIfPresent()`, or `get()`
 2. Note: Caffeine supports per-entry TTL via `CacheWriteOptions.ttl()` (with global spec as fallback)
-3. Strong-consistency methods delegate directly to regular methods (in-JVM cache is inherently consistent)
+3. For null-caching, verify `cacheNulls=true` stores sentinel internally while Optional-returning APIs
+   still return `Optional.empty()`
+4. Strong-consistency methods delegate directly to regular methods (in-JVM cache is inherently consistent)
+
+**Distributed Rate Limiter (SaaS - Redis):**
+1. Set breakpoints in `RedisDistributedRateLimiter.tryConsume()`
+2. Observe script execution via `StringRedisTemplate.execute(...)` and Redis response parsing
+3. Force Redis outage and verify fail-open behavior (`BACKEND_FAILURE_FAIL_OPEN`) instead of request failure
 
 **Blob Store (SaaS - S3/LocalStack):**
 1. Set breakpoints in `S3BlobStore.put()`, `get()`, or `presignGet()`
@@ -555,6 +569,8 @@ You can run and debug specific tests directly from VS Code.
 | **Common** | `TenantAwareEventHandlerTest` | Unit | Verifies tenant context wrapping for event handlers |
 | **Common** | `KafkaEventBusIntegrationTest` | Integration | Tests Kafka pub/sub using Testcontainers |
 | **Common** | `RedisCacheStoreIntegrationTest` | Integration | Tests Redis cache using Testcontainers (`redis:8.4.0`) |
+| **Common** | `RedisCacheStoreNullCachingContractTest` | Integration | Verifies Redis null-caching contract behavior |
+| **Common** | `CacheStoreNullCachingContractTest` | TestFixture | Shared null-caching contract fixture for cache implementations |
 | **Common** | `S3BlobStoreIntegrationTest` | Integration | Tests S3 blob store using Testcontainers (LocalStack) |
 | **Common** | `BlobStoreContractTest` | TestFixture | Abstract contract test extended by S3 and FileSystem implementations |
 | **Common** | `GlobalExceptionHandlerTest` | WebMvc | Tests error response structure (validation, 404s) |
@@ -580,7 +596,9 @@ You can run and debug specific tests directly from VS Code.
 | **Realtime** | `WebSocketJwtAuthenticationTest` | Unit | Tests JWT validation in WebSocket handshake |
 | **Desktop** | `RealtimeEventFlowIntegrationTest` | Integration | **Critical:** Verifies end-to-end in-process gRPC + realtime fan-out flow |
 | **Desktop** | `CaffeineCacheStoreTest` | Unit | Tests Caffeine cache with YAML config binding and all cache operations |
-| **Desktop** | `InMemoryEventBusTest` | Unit | Tests asynchronous event pub/sub behavior |
+| **Desktop** | `CaffeineCacheStoreNullCachingContractTest` | Unit | Verifies Caffeine null-caching contract behavior |
+| **Desktop** | `InMemoryEventBusTest` | Unit | Tests bounded async event pub/sub and caller-runs backpressure behavior |
+| **Desktop** | `InMemoryEventBusPropertiesTest` | Unit | Verifies `catnib.eventbus.inmemory.*` property binding/defaults |
 | **Desktop** | `FileSystemBlobStoreTest` | Unit | Tests local filesystem blob storage extending `BlobStoreContractTest` |
 | **Desktop** | `SqliteJpaAuditTest` | Integration | Verifies JPA auditing fields (`createdAt`, `updatedAt`) with SQLite |
 | **Desktop** | `SqliteMultiTenancyTest` | Integration | Verifies Hibernate `@TenantId` filtering with SQLite |
@@ -727,6 +745,8 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
 3. Search console output for `CONDITIONS EVALUATION REPORT`
 4. Verify `CommonInfrastructureAutoConfiguration` matched (it provides manual `ObjectMapper` for Jackson 2.x)
 5. Verify `JacksonAutoConfiguration` ran AFTER it
+6. For Redis-backed beans (`RedisCacheStore`, `RedisDistributedRateLimiter`), verify
+   `LettuceConnectionFactory` is present; these beans are `@ConditionalOnBean(LettuceConnectionFactory.class)`
 
 ---
 

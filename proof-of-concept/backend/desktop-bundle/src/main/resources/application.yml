@@ -76,6 +76,11 @@ catnib:
   storage:
     fs:
       root: ${user.home}/.catnib-poc/blobs
+  eventbus:
+    inmemory:
+      pool-size: 4
+      queue-capacity: 5000
+      shutdown-timeout: 5s
   desktop:
     # TODO(electron): Enable secret negotiation when Electron wrapper is ready.
     # Electron will write "SECRET:{hex}" to JVM stdin, JVM responds with "READY" on stdout.

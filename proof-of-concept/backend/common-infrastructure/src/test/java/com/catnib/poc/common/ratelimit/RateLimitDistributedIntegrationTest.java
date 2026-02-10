@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -29,6 +30,7 @@ class RateLimitDistributedIntegrationTest {
       new GenericContainer<>(DockerImageName.parse("redis:8.4.0")).withExposedPorts(REDIS_PORT);
 
   private static LettuceConnectionFactory connectionFactory;
+  private static StringRedisTemplate redisTemplate;
   private static RedisClient nativeClient;
 
   private RedisDistributedRateLimiter instanceA;
@@ -40,6 +42,8 @@ class RateLimitDistributedIntegrationTest {
         new LettuceConnectionFactory(
             redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT));
     connectionFactory.afterPropertiesSet();
+    redisTemplate = new StringRedisTemplate(connectionFactory);
+    redisTemplate.afterPropertiesSet();
     nativeClient =
         RedisClient.create(
             RedisURI.create(redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT)));
@@ -59,8 +63,8 @@ class RateLimitDistributedIntegrationTest {
   void setUp() {
     flushDb();
     RateLimitProperties properties = testProperties();
-    instanceA = new RedisDistributedRateLimiter(connectionFactory, properties);
-    instanceB = new RedisDistributedRateLimiter(connectionFactory, properties);
+    instanceA = new RedisDistributedRateLimiter(redisTemplate, properties);
+    instanceB = new RedisDistributedRateLimiter(redisTemplate, properties);
   }
 
   @AfterEach

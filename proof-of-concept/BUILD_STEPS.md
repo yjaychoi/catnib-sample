@@ -79,6 +79,13 @@ cd proof-of-concept/backend
 ./gradlew :realtime-hub:test                 # WebSocket JWT auth, STOMP authorization, AuthzResult handling, cache invalidation
 ./gradlew :desktop-bundle:test               # In-process gRPC, WebSocket flow, ArchUnit, SQLite repos
 
+# Focused cache/eventbus reliability tests
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreNullCachingContractTest"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCacheStoreNullCachingContractTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.event.InMemoryEventBusTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.event.InMemoryEventBusPropertiesTest"
+
 # Build executable JARs
 ./gradlew :editor-service:bootJar
 ./gradlew :tm-service:bootJar
@@ -112,13 +119,18 @@ Desktop gRPC executor tuning lives in:
 - defaults: core 2, max 6, queue 256, keep-alive 30s, core-timeout enabled, `ABORT` on rejection
 - do not duplicate this block in SaaS service module YAML unless a desktop-specific override is intentional
 
+Desktop EventBus tuning lives in:
+- `catnib.eventbus.inmemory.*` in `desktop-bundle/src/main/resources/application.yml`
+- defaults: pool 4, queue 5000, shutdown-timeout 5s
+- saturation uses caller-runs backpressure; watch `catnib.eventbus.inmemory.saturation-events`
+
 | Aspect | Configuration |
 |--------|---------------|
 | **HTTP Port** | 8085 |
 | **Data Directory** | `~/.catnib-poc/` |
 | **Editor Database** | `~/.catnib-poc/editor.db` (SQLite) |
 | **TM Database** | `~/.catnib-poc/tm.db` (SQLite) |
-| **Event Bus** | InMemoryEventBus (async) |
+| **Event Bus** | InMemoryEventBus (bounded async, caller-runs backpressure) |
 | **gRPC Transport** | In-Process (no network ports) |
 | **Flyway Tables** | `flyway_schema_history_editor`, `flyway_schema_history_tm` |
 | **Regex Extension** | sqlean `re` (bundled native library) |
@@ -138,7 +150,7 @@ Desktop gRPC executor tuning lives in:
 11. TM + editor `InProcessGrpcServerRunner` components start authz gRPC servers with unique names
 12. gRPC clients create in-process channels to the TM/editor server names as needed
 13. `CaffeineCacheStore` initializes in-process cache from `spring.cache.caffeine.spec`
-14. `InMemoryEventBus` provides async pub/sub event delivery with protobuf messages
+14. `InMemoryEventBus` provides bounded async pub/sub (caller-runs on saturation) with protobuf messages
 15. `FileSystemBlobStore` initializes at `~/.catnib-poc/blobs/`
 16. `WebSocketConfig` registers STOMP endpoint at `/ws`
 17. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out
@@ -530,6 +542,19 @@ curl http://localhost:8085/v3/api-docs
 - Non-owner read-only users receive `403` (`AUTH_FORBIDDEN`) on update/delete.
 - Non-owner `write` scope alone is denied; owner/role binding (or admin/system bypass) is required.
 
+**Cache/EventBus reliability checks:**
+
+- Null-caching contract: use a loader that returns `null` with `cacheNulls=true`; repeated calls should
+  return empty without invoking loader again (Redis + Caffeine).
+- Redis loader hardening:
+  - set `catnib.cache.redis.loader-timeout` to a low value (for example `PT100MS`) in local test config
+  - trigger a slow loader path and verify failure type is `CacheLoadException`
+  - restore normal timeout (`PT5S`) after verification
+- Desktop EventBus saturation visibility:
+  - open metrics: `curl http://localhost:8085/actuator/metrics/catnib.eventbus.inmemory.saturation-events`
+  - open queue depth: `curl http://localhost:8085/actuator/metrics/catnib.eventbus.inmemory.queue-depth`
+  - under heavy publish load, saturation counter should increase and service should stay responsive
+
 **SaaS Mode - Via Traefik Gateway:**
 
 ```bash
@@ -717,6 +742,29 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 **In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for:
 - `In-process gRPC server started with name: tm-service-<uuid>`
 - `Editor in-process gRPC server started with name: editor-service-<uuid>`
+
+### "CacheLoadException" or Redis loader timeout failures
+
+- Check Redis loader settings in `common-infrastructure`:
+  - `catnib.cache.redis.loader-timeout`
+  - `catnib.cache.redis.loader-max-threads`
+  - `catnib.cache.redis.loader-queue-capacity`
+- Failures from timeout/cancellation/rejection now surface as `CacheLoadException` by design.
+- If timeouts are unexpected, increase `loader-timeout` and verify loader logic is non-blocking.
+- If rejections occur under spikes, increase `loader-queue-capacity` and/or `loader-max-threads`.
+
+### "InMemoryEventBus saturation-events increasing"
+
+- Desktop event bus uses a bounded queue with caller-runs backpressure.
+- Check metrics:
+  - `catnib.eventbus.inmemory.saturation-events`
+  - `catnib.eventbus.inmemory.queue-depth`
+  - `catnib.eventbus.inmemory.queue-remaining-capacity`
+  - `catnib.eventbus.inmemory.active-threads`
+- Tune desktop settings in `desktop-bundle/src/main/resources/application.yml`:
+  - `catnib.eventbus.inmemory.pool-size`
+  - `catnib.eventbus.inmemory.queue-capacity`
+  - `catnib.eventbus.inmemory.shutdown-timeout`
 
 ### "Traefik not routing requests"
 

@@ -1,9 +1,10 @@
 # Implementation Plan: Cache Reliability + InMemory EventBus Backpressure Hardening
 
 **Date:** 2026-02-09
-**Type:** Implementation Plan
-**Status:** Ready for Approval
+**Type:** Implementation Plan (Hybrid: Plan + Execution Report)
+**Status:** Implemented (code/tests complete; docs synchronized except `ISSUES.md` closure)
 **Last Validated:** 2026-02-10
+**Last Implemented:** 2026-02-10
 **Dependency Gate:** Hard (predecessor lease-store hardening from `docs/journal/2026-02-09_realtime-control-plane-hardening-plan.md` must be green before implementation starts)
 **Execution Order Position:** 3 of 3
 **Scope:** Fix cache null-caching correctness, Redis loader-stall resilience, cache loader error-typing consistency, remaining Redis adapter connection-boundary consistency (`RedisCacheStore` + `RedisDistributedRateLimiter`) with lease-store compatibility verification, and desktop EventBus backpressure safety without changing external API contracts.
@@ -11,7 +12,32 @@
 
 ## Executive Summary
 
-This plan addresses nine reliability failure modes that can cause runtime failures, unbounded resource growth, or Spring wiring drift: Redis cache loader calls can block indefinitely (A9), desktop in-memory event dispatch has no queue backpressure (A12), the advertised `cacheNulls` cache contract fails at runtime in both Redis and Caffeine implementations (A20), Redis loader failures currently use a generic `RuntimeException` wrapper instead of cache-specific exception semantics (F1), Redis command/bootstrap failures currently leak provider-specific exceptions while bypassing the existing cache connection exception taxonomy (F2), `RedisCacheStore` lacks a Redis-bean activation guard despite optional-infrastructure documentation (F3), unmanaged native-client ownership patterns remain in Redis adapters (F4), constructor-time Redis connection acquisition in cache/rate-limiter adapters couples startup to backend availability and weakens optional-fallback wiring (F5), and dormant loader APIs remain a correctness-sensitive public surface even though current runtime call-sites do not exercise them. `RedisConnectionLeaseStore` refactoring remains predecessor-owned and is treated as a compatibility gate for `F4` closure, not duplicate implementation work in this plan. Re-validation on 2026-02-10 confirms predecessor lease-store changes were still not landed at validation time. Because these plans execute sequentially, predecessor completion is now a hard start gate for this plan; no implementation phase begins until that gate is green. The solution introduces a shared null-sentinel contract, bounded/timeout-aware async execution for Redis cache loads, cache-exception-aligned failure mapping (including connection failures), Spring-aligned Redis connection handling for the cache + rate-limiter adapters in this plan (including no constructor-time connect), and bounded EventBus dispatch with explicit backpressure and diagnostics. The rollout is low-risk (no schema changes, internal behavior hardening) and includes targeted unit/integration coverage plus documentation updates.
+This plan addresses nine reliability failure modes that can cause runtime failures, unbounded resource growth, or Spring wiring drift: Redis cache loader calls can block indefinitely (A9), desktop in-memory event dispatch has no queue backpressure (A12), the advertised `cacheNulls` cache contract fails at runtime in both Redis and Caffeine implementations (A20), Redis loader failures currently use a generic `RuntimeException` wrapper instead of cache-specific exception semantics (F1), Redis command/bootstrap failures currently leak provider-specific exceptions while bypassing the existing cache connection exception taxonomy (F2), `RedisCacheStore` lacks a Redis-bean activation guard despite optional-infrastructure documentation (F3), unmanaged native-client ownership patterns remain in Redis adapters (F4), constructor-time Redis connection acquisition in cache/rate-limiter adapters couples startup to backend availability and weakens optional-fallback wiring (F5), and dormant loader APIs remain a correctness-sensitive public surface even though current runtime call-sites do not exercise them. `RedisConnectionLeaseStore` refactoring remains predecessor-owned and is treated as a compatibility gate for `F4` closure, not duplicate implementation work in this plan. Re-validation on 2026-02-10 confirms predecessor lease-store hardening is now landed and the dependency gate is green. Because these plans execute sequentially, predecessor completion remains a hard gate by policy, but this plan is no longer blocked by that gate. The solution introduces a shared null-sentinel contract, bounded/timeout-aware async execution for Redis cache loads, cache-exception-aligned failure mapping (including connection failures), Spring-aligned Redis connection handling for the cache + rate-limiter adapters in this plan (including no constructor-time connect), and bounded EventBus dispatch with explicit backpressure and diagnostics. The rollout is low-risk (no schema changes, internal behavior hardening) and includes targeted unit/integration coverage plus documentation updates.
+
+## Execution Outcome (2026-02-10)
+
+- Phase 1/2/3 implementation is complete in code and tests.
+- `./gradlew test` completed successfully on 2026-02-10 (`BUILD SUCCESSFUL`, backend root).
+- All new cache null-caching contract tests and eventbus backpressure tests are in place and passing.
+- Documentation updates are complete for `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, and
+  `VSCODE_DEBUGGING.md`.
+- `ISSUES.md` closure for A9/A12/A20 remains tracked separately.
+
+## As-Built Divergences From Original Plan
+
+1. Redis `WAIT` execution is implemented through Spring connection native-object invocation
+   (`invokeWaitForReplication(...)` reflection path), not via a Redis Lua/script call.
+   This was required for compatibility with Spring Data Redis connection wrappers.
+2. Loader timeout implementation uses `timeoutFuture(...)` + `applyToEither(...)` with explicit
+   cancellation/cleanup, not `orTimeout(...)`.
+3. In-flight cleanup uses asynchronous completion plus defensive `inFlight.remove(...)` in
+   `get(...)` exception paths to avoid `ConcurrentHashMap.computeIfAbsent(...)` recursive-update
+   races discovered during test execution.
+4. The hanging-loader retry regression test uses `loaderMaxThreads=2` (not `1`) to keep retry
+   assertions deterministic while still validating timeout + cleanup semantics.
+5. `RedisCacheStore` wiring tests use an explicit test `@Bean` factory method with
+   `@ConditionalOnBean(LettuceConnectionFactory.class)` (instead of direct component import) to
+   align with constructor injection and Spring test context behavior.
 
 ## Context and Problem Statement
 
@@ -98,16 +124,18 @@ These are reliability and correctness defects in shared infrastructure paths and
 
 ## Dependency Gate Status (2026-02-10)
 
-- Re-validation confirms predecessor hardening is not yet landed in current code:
+- Re-validation confirms predecessor hardening is now landed in current code:
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
-    still uses native-client ownership (`getNativeClient()` + direct `connect()`).
-  - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
-    still contains the acquire false-positive branch (`existing.map(...).orElseGet(AcquireResult::acquired)`).
-- Execution outcome at validation time: predecessor dependency was red for `F4` closure.
+    uses `StringRedisTemplate` execution boundaries (no native-client ownership).
+  - The acquire path no longer contains `orElseGet(AcquireResult::acquired)`; unknown metadata now
+    maps to `AcquireResult.alreadyExistsUnknown()`.
+- Command-level predecessor checks now return no matches for
+  `getNativeClient(`, `).connect(`, or `orElseGet(AcquireResult::acquired)` in lease store.
+- Execution outcome at validation time: predecessor dependency is green.
 - Implementation guidance for sequential execution: re-run dependency checks at plan start; if any
-  gate match remains, stop and complete the predecessor plan first.
+  predecessor gate match reappears, stop and complete predecessor hardening before continuing.
 
-## Validated Current State
+## Validated Baseline State (Pre-Implementation Snapshot)
 
 ### A20 Evidence: Null-caching contract is broken
 
@@ -183,9 +211,9 @@ These are reliability and correctness defects in shared infrastructure paths and
 - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java`
   - Uses raw `getNativeClient()` cast + direct `connect()` ownership, mirroring cache store pattern.
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
-  - Baseline also uses raw `getNativeClient()` cast + direct `connect()` ownership, but this
-    refactor is owned by the predecessor realtime plan; this plan keeps lease-store as a
-    compatibility verification gate.
+  - Predecessor hardening is now landed (`StringRedisTemplate` + `alreadyExistsUnknown` acquire
+    fallback), so current convention drift is between hardened lease-store and still-unhardened
+    cache/rate-limiter adapters in this plan scope.
 
 ### Validation Finding F5: Constructor-time Redis connects bypass optional fallback semantics
 
@@ -213,6 +241,31 @@ These are reliability and correctness defects in shared infrastructure paths and
   - Current tests validate async behavior and handler isolation, not queue saturation/backpressure.
   - Tests currently instantiate `InMemoryEventBus` per method without explicit shutdown, so daemon
     executors can outlive individual tests and interfere with deterministic saturation assertions.
+
+## Implemented Current State (2026-02-10)
+
+1. **A20 fixed:** Null-caching now uses shared sentinel/codec behavior in both Redis and Caffeine.
+   - Redis uses reserved envelope marker `__catnib_cache_null__`.
+   - Caffeine uses internal `CacheNullSentinel.INSTANCE`.
+   - Optional APIs return empty for cached-null; `getAllPresent(...)` omits cached-null entries.
+   - Loader paths (`get/getAll`) treat cached-null as hit and skip recompute.
+2. **A9 fixed:** Redis loader path is bounded and timeout-safe.
+   - Lazy bounded executor (`loaderMaxThreads`, `loaderQueueCapacity`) and `loaderTimeout`.
+   - Timeout/cancellation/rejection are surfaced via `CacheLoadException`.
+   - In-flight dedupe entries are cleaned up across success/failure/timeout paths.
+3. **F1/F2/F3/F5 fixed in plan scope:**
+   - Generic loader-runtime wrapping removed in favor of cache exception mapping.
+   - Redis operations are wrapped via `RedisCommandSupport` and map to
+     `CacheConnectionException`.
+   - `RedisCacheStore` now has `@ConditionalOnBean(LettuceConnectionFactory.class)`.
+   - Constructor-time Redis socket connects were removed from `RedisCacheStore` and
+     `RedisDistributedRateLimiter`.
+4. **F4 fixed in this plan scope + predecessor compatibility validated:**
+   - `RedisDistributedRateLimiter` now uses `StringRedisTemplate` (no manual native client
+     ownership).
+   - `RedisConnectionLeaseStore` predecessor hardening remains present and unchanged (verification-only here).
+5. **A12 fixed:** Desktop `InMemoryEventBus` now uses bounded `ThreadPoolExecutor` with caller-runs
+   backpressure and metrics (`catnib.eventbus.inmemory.*`).
 
 ## Target State
 
@@ -501,16 +554,16 @@ adapter-specific failure semantics.
 
 ### Production Code
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
   - Clarify null-caching semantics in method Javadocs.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
   - Clarify `cacheNulls` semantics and Optional limitations.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheProperties.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheProperties.java`
   - Add loader timeout/executor properties with safe defaults (timeout default `PT5S`).
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCommandSupport.java` (new)
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCommandSupport.java` (new)
   - Shared Redis helper utilities for cache + rate-limiter adapters.
   - Keep helper location in cache package (`com.catnib.poc.common.cache.redis`) per decision.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
   - Implement sentinel-aware null caching.
   - Make `put(...)` / `putAll(...)` honor `cacheNulls` consistently.
   - Implement bounded loader executor + timeout + cleanup.
@@ -524,37 +577,37 @@ adapter-specific failure semantics.
     boundaries.
   - Initialize loader executor lazily to avoid idle thread footprint.
   - Add diagnostics for timeout/saturation.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/exception/CacheLoadException.java` (new)
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/exception/CacheLoadException.java` (new)
   - Dedicated cache exception type for loader timeout/cancellation/executor failures (if
     introduced instead of reusing `CacheException`).
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullSentinel.java` (new)
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullSentinel.java` (new)
   - Internal sentinel type (single source of truth).
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullCodec.java` (new)
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullCodec.java` (new)
   - Shared encode/decode helpers to keep Redis/Caffeine behavior aligned.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java`
   - Align Redis connection acquisition/ownership pattern with hardened cache conventions.
   - Remove constructor-time Redis `connect()` I/O while preserving fail-open decision semantics.
   - Preserve fail-open decision semantics on backend failures.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
   - Implement sentinel-aware null caching (no raw null writes).
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
   - Replace unbounded queue executor with bounded backpressure executor.
   - Wire `InMemoryEventBusProperties` through constructor/config binding and explicit
     `@EnableConfigurationProperties` registration.
   - Expose queue/backpressure diagnostics.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBusProperties.java` (new)
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBusProperties.java` (new)
   - Configurable queue/pool/shutdown parameters.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
   - Add `catnib.eventbus.inmemory.*` defaults (`queue-capacity: 5000`).
-- [ ] `proof-of-concept/backend/{editor-service,tm-service,realtime-hub}/src/main/resources/application.yml`
-  - Rely on `RedisCacheProperties` loader defaults for timeout (`PT5S`) unless environment-specific overrides are required; document any override explicitly.
-- [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java` (verification-only)
+- [x] `proof-of-concept/backend/{editor-service,tm-service,realtime-hub}/src/main/resources/application.yml`
+  - Verified no additional service-level overrides were required; `RedisCacheProperties` loader defaults are used.
+- [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java` (verification-only)
   - Confirm predecessor realtime-plan hardening removed raw native-client ownership pattern.
   - Do not alter lease acquire/refresh/release semantics in this plan.
 
 ### Automated Tests
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
   - Add hanging-loader timeout and in-flight cleanup tests.
   - Add null-caching tests for single and bulk paths.
   - Add bulk-read semantics tests confirming cached-null entries are omitted from external
@@ -568,35 +621,35 @@ adapter-specific failure semantics.
   - Add wiring tests proving cache bean conditional activation requires
     `LettuceConnectionFactory`.
   - Add lifecycle tests verifying bean construction has no constructor-time Redis connect I/O.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiterTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiterTest.java`
   - Add regression coverage for connection-boundary refactor (behavioral parity + lifecycle).
   - Add lifecycle test verifying constructor does not require immediate Redis socket acquisition.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`
   - Add null-caching tests and sentinel decode behavior.
   - Add `cacheNulls=false` and `cacheNulls=true` coverage for direct `put(...)` / `putAll(...)`.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/event/InMemoryEventBusTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/event/InMemoryEventBusTest.java`
   - Add bounded queue/backpressure behavior tests.
   - Add deterministic teardown so per-test executors do not leak across test methods.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/event/InMemoryEventBusPropertiesTest.java` (new)
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/event/InMemoryEventBusPropertiesTest.java` (new)
   - Verify property binding/defaults for queue size, pool size, and shutdown timeout.
-- [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStoreTest.java`
+- [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStoreTest.java`
   - Run as compatibility gate for predecessor hardening; extend only if predecessor left a coverage gap.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheStoreNullCachingContractTest.java` (new)
+- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheStoreNullCachingContractTest.java` (new)
   - Cross-implementation contract tests.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreNullCachingContractTest.java` (new)
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreNullCachingContractTest.java` (new)
   - Bind Redis impl to contract.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreNullCachingContractTest.java` (new)
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreNullCachingContractTest.java` (new)
   - Bind Caffeine impl to contract.
 
 ### Documentation
 
-- [ ] `AGENTS.md`
+- [x] `AGENTS.md`
   - Update cache null-caching and desktop EventBus concurrency/backpressure conventions.
-- [ ] `proof-of-concept/README.md`
+- [x] `proof-of-concept/README.md`
   - Update cache/EventBus sections with new bounded/backpressure and null-caching semantics.
-- [ ] `proof-of-concept/BUILD_STEPS.md`
+- [x] `proof-of-concept/BUILD_STEPS.md`
   - Add tuning + verification notes for new properties and metrics.
-- [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
+- [x] `proof-of-concept/VSCODE_DEBUGGING.md`
   - Add debugging steps for loader timeouts and EventBus saturation metrics.
 - [ ] `proof-of-concept/ISSUES.md`
   - Mark A9/A12/A20 resolved with implementation date and verification references (post-implementation).
@@ -712,6 +765,23 @@ Pass criteria:
 - Predecessor dependency gate is green before implementation starts and remains green at final
   verification.
 
+### Executed Verification Results (2026-02-10)
+
+- `rg -n "getNativeClient\\(|\\)\\.connect\\(" ...RedisCacheStore.java ...RedisDistributedRateLimiter.java`
+  - result: no matches.
+- `rg -n "@ConditionalOnBean\\(LettuceConnectionFactory.class\\)" ...RedisCacheStore.java`
+  - result: one match present.
+- Focused suites executed and green:
+  - `:common-infrastructure:test` with
+    `RedisCacheStoreIntegrationTest*`, `RedisCacheStoreNullCachingContractTest`,
+    `RedisReplicationIntegrationTest`, `RedisDistributedRateLimiterTest`,
+    `RateLimitDistributedIntegrationTest`.
+  - `:desktop-bundle:test` with
+    `CaffeineCacheStoreTest`, `CaffeineCacheStoreNullCachingContractTest`,
+    `InMemoryEventBusTest`, `InMemoryEventBusPropertiesTest`.
+- Final gate executed and green:
+  - `./gradlew test` from `proof-of-concept/backend` (`BUILD SUCCESSFUL in 9m 56s`).
+
 ## Rollout Plan
 
 1. Implement and merge behind safe defaults (no required env change).
@@ -822,6 +892,18 @@ Residual risk:
 9. Verification complete:
    - Targeted and regression test commands all pass.
 
+### Acceptance Criteria Status (2026-02-10)
+
+- 1: met
+- 2: met
+- 3: met
+- 4: met
+- 5: met
+- 6: met
+- 7: met
+- 8: met
+- 9: met
+
 ## Open Questions and Decisions
 
 ### Open Questions
@@ -852,38 +934,20 @@ Residual risk:
 13. Use metric prefixes `catnib.cache.*` and `catnib.eventbus.*`.
 14. Place shared Redis helper utilities in cache package (`com.catnib.poc.common.cache.redis`).
 
-## Addendum (2026-02-10 Validation Refresh)
-
-- Added validation finding `F5` for constructor-time Redis connection acquisition in
-  `RedisCacheStore` and `RedisDistributedRateLimiter`.
-- Reaffirmed hard dependency-gate semantics for sequential execution:
-  no implementation phases start while predecessor lease-store hardening remains pending.
-- Tightened implementation/test acceptance gates to explicitly assert no constructor-time Redis
-  `connect()` usage in in-scope adapters.
-- Tightened regex-based gate commands to match real constructor connect patterns
-  (`...nativeClient).connect()`) and avoid false-green verification.
-- Deep-dive revalidation against current code confirms all gate findings remain open in-place:
-  - `RedisCacheStore` and `RedisDistributedRateLimiter` still use
-    `getNativeClient()` + direct `.connect()` constructor ownership.
-  - `RedisCacheStore` still has no `@ConditionalOnBean(LettuceConnectionFactory.class)` guard.
-  - `RedisConnectionLeaseStore` predecessor gate remains red (`orElseGet(AcquireResult::acquired)` still present).
-- Added explicit test-hygiene requirement for `InMemoryEventBusTest` teardown to avoid executor
-  leakage during saturation/backpressure verification.
-- Closed previously-open implementation defaults/questions:
-  - loader timeout default `PT5S`,
-  - desktop EventBus queue capacity default `5000`,
-  - metric prefixes `catnib.cache.*` / `catnib.eventbus.*`,
-  - shared Redis helper location in cache package.
-
 ## Documentation Updates
 
-Planned doc changes as part of implementation completion:
+Completed documentation sync as part of implementation completion:
 
-- `AGENTS.md`: update standards for cache null-caching semantics and EventBus backpressure behavior.
-- `proof-of-concept/README.md`: update cache/EventBus implementation notes and operational behavior.
-- `proof-of-concept/BUILD_STEPS.md`: add property tuning and verification commands.
-- `proof-of-concept/VSCODE_DEBUGGING.md`: add diagnostics flow for loader timeout and EventBus saturation.
-- `proof-of-concept/ISSUES.md`: close A9/A12/A20 with concrete verification notes.
+- `AGENTS.md`: standards updated for cache null-caching semantics, Redis loader hardening, and
+  desktop EventBus backpressure behavior, including contract-test and fail-open/fail-closed
+  guardrails.
+- `proof-of-concept/README.md`: cache/EventBus implementation notes, structure map entries, and
+  operational behavior updated to match final API signatures and runtime metrics.
+- `proof-of-concept/BUILD_STEPS.md`: property tuning, focused reliability test commands, and
+  verification/troubleshooting commands added.
+- `proof-of-concept/VSCODE_DEBUGGING.md`: diagnostics flow for loader timeout and EventBus
+  saturation added, including Redis rate-limiter debugging and conditional-bean diagnostics.
+- `proof-of-concept/ISSUES.md`: A9/A12/A20 closure still pending.
 
 ## References
 

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -30,6 +31,7 @@ class RedisDistributedRateLimiterTest {
       new GenericContainer<>(DockerImageName.parse("redis:8.4.0")).withExposedPorts(REDIS_PORT);
 
   private static LettuceConnectionFactory connectionFactory;
+  private static StringRedisTemplate redisTemplate;
   private static RedisClient nativeClient;
 
   private RedisDistributedRateLimiter limiter;
@@ -40,6 +42,8 @@ class RedisDistributedRateLimiterTest {
         new LettuceConnectionFactory(
             redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT));
     connectionFactory.afterPropertiesSet();
+    redisTemplate = new StringRedisTemplate(connectionFactory);
+    redisTemplate.afterPropertiesSet();
     nativeClient =
         RedisClient.create(
             RedisURI.create(redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT)));
@@ -58,7 +62,7 @@ class RedisDistributedRateLimiterTest {
   @BeforeEach
   void setUp() {
     flushDb();
-    limiter = new RedisDistributedRateLimiter(connectionFactory, testProperties());
+    limiter = new RedisDistributedRateLimiter(redisTemplate, testProperties());
   }
 
   @AfterEach
@@ -119,6 +123,40 @@ class RedisDistributedRateLimiterTest {
     assertThat(denied.allowed()).isFalse();
     assertThat(denied.retryAfter()).isNotNull();
     assertThat(otherIpAllowed.allowed()).isTrue();
+  }
+
+  @Test
+  void constructorDoesNotRequireImmediateRedisSocketConnect() {
+    LettuceConnectionFactory unreachableFactory = new LettuceConnectionFactory("127.0.0.1", 6399);
+    unreachableFactory.afterPropertiesSet();
+    try {
+      StringRedisTemplate unreachableTemplate = new StringRedisTemplate(unreachableFactory);
+      unreachableTemplate.afterPropertiesSet();
+      RedisDistributedRateLimiter unreachableLimiter =
+          new RedisDistributedRateLimiter(unreachableTemplate, testProperties());
+      assertThat(unreachableLimiter).isNotNull();
+    } finally {
+      unreachableFactory.destroy();
+    }
+  }
+
+  @Test
+  void backendFailureRemainsFailOpenAfterConnectionBoundaryRefactor() {
+    LettuceConnectionFactory unreachableFactory = new LettuceConnectionFactory("127.0.0.1", 6399);
+    unreachableFactory.afterPropertiesSet();
+    try {
+      StringRedisTemplate unreachableTemplate = new StringRedisTemplate(unreachableFactory);
+      unreachableTemplate.afterPropertiesSet();
+      RedisDistributedRateLimiter unreachableLimiter =
+          new RedisDistributedRateLimiter(unreachableTemplate, testProperties());
+      RateLimitDecision decision =
+          unreachableLimiter.tryConsume(
+              RateLimitKey.forUser(RateLimitScopes.API, "tenant", "user", "GET"), 1);
+      assertThat(decision.allowed()).isTrue();
+      assertThat(decision.reason()).isEqualTo("BACKEND_FAILURE_FAIL_OPEN");
+    } finally {
+      unreachableFactory.destroy();
+    }
   }
 
   private void flushDb() {

@@ -1,22 +1,21 @@
 package com.catnib.poc.common.ratelimit;
 
 import com.catnib.poc.common.SaasCondition;
+import com.catnib.poc.common.cache.redis.RedisCommandSupport;
 import com.google.common.base.Splitter;
-import io.lettuce.core.RedisClient;
-import io.lettuce.core.ScriptOutputType;
-import io.lettuce.core.api.StatefulRedisConnection;
-import io.lettuce.core.api.sync.RedisCommands;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 /** Redis-backed distributed token-bucket limiter. */
@@ -29,12 +28,13 @@ import org.springframework.stereotype.Component;
     matchIfMissing = true)
 @EnableConfigurationProperties(RateLimitProperties.class)
 @Primary
-public class RedisDistributedRateLimiter implements DistributedRateLimiter, DisposableBean {
+public class RedisDistributedRateLimiter implements DistributedRateLimiter {
 
   private static final Logger log = LoggerFactory.getLogger(RedisDistributedRateLimiter.class);
 
-  private static final String TOKEN_BUCKET_SCRIPT =
-      """
+  private static final RedisScript<String> TOKEN_BUCKET_SCRIPT =
+      RedisScript.of(
+          """
       local key = KEYS[1]
       local now_ms = tonumber(ARGV[1])
       local refill_per_sec = tonumber(ARGV[2])
@@ -68,20 +68,16 @@ public class RedisDistributedRateLimiter implements DistributedRateLimiter, Disp
       redis.call('PEXPIRE', key, ttl_ms)
 
       return tostring(allowed) .. ':' .. tostring(math.floor(tokens)) .. ':' .. tostring(retry_after_ms)
-      """;
+      """,
+          String.class);
 
-  private final StatefulRedisConnection<String, String> connection;
+  private final StringRedisTemplate redisTemplate;
   private final RateLimitProperties properties;
 
   public RedisDistributedRateLimiter(
-      LettuceConnectionFactory connectionFactory, RateLimitProperties properties) {
+      StringRedisTemplate redisTemplate, RateLimitProperties properties) {
+    this.redisTemplate = redisTemplate;
     this.properties = properties;
-
-    Object nativeClient = connectionFactory.getNativeClient();
-    if (nativeClient == null) {
-      throw new IllegalStateException("LettuceConnectionFactory returned null native client");
-    }
-    this.connection = ((RedisClient) nativeClient).connect();
   }
 
   @Override
@@ -97,20 +93,21 @@ public class RedisDistributedRateLimiter implements DistributedRateLimiter, Disp
 
     try {
       long nowMillis = Instant.now().toEpochMilli();
-      Object raw =
-          sync()
-              .eval(
-                  TOKEN_BUCKET_SCRIPT,
-                  ScriptOutputType.VALUE,
-                  new String[] {key.storageKey()},
-                  Long.toString(nowMillis),
-                  Integer.toString(bucket.getRefillPerSecond()),
-                  Integer.toString(bucket.getBurst()),
-                  Integer.toString(cost),
-                  Long.toString(bucket.ttl().toMillis()));
+      String response =
+          RedisCommandSupport.execute(
+              "rate-limit script eval",
+              () ->
+                  redisTemplate.execute(
+                      TOKEN_BUCKET_SCRIPT,
+                      List.of(key.storageKey()),
+                      Long.toString(nowMillis),
+                      Integer.toString(bucket.getRefillPerSecond()),
+                      Integer.toString(bucket.getBurst()),
+                      Integer.toString(cost),
+                      Long.toString(bucket.ttl().toMillis())));
 
-      if (!(raw instanceof String response)) {
-        log.warn("Unexpected rate-limit script response type: {}", raw);
+      if (response == null) {
+        log.warn("Unexpected rate-limit script response type: null");
         return RateLimitDecision.allow(Long.MAX_VALUE, "BACKEND_UNEXPECTED_RESPONSE");
       }
 
@@ -139,14 +136,6 @@ public class RedisDistributedRateLimiter implements DistributedRateLimiter, Disp
     }
   }
 
-  private RedisCommands<String, String> sync() {
-    return connection.sync();
-  }
-
-  @Override
-  public void destroy() {
-    if (connection.isOpen()) {
-      connection.close();
-    }
-  }
+  // No manual Redis connection ownership in this adapter.
+  void destroy() {}
 }
