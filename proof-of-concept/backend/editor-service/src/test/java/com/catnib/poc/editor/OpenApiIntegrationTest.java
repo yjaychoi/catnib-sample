@@ -86,4 +86,34 @@ class OpenApiIntegrationTest {
   void swaggerUiShouldBeAccessible() {
     webTestClient.get().uri("/swagger-ui.html").exchange().expectStatus().is3xxRedirection();
   }
+
+  @Test
+  void swaggerInitializerShouldHonorForwardedPrefix() {
+    webTestClient
+        .get()
+        .uri("/swagger-ui/swagger-initializer.js")
+        .header("X-Forwarded-Prefix", "/editor")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(String.class)
+        .value(
+            body ->
+                assertThat(body)
+                    .contains("\"configUrl\" : \"/editor/v3/api-docs/swagger-config\""));
+  }
+
+  @Test
+  void openApiServersShouldRemainUnprefixedWithForwardedPrefix() {
+    webTestClient
+        .get()
+        .uri("/v3/api-docs")
+        .header("X-Forwarded-Prefix", "/editor")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.servers[0].url")
+        .isEqualTo("/");
+  }
 }

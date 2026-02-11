@@ -11,7 +11,9 @@ import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.servers.Server;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
@@ -86,6 +88,9 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
 
   @Override
   public void customise(OpenAPI openApi) {
+    // Keep OpenAPI server base URL stable for local Traefik routing where APIs are unprefixed.
+    openApi.setServers(List.of(new Server().url("/")));
+
     // Add reusable response components
     if (openApi.getComponents() == null) {
       openApi.components(new io.swagger.v3.oas.models.Components());
