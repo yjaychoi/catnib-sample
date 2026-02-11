@@ -384,7 +384,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
             "EXISTS (SELECT 1 FROM translation_unit_variants v "
                 + "WHERE v.tu_id = "
                 + alias
-                + ".id AND v.target_lang = ? "
+                + ".id AND LOWER(v.target_lang) = LOWER(?) "
                 + "AND "
                 + dbCondition
                 + ")");

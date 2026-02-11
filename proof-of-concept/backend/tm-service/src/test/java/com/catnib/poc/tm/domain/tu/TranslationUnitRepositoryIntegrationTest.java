@@ -167,6 +167,55 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
     assertThat(page.items().get(0).sourceSeg()).isEqualTo("Hello world");
   }
 
+  @Test
+  @DisplayName("should match canonical target token against legacy mixed-case stored target_lang")
+  void shouldSearchLegacyMixedCaseTargetLanguageWithCanonicalQueryToken() {
+    txTemplate.executeWithoutResult(
+        status -> {
+          repository.save(
+              new TranslationUnit(
+                  testTm,
+                  "en",
+                  "Legacy mixed target",
+                  Set.of(new TranslationUnitVariant("ES", "Legado"))));
+          repository.flush();
+
+          ListTranslationUnitsQuery query =
+              new ListTranslationUnitsQuery(
+                  0, 20, null, null, "legado", SearchMode.SUBSTRING_IC, List.of("es"));
+
+          PageOf<TranslationUnitSummary> page = repository.listByTm(testTm.getId(), query);
+
+          assertThat(page.items())
+              .extracting(TranslationUnitSummary::sourceSeg)
+              .contains("Legacy mixed target");
+        });
+  }
+
+  @Test
+  @DisplayName("should return match indices for legacy mixed-case target_lang with canonical token")
+  void shouldMatchIndicesForLegacyMixedCaseTargetLanguageWithCanonicalQueryToken() {
+    txTemplate.executeWithoutResult(
+        status -> {
+          repository.save(
+              new TranslationUnit(
+                  testTm,
+                  "en",
+                  "Legacy mixed target index",
+                  Set.of(new TranslationUnitVariant("ES", "Legado índice"))));
+          repository.flush();
+
+          SearchMatchIndicesQuery query =
+              new SearchMatchIndicesQuery(
+                  "legado", SearchMode.SUBSTRING_IC, List.of("es"), null, null, null, null, null);
+
+          com.catnib.poc.common.pagination.MatchedIndices indices =
+              repository.matchIndicesByTm(testTm.getId(), query);
+
+          assertThat(indices.indices()).isNotEmpty();
+        });
+  }
+
   // --- Comprehensive Search Mode Tests ---
 
   static Stream<Arguments> searchModeSourceSegTests() {

@@ -38,22 +38,20 @@ public class ListProjects {
     // Build sort with id tiebreaker for stable ordering
     Sort sort = buildSort(query.effectiveSort(), query.effectiveDir());
 
-    // Calculate page number from offset
+    // Derive an over-fetch window that can be sliced to the exact requested offset.
     int offset = query.effectiveOffset();
     int limit = query.effectiveLimit();
     int pageNumber = offset / limit;
+    int remainder = offset % limit;
 
-    Pageable pageable = PageRequest.of(pageNumber, limit, sort);
+    Pageable pageable = PageRequest.of(pageNumber, limit + remainder, sort);
 
     // Execute query
     Page<Project> page = repository.findAll(spec, pageable);
+    var items =
+        page.getContent().stream().skip(remainder).limit(limit).map(ProjectSummary::from).toList();
 
-    // Map to DTOs
-    return PageOf.from(
-        offset,
-        limit,
-        page.getTotalElements(),
-        page.getContent().stream().map(ProjectSummary::from).toList());
+    return PageOf.from(offset, limit, page.getTotalElements(), items);
   }
 
   private Sort buildSort(

@@ -831,13 +831,43 @@ This codebase uses offset-based pagination with `PageOf<T>` response type for po
 ```java
 public record PageOf<T>(int offset, int limit, long total, List<T> items) {}
 
-// Implementation pattern
-Pageable pageable = PageRequest.of(offset / limit, limit, Sort.by(dir.toSpring(), sort.fieldName(), "id"));
+// Implementation pattern (supports aligned + non-aligned offsets)
+int pageNumber = offset / limit;
+int remainder = offset % limit;
+Pageable pageable = PageRequest.of(
+    pageNumber,
+    limit + remainder,
+    Sort.by(dir.toSpring(), sort.fieldName()).and(Sort.by(dir.toSpring(), "id")));
 Page<Entity> page = repository.findAll(spec, pageable);
-return PageOf.from(offset, limit, page.getTotalElements(), page.map(EntitySummary::from).toList());
+List<EntitySummary> items = page.getContent().stream()
+    .skip(remainder)
+    .limit(limit)
+    .map(EntitySummary::from)
+    .toList();
+return PageOf.from(offset, limit, page.getTotalElements(), items);
 ```
 
 **Examples:** `ListProjects`, `ListTranslationMemories`, `ListTranslationUnits`
+
+> [!CAUTION]
+> Do **not** use `PageRequest.of(offset / limit, limit, ...)` without remainder slicing.
+> That pattern returns wrong rows for non-aligned offsets (for example `offset=75&limit=50`).
+
+### TranslationUnit Search Target Validation Contract
+
+`searchTargets` and `filterSearchTargets` in TU query DTOs follow strict API-entry validation:
+
+- max size: `16` (`@MaxCollectionSize(16)`)
+- each token: `SOURCE_SEG` (case-insensitive) or valid BCP 47 tag (`@SearchTargetToken`)
+- effective targets: normalized + de-duplicated before query building
+  - `SOURCE_SEG` canonical token stays `SOURCE_SEG`
+  - language tokens are canonicalized via `LanguageTagCanonicalizer`
+
+Repository compatibility rule for legacy rows:
+
+- target-language predicates in query builders must stay case-insensitive
+  (`LOWER(v.target_lang) = LOWER(?)`) so canonical query tokens still match legacy mixed-case
+  stored `target_lang` values until backfill.
 
 ---
 

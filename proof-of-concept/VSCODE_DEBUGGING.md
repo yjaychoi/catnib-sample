@@ -581,7 +581,7 @@ You can run and debug specific tests directly from VS Code.
 | **Editor** | `GrpcPropertiesTest` | Unit | Verifies gRPC client/server properties binding and defaults |
 | **Editor** | `TmGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for TM service connectivity |
 | **Editor** | `JwtMissingClaimsHttpTest` | Integration | Verifies fail-closed JWT claim validation behavior |
-| **Editor** | `OpenApiIntegrationTest` | Integration | Verifies OpenAPI spec generation |
+| **Editor** | `OpenApiIntegrationTest` | Integration | Verifies OpenAPI spec generation in no-DB context (`catnib.grpc.server-port=0` bind guard) |
 | **Editor** | `PostgresFlywayIntegrationTest` | Integration | Verifies strict separation of Flyway and JPA |
 | **Editor** | `PostgresJpaAuditTest` | Integration | Verifies JPA auditing fields with PostgreSQL (Testcontainers) |
 | **Editor** | `PostgresMultiTenancyTest` | Integration | Verifies Hibernate `@TenantId` filtering with PostgreSQL |

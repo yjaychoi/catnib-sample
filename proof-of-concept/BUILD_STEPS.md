@@ -516,9 +516,17 @@ curl http://localhost:8085/actuator/health
 curl http://localhost:8085/api/projects
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"Sample Project A","createdAt":"..."}]}
 
+# Non-aligned offset window (exact semantics)
+curl "http://localhost:8085/api/projects?offset=1&limit=2&sort=NAME&dir=ASC"
+# → {"offset":1,"limit":2,"total":...,"items":[...]}  # items begin at index 1
+
 # Translation memories
 curl http://localhost:8085/api/translation-memories
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"En->Es/Fr","sourceLang":"en","targetLangs":["es","fr"],...}]}
+
+# Translation memories non-aligned offset window
+curl "http://localhost:8085/api/translation-memories?offset=1&limit=2&sort=NAME&dir=ASC"
+# → {"offset":1,"limit":2,"total":...,"items":[...]}
 
 # Translation units (replace {tmId} with actual TM ID)
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units"
@@ -531,6 +539,20 @@ curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?se
 # Search-matches (get indices for jump-to-match)
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=world"
 # → {"indices":[2,7,15],"total":100}
+
+# Invalid search target token (deterministic validation error)
+curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=hello&searchTargets=bad-target!"
+# → 400 {"code":"VALIDATION_ERROR","fieldErrors":{"searchTargets[0]":"..."}}
+
+# Oversized searchTargets (>16) rejected deterministically
+curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=hello&$(printf 'searchTargets=es&%.0s' {1..17})"
+# → 400 {"code":"VALIDATION_ERROR", ...}
+
+# Canonical-equivalent duplicate target languages rejected before persistence
+curl -X POST "http://localhost:8085/api/translation-memories" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"dup","sourceLang":"en-US","targetLangs":["ko-KR","ko-kr"]}'
+# → 400 {"code":"VALIDATION_ERROR","fieldErrors":{"targetLangs":"..."}}
 
 # OpenAPI spec
 curl http://localhost:8085/v3/api-docs
@@ -829,6 +851,9 @@ Use `SUBSTRING_IC` mode for literal text search or ensure the pattern is valid P
 Language codes must be valid BCP 47 `language` or `language-region` format:
 - Valid: `en`, `en-US`, `ko-KR`, `zh-CN`
 - Invalid: `english`, `en_US`, `en-Latn-US`
+
+Write paths canonicalize persisted tags (for example `EN-us` -> `en-US`) and reject
+canonical-equivalent duplicates in a single request with deterministic `400 VALIDATION_ERROR`.
 
 ### "Realtime Hub startup fails" (JPA/Hibernate errors)
 

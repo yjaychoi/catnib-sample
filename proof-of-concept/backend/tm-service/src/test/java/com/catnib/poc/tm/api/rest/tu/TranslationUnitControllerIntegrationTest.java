@@ -14,6 +14,8 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -442,6 +444,222 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  @DisplayName(
+      "POST /translation-units/single should canonicalize persisted source and target tags")
+  void shouldCanonicalizePersistedLanguagesOnCreate() {
+    String json =
+        """
+        {
+          "sourceLang": "EN-us",
+          "sourceSeg": "Canonical source",
+          "variants": [{"targetLang": "ko-kr", "targetSeg": "정규화"}]
+        }
+        """;
+
+    ResponseEntity<TranslationUnitSummary> response =
+        restTemplate.postForEntity(
+            "/api/translation-memories/{tmId}/translation-units/single",
+            new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN)),
+            TranslationUnitSummary.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    TranslationUnitSummary summary = Objects.requireNonNull(response.getBody());
+    assertThat(summary.sourceLang()).isEqualTo("en-US");
+    assertThat(summary.variants())
+        .extracting(TranslationUnitVariant::getTargetLang)
+        .containsExactly("ko-KR");
+
+    TranslationUnit persisted =
+        tuRepository
+            .findById(summary.id())
+            .orElseThrow(() -> new AssertionError("Expected persisted translation unit"));
+    assertThat(persisted.getSourceLang()).isEqualTo("en-US");
+    assertThat(persisted.getVariants())
+        .extracting(TranslationUnitVariant::getTargetLang)
+        .containsExactly("ko-KR");
+  }
+
+  @Test
+  @DisplayName("PATCH /translation-units/{id} should canonicalize updated variant languages")
+  void shouldCanonicalizePersistedLanguagesOnUpdate() {
+    TranslationUnit existingTu =
+        tuRepository.save(
+            new TranslationUnit(
+                testTm, "en-US", "Original", Set.of(new TranslationUnitVariant("ko-KR", "원래"))));
+
+    String json =
+        """
+        {
+          "variants": [{"targetLang": "JA-jp", "targetSeg": "更新"}]
+        }
+        """;
+
+    ResponseEntity<TranslationUnitSummary> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/{tuId}",
+            HttpMethod.PATCH,
+            new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN)),
+            TranslationUnitSummary.class,
+            testTm.getId(),
+            existingTu.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    TranslationUnitSummary summary = Objects.requireNonNull(response.getBody());
+    assertThat(summary.variants())
+        .extracting(TranslationUnitVariant::getTargetLang)
+        .containsExactly("ja-JP");
+
+    TranslationUnit persisted =
+        tuRepository
+            .findById(existingTu.getId())
+            .orElseThrow(() -> new AssertionError("Expected persisted translation unit"));
+    assertThat(persisted.getVariants())
+        .extracting(TranslationUnitVariant::getTargetLang)
+        .containsExactly("ja-JP");
+  }
+
+  @Test
+  @DisplayName("POST /translation-units/single should reject duplicate canonical variant languages")
+  void shouldRejectDuplicateCanonicalVariantLanguagesOnCreate() {
+    String json =
+        """
+        {
+          "sourceLang": "en-US",
+          "sourceSeg": "Duplicate canonical",
+          "variants": [
+            {"targetLang": "ko-KR", "targetSeg": "하나"},
+            {"targetLang": "ko-kr", "targetSeg": "둘"}
+          ]
+        }
+        """;
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.postForEntity(
+            "/api/translation-memories/{tmId}/translation-units/single",
+            new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.fieldErrors()).containsKey("variants");
+  }
+
+  @Test
+  @DisplayName("PATCH /translation-units/{id} should reject duplicate canonical variant languages")
+  void shouldRejectDuplicateCanonicalVariantLanguagesOnUpdate() {
+    TranslationUnit existingTu =
+        tuRepository.save(
+            new TranslationUnit(
+                testTm, "en-US", "Original", Set.of(new TranslationUnitVariant("ko-KR", "원래"))));
+
+    String json =
+        """
+        {
+          "variants": [
+            {"targetLang": "ja-JP", "targetSeg": "一"},
+            {"targetLang": "JA-jp", "targetSeg": "二"}
+          ]
+        }
+        """;
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/{tuId}",
+            HttpMethod.PATCH,
+            new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId(),
+            existingTu.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.fieldErrors()).containsKey("variants");
+  }
+
+  @Test
+  @DisplayName("GET /translation-units should reject invalid search target tokens")
+  void shouldRejectInvalidSearchTargetsOnList() {
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units?search=hello&searchTargets=bad-target!",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(Objects.requireNonNull(body.fieldErrors()).keySet())
+        .anyMatch(key -> key.contains("searchTargets"));
+  }
+
+  @Test
+  @DisplayName("GET /translation-units/search-matches should reject invalid filter target tokens")
+  void shouldRejectInvalidSearchTargetsOnSearchMatches() {
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/search-matches?search=hello&filterSearch=hello&filterSearchTargets=bad-target!",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(Objects.requireNonNull(body.fieldErrors()).keySet())
+        .anyMatch(key -> key.contains("filterSearchTargets"));
+  }
+
+  @Test
+  @DisplayName("GET /translation-units should reject oversized searchTargets lists")
+  void shouldRejectOversizedSearchTargetsOnList() {
+    String oversizedTargets =
+        IntStream.range(0, 17).mapToObj(i -> "searchTargets=es").collect(Collectors.joining("&"));
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units?search=hello&" + oversizedTargets,
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(Objects.requireNonNull(body.fieldErrors()).keySet())
+        .anyMatch(key -> key.contains("searchTargets"));
+  }
+
+  @Test
+  @DisplayName("GET /translation-units/search-matches should reject oversized search target lists")
+  void shouldRejectOversizedSearchTargetsOnSearchMatches() {
+    String oversizedTargets =
+        IntStream.range(0, 17).mapToObj(i -> "searchTargets=es").collect(Collectors.joining("&"));
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/search-matches?search=hello&"
+                + oversizedTargets,
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(Objects.requireNonNull(body.fieldErrors()).keySet())
+        .anyMatch(key -> key.contains("searchTargets"));
   }
 
   private HttpHeaders jsonHeaders(String token) {

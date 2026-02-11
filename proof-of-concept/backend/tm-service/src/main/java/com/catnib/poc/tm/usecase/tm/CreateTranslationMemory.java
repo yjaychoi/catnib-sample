@@ -42,7 +42,10 @@ public class CreateTranslationMemory {
   public TranslationMemorySummary execute(CreateTranslationMemoryCommand command) {
     UUID tenantId = principalContext.tenantId();
     UUID userId = principalContext.userId();
-    TranslationMemory tm = repository.save(command.toEntity());
+    TranslationMemory tm =
+        repository.save(
+            new TranslationMemory(
+                command.name(), command.canonicalSourceLang(), command.canonicalTargetLangs()));
     roleBindingStore.upsert(
         new RoleBindingMutation(
             tenantId, ResourceTypes.TRANSLATION_MEMORY, tm.getId(), userId, ResourceRole.OWNER));

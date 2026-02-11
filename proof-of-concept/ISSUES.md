@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-02-10
+**Last Updated:** 2026-02-11
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -10,10 +10,10 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 16 | 🟠 |
+| Medium Priority | 12 | 🟠 |
 | Minor (Nitpicks) | 12 | 🟢 |
-| **Total Open** | **28** | — |
-| Resolved / Closed | 41 | ✅ |
+| **Total Open** | **24** | — |
+| Resolved / Closed | 45 | ✅ |
 | Total Tracked | 69 | — |
 
 ---
@@ -42,7 +42,7 @@ Issues: _(resolved on 2026-02-10)_ `A9`, `A12`, `A20`
 
 ### P5. TM API Validation + Pagination Correctness
 
-Issues: `A19`, `A24`, `A25`, `A26`
+Issues: _(resolved on 2026-02-11)_ `A19`, `A24`, `A25`, `A26`
 
 ### P6. TM Search Semantics + Extension Safety
 
@@ -602,6 +602,8 @@ escaping `%` and `_`, while PostgreSQL path escapes these characters.
 **Location:** `editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`,
 `tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** Offset pagination converts `offset` to page index with `pageNumber = offset / limit` and
 returns the full page content without compensating for remainder offsets.
 
@@ -609,10 +611,11 @@ returns the full page content without compensating for remainder offsets.
 - `offset=75&limit=50` returns items from 50..99 while reporting offset 75.
 - Clients can see duplicated/skipped rows and broken jump-to-index behavior.
 
-**Fix:**
-1. Enforce `offset % limit == 0` with clear 400 validation, or
-2. Implement true offset semantics (native SQL `OFFSET/LIMIT` or in-memory page slicing).
-3. Add integration tests for non-aligned offsets.
+**Resolution (2026-02-11):**
+1. Implemented exact non-aligned window semantics in both list use cases using single-query
+   over-fetch (`limit + remainder`) + in-memory slice.
+2. Preserved aligned-offset behavior on the same path (`remainder = 0`).
+3. Added integration coverage for non-aligned windows in editor and TM controller tests.
 
 ---
 
@@ -726,6 +729,8 @@ rolled-back state.
 `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
 `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** API payloads allow multiple variants with the same `targetLang` for one TU because
 uniqueness is not validated at DTO/use-case level. The database enforces uniqueness via
 `PRIMARY KEY (tenant_id, tu_id, target_lang)`, so conflicts fail late during persistence.
@@ -741,10 +746,11 @@ uniqueness is not validated at DTO/use-case level. The database enforces uniquen
 languages. Duplicate-language variants can reach persistence, while `GlobalExceptionHandler` maps
 runtime persistence failures to 500 (`INTERNAL_ERROR`) instead of deterministic 400 validation.
 
-**Fix:**
-1. Add request validation ensuring per-TU `targetLang` uniqueness (after normalization).
-2. Return a deterministic 400 validation response for duplicate language entries.
-3. Add integration tests for duplicate-language create/update payloads.
+**Resolution (2026-02-11):**
+1. Added canonical-duplicate validation for variant target languages on create/update DTO paths.
+2. Added single-item update-path coverage so duplicate canonical variants are rejected consistently.
+3. Added integration tests asserting deterministic `400 VALIDATION_ERROR` responses for create and
+   update duplicate canonical target-language payloads.
 
 ---
 
@@ -754,6 +760,8 @@ runtime persistence failures to 500 (`INTERNAL_ERROR`) instead of deterministic 
 
 **Location:** `tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java`,
 `tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java`
+
+**Status:** ✅ Resolved (2026-02-11)
 
 **Issue:** `searchTargets` / `filterSearchTargets` have no max-size or value constraints. Very large
 lists produce large dynamically composed SQL (`OR` + `EXISTS` clauses) and oversized parameter sets.
@@ -768,11 +776,12 @@ lists produce large dynamically composed SQL (`OR` + `EXISTS` clauses) and overs
 both PostgreSQL and SQLite append one SQL branch per target value, so request-provided target lists
 directly amplify query size and parameter count.
 
-**Fix:**
-1. Add bounded collection validation (e.g., `@MaxCollectionSize`) for target lists.
-2. Validate allowed token formats (e.g., `SOURCE_SEG` or BCP47 language tag) and reject invalid
-   values early.
-3. Add controller tests for oversize and invalid target-list input.
+**Resolution (2026-02-11):**
+1. Added API-entry bounds (`@MaxCollectionSize(16)`) and token validation (`SOURCE_SEG` or BCP 47)
+   for `searchTargets` / `filterSearchTargets`.
+2. Added canonical normalization + de-duplication in effective target-list derivation.
+3. Added integration tests for invalid-token and oversized target-list `400 VALIDATION_ERROR`
+   behavior on both list and search-matches endpoints.
 
 ---
 
@@ -784,6 +793,8 @@ directly amplify query size and parameter count.
 `tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`,
 `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
 `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
+
+**Status:** ✅ Resolved (2026-02-11)
 
 **Issue:** BCP 47 language tags are validated and often normalized for comparison, but persisted
 values keep original casing/input form. Database uniqueness and equality checks are case-sensitive.
@@ -797,10 +808,14 @@ but persist raw input tags, and entities/DTO mappers do not canonicalize before 
 paths use exact `target_lang = ?` matching in repository SQL, so mixed-case persisted tags can
 produce inconsistent behavior.
 
-**Fix:**
-1. Canonicalize language tags before persistence (`toLanguageTag()`-based normalization).
-2. Enforce normalized uniqueness at request/domain boundary.
-3. Add tests for mixed-case language-tag payloads on create/update paths.
+**Resolution (2026-02-11):**
+1. Added shared language-tag canonicalization utility and applied canonical writes to TM create and
+   TU create/update variant paths.
+2. Added canonical-duplicate validation for TM target languages and TU variant target languages.
+3. Updated repository target-language predicates to case-insensitive matching so canonical query
+   tokens remain compatible with legacy mixed-case stored `target_lang` values.
+4. Added integration/repository parity tests for mixed-case compatibility in both PostgreSQL and
+   SQLite.
 
 ---
 

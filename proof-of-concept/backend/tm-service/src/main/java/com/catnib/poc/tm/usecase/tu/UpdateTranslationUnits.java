@@ -12,11 +12,11 @@ import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.VariantInput;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.dto.tu.UpdateTranslationUnitsCommand;
 import com.catnib.poc.tm.dto.tu.UpdateTranslationUnitsCommand.TranslationUnitUpdate;
+import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -65,7 +65,7 @@ public class UpdateTranslationUnits {
 
     Set<String> tmTargets =
         tm.getTargetLangs().stream()
-            .map(lang -> Locale.forLanguageTag(lang).toLanguageTag().toLowerCase(Locale.ROOT))
+            .map(LanguageTagCanonicalizer::canonicalize)
             .collect(Collectors.toSet());
 
     // Fetch all TUs to update
@@ -107,9 +107,8 @@ public class UpdateTranslationUnits {
     if (update.variants() != null) {
       // Validate target languages
       for (VariantInput v : update.variants()) {
-        String normalized =
-            Locale.forLanguageTag(v.targetLang()).toLanguageTag().toLowerCase(Locale.ROOT);
-        if (!tmTargets.contains(normalized)) {
+        String canonicalTarget = LanguageTagCanonicalizer.canonicalize(v.targetLang());
+        if (!tmTargets.contains(canonicalTarget)) {
           throw new InvalidLanguageCodeException(
               "targetLang", v.targetLang(), "not configured in TM");
         }
@@ -117,7 +116,10 @@ public class UpdateTranslationUnits {
 
       newVariants =
           update.variants().stream()
-              .map(v -> new TranslationUnitVariant(v.targetLang(), v.targetSeg()))
+              .map(
+                  v ->
+                      new TranslationUnitVariant(
+                          LanguageTagCanonicalizer.canonicalize(v.targetLang()), v.targetSeg()))
               .collect(Collectors.toSet());
     }
 

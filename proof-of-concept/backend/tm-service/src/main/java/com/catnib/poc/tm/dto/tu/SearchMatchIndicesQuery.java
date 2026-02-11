@@ -2,9 +2,14 @@ package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.common.pagination.SortDirection;
 import com.catnib.poc.common.search.SearchMode;
+import com.catnib.poc.common.validation.MaxCollectionSize;
+import com.catnib.poc.common.validation.SearchTargetToken;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortField;
+import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -40,7 +45,9 @@ public record SearchMatchIndicesQuery(
             description =
                 "Fields to search in. Use 'SOURCE_SEG' for source segment, or target language codes (e.g. 'es', 'fr')",
             example = "[\"SOURCE_SEG\"]")
-        @Nullable List<String> searchTargets,
+        @Nullable
+        @MaxCollectionSize(16)
+        List<@SearchTargetToken String> searchTargets,
     @Schema(
             description =
                 "Optional filter pattern to narrow the dataset before searching (regex checks applied if filterSearchMode=REGEX)")
@@ -54,7 +61,9 @@ public record SearchMatchIndicesQuery(
             description =
                 "Fields to filter on. Use 'SOURCE_SEG' for source segment, or target language codes (e.g. 'es', 'fr')",
             example = "[\"SOURCE_SEG\"]")
-        @Nullable List<String> filterSearchTargets,
+        @Nullable
+        @MaxCollectionSize(16)
+        List<@SearchTargetToken String> filterSearchTargets,
     @Schema(
             description =
                 "Field to sort by (must match ListTranslationUnits sort for consistent indices)",
@@ -82,14 +91,14 @@ public record SearchMatchIndicesQuery(
   /** Returns effective search targets, defaulting to SOURCE_SEG. */
   public List<String> effectiveSearchTargets() {
     return searchTargets != null && !searchTargets.isEmpty()
-        ? searchTargets
+        ? normalizeTargets(searchTargets)
         : List.of(SEARCH_TARGET_SOURCE);
   }
 
   /** Returns effective filter targets, defaulting to SOURCE_SEG. */
   public List<String> effectiveFilterSearchTargets() {
     return filterSearchTargets != null && !filterSearchTargets.isEmpty()
-        ? filterSearchTargets
+        ? normalizeTargets(filterSearchTargets)
         : List.of(SEARCH_TARGET_SOURCE);
   }
 
@@ -106,5 +115,20 @@ public record SearchMatchIndicesQuery(
   /** Returns the effective direction, defaulting to DESC. */
   public SortDirection effectiveDir() {
     return dir != null ? dir : SortDirection.DESC;
+  }
+
+  private List<String> normalizeTargets(List<String> targets) {
+    LinkedHashSet<String> normalized = new LinkedHashSet<>();
+    for (String target : targets) {
+      normalized.add(normalizeTarget(target));
+    }
+    return List.copyOf(new ArrayList<>(normalized));
+  }
+
+  private String normalizeTarget(String target) {
+    if (SEARCH_TARGET_SOURCE.equalsIgnoreCase(target)) {
+      return SEARCH_TARGET_SOURCE;
+    }
+    return LanguageTagCanonicalizer.canonicalize(target);
   }
 }

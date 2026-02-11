@@ -2,6 +2,8 @@ package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.common.validation.Bcp47LanguageCode;
 import com.catnib.poc.common.validation.MaxCollectionSize;
+import com.catnib.poc.tm.validation.UniqueCanonicalVariantTargetLanguages;
+import com.catnib.poc.tm.validation.VariantTargetLanguageCarrier;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -41,6 +43,7 @@ public record CreateTranslationUnitsCommand(
           String sourceSeg,
       @Schema(description = "Target language variants")
           @NotEmpty(message = "At least one variant is required")
+          @UniqueCanonicalVariantTargetLanguages
           Set<@Valid VariantInput> variants) {}
 
   /**
@@ -58,5 +61,6 @@ public record CreateTranslationUnitsCommand(
           String targetLang,
       @Schema(description = "Target segment text", example = "안녕하세요!")
           @NotBlank(message = "Target segment is required")
-          String targetSeg) {}
+          String targetSeg)
+      implements VariantTargetLanguageCarrier {}
 }

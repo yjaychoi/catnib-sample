@@ -115,4 +115,56 @@ class PostgresFlywayIntegrationTest extends AbstractEditorPostgresTest {
         .jsonPath("$.items")
         .isArray();
   }
+
+  @Test
+  void listProjectsHonorsNonAlignedOffsetWindow() {
+    String prefix = "offset-window-" + UUID.randomUUID();
+    createProject(prefix + "-A");
+    createProject(prefix + "-B");
+    createProject(prefix + "-C");
+
+    webTestClient
+        .get()
+        .uri("/api/projects?search=" + prefix + "&offset=1&limit=2&sort=NAME&dir=ASC")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.offset")
+        .isEqualTo(1)
+        .jsonPath("$.limit")
+        .isEqualTo(2)
+        .jsonPath("$.items.length()")
+        .isEqualTo(2)
+        .jsonPath("$.items[0].name")
+        .isEqualTo(prefix + "-B")
+        .jsonPath("$.items[1].name")
+        .isEqualTo(prefix + "-C");
+  }
+
+  @Test
+  void listProjectsInvalidEnumQueryReturnsValidationError() {
+    webTestClient
+        .get()
+        .uri("/api/projects?dir=SIDEWAYS")
+        .exchange()
+        .expectStatus()
+        .isBadRequest()
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("VALIDATION_ERROR")
+        .jsonPath("$.fieldErrors.dir")
+        .isEqualTo("Invalid value");
+  }
+
+  private void createProject(String name) {
+    webTestClient
+        .post()
+        .uri("/api/projects")
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue("{\"name\": \"" + name + "\"}")
+        .exchange()
+        .expectStatus()
+        .isCreated();
+  }
 }

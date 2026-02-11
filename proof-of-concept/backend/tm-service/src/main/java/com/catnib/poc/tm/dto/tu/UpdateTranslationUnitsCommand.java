@@ -2,6 +2,7 @@ package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.common.validation.MaxCollectionSize;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.VariantInput;
+import com.catnib.poc.tm.validation.UniqueCanonicalVariantTargetLanguages;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
@@ -38,5 +39,7 @@ public record UpdateTranslationUnitsCommand(
       @Schema(description = "New source segment text (null = no change)")
           @Nullable String sourceSeg,
       @Schema(description = "New variants (null = no change; replaces all existing)")
-          @Nullable Set<@Valid VariantInput> variants) {}
+          @Nullable
+          @UniqueCanonicalVariantTargetLanguages
+          Set<@Valid VariantInput> variants) {}
 }

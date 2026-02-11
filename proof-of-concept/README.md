@@ -170,9 +170,9 @@ flowchart TB
 13. **Generic Exception Handling** — `GlobalExceptionHandler` maps shared `ResourceNotFoundException` to 404s, avoiding entity-specific exception classes
 14. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
 15. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations`
-16. **Offset-Based Pagination** — `PageOf` record provides position-aware pagination with total count, compatible with virtualized table frameworks (TanStack, AG Grid, MUI X)
+16. **Exact Offset Pagination Windows** — list use cases support aligned and non-aligned offsets by over-fetching one page window and slicing to the exact requested `offset`/`limit`
 17. **SQLite Repository Transaction Managers** — SQLite repositories use `@Transactional("qualifier")` at class level; use cases use plain `@Transactional` (desktop bundle auto-inherits qualifier)
-18. **BCP 47 Language Validation** — `@Bcp47LanguageCode` constraint validates `language` or `language-region` format using regex + `Locale.forLanguageTag()`
+18. **Canonical BCP 47 Persistence + Duplicate Guards** — TM/TU write paths canonicalize language tags (`Locale.forLanguageTag(...).toLanguageTag()`) and reject canonical-equivalent duplicates before persistence
 19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities (max 200 per batch); single-entity endpoints delegate internally
 20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations. Both PostgreSQL (`omni_regex`) and SQLite (`sqlean`) use PCRE2 for consistent regex behavior.
 21. **Database-Side Regex Validation** — Invalid regex patterns are caught at the database layer and returned as HTTP 400 with `INVALID_REGEX` error code via `InvalidRegexException`
@@ -1018,7 +1018,8 @@ Authorization cache key conventions in realtime-hub:
 
 #### Offset-Based Pagination
 
-The `PageOf` record provides position-aware pagination for virtualized tables:
+The `PageOf` record provides position-aware pagination for virtualized tables. List use cases
+support aligned and non-aligned offsets with an over-fetch-and-slice window:
 
 ```java
 // Response structure (pagination metadata first)
@@ -1029,10 +1030,20 @@ public record PageOf<T>(
     List<T> items   // Items in this page
 ) {}
 
-// Usage in use cases
+// Usage in use cases (exact offset window)
+int pageNumber = offset / limit;
+int remainder = offset % limit;
+Pageable pageable = PageRequest.of(pageNumber, limit + remainder, sort);
 Page<Entity> page = repository.findAll(spec, pageable);
+List<Summary> summaries = page.getContent().stream()
+    .skip(remainder)
+    .limit(limit)
+    .map(Summary::from)
+    .toList();
 return PageOf.from(offset, limit, page.getTotalElements(), summaries);
 ```
+
+This avoids wrong windows for non-aligned requests (for example `offset=75&limit=50`).
 
 #### Global Exception Handler
 
@@ -1067,6 +1078,11 @@ App-layer authorization failures throw `AccessDeniedException`, mapped to a stab
   "timestamp": "2024-12-12T10:00:00Z"
 }
 ```
+
+**Validation Errors (400):**
+Query/model-binding/type-mismatch failures are normalized to deterministic
+`VALIDATION_ERROR` responses (`BindException`, `HandlerMethodValidationException`,
+`MethodArgumentTypeMismatchException`).
 
 > **Note**: This architecture is enforced by ArchUnit tests (`ExceptionArchitectureTest`) to prevent accidental leakage of internal errors.
 
@@ -3211,7 +3227,7 @@ All list endpoints support these parameters:
 
 | Parameter | Description |
 |-----------|-------------|
-| `offset` | Starting index (0-based, default 0) |
+| `offset` | Starting index (0-based, default 0). Non-aligned offsets are supported with exact window semantics. |
 | `limit` | Maximum items per page (1-200, default 50) |
 | `sort` | Field to sort by (endpoint-specific) |
 | `dir` | Sort direction: `ASC` or `DESC` |
@@ -3224,7 +3240,12 @@ The TranslationUnit list and search-matches endpoints support advanced search:
 | Parameter | Description |
 |-----------|-------------|
 | `searchMode` | `SUBSTRING_IC` (default), `SUBSTRING`, or `REGEX` |
-| `searchTargets` | Fields to search: `SOURCE_SEG`, or target language codes (`es`, `fr`, etc.) |
+| `searchTargets` | Fields to search: `SOURCE_SEG`, or target language codes (`es`, `fr`, etc.). Max 16 values. |
+| `filterSearchTargets` | (`search-matches` only) same token rules as `searchTargets`; max 16 values. |
+
+`searchTargets` and `filterSearchTargets` accept only `SOURCE_SEG` (case-insensitive) or valid
+BCP 47 language tags. Effective target lists are normalized/canonicalized and de-duplicated before
+query construction.
 
 | Mode | Description | Example |
 |------|-------------|---------|
@@ -3248,6 +3269,8 @@ Language codes (`sourceLang`, `targetLangs`) are validated as BCP 47 `language` 
 When creating TranslationUnits:
 - `sourceLang` must match the parent TM's `sourceLang`
 - Each variant's `targetLang` must be in the parent TM's `targetLangs`
+- Persisted TM/TU language values are canonicalized to `toLanguageTag()` output (for example `EN-us` -> `en-US`)
+- Canonical-equivalent duplicates are rejected with deterministic `400 VALIDATION_ERROR` (for example `ko-KR` + `ko-kr` in the same request)
 
 ### gRPC Services (Internal Only)
 
@@ -3470,6 +3493,9 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 # OpenAPI test
 ./gradlew :editor-service:test --tests "OpenApiIntegrationTest"
 ```
+
+`OpenApiIntegrationTest` intentionally sets `catnib.grpc.server-port=0` in test properties to
+avoid fixed-port gRPC bind collisions in random-port, no-DataSource OpenAPI contexts.
 
 ### Integration Testing Standards
 

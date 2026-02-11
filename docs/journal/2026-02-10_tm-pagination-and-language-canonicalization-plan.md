@@ -3,7 +3,7 @@
 **Date:** 2026-02-10
 **Last Validated:** 2026-02-11
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** ✅ Completed (2026-02-11)
 **Scope:** Fix non-aligned offset correctness, TM/TU language canonicalization + duplicate validation, and TU search-target query hardening with deterministic validation errors.
 **Target Issues:** A19, A24, A25, A26
 
@@ -178,56 +178,78 @@ Rationale: fail fast, predictable error payloads, lower amplification risk befor
 - Update docs and close A19/A24/A25/A26 in issue tracker after verified implementation.
 
 ## File-by-File Checklist
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`
   - exact offset windowing for non-aligned offsets.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
   - exact offset windowing for non-aligned offsets.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tm/CreateTranslationMemoryCommand.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tm/CreateTranslationMemoryCommand.java`
   - canonical-duplicate validation for `targetLangs`; ensure canonical write path.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/CreateTranslationUnitsCommand.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/CreateTranslationUnitsCommand.java`
   - canonical-duplicate variant target-language validation.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/UpdateTranslationUnitsCommand.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/UpdateTranslationUnitsCommand.java`
   - canonical-duplicate variant target-language validation.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/CreateTranslationMemory.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/CreateTranslationMemory.java`
   - canonicalize source/targets before save.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
   - canonicalize persisted language tags; enforce canonical duplicate rejection.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
   - canonicalize persisted language tags; enforce canonical duplicate rejection.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java`
   - bounded + token-validated `searchTargets`; normalized/de-duplicated effective targets.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java`
   - bounded + token-validated `searchTargets`/`filterSearchTargets`; normalized/de-duplicated effective targets.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
   - case-insensitive `target_lang` predicate for target-branch search/match.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
   - case-insensitive `target_lang` predicate for target-branch search/match.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
   - deterministic validation response mapping for query/model-binding validation exceptions.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/` (new files)
+- [x] `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/` (new files)
   - search-target token validation annotation + validator.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/` (new files as needed)
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/` (new files as needed)
   - language canonicalization utility and canonical-duplicate validators.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresFlywayIntegrationTest.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresFlywayIntegrationTest.java`
   - non-aligned offset regression coverage.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/OpenApiIntegrationTest.java`
+  - no-DB OpenAPI context stability with randomized gRPC server bind port (`catnib.grpc.server-port=0`) to prevent BindException conflicts.
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java`
   - canonicalization + duplicate-target validation + non-aligned TM list coverage.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
   - duplicate canonical target-lang rejection; query target-list validation; canonical persistence assertions.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`
   - target-language match compatibility for mixed-case stored target tags.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
   - same mixed-case target-language search compatibility coverage for SQLite.
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/GlobalExceptionHandlerTest.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/GlobalExceptionHandlerTest.java`
   - query/model-binding validation mapping regression tests.
-- [ ] `/REDACTED_PATH/proof-of-concept/README.md`
+- [x] `/REDACTED_PATH/proof-of-concept/README.md`
   - exact-offset semantics; target-list constraints; canonical language persistence.
-- [ ] `/REDACTED_PATH/proof-of-concept/BUILD_STEPS.md`
+- [x] `/REDACTED_PATH/proof-of-concept/BUILD_STEPS.md`
   - verification examples for non-aligned offsets, invalid target lists, duplicate-language payloads.
-- [ ] `/REDACTED_PATH/proof-of-concept/ISSUES.md`
+- [x] `/REDACTED_PATH/proof-of-concept/ISSUES.md`
   - mark A19/A24/A25/A26 resolved after verification.
-- [ ] `/REDACTED_PATH/AGENTS.md`
-  - update only if canonicalization/query-target validation becomes a documented project-wide convention.
+- [x] `/REDACTED_PATH/AGENTS.md`
+  - updated project-wide standards for exact non-aligned pagination windows, TU search-target validation/normalization contract, and OpenAPI gRPC bind-port test footgun.
+
+## Implementation Outcome (2026-02-11)
+- A19 delivered: exact non-aligned offset window semantics in editor and TM list use cases.
+- A24 delivered: canonical duplicate variant-language request validation for TU create/update paths.
+- A25 delivered: max-size + token validation for TU search target lists with normalized/de-duplicated
+  effective targets.
+- A26 delivered: canonical TM/TU language persistence and legacy mixed-case target-language search
+  compatibility via case-insensitive target-language predicates.
+- Validation hardening delivered: deterministic `VALIDATION_ERROR` mapping for
+  `BindException`, `HandlerMethodValidationException`, and `MethodArgumentTypeMismatchException`.
+- Test hardening delivered: OpenAPI integration test now forces `catnib.grpc.server-port=0` in its
+  lightweight context to avoid fixed-port bind collisions.
+- Targeted verification completed:
+  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.web.GlobalExceptionHandlerTest" --tests "com.catnib.poc.common.validation.SearchTargetTokenValidatorTest"`
+  - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.PostgresFlywayIntegrationTest"`
+  - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.OpenApiIntegrationTest"`
+  - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest" --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest" --tests "com.catnib.poc.tm.domain.tu.TranslationUnitRepositoryIntegrationTest" --tests "com.catnib.poc.tm.language.LanguageTagCanonicalizerTest" --tests "com.catnib.poc.tm.validation.CanonicalLanguageValidatorsTest"`
+  - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest"`
+- Full-suite verification completed:
+  - `./gradlew test`
 
 ## Testing and Verification Plan
 ### Unit Tests
@@ -278,14 +300,16 @@ Rationale: fail fast, predictable error payloads, lower amplification risk befor
 cd /REDACTED_PATH/proof-of-concept/backend
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.web.GlobalExceptionHandlerTest"
 ./gradlew :editor-service:test --tests "com.catnib.poc.editor.PostgresFlywayIntegrationTest"
+./gradlew :editor-service:test --tests "com.catnib.poc.editor.OpenApiIntegrationTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.domain.tu.TranslationUnitRepositoryIntegrationTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest"
+./gradlew test
 ```
 
 ## Rollout Plan
-1. Merge with targeted module tests green.
+1. Merge with targeted module tests and full-suite `./gradlew test` green.
 2. Deploy editor-service and tm-service together to keep list semantics and language behavior aligned.
 3. Validate post-deploy:
    - expected 400 increase for invalid target lists/duplicate canonical languages,
@@ -348,10 +372,12 @@ None.
   - canonical TM/TU language persistence.
 - `/REDACTED_PATH/proof-of-concept/BUILD_STEPS.md`
   - verification commands/examples for the new behavior.
+- `/REDACTED_PATH/proof-of-concept/VSCODE_DEBUGGING.md`
+  - OpenAPI test bind-conflict troubleshooting and gRPC port-0 guard note.
 - `/REDACTED_PATH/proof-of-concept/ISSUES.md`
   - close A19/A24/A25/A26 with verification notes.
 - `/REDACTED_PATH/AGENTS.md`
-  - update only if canonicalization/query-target rules are adopted as general standards.
+  - updated with exact-offset pagination implementation contract, search-target validation/normalization rules, and OpenAPI gRPC bind-port footgun guidance.
 
 ## References
 - `/REDACTED_PATH/proof-of-concept/ISSUES.md`

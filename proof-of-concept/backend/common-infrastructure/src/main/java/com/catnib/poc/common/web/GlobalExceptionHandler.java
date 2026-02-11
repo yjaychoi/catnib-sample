@@ -4,6 +4,7 @@ import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.common.security.AuthErrorCodes;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -11,9 +12,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * Global exception handler for REST controllers.
@@ -29,19 +33,53 @@ public class GlobalExceptionHandler {
   /** Handles validation errors from @Valid annotated request bodies. */
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<ErrorResponse> handleValidationErrors(MethodArgumentNotValidException ex) {
-    Map<String, String> fieldErrors =
-        ex.getBindingResult().getFieldErrors().stream()
-            .collect(
-                Collectors.toMap(
-                    error -> error.getField(),
-                    error ->
-                        error.getDefaultMessage() != null
-                            ? error.getDefaultMessage()
-                            : "Invalid value",
-                    (first, second) -> first));
+    return validationResponse(ex.getBindingResult().getFieldErrors().stream());
+  }
 
+  /**
+   * Handles query/model binding validation failures for {@code @ParameterObject} request models.
+   */
+  @ExceptionHandler(BindException.class)
+  public ResponseEntity<ErrorResponse> handleBindException(BindException ex) {
+    return validationResponse(ex.getBindingResult().getFieldErrors().stream());
+  }
+
+  /** Handles method-level validation failures. */
+  @ExceptionHandler(HandlerMethodValidationException.class)
+  public ResponseEntity<ErrorResponse> handleHandlerMethodValidationException(
+      HandlerMethodValidationException ex) {
+    Map<String, String> fieldErrors = new LinkedHashMap<>();
+    ex.getParameterValidationResults()
+        .forEach(
+            result -> {
+              String field =
+                  result.getMethodParameter().getParameterName() != null
+                      ? result.getMethodParameter().getParameterName()
+                      : "request";
+              String message =
+                  result.getResolvableErrors().stream()
+                      .map(error -> error.getDefaultMessage())
+                      .filter(msg -> msg != null && !msg.isBlank())
+                      .findFirst()
+                      .orElse("Invalid value");
+              fieldErrors.putIfAbsent(field, message);
+            });
+
+    if (fieldErrors.isEmpty()) {
+      fieldErrors.put("request", "Request validation failed");
+    }
     ErrorResponse response =
         ErrorResponse.withFieldErrors("VALIDATION_ERROR", "Request validation failed", fieldErrors);
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+  }
+
+  /** Handles type mismatch failures (for example invalid enum query parameter values). */
+  @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+  public ResponseEntity<ErrorResponse> handleMethodArgumentTypeMismatch(
+      MethodArgumentTypeMismatchException ex) {
+    ErrorResponse response =
+        ErrorResponse.withFieldErrors(
+            "VALIDATION_ERROR", "Request validation failed", Map.of(ex.getName(), "Invalid value"));
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
   }
 
@@ -99,6 +137,22 @@ public class GlobalExceptionHandler {
         ErrorResponse.of(
             InvalidRegexException.ERROR_CODE,
             ex.getMessage() != null ? ex.getMessage() : "Invalid regular expression");
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+  }
+
+  private ResponseEntity<ErrorResponse> validationResponse(
+      java.util.stream.Stream<org.springframework.validation.FieldError> fieldErrors) {
+    Map<String, String> errorMap =
+        fieldErrors.collect(
+            Collectors.toMap(
+                error -> error.getField(),
+                error ->
+                    error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid value",
+                (first, second) -> first,
+                LinkedHashMap::new));
+
+    ErrorResponse response =
+        ErrorResponse.withFieldErrors("VALIDATION_ERROR", "Request validation failed", errorMap);
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
   }
 }

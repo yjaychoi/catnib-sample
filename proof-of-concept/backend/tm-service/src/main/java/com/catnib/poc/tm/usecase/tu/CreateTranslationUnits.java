@@ -14,9 +14,9 @@ import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.TranslationUnitInput;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.VariantInput;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
+import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -74,10 +74,9 @@ public class CreateTranslationUnits {
     // Normalize TM target languages for comparison
     Set<String> tmTargets =
         tm.getTargetLangs().stream()
-            .map(lang -> Locale.forLanguageTag(lang).toLanguageTag().toLowerCase(Locale.ROOT))
+            .map(LanguageTagCanonicalizer::canonicalize)
             .collect(Collectors.toSet());
-    String tmSource =
-        Locale.forLanguageTag(tm.getSourceLang()).toLanguageTag().toLowerCase(Locale.ROOT);
+    String tmSource = LanguageTagCanonicalizer.canonicalize(tm.getSourceLang());
 
     List<TranslationUnit> units = new ArrayList<>();
     for (TranslationUnitInput input : command.units()) {
@@ -95,9 +94,8 @@ public class CreateTranslationUnits {
 
   private void validateLanguages(
       String tmSource, Set<String> tmTargets, TranslationUnitInput input) {
-    // Normalize input source language
-    String inputSource =
-        Locale.forLanguageTag(input.sourceLang()).toLanguageTag().toLowerCase(Locale.ROOT);
+    // Canonicalize input source language.
+    String inputSource = LanguageTagCanonicalizer.canonicalize(input.sourceLang());
     if (!inputSource.equals(tmSource)) {
       throw new InvalidLanguageCodeException(
           "sourceLang", input.sourceLang(), "does not match TM source language");
@@ -105,8 +103,7 @@ public class CreateTranslationUnits {
 
     // Validate each variant's target language
     for (VariantInput variant : input.variants()) {
-      String variantTarget =
-          Locale.forLanguageTag(variant.targetLang()).toLanguageTag().toLowerCase(Locale.ROOT);
+      String variantTarget = LanguageTagCanonicalizer.canonicalize(variant.targetLang());
       if (!tmTargets.contains(variantTarget)) {
         throw new InvalidLanguageCodeException(
             "targetLang", variant.targetLang(), "not configured in TM");
@@ -117,9 +114,13 @@ public class CreateTranslationUnits {
   private TranslationUnit toEntity(TranslationMemory tm, TranslationUnitInput input) {
     Set<TranslationUnitVariant> variants =
         input.variants().stream()
-            .map(v -> new TranslationUnitVariant(v.targetLang(), v.targetSeg()))
+            .map(
+                v ->
+                    new TranslationUnitVariant(
+                        LanguageTagCanonicalizer.canonicalize(v.targetLang()), v.targetSeg()))
             .collect(Collectors.toSet());
-    return new TranslationUnit(tm, input.sourceLang(), input.sourceSeg(), variants);
+    return new TranslationUnit(
+        tm, LanguageTagCanonicalizer.canonicalize(input.sourceLang()), input.sourceSeg(), variants);
   }
 
   private void publishCreatedEvents(UUID tmId, List<TranslationUnit> savedUnits) {

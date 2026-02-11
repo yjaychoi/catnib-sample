@@ -7,6 +7,7 @@ import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.dto.tu.UpdateTranslationUnitsCommand;
 import com.catnib.poc.tm.dto.tu.UpdateTranslationUnitsCommand.TranslationUnitUpdate;
 import com.catnib.poc.tm.usecase.tu.UpdateTranslationUnits;
+import com.catnib.poc.tm.validation.UniqueCanonicalVariantTargetLanguages;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -87,5 +88,7 @@ public class UpdateTranslationUnitController {
       @Schema(description = "New source segment text (null = no change)")
           @Nullable String sourceSeg,
       @Schema(description = "New variants (null = no change)")
-          @Nullable Set<@Valid VariantInput> variants) {}
+          @Nullable
+          @UniqueCanonicalVariantTargetLanguages
+          Set<@Valid VariantInput> variants) {}
 }
