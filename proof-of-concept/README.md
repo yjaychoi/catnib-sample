@@ -3064,6 +3064,26 @@ This runs three processes concurrently:
 2. Vite dev server (loads from web-client)
 3. Electron (connects to Vite at localhost:5173)
 
+#### Electron Backend Lifecycle Knobs
+
+The Electron main process supports these environment variables for packaged/production backend
+ownership flows (`NODE_ENV != development`):
+
+| Env Var | Default | Purpose |
+|---------|---------|---------|
+| `CATNIB_BACKEND_STARTUP_TIMEOUT_MS` | `30000` | Health-check timeout budget while waiting for backend startup |
+| `CATNIB_BACKEND_RESTART_MAX_ATTEMPTS` | `3` | Maximum bounded retry attempts for startup/restart failures |
+| `CATNIB_BACKEND_RESTART_DELAY_MS` | `1000` | Delay between retry attempts |
+
+Example:
+
+```bash
+CATNIB_BACKEND_STARTUP_TIMEOUT_MS=60000 \
+CATNIB_BACKEND_RESTART_MAX_ATTEMPTS=5 \
+CATNIB_BACKEND_RESTART_DELAY_MS=2000 \
+npm run electron
+```
+
 ---
 
 ## Infrastructure
@@ -3742,6 +3762,8 @@ Start order:
 **Desktop mode:**
 
 - If secret negotiation is enabled (`catnib.desktop.secret-negotiation.enabled=true`), ensure the **WebSocket handshake** includes `X-Catnib-Desktop-Auth` (non-browser clients like Electron/wscat can set this header)
+- Secret negotiation is non-blocking at `ApplicationReadyEvent` time: backend readiness is signaled immediately and secret timeout is monitored asynchronously
+- On timeout, backend logs a warning and keeps existing development-mode fallback semantics (no strict fail-closed enforcement in this slice)
 - Browsers cannot send custom handshake headers; keep negotiation disabled for dev browser access or use a browser-safe auth mechanism
 - If disabled (default), no auth required during handshake (development mode)
 
@@ -3770,6 +3792,20 @@ Start order:
 - Traefik applies coarse per-IP edge throttling (`rate-limit-api`, `rate-limit-websocket`) and is per-instance.
 - Services apply identity-based distributed limits (`DistributedRateLimiter`) for REST and WebSocket handshake/connect/subscribe paths.
 - Check `Retry-After` header and tune `catnib.ratelimit.*` bucket settings if limits are too strict.
+
+#### "Backend failed to start within timeout" (Electron packaged mode)
+
+- Increase `CATNIB_BACKEND_STARTUP_TIMEOUT_MS` for slower machines/cold starts.
+- Verify backend health endpoint is reachable: `http://localhost:8085/actuator/health`.
+- Check Electron console logs for startup/retry details.
+
+#### "Backend keeps restarting" (Electron packaged mode)
+
+- Check backend crash output in Electron console (`[backend] ...` lines).
+- Tune bounded retry policy:
+  - `CATNIB_BACKEND_RESTART_MAX_ATTEMPTS`
+  - `CATNIB_BACKEND_RESTART_DELAY_MS`
+- On retry exhaustion, Electron shows a fatal backend dialog and exits cleanly by design.
 
 #### "Invalid regex pattern" (HTTP 400)
 

@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -30,6 +31,8 @@ import org.springframework.util.StringUtils;
  */
 public class DesktopFlywayInitializer
     implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+
+  private static final String SQLITE_URL_PREFIX = "jdbc:sqlite:";
 
   @Override
   public void initialize(ConfigurableApplicationContext applicationContext) {
@@ -86,16 +89,60 @@ public class DesktopFlywayInitializer
     flywayConfig.load().migrate();
   }
 
-  private void ensureSqliteDirectoryExists(@Nullable String url) {
-    if (!StringUtils.hasText(url) || !url.startsWith("jdbc:sqlite:")) {
+  void ensureSqliteDirectoryExists(@Nullable String url) {
+    if (!StringUtils.hasText(url) || !url.startsWith(SQLITE_URL_PREFIX)) {
       return;
     }
-    Path dbPath = Path.of(url.substring("jdbc:sqlite:".length()));
-    try {
-      Files.createDirectories(dbPath.getParent());
-    } catch (Exception ignored) {
-      // best-effort; will fail later if not writable
+
+    String sqlitePath = url.substring(SQLITE_URL_PREFIX.length()).trim();
+    if (isSqliteInMemoryPath(sqlitePath)) {
+      return;
     }
+
+    Path dbPath;
+    try {
+      dbPath = Path.of(sqlitePath).toAbsolutePath().normalize();
+    } catch (RuntimeException ex) {
+      throw sqlitePreflightFailure("Invalid SQLite database path", url, null, ex);
+    }
+
+    Path parent = dbPath.getParent();
+    if (parent == null) {
+      throw sqlitePreflightFailure("Could not resolve SQLite parent directory", url, dbPath, null);
+    }
+
+    try {
+      Files.createDirectories(parent);
+    } catch (Exception ex) {
+      throw sqlitePreflightFailure("Failed to create SQLite parent directory", url, parent, ex);
+    }
+
+    if (!Files.isDirectory(parent)) {
+      throw sqlitePreflightFailure("SQLite parent path is not a directory", url, parent, null);
+    }
+    if (!Files.isWritable(parent)) {
+      throw sqlitePreflightFailure("SQLite parent directory is not writable", url, parent, null);
+    }
+  }
+
+  private static boolean isSqliteInMemoryPath(String sqlitePath) {
+    if (!StringUtils.hasText(sqlitePath)) {
+      return true;
+    }
+    String lower = sqlitePath.toLowerCase(Locale.ROOT);
+    if (":memory:".equals(lower) || lower.startsWith("file::memory:")) {
+      return true;
+    }
+    return lower.startsWith("file:") && lower.contains("mode=memory");
+  }
+
+  private static IllegalStateException sqlitePreflightFailure(
+      String reason, String jdbcUrl, @Nullable Path parentPath, @Nullable Throwable cause) {
+    String parent = parentPath == null ? "<unresolved>" : parentPath.toString();
+    String message = reason + " (jdbcUrl=" + jdbcUrl + ", parent=" + parent + ")";
+    return cause == null
+        ? new IllegalStateException(message)
+        : new IllegalStateException(message, cause);
   }
 
   private String[] toLocations(List<String> locations) {

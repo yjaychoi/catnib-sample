@@ -413,9 +413,10 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 **Desktop Secret Negotiation (when enabled):**
 1. Enable in `application.yml`: `catnib.desktop.secret-negotiation.enabled: true`
 2. Set breakpoints in `DesktopSecretNegotiator.readSecretFromStdin()`
-3. Run Electron wrapper (which sends `SECRET:<hex>` to stdin)
-4. Observe secret storage and `READY` response
-5. Set breakpoint in `DesktopSecurityFilter.doFilterInternal()` to verify header validation
+3. In packaged mode, Electron-owned backend startup sends `SECRET:<hex>` over stdin
+4. Observe secret storage and immediate `READY` signal emission (timeout warning is asynchronous and non-blocking)
+5. Set breakpoint in `DesktopSecurityFilter.doFilterInternal()` to verify header validation and fallback behavior
+6. VS Code desktop full-stack debug launches backend and Electron as separate processes, so that topology does not exercise stdin secret delivery end-to-end
 
 **Traefik Gateway Routing (SaaS):**
 1. Start Traefik: `docker compose -f proof-of-concept/docker-compose.yml up -d traefik`
@@ -524,6 +525,11 @@ Set breakpoints in `electron/main.cjs`:
 - `waitForBackend()` - Health check polling
 - `startBackend()` - JAR spawning (production only)
 - `createWindow()` - Window creation
+
+Packaged-mode backend lifecycle env knobs:
+- `CATNIB_BACKEND_STARTUP_TIMEOUT_MS` (default `30000`)
+- `CATNIB_BACKEND_RESTART_MAX_ATTEMPTS` (default `3`)
+- `CATNIB_BACKEND_RESTART_DELAY_MS` (default `1000`)
 
 ### Chrome DevTools (React)
 

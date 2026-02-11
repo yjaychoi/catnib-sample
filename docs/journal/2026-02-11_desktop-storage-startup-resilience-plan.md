@@ -2,13 +2,52 @@
 
 **Date:** 2026-02-11
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** ✅ Completed (2026-02-11)
 **Scope:** Harden desktop blob pagination input handling, SQLite startup preflight diagnostics, Electron backend startup/lifecycle resilience, and secret-negotiation startup latency behavior.
 **Target Issues:** A27, A30, A35, A36, A42
 
 ## Executive Summary
 
 This plan resolves desktop bucket P8 in one delivery slice: deterministic blob list token validation (A27), fail-fast SQLite directory preflight during desktop Flyway initialization (A30), configurable Electron backend startup timeout (A35), bounded backend crash recovery in Electron (A36), and non-blocking secret-negotiation readiness semantics (A42). Validation against current wiring confirmed that strict fail-closed desktop secret enforcement is not executable in this slice because desktop debug mode does not propagate the negotiated secret into renderer HTTP requests. The selected approach fixes the targeted resilience issues now, keeps desktop behavior backward compatible, and defers strict secret enforcement to a dedicated follow-up.
+
+## Implementation Outcome (2026-02-11)
+
+- A27 delivered:
+  - `FileSystemBlobStore.list(...)` now validates prefix/page size/token deterministically and uses
+    overflow-safe bounds arithmetic.
+  - terminal token semantics (`token == total`) return an empty final page without truncation.
+- A30 delivered:
+  - `DesktopFlywayInitializer.ensureSqliteDirectoryExists(...)` now fails fast with actionable
+    SQLite parent-path context and explicit memory-URL skip logic.
+  - bare-filename SQLite URLs are normalized to absolute parent directories before validation.
+- A35/A36 delivered:
+  - Electron lifecycle env knobs added:
+    - `CATNIB_BACKEND_STARTUP_TIMEOUT_MS` (default `30000`)
+    - `CATNIB_BACKEND_RESTART_MAX_ATTEMPTS` (default `3`)
+    - `CATNIB_BACKEND_RESTART_DELAY_MS` (default `1000`)
+  - bounded restart logic now covers unexpected runtime exits and startup health-check failures.
+  - retry-budget exhaustion now shows a fatal backend dialog and quits cleanly.
+- A42 delivered:
+  - `DesktopSecretNegotiator` no longer blocks `ApplicationReadyEvent`.
+  - timeout handling is asynchronous with cancellation + scheduler lifecycle cleanup.
+  - fallback desktop secret semantics are preserved in this slice.
+- Additional hardening:
+  - `DesktopSecurityFilter` now snapshots `expectedSecret` once per request to remove TOCTOU
+    double-read behavior during secret transitions.
+
+### Executed Verification Commands
+
+```bash
+cd proof-of-concept/backend
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.FileSystemBlobStoreTest" --tests "com.catnib.poc.desktop.config.DesktopFlywayInitializerTest" --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest" --tests "com.catnib.poc.desktop.integration.FlywayEmfOrderingTest" --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest"
+./gradlew :desktop-bundle:test
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest" --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"
+./gradlew test
+
+cd ../frontend/desktop
+npm run test:electron-main
+```
 
 ## Sequential Compatibility Contract (P7 Dependency)
 
@@ -442,7 +481,7 @@ Safe stop point: phases 1-2 can ship independently if Electron lifecycle work ne
 Residual risk:
 
 - No packaged end-to-end Electron crash-recovery automation in CI; manual smoke remains required.
-- `DesktopSecurityFilter.doFilterInternal()` reads the `volatile expectedSecret` field twice (once for null check, once for `equals`). A non-blocking negotiator widens the window where the secret transitions from null to non-null mid-request, but the worst case is one request falling through to open mode when the secret was just installed. A single-read local variable copy would eliminate this TOCTOU. This is a minor hardening opportunity — not a blocking risk for this slice.
+- Strict fail-closed desktop secret enforcement is still deferred by design in this slice because the renderer request path does not yet propagate the negotiated secret header end-to-end.
 
 ## Acceptance Criteria
 

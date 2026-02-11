@@ -478,6 +478,23 @@ This runs three processes concurrently (`concurrently` package):
 2. **Renderer:** Vite dev server (from web-client)
 3. **Electron:** Main process, waits for backend health check on port 8085
 
+**Electron packaged-mode backend lifecycle env knobs (`NODE_ENV != development`):**
+
+| Env Var | Default | Purpose |
+|---------|---------|---------|
+| `CATNIB_BACKEND_STARTUP_TIMEOUT_MS` | `30000` | Backend health wait timeout |
+| `CATNIB_BACKEND_RESTART_MAX_ATTEMPTS` | `3` | Max bounded retries for startup/restart failures |
+| `CATNIB_BACKEND_RESTART_DELAY_MS` | `1000` | Delay between retries |
+
+Example:
+
+```bash
+CATNIB_BACKEND_STARTUP_TIMEOUT_MS=60000 \
+CATNIB_BACKEND_RESTART_MAX_ATTEMPTS=5 \
+CATNIB_BACKEND_RESTART_DELAY_MS=2000 \
+npm run electron
+```
+
 ---
 
 ## Development Loops
@@ -796,6 +813,20 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 - `In-process gRPC server started with name: tm-service-<uuid>`
 - `Editor in-process gRPC server started with name: editor-service-<uuid>`
 
+### "Electron backend startup timeout"
+
+- Increase `CATNIB_BACKEND_STARTUP_TIMEOUT_MS` for cold starts/slower machines.
+- Validate health endpoint readiness: `curl http://localhost:8085/actuator/health`.
+- Check Electron console logs for startup timeout/retry details.
+
+### "Electron backend crash/restart loop"
+
+- Backend crash/restart handling is bounded by:
+  - `CATNIB_BACKEND_RESTART_MAX_ATTEMPTS`
+  - `CATNIB_BACKEND_RESTART_DELAY_MS`
+- On retry exhaustion, Electron shows a fatal backend dialog and exits cleanly.
+- Verify backend stderr lines (`[backend] ...`) to identify root crash cause.
+
 ### "CacheLoadException" or Redis loader timeout failures
 
 - Check Redis loader settings in `common-infrastructure`:
@@ -849,6 +880,7 @@ Check routing configuration:
 - Ensure desktop bundle is running: `curl http://localhost:8085/actuator/health`
 - WebSocket endpoint: `ws://localhost:8085/ws`
 - Auth optional in dev mode (secret negotiation disabled by default)
+- When secret negotiation is enabled, readiness signaling is non-blocking and timeout warnings are asynchronous; fallback auth semantics remain unchanged in this slice
 
 **SaaS mode:**
 - Ensure realtime-hub is running: `curl http://localhost:8082/actuator/health`

@@ -333,6 +333,13 @@ public class FileSystemBlobStore implements BlobStore {
 
   @Override
   public ListResult list(String prefix, int pageSize, @Nullable String continuationToken) {
+    if (prefix == null) {
+      throw new IllegalArgumentException("prefix must not be null");
+    }
+    if (pageSize <= 0) {
+      throw new IllegalArgumentException("pageSize must be greater than 0");
+    }
+
     try {
       List<BlobKey> allKeys = new ArrayList<>();
 
@@ -345,13 +352,9 @@ public class FileSystemBlobStore implements BlobStore {
             .forEach(key -> allKeys.add(BlobKey.of(key)));
       }
 
-      // Handle pagination
-      int startIndex = 0;
-      if (continuationToken != null) {
-        startIndex = Integer.parseInt(continuationToken);
-      }
+      int startIndex = parseContinuationToken(continuationToken, allKeys.size());
+      int endIndex = computeEndIndex(startIndex, pageSize, allKeys.size());
 
-      int endIndex = Math.min(startIndex + pageSize, allKeys.size());
       List<BlobKey> pageKeys = allKeys.subList(startIndex, endIndex);
       boolean isTruncated = endIndex < allKeys.size();
       String nextToken = isTruncated ? String.valueOf(endIndex) : null;
@@ -360,6 +363,39 @@ public class FileSystemBlobStore implements BlobStore {
     } catch (IOException e) {
       throw new StorageException("Failed to list blobs", e);
     }
+  }
+
+  static int computeEndIndex(int startIndex, int pageSize, int totalCount) {
+    long endExclusive = Math.min((long) startIndex + (long) pageSize, (long) totalCount);
+    return (int) endExclusive;
+  }
+
+  private static int parseContinuationToken(@Nullable String continuationToken, int totalCount) {
+    if (continuationToken == null) {
+      return 0;
+    }
+
+    long parsed;
+    try {
+      parsed = Long.parseLong(continuationToken);
+    } catch (NumberFormatException ex) {
+      throw new IllegalArgumentException(
+          "Invalid continuation token '" + continuationToken + "': must be a non-negative integer",
+          ex);
+    }
+
+    if (parsed < 0) {
+      throw new IllegalArgumentException(
+          "Invalid continuation token '" + continuationToken + "': must be non-negative");
+    }
+    if (parsed > totalCount) {
+      throw new IllegalArgumentException(
+          "Invalid continuation token '"
+              + continuationToken
+              + "': exceeds available key count "
+              + totalCount);
+    }
+    return (int) parsed;
   }
 
   private Path resolvePath(BlobKey key) {

@@ -2,12 +2,17 @@ package com.catnib.poc.desktop.config;
 
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
+import jakarta.annotation.PreDestroy;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,14 +54,35 @@ public class DesktopSecretNegotiator {
 
   private final int secretTimeoutSeconds;
   private final DesktopSecurityFilter securityFilter;
+  private final Supplier<BufferedReader> readerSupplier;
+  private final Runnable readySignal;
+  private final ScheduledExecutorService timeoutScheduler;
 
-  private final CountDownLatch negotiationComplete = new CountDownLatch(1);
+  private final AtomicBoolean secretReceived = new AtomicBoolean(false);
+  private volatile @Nullable ScheduledFuture<?> timeoutTask;
 
   public DesktopSecretNegotiator(
       DesktopSecurityFilter securityFilter,
       @Value("${catnib.desktop.secret-timeout-seconds:5}") int secretTimeoutSeconds) {
+    this(
+        securityFilter,
+        secretTimeoutSeconds,
+        () -> new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)),
+        DesktopSecretNegotiator::emitReadySignal,
+        createTimeoutScheduler());
+  }
+
+  DesktopSecretNegotiator(
+      DesktopSecurityFilter securityFilter,
+      int secretTimeoutSeconds,
+      Supplier<BufferedReader> readerSupplier,
+      Runnable readySignal,
+      ScheduledExecutorService timeoutScheduler) {
     this.securityFilter = securityFilter;
     this.secretTimeoutSeconds = secretTimeoutSeconds;
+    this.readerSupplier = readerSupplier;
+    this.readySignal = readySignal;
+    this.timeoutScheduler = timeoutScheduler;
   }
 
   @EventListener(ApplicationReadyEvent.class)
@@ -65,52 +91,105 @@ public class DesktopSecretNegotiator {
         "Desktop bundle started, waiting for secret from Electron (timeout: {}s)",
         secretTimeoutSeconds);
 
+    scheduleTimeoutWarning();
+
     // Start stdin reader thread
     Thread stdinReader = new Thread(this::readSecretFromStdin, "secret-negotiator");
     stdinReader.setDaemon(true);
     stdinReader.start();
 
-    // Wait for negotiation or timeout
-    try {
-      boolean received = negotiationComplete.await(secretTimeoutSeconds, TimeUnit.SECONDS);
-      if (!received) {
-        log.warn(
-            "No secret received within {}s - running in development mode (no auth required)",
-            secretTimeoutSeconds);
-      }
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      log.warn("Secret negotiation interrupted");
-    }
-
-    // Always signal ready to stdout (Electron waits for this)
-    System.out.println("READY");
-    System.out.flush();
+    // Signal readiness immediately; secret negotiation continues asynchronously.
+    readySignal.run();
   }
 
   private void readSecretFromStdin() {
-    try (BufferedReader reader =
-        new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+    BufferedReader reader;
+    try {
+      reader = readerSupplier.get();
+    } catch (RuntimeException e) {
+      onSecretReadError(e);
+      return;
+    }
 
+    try {
       String line;
       while ((line = reader.readLine()) != null) {
         if (line.startsWith(SECRET_PREFIX)) {
           String secret = line.substring(SECRET_PREFIX.length()).trim();
           if (!secret.isEmpty()) {
-            log.info("Received secret from Electron ({} chars)", secret.length());
             securityFilter.setExpectedSecret(secret);
-            negotiationComplete.countDown();
+            secretReceived.set(true);
+            cancelTimeoutWarning();
+            onSecretReceived(secret.length());
             return;
           }
         }
       }
     } catch (IOException e) {
-      log.debug("Stdin closed or error reading: {}", e.getMessage());
+      onSecretReadError(e);
     }
+  }
+
+  @PreDestroy
+  void shutdownTimeoutMonitoring() {
+    cancelTimeoutWarning();
+    timeoutScheduler.shutdownNow();
+  }
+
+  void onSecretReceived(int length) {
+    log.info("Received secret from Electron ({} chars)", length);
+  }
+
+  void onSecretTimeout() {
+    log.warn(
+        "No secret received within {}s - running in development mode (no auth required)",
+        secretTimeoutSeconds);
+  }
+
+  void onSecretReadError(Exception e) {
+    log.warn("Failed reading desktop secret from stdin", e);
   }
 
   /** Returns the expected secret, or null if not yet negotiated. For testing only. */
   public @Nullable String getExpectedSecret() {
     return securityFilter.getExpectedSecret();
+  }
+
+  private void scheduleTimeoutWarning() {
+    if (secretTimeoutSeconds <= 0) {
+      timeoutTask =
+          timeoutScheduler.schedule(this::emitTimeoutWarningIfMissingSecret, 0, TimeUnit.SECONDS);
+      return;
+    }
+    timeoutTask =
+        timeoutScheduler.schedule(
+            this::emitTimeoutWarningIfMissingSecret, secretTimeoutSeconds, TimeUnit.SECONDS);
+  }
+
+  private void emitTimeoutWarningIfMissingSecret() {
+    if (!secretReceived.get()) {
+      onSecretTimeout();
+    }
+  }
+
+  private void cancelTimeoutWarning() {
+    ScheduledFuture<?> task = timeoutTask;
+    if (task != null) {
+      task.cancel(false);
+    }
+  }
+
+  private static ScheduledExecutorService createTimeoutScheduler() {
+    return Executors.newSingleThreadScheduledExecutor(
+        runnable -> {
+          Thread thread = new Thread(runnable, "desktop-secret-negotiation-timeout");
+          thread.setDaemon(true);
+          return thread;
+        });
+  }
+
+  private static void emitReadySignal() {
+    System.out.println("READY");
+    System.out.flush();
   }
 }

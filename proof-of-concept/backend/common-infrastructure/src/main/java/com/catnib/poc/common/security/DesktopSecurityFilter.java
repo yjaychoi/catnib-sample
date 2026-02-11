@@ -67,7 +67,8 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
 
     // If no secret was negotiated, allow the request (development mode)
     // TODO(auth): Remove this fallback once Electron integration is complete
-    if (expectedSecret == null) {
+    String configuredSecret = expectedSecret;
+    if (configuredSecret == null) {
       setDesktopAuthentication();
       try {
         chain.doFilter(request, response);
@@ -79,7 +80,7 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
 
     // Validate the secret header
     String header = request.getHeader(AUTH_HEADER);
-    if (!expectedSecret.equals(header)) {
+    if (!configuredSecret.equals(header)) {
       response.sendError(401, "Unauthorized: Invalid or missing " + AUTH_HEADER);
       return;
     }

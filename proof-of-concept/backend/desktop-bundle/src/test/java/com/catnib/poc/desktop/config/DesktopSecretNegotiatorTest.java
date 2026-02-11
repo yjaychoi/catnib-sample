@@ -1,22 +1,23 @@
 package com.catnib.poc.desktop.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 import com.catnib.poc.common.security.DesktopSecurityFilter;
-import org.junit.jupiter.api.BeforeEach;
+import java.io.BufferedReader;
+import java.io.StringReader;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/**
- * Unit test for {@link DesktopSecretNegotiator}.
- *
- * <p>Tests the stdin/stdout negotiation protocol that will be used with the Electron wrapper. Tests
- * the secret parsing logic directly without modifying System.in/out to avoid JVM pollution.
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Desktop Secret Negotiation")
 class DesktopSecretNegotiatorTest {
@@ -27,90 +28,95 @@ class DesktopSecretNegotiatorTest {
   @Mock
   private DesktopSecurityFilter securityFilter;
 
-  @SuppressWarnings("NullAway.Init") // Initialized in setUp
-  private DesktopSecretNegotiator negotiator;
-
-  @BeforeEach
-  void setUp() {
-    negotiator = new DesktopSecretNegotiator(securityFilter, 1);
-  }
-
   @Test
-  @DisplayName("should parse SECRET: prefix correctly from input")
-  void shouldParseSecretFromInput() throws Exception {
-    // Test the readSecretFromStdin logic directly by simulating input parsing
-    String input = "SECRET:" + TEST_SECRET;
+  void onApplicationReady_isNonBlocking_andSignalsReadyImmediately() {
+    ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    AtomicInteger readySignals = new AtomicInteger(0);
+    DesktopSecretNegotiator negotiator =
+        new DesktopSecretNegotiator(
+            securityFilter,
+            5,
+            () -> new BufferedReader(new StringReader("")),
+            () -> readySignals.incrementAndGet(),
+            scheduler);
+    try {
+      long startNanos = System.nanoTime();
+      negotiator.onApplicationReady();
+      long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
 
-    // Verify the parsing logic by checking the expected format
-    assertThat(input.startsWith("SECRET:")).isTrue();
-    String extractedSecret = input.substring("SECRET:".length()).trim();
-    assertThat(extractedSecret).isEqualTo(TEST_SECRET);
-  }
-
-  @Test
-  @DisplayName("should extract secret from input with noise")
-  void shouldExtractSecretFromNoisyInput() {
-    // Given: stdin has noise before the secret
-    String[] lines = {"HELLO", "GARBAGE", "SECRET:" + TEST_SECRET, "MORE NOISE"};
-
-    // Simulate the logic in readSecretFromStdin
-    String foundSecret = null;
-    for (String line : lines) {
-      if (line.startsWith("SECRET:")) {
-        foundSecret = line.substring("SECRET:".length()).trim();
-        break;
-      }
+      assertThat(elapsedMillis).isLessThan(250L);
+      assertThat(readySignals.get()).isEqualTo(1);
+      verifyNoInteractions(securityFilter);
+    } finally {
+      negotiator.shutdownTimeoutMonitoring();
     }
-
-    assertThat(foundSecret).isEqualTo(TEST_SECRET);
   }
 
   @Test
-  @DisplayName("should return null when no SECRET: line present")
-  void shouldReturnNullWhenNoSecret() {
-    String[] lines = {"HELLO", "GARBAGE", "NOT A SECRET"};
+  void readSecretFromStdin_setsExpectedSecret_andCancelsTimeoutWarning() throws Exception {
+    ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    CountDownLatch secretApplied = new CountDownLatch(1);
+    doAnswer(
+            invocation -> {
+              secretApplied.countDown();
+              return null;
+            })
+        .when(securityFilter)
+        .setExpectedSecret(TEST_SECRET);
 
-    String foundSecret = null;
-    for (String line : lines) {
-      if (line.startsWith("SECRET:")) {
-        foundSecret = line.substring("SECRET:".length()).trim();
-        break;
-      }
+    DesktopSecretNegotiator negotiator =
+        spy(
+            new DesktopSecretNegotiator(
+                securityFilter,
+                5,
+                () -> new BufferedReader(new StringReader("SECRET:" + TEST_SECRET + "\n")),
+                () -> {},
+                scheduler));
+    try {
+      negotiator.onApplicationReady();
+
+      assertThat(secretApplied.await(1, TimeUnit.SECONDS)).isTrue();
+      verify(negotiator, timeout(1_000)).onSecretReceived(TEST_SECRET.length());
+      verify(negotiator, never()).onSecretTimeout();
+    } finally {
+      negotiator.shutdownTimeoutMonitoring();
     }
-
-    assertThat(foundSecret).isNull();
   }
 
   @Test
-  @DisplayName("should reject empty secret")
-  void shouldRejectEmptySecret() {
-    String line = "SECRET:";
+  void timeoutWithoutSecret_triggersTimeoutWarningAsynchronously() {
+    ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    DesktopSecretNegotiator negotiator =
+        spy(
+            new DesktopSecretNegotiator(
+                securityFilter,
+                0,
+                () -> new BufferedReader(new StringReader("")),
+                () -> {},
+                scheduler));
+    try {
+      negotiator.onApplicationReady();
 
-    boolean hasValidSecret = false;
-    if (line.startsWith("SECRET:")) {
-      String secret = line.substring("SECRET:".length()).trim();
-      hasValidSecret = !secret.isEmpty();
+      verify(negotiator, timeout(1_000)).onSecretTimeout();
+      verify(securityFilter, never()).setExpectedSecret(anyString());
+    } finally {
+      negotiator.shutdownTimeoutMonitoring();
     }
-
-    assertThat(hasValidSecret).isFalse();
   }
 
   @Test
-  @DisplayName("should trim whitespace from secret")
-  void shouldTrimWhitespaceFromSecret() {
-    String line = "SECRET:  " + TEST_SECRET + "  ";
+  void getExpectedSecret_delegatesToDesktopSecurityFilter() {
+    ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    DesktopSecretNegotiator negotiator =
+        new DesktopSecretNegotiator(
+            securityFilter, 5, () -> new BufferedReader(new StringReader("")), () -> {}, scheduler);
+    try {
+      when(securityFilter.getExpectedSecret()).thenReturn(TEST_SECRET);
 
-    String extractedSecret = line.substring("SECRET:".length()).trim();
-
-    assertThat(extractedSecret).isEqualTo(TEST_SECRET);
-  }
-
-  @Test
-  @DisplayName("getExpectedSecret delegates to DesktopSecurityFilter")
-  void getExpectedSecretDelegatesToSecurityFilter() {
-    when(securityFilter.getExpectedSecret()).thenReturn(TEST_SECRET);
-
-    assertThat(negotiator.getExpectedSecret()).isEqualTo(TEST_SECRET);
-    verify(securityFilter).getExpectedSecret();
+      assertThat(negotiator.getExpectedSecret()).isEqualTo(TEST_SECRET);
+      verify(securityFilter).getExpectedSecret();
+    } finally {
+      negotiator.shutdownTimeoutMonitoring();
+    }
   }
 }

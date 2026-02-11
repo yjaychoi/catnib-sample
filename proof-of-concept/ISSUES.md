@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 5 | 🟠 |
-| Minor (Nitpicks) | 12 | 🟢 |
-| **Total Open** | **17** | — |
-| Resolved / Closed | 52 | ✅ |
-| Total Tracked | 69 | — |
+| Medium Priority | 4 | 🟠 |
+| Minor (Nitpicks) | 9 | 🟢 |
+| **Total Open** | **13** | — |
+| Resolved / Closed | 57 | ✅ |
+| Total Tracked | 70 | — |
 
 ---
 
@@ -54,11 +54,11 @@ Issues: _(resolved on 2026-02-11)_ `A21`, `A23`
 
 ### P8. Desktop Storage + Startup Resilience
 
-Issues: `A27`, `A30`, `A35`, `A36`, `A42`
+Issues: _(resolved on 2026-02-11)_ `A27`, `A30`, `A35`, `A36`, `A42`
 
 ### P9. Maintainability + Operational Guardrails
 
-Issues: `A33`, `A34`, `A39`
+Issues: `A33`, `A34`, `A39`, `A44`
 
 ### P10. Build Toolchain Compatibility
 
@@ -849,6 +849,8 @@ produce inconsistent behavior.
 
 **Location:** `desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** `list(...)` parses `continuationToken` via `Integer.parseInt(...)` and uses it directly
 for sub-list indices without bounds/type validation.
 
@@ -856,10 +858,15 @@ for sub-list indices without bounds/type validation.
 - Malformed or out-of-range tokens can trigger runtime exceptions and 500 responses.
 - Listing endpoint behavior is brittle under invalid client input.
 
-**Fix:**
-1. Validate continuation token format and bounds explicitly.
-2. Return deterministic 400-style error for invalid tokens.
-3. Add tests for malformed/negative/oversized continuation tokens.
+**Resolution (2026-02-11):**
+1. Added deterministic storage-layer argument validation in `FileSystemBlobStore.list(...)`:
+   non-null prefix, `pageSize > 0`, numeric continuation token, non-negative token, token
+   bounded by total keys.
+2. Switched page-window arithmetic to overflow-safe bounds handling and explicitly supported
+   terminal token behavior (`token == total` -> empty non-truncated page, null continuation token).
+3. Added focused `FileSystemBlobStoreTest` coverage for malformed/negative/out-of-range tokens,
+   non-positive page size, null prefix, terminal token semantics, and overflow-safe bound
+   calculation.
 
 ---
 
@@ -919,6 +926,8 @@ batch-fetching variants for all returned IDs.
 **Location:** `desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java:89`,
 `desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java:96`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** SQLite directory creation catches and ignores all exceptions during startup path setup.
 Failures are deferred and later surface as less actionable migration/connection errors.
 
@@ -926,14 +935,15 @@ Failures are deferred and later surface as less actionable migration/connection 
 - Root-cause diagnostics are obscured for permission/path misconfiguration.
 - Startup failures become harder to triage in desktop support scenarios.
 
-**Fix:**
-1. Log path + exception details on directory setup failure.
-2. Fail fast when configured SQLite directories are not writable.
-3. Add a startup test for unwritable data directory behavior.
-
-**Verification (2026-02-07):** `DesktopFlywayInitializer.ensureSqliteDirectoryExists(...)` catches
-and ignores all exceptions during directory creation, deferring failures to later migration/DB
-operations with reduced diagnostic fidelity.
+**Resolution (2026-02-11):**
+1. Replaced swallowed preflight exceptions with fail-fast `IllegalStateException` diagnostics that
+   include JDBC URL + resolved parent path context.
+2. Added deterministic preflight checks for SQLite URLs: skip memory URLs, normalize absolute
+   filesystem paths, verify parent directory exists/is creatable, require directory type + writable
+   permissions.
+3. Added `DesktopFlywayInitializerTest` coverage for non-SQLite no-op, memory URL no-op,
+   bare-filename absolute parent resolution, parent-as-file failure, and unwritable parent
+   failure (POSIX-assumed test path).
 
 ---
 
@@ -1020,12 +1030,15 @@ query attempts.
 
 **Location:** `desktop/electron/main.cjs`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** Fixed 30s timeout for backend health check might be insufficient for cold starts on slow machines or with antivirus scanning.
 
-**Fix:** Make timeout configurable via environment variable:
-```javascript
-const timeout = parseInt(process.env.BACKEND_TIMEOUT || '30000');
-```
+**Resolution (2026-02-11):**
+1. Added helper-backed lifecycle config parsing with strict positive-int fallback semantics.
+2. Introduced `CATNIB_BACKEND_STARTUP_TIMEOUT_MS` (default `30000`) for configurable startup
+   health-check timeout.
+3. Added Node unit coverage in `backend-lifecycle.test.cjs` for env parsing and fallback behavior.
 
 ---
 
@@ -1035,17 +1048,22 @@ const timeout = parseInt(process.env.BACKEND_TIMEOUT || '30000');
 
 **Location:** `desktop/electron/main.cjs`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** If backend JAR crashes after startup, Electron doesn't notice or recover.
 
-**Fix:** Add process exit handler:
-```javascript
-backendProcess.on('exit', (code) => {
-    if (code !== 0) {
-        dialog.showErrorBox('Backend Error', 'The backend process has crashed.');
-        app.quit();
-    }
-});
-```
+**Resolution (2026-02-11):**
+1. Added bounded restart orchestration for unexpected production-owned backend exits and startup
+   health-check failures, with shared retry budget behavior.
+2. Added env-configurable retry knobs:
+   - `CATNIB_BACKEND_RESTART_MAX_ATTEMPTS` (default `3`)
+   - `CATNIB_BACKEND_RESTART_DELAY_MS` (default `1000`)
+3. Added explicit intentional-shutdown bypass (`shutdownIntent` set before `kill`) so app quit
+   paths never trigger restart.
+4. Added terminal failure handling: on retry-budget exhaustion Electron shows a fatal backend dialog
+   and exits cleanly.
+5. Added pure helper tests (`backend-lifecycle.test.cjs`) for exit classification and retry-budget
+   progression/exhaustion behavior.
 
 ---
 
@@ -1150,18 +1168,20 @@ CommonsRequestLoggingFilter logFilter() {
 
 **Location:** `desktop-bundle/config/DesktopSecretNegotiator.java`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** When negotiation is enabled (`enabled: true`), the component can block up to `secret-timeout-seconds` waiting for stdin secret delivery.
 
 **Impact:** Desktop startup can delay the Electron `READY` handshake by up to the configured timeout when negotiation is enabled.
 
-**Actual behavior**: When enabled, `@EventListener(ApplicationReadyEvent.class)` blocks until timeout or secret received. Since this runs **after** application is ready, it doesn't delay the HTTP server starting, but it does delay the `READY` signal to Electron.
-
-**Mitigation:** The timeout is necessary to handle cases where Electron fails to send secret. Consider:
-- Reducing timeout to 2-3 seconds (Electron should send immediately)
-- Make timeout configurable
-- Add startup time metric to detect if this becomes a real issue
-
-**Non-issue in practice**: 5 seconds is acceptable for desktop app launch. Only log warning if it becomes a user complaint.
+**Resolution (2026-02-11):**
+1. Refactored `DesktopSecretNegotiator` to non-blocking readiness semantics:
+   `onApplicationReady()` now emits `READY` immediately and never blocks on latch/timeout.
+2. Added asynchronous timeout monitoring via scheduler with proper cancellation + shutdown cleanup.
+3. Preserved current desktop fallback semantics (no strict fail-closed secret enforcement in this
+   slice) and improved observability with explicit secret-received/timeout/error logging hooks.
+4. Replaced parser-only tests with lifecycle behavior coverage in `DesktopSecretNegotiatorTest`
+   (non-blocking readiness, secret-received path, timeout callback path, delegation behavior).
 
 ---
 
@@ -1187,6 +1207,51 @@ exists, while the list endpoint validates TM existence first.
 2. Documented `404` in OpenAPI annotations for both list and search-matches controllers.
 3. Added use-case unit coverage and REST integration assertions for missing-TM `404` behavior on
    list and search-matches endpoints.
+
+---
+
+### A44. **Desktop Secret Negotiation Lacks an End-to-End Local Debug Runbook**
+
+**Location:** `proof-of-concept/README.md`,
+`proof-of-concept/VSCODE_DEBUGGING.md`,
+`proof-of-concept/BUILD_STEPS.md`,
+`.vscode/launch.json`
+
+**Issue:** Secret negotiation behavior is implemented, but the docs do not provide one deterministic
+workflow for enabling and validating it end-to-end in local development. Existing notes mention that
+desktop uses `X-Catnib-Desktop-Auth` and that browser handshakes cannot set arbitrary headers, but
+there is no single runbook that tells developers exactly how to:
+
+1. enable negotiation safely,
+2. inject a known secret over stdin,
+3. verify expected `401` behavior when the header is missing,
+4. verify expected success when the header is present,
+5. test WebSocket handshake behavior with and without the secret header, and
+6. distinguish VS Code desktop compound topology (separate backend + Electron processes) from true
+   Electron-owned stdin protocol validation.
+
+**Impact:**
+- Developers can enable negotiation in local debug and misinterpret expected `401` responses as
+  regressions.
+- Secret negotiation can appear "broken" when using browser-based flows that cannot send the
+  required header, creating noisy triage and false bug reports.
+- There is no repeatable acceptance checklist for future changes to `DesktopSecretNegotiator`,
+  `DesktopSecurityFilter`, and Electron startup wiring.
+- Security behavior is harder to validate consistently across contributors without a shared,
+  command-level protocol test path.
+
+**Fix:**
+1. Add a dedicated "Desktop Secret Negotiation: enable + test" section in `README.md` with exact
+   commands and expected outcomes:
+   - deterministic fixed-secret stdin injection flow,
+   - REST validation (`401` without header, success with matching header),
+   - WebSocket validation (`wscat`/non-browser header-capable clients).
+2. Add an explicit "Electron-owned stdin protocol check" flow for packaged/prod-like mode to verify
+   negotiation when Electron owns backend process lifecycle.
+3. Document in `VSCODE_DEBUGGING.md` and `BUILD_STEPS.md` that `PoC: Full Stack (Desktop)` is not
+   end-to-end for stdin secret protocol, and link to the deterministic protocol test workflow.
+4. Keep AGENTS documentation requirements aligned so future changes to secret-negotiation behavior
+   must update the same docs set (`README`, `VSCODE_DEBUGGING`, `BUILD_STEPS`, `ISSUES` as needed).
 
 ---
 

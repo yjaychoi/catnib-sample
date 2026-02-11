@@ -1,12 +1,19 @@
 package com.catnib.poc.desktop.storage;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catnib.poc.common.storage.BlobStore;
 import com.catnib.poc.common.storage.BlobStoreContractTest;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.model.BlobMetadata;
+import com.catnib.poc.common.storage.model.ListResult;
+import com.catnib.poc.common.storage.model.WriteSource;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -73,5 +80,97 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
     assertThatThrownBy(() -> store.initiateMultipartUpload(key, metadata))
         .isInstanceOf(UnsupportedOperationException.class)
         .hasMessageContaining("Multipart uploads are not supported on desktop");
+  }
+
+  @Test
+  void list_rejectsNullPrefix() {
+    FileSystemBlobStore store = (FileSystemBlobStore) createBlobStore();
+
+    assertThatThrownBy(() -> invokeListWithNullablePrefix(store, null, 10, null))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("prefix must not be null");
+  }
+
+  @Test
+  void list_rejectsNonPositivePageSize() {
+    BlobStore store = createBlobStore();
+
+    assertThatThrownBy(() -> store.list("", 0, null))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("pageSize must be greater than 0");
+    assertThatThrownBy(() -> store.list("", -1, null))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("pageSize must be greater than 0");
+  }
+
+  @Test
+  void list_rejectsMalformedContinuationToken() {
+    BlobStore store = createBlobStore();
+
+    assertThatThrownBy(() -> store.list("", 10, "abc"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Invalid continuation token 'abc'");
+  }
+
+  @Test
+  void list_rejectsNegativeContinuationToken() {
+    BlobStore store = createBlobStore();
+
+    assertThatThrownBy(() -> store.list("", 10, "-1"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("must be non-negative");
+  }
+
+  @Test
+  void list_rejectsOutOfRangeContinuationToken() {
+    BlobStore store = createBlobStore();
+    byte[] content = "test".getBytes(StandardCharsets.UTF_8);
+    BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
+    store.put(BlobKey.of("prefix/file.txt"), new WriteSource.FromBytes(content), metadata);
+
+    assertThatThrownBy(() -> store.list("prefix/", 10, "2"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("exceeds available key count 1");
+  }
+
+  @Test
+  void list_terminalTokenReturnsEmptyTerminalPage() {
+    BlobStore store = createBlobStore();
+    byte[] content = "test".getBytes(StandardCharsets.UTF_8);
+    BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
+    store.put(BlobKey.of("prefix/file-1.txt"), new WriteSource.FromBytes(content), metadata);
+    store.put(BlobKey.of("prefix/file-2.txt"), new WriteSource.FromBytes(content), metadata);
+
+    ListResult result = store.list("prefix/", 10, "2");
+
+    assertThat(result.keys()).isEmpty();
+    assertThat(result.isTruncated()).isFalse();
+    assertThat(result.continuationToken()).isNull();
+  }
+
+  @Test
+  void computeEndIndexHandlesIntegerOverflowSafely() {
+    int endIndex =
+        FileSystemBlobStore.computeEndIndex(Integer.MAX_VALUE - 10, 100, Integer.MAX_VALUE);
+    assertThat(endIndex).isEqualTo(Integer.MAX_VALUE);
+  }
+
+  private static void invokeListWithNullablePrefix(
+      FileSystemBlobStore store,
+      @Nullable String prefix,
+      int pageSize,
+      @Nullable String continuationToken) {
+    try {
+      Method method =
+          FileSystemBlobStore.class.getMethod("list", String.class, int.class, String.class);
+      method.invoke(store, prefix, pageSize, continuationToken);
+    } catch (InvocationTargetException e) {
+      if (e.getCause() instanceof RuntimeException runtimeException) {
+        throw runtimeException;
+      }
+      throw new RuntimeException(e.getCause());
+    } catch (ReflectiveOperationException e) {
+      throw new RuntimeException(e);
+    }
   }
 }
