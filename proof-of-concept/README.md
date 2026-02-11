@@ -46,7 +46,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 | Feature | PoC Implementation | Production Implementation |
 |---------|-------------------|--------------------------|
 | **Language Codes** | Regex + `Locale.forLanguageTag()` validation | `language_codes` lookup table for controlled vocabulary and display names |
-| **TranslationUnit CRUD** | Basic list/search | Bulk operations with transactional batch processing |
+| **TranslationUnit CRUD** | Bulk list/create/update/delete with validation and authz gates | Higher-scale transactional batch processing and throughput tuning |
 | **Rate Limiting** | Traefik edge guard + app-level distributed limiter (Redis in SaaS, in-memory in desktop/tests) | Advanced quotas, tiered plans, billing integration |
 
 ### Technology Stack
@@ -1311,7 +1311,7 @@ that roles exist and fail fast if they do not.
   `POSTGRES_USER`.
 - **Prod:** Provision roles via Terraform/Ansible (or equivalent). Remove the init mount and use
   real secrets from a secret manager.
-- **Editing migrations requires a DB reset:** `docker compose down -v` to avoid Flyway checksum
+- **Editing migrations requires a DB reset:** `docker compose -f proof-of-concept/docker-compose.yml down -v` to avoid Flyway checksum
   mismatches.
 
 In local Docker, `app_owner` is the bootstrap superuser. In production, it should be a
@@ -1391,7 +1391,7 @@ Use these checks when provisioning a fresh database or validating RLS after chan
 
 ```bash
 # Fresh DB (idempotent baseline)
-docker compose up -d
+docker compose -f proof-of-concept/docker-compose.yml up -d
 cd backend
 ./gradlew :editor-service:flywayMigrate
 ./gradlew :tm-service:flywayMigrate
@@ -2698,7 +2698,7 @@ URL url = blobStore.presignGet(key, Duration.ofMinutes(15));
 | TTL Enforcement | ✅ URLs expire | ❌ Skipped (desktop is single-user) |
 | HEAD Support | ✅ | ✅ Via BlobController |
 | Conditional GET | ✅ | ✅ (If-None-Match → 304) |
-| Range GET | ✅ | ❌ Skipped (not needed for CAT tool blobs) |
+| Range GET | ✅ | ✅ Via `BlobStore.getRange(...)` (BlobController HTTP Range passthrough not implemented) |
 | Multipart Upload | ✅ | ❌ Not supported (use direct upload) |
 
 **Configuration (`application.yml`):**
@@ -2745,7 +2745,7 @@ StorageException                    // Base exception
 > - **file locks** — Not supported by S3
 > - **append/random writes** — S3 is immutable; rewrite entire object
 
-> **Note:** Issue #26 (Blob Storage: Gateway Bypass & Presigned URL Semantics) has been resolved. Desktop now uses HTTP-based presigned URLs via `BlobController` for S3 parity. See [ISSUES.md #26](./ISSUES.md) for details.
+> **Note:** Desktop uses HTTP-based presigned URLs via `BlobController` for S3 parity.
 
 #### Cross-Deployment Development Guidelines
 
@@ -2759,7 +2759,7 @@ StorageException                    // Base exception
 | Presigned URLs | HTTPS with S3 signatures | HTTP via BlobController |
 | TTL enforcement | ✅ URLs expire | ❌ Skipped |
 | Multipart upload | ✅ Required for large files | ❌ Throws `UnsupportedOperationException` |
-| Range GET | ✅ HTTP Range headers | ❌ Skipped |
+| Range GET | ✅ HTTP Range headers | ✅ via `BlobStore.getRange(...)` (BlobController does not currently expose HTTP Range) |
 | State management | S3 server-side | N/A |
 
 **Common Mistakes:**
@@ -2837,7 +2837,7 @@ async function uploadFile(file: File, key: string) {
 ./gradlew :desktop-bundle:test --tests "*BlobStore*" --tests "*BlobController*"
 
 # SaaS (requires LocalStack)
-docker-compose up -d localstack
+docker compose -f proof-of-concept/docker-compose.yml up -d localstack
 ./gradlew :editor-service:test --tests "*BlobStore*"
 ```
 
@@ -3195,7 +3195,6 @@ curl http://localhost:8085/api/projects
 {
   "type": "TRANSLATION_UNIT_CREATED",
   "timestamp": "2026-01-13T12:34:56Z",
-  "tenantId": "tenant-uuid",
   "tmId": "abc-123",
   "tuId": "def-456",
   "sourceLang": "en",
@@ -3669,7 +3668,7 @@ Start order:
 - WebSocket available at `ws://localhost:8082/ws` (direct; requires auth cookie or CONNECT `Authorization`) or `ws://localhost:8888/realtime/ws` (via Traefik)
 - Allowed origins are enforced by `catnib.websocket.allowed-origin-patterns` (wildcard is disabled by default)
 - Temporary wildcard override exists for local-only debugging: `catnib.websocket.allow-all-origins=true`
-- Check Traefik routing: `docker compose logs traefik`
+- Check Traefik routing: `docker compose -f proof-of-concept/docker-compose.yml logs traefik`
 - **Recommended**: Use Traefik URL for consistency with production routing
 
 #### "Unauthorized (401) from WebSocket"

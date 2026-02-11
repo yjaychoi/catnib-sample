@@ -39,9 +39,9 @@ All launch configurations are in `.vscode/launch.json`.
 
 | Configuration | Type | Description |
 |---------------|------|-------------|
-| `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (port 8083) |
-| `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (port 8081, upstream gRPC 50051) |
-| `PoC: Realtime Hub (SaaS)` | Java | Debug realtime-hub with `saas` profile (port 8082, WebSocket /ws) |
+| `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (HTTP 8083, gRPC server 50054) |
+| `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (HTTP 8081, gRPC server 50051) |
+| `PoC: Realtime Hub (SaaS)` | Java | Debug realtime-hub with `saas` profile (HTTP 8082, WebSocket /ws, gRPC clients via Traefik 50052/50053) |
 | `PoC: Backend Desktop Bundle` | Java | Debug desktop-bundle with `desktop` profile (port 8085, includes all services) |
 | `PoC: Web Client (Vite)` | Chrome | Debug React app via Chrome DevTools |
 | `PoC: Electron Main` | Node | Debug Electron main process |
@@ -194,7 +194,7 @@ For testing the distributed microservices architecture.
 
 1. **Start infrastructure:**
    - Run task: `PoC: Start Infrastructure`
-   - Wait for containers to be healthy (check with `docker compose ps`)
+   - Wait for containers to be healthy (check with `docker compose -f proof-of-concept/docker-compose.yml ps`)
    - Traefik dashboard available at http://localhost:8090
 
 2. **Start TM Service first (gRPC server):**
@@ -280,13 +280,13 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 **Authorization Cache Invalidation:**
 
 1. Set breakpoints in `EventBusSubscriber.handlePermissionsChangedWithContext()` and `CheckResourceAccess.invalidateAuthzCache()`
-2. Delete a TranslationMemory via REST API: `DELETE /api/translation-memories/{tmId}`
+2. Create a TranslationMemory via REST API: `POST /api/translation-memories`
 3. Observe event flow:
-   - `DeleteTranslationMemory.execute()` publishes `ResourcePermissionsChangedEvent` to EventBus
+   - `CreateTranslationMemory.execute()` publishes `ResourcePermissionsChangedEvent` to EventBus
    - `EventBusSubscriber.handlePermissionsChangedWithContext()` receives the event
    - For each affected user, calls `CheckResourceAccess.invalidateAuthzCache()` to clear cache entries
    - Cache entry removed immediately (no need to wait for 5-minute TTL)
-4. Verify: Next WebSocket subscription for deleted TM fails with "Access denied" instead of cached ALLOW
+4. Verify: Next WebSocket subscription authorization for that TM/user is re-evaluated (cache miss instead of cached ALLOW/DENY)
 
 **WebSocket JWT Authentication (SaaS):**
 
@@ -402,7 +402,7 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 5. Set breakpoint in `DesktopSecurityFilter.doFilterInternal()` to verify header validation
 
 **Traefik Gateway Routing (SaaS):**
-1. Start Traefik: `docker compose up -d traefik`
+1. Start Traefik: `docker compose -f proof-of-concept/docker-compose.yml up -d traefik`
 2. Make request via gateway: `curl http://localhost:8888/api/projects`
 3. Check Traefik logs: `PoC: Docker Logs (Traefik)` task
 4. Observe routing decision and JWT injection

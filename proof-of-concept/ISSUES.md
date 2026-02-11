@@ -10,10 +10,10 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 19 | 🟠 |
+| Medium Priority | 16 | 🟠 |
 | Minor (Nitpicks) | 12 | 🟢 |
-| **Total Open** | **31** | — |
-| Resolved / Closed | 38 | ✅ |
+| **Total Open** | **28** | — |
+| Resolved / Closed | 41 | ✅ |
 | Total Tracked | 69 | — |
 
 ---
@@ -38,7 +38,7 @@ Issues: _(resolved on 2026-02-10)_ `A4`, `A5`, `A10`, `A11`
 
 ### P4. Cache + Async Backpressure Reliability
 
-Issues: `A9`, `A12`, `A20`
+Issues: _(resolved on 2026-02-10)_ `A9`, `A12`, `A20`
 
 ### P5. TM API Validation + Pagination Correctness
 
@@ -299,6 +299,8 @@ without an upper bound under blocking/slow handlers.
 
 **Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
 
+**Status:** ✅ Resolved (2026-02-10)
+
 **Issue:** The in-flight loader guard uses `CompletableFuture.runAsync(...)` and `future.join()`
 without timeout/cancellation. If a loader hangs, the key’s in-flight future may never complete and
 all subsequent callers for that key block indefinitely.
@@ -314,10 +316,14 @@ all subsequent callers for that key block indefinitely.
 - Current production usage (`CheckResourceAccess`) uses `getIfPresent/put/invalidate` only, so this
   defect is currently dormant but still a real implementation bug.
 
-**Fix:**
-1. Use a bounded, named executor for cache loader tasks.
-2. Apply timeout handling (`orTimeout`) and guaranteed in-flight cleanup on timeout/cancel.
-3. Add tests for hanging/slow loader behavior.
+**Resolution (2026-02-10):**
+1. Replaced unbounded/common-pool loader execution with a bounded lazy executor controlled by
+   `catnib.cache.redis.loader-timeout`, `loader-max-threads`, and `loader-queue-capacity`.
+2. Implemented timeout race handling with explicit cancellation and standardized error typing via
+   `CacheLoadException` for timeout/cancellation/rejection/failure paths.
+3. Hardened in-flight dedupe cleanup across success/failure/timeout to prevent stuck entries.
+4. Added regression coverage in `RedisCacheStoreIntegrationTest` for timeout and retry/cleanup
+   behavior.
 
 ---
 
@@ -387,6 +393,8 @@ clients can spoof `X-Forwarded-For` to evade IP-based handshake limits.
 
 **Location:** `desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
 
+**Status:** ✅ Resolved (2026-02-10)
+
 **Issue:** Async delivery uses a fixed thread pool with the default unbounded task queue, and each
 publish enqueues a task per handler.
 
@@ -400,10 +408,18 @@ publish enqueues a task per handler.
 - Each publish enqueues one async task per handler (`CompletableFuture.runAsync(..., executor)`),
   so queue growth is unbounded under sustained producer pressure.
 
-**Fix:**
-1. Use a bounded queue with explicit rejection/backpressure strategy.
-2. Expose queue depth/rejection metrics for diagnostics.
-3. Consider drop/coalesce policy for non-critical realtime fan-out events.
+**Resolution (2026-02-10):**
+1. Replaced fixed-thread-pool dispatch with bounded `ThreadPoolExecutor` + `ArrayBlockingQueue`
+   configured via `catnib.eventbus.inmemory.*` (`pool-size`, `queue-capacity`,
+   `shutdown-timeout`).
+2. Implemented caller-runs backpressure on saturation and added counter metric
+   `catnib.eventbus.inmemory.saturation-events`.
+3. Added queue/worker diagnostics metrics:
+   - `catnib.eventbus.inmemory.queue-depth`
+   - `catnib.eventbus.inmemory.queue-remaining-capacity`
+   - `catnib.eventbus.inmemory.active-threads`
+4. Added/updated tests in `InMemoryEventBusTest` and `InMemoryEventBusPropertiesTest` to lock in
+   bounded behavior and property defaults.
 
 ---
 
@@ -608,6 +624,8 @@ returns the full page content without compensating for remainder offsets.
 `desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`,
 `common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
 
+**Status:** ✅ Resolved (2026-02-10)
+
 **Issue:** `CacheWriteOptions.cacheNulls` is exposed as a supported feature, but:
 - Redis path serializes null to JSON `"null"` and then calls `Optional.of(deserialize(...))`,
   causing NPE on read.
@@ -618,10 +636,16 @@ returns the full page content without compensating for remainder offsets.
 - Enabling null-caching causes runtime failures.
 - Cache stampede mitigation for “known missing” values cannot be used safely.
 
-**Fix:**
-1. Use an explicit sentinel value for cached-null across both implementations.
-2. Update get/getAll typed and untyped paths to decode sentinel consistently.
-3. Add cross-implementation contract tests for null-caching behavior.
+**Resolution (2026-02-10):**
+1. Implemented shared null-sentinel handling via `CacheNullCodec` + `CacheNullSentinel`:
+   - Redis uses reserved marker envelope (`__catnib_cache_null__`)
+   - Caffeine uses in-memory sentinel instance.
+2. Updated typed/untyped single and bulk read/write paths in Redis and Caffeine so cached-null:
+   - returns `Optional.empty()` for Optional APIs
+   - is omitted from `getAllPresent(...)` maps
+   - is treated as a hit in loader paths (`get/getAll`) to avoid recompute.
+3. Added cross-implementation null-caching contract coverage with shared fixture
+   `CacheStoreNullCachingContractTest` plus concrete Redis/Caffeine contract tests.
 
 ---
 
@@ -1040,9 +1064,9 @@ if (repository.count() == 0) {
 
 **Location:** `traefik/local-dev.yml`
 
-**Issue:** The hardcoded JWT uses "temporary-signature" which won't validate against any real JWKS endpoint. `JwtSecurityConfig` accepts this because no `issuer-uri` is configured yet.
+**Issue:** Local dev uses a hardcoded HS256 secret shared between Traefik and services instead of an issuer/JWKS trust chain. `JwtSecurityConfig` validates signature and required claims, but trust is anchored to a static local secret.
 
-**Impact:** No actual JWT validation happening; any malformed token would be accepted
+**Impact:** Not production-grade token trust (no issuer/JWKS rotation, no key distribution boundary), even though malformed/signature-invalid tokens are rejected.
 
 **Current state**: Acceptable for Phase 1 development, but clearly marked with `TODO(auth)`.
 
@@ -1081,9 +1105,9 @@ CommonsRequestLoggingFilter logFilter() {
 
 **Location:** `desktop-bundle/config/DesktopSecretNegotiator.java`
 
-**Issue:** Even with negotiation disabled (`enabled: false`), the component checks for input with a 5-second timeout, adding startup delay when enabled.
+**Issue:** When negotiation is enabled (`enabled: true`), the component can block up to `secret-timeout-seconds` waiting for stdin secret delivery.
 
-**Impact:** Desktop application takes 5+ seconds to start in production builds
+**Impact:** Desktop startup can delay the Electron `READY` handshake by up to the configured timeout when negotiation is enabled.
 
 **Actual behavior**: When enabled, `@EventListener(ApplicationReadyEvent.class)` blocks until timeout or secret received. Since this runs **after** application is ready, it doesn't delay the HTTP server starting, but it does delay the `READY` signal to Electron.
 

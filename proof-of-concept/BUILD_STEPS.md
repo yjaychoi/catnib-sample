@@ -24,6 +24,7 @@ proof-of-concept/backend/
 ├── contracts/                # gRPC proto definitions and generated stubs
 ├── editor-service/           # Editor service (projects REST + PROJECT authz gRPC server/client)
 ├── tm-service/               # TM service (translation memories, translation units, authz gRPC server)
+├── realtime-hub/             # Realtime hub (WebSocket/STOMP + authz gRPC clients)
 └── desktop-bundle/           # Combined desktop build (single JVM, dual SQLite)
 ```
 
@@ -48,7 +49,7 @@ ext {
         grpc: '1.74.0',
         protobuf: '4.26.0',
         springdoc: '3.0.0',
-        swaggerAnnotations: '2.3.0'
+        swaggerAnnotations: '2.2.38'
     ]
 }
 ```
@@ -272,8 +273,8 @@ The PostgreSQL database uses Row Level Security (RLS) with two application roles
 
 **First-time Setup**:
 ```bash
-docker compose up -d  # Start PostgreSQL
-cd backend
+docker compose -f proof-of-concept/docker-compose.yml up -d  # Start PostgreSQL
+cd proof-of-concept/backend
 
 # Either service can run first (V0 verifies roles; init SQL already created them)
 ./gradlew :editor-service:flywayMigrate  # Creates editor schema + tables
@@ -286,14 +287,14 @@ cd backend
 
 **After editing migrations (checksum changes):**
 ```bash
-docker compose down -v
-docker compose up -d
+docker compose -f proof-of-concept/docker-compose.yml down -v
+docker compose -f proof-of-concept/docker-compose.yml up -d
 ```
 
 **Clean Database**:
 ```bash
-docker compose down -v  # Destroy all data
-docker compose up -d    # Fresh PostgreSQL
+docker compose -f proof-of-concept/docker-compose.yml down -v  # Destroy all data
+docker compose -f proof-of-concept/docker-compose.yml up -d    # Fresh PostgreSQL
 # Migrations will recreate schemas, tables, and RLS policies
 # NOTE: Required after editing migrations (checksum changes)
 ```
@@ -770,8 +771,8 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 Ensure Traefik container is running:
 ```bash
-docker compose ps traefik
-docker compose logs traefik
+docker compose -f proof-of-concept/docker-compose.yml ps traefik
+docker compose -f proof-of-concept/docker-compose.yml logs traefik
 ```
 
 Check routing configuration:
