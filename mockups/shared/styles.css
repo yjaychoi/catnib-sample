@@ -260,6 +260,61 @@
   color: var(--c-text);
 }
 
+/* Sidebar project action buttons (Explorer empty state).
+   Styled as filled IDE controls (VS Code-like) while staying in Catnib's neutral shell. */
+.sidebar-project-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.sidebar-project-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.3125rem 0.75rem;
+  border: 1px solid var(--c-border);
+  border-radius: 0.375rem;
+  background-color: color-mix(in srgb, var(--c-text-muted) 16%, var(--c-sidebar));
+  color: color-mix(in srgb, var(--c-text) 84%, var(--c-text-secondary));
+  font-size: 0.75rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.sidebar-project-btn:hover {
+  color: var(--c-text);
+  border-color: color-mix(in srgb, var(--c-border-active) 75%, var(--c-border));
+  background-color: color-mix(in srgb, var(--c-text-muted) 22%, var(--c-sidebar));
+}
+
+.sidebar-project-btn:active {
+  background-color: color-mix(in srgb, var(--c-text-muted) 28%, var(--c-sidebar));
+}
+
+.sidebar-project-btn .material-symbols-outlined {
+  font-size: 15px;
+  opacity: 0.95;
+}
+
+.dark .sidebar-project-btn {
+  background-color: color-mix(in srgb, var(--c-text-muted) 36%, var(--c-chrome));
+  border-color: color-mix(in srgb, var(--c-border) 70%, var(--c-text-muted));
+  color: var(--c-text);
+}
+
+.dark .sidebar-project-btn:hover {
+  background-color: color-mix(in srgb, var(--c-text-muted) 44%, var(--c-chrome));
+  border-color: color-mix(in srgb, var(--c-border) 58%, var(--c-text-muted));
+}
+
+.dark .sidebar-project-btn:active {
+  background-color: color-mix(in srgb, var(--c-text-muted) 30%, var(--c-chrome));
+}
+
 /* Icon group - consistent container for action icons in headers/toolbars
    Usage: wrap toolbar-btn, icon-btn, and divider-v elements
    Examples: Breadcrumb toolbar actions, panel header actions
@@ -599,7 +654,10 @@
 .status-edited {
   color: var(--c-orange);
 }
-.status-ai {
+.status-pretranslated {
+  color: var(--c-blue);
+}
+.status-generated {
   color: var(--c-purple);
 }
 .status-not-started {

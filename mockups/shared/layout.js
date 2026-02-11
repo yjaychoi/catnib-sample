@@ -2,6 +2,7 @@
  * Layout Manager for Catnib Mockups
  * Handles sidebar/panel toggling and resizing with auto-hide behavior.
  * Also manages Activity Bar indicator sync with left sidebar visibility.
+ * Persists panel visibility and sizes in localStorage.
  */
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -23,13 +24,86 @@ function initLayout() {
 
   // Activity Bar buttons (the main navigation items that toggle sidebar)
   const activityButtons = activityBar ? activityBar.querySelectorAll("[data-activity]") : [];
+  const sidebarViews = leftSidebar ? leftSidebar.querySelectorAll("[data-sidebar-view]") : [];
+
+  const LAYOUT_STORAGE_KEY = "catnib.layout.v1";
+  const persisted = loadPersistedLayout();
 
   // State management
   const state = {
-    left: { el: leftSidebar, visible: true, width: 224, min: 150, def: 224 }, // 56 * 4 = 224px
-    right: { el: rightSidebar, visible: true, width: 256, min: 200, def: 256 }, // 64 * 4 = 256px
-    bottom: { el: bottomPanel, visible: true, height: 192, min: 100, def: 192 }, // 48 * 4 = 192px
+    left: {
+      el: leftSidebar,
+      visible: coerceBoolean(persisted?.left?.visible, true),
+      width: coerceSize(persisted?.left?.width, 224, 150),
+      min: 150,
+      def: 224,
+    }, // 56 * 4 = 224px
+    right: {
+      el: rightSidebar,
+      visible: coerceBoolean(persisted?.right?.visible, true),
+      width: coerceSize(persisted?.right?.width, 256, 200),
+      min: 200,
+      def: 256,
+    }, // 64 * 4 = 256px
+    bottom: {
+      el: bottomPanel,
+      visible: coerceBoolean(persisted?.bottom?.visible, true),
+      height: coerceSize(persisted?.bottom?.height, 192, 100),
+      min: 100,
+      def: 192,
+    }, // 48 * 4 = 192px
   };
+
+  function coerceBoolean(value, fallback) {
+    if (typeof value === "boolean") return value;
+    return fallback;
+  }
+
+  function coerceSize(value, fallback, min) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return fallback;
+    return Math.max(min, Math.round(numeric));
+  }
+
+  function loadPersistedLayout() {
+    try {
+      const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return typeof parsed === "object" && parsed !== null ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function persistLayout() {
+    try {
+      localStorage.setItem(
+        LAYOUT_STORAGE_KEY,
+        JSON.stringify({
+          selectedActivity: getSelectedActivity(),
+          left: { visible: state.left.visible, width: state.left.width },
+          right: { visible: state.right.visible, width: state.right.width },
+          bottom: { visible: state.bottom.visible, height: state.bottom.height },
+        })
+      );
+    } catch {
+      // Ignore storage failures in mockups.
+    }
+  }
+
+  function applyPaneState(side) {
+    const s = state[side];
+    if (!s.el) return;
+    if (!s.visible) {
+      s.el.style.display = "none";
+      return;
+    }
+
+    s.el.style.display = "flex";
+    if (side === "bottom") s.el.style.height = `${s.height}px`;
+    else s.el.style.width = `${s.width}px`;
+  }
 
   /**
    * Update Activity Bar indicator based on left sidebar visibility.
@@ -50,6 +124,47 @@ function initLayout() {
     });
   }
 
+  function setSelectedActivity(nextSelectedButton) {
+    if (!nextSelectedButton) return;
+
+    activityButtons.forEach((btn) => {
+      btn.dataset.selected = btn === nextSelectedButton ? "true" : "false";
+    });
+    if (nextSelectedButton?.dataset?.activity) {
+      showSidebarView(nextSelectedButton.dataset.activity);
+    }
+    persistLayout();
+  }
+
+  function getSelectedActivity() {
+    const selected = Array.from(activityButtons).find((btn) => btn.dataset.selected === "true");
+    if (selected?.dataset?.activity) return selected.dataset.activity;
+    return null;
+  }
+
+  function getActivityButtonByName(activityName) {
+    if (!activityName) return null;
+    return Array.from(activityButtons).find((btn) => btn.dataset.activity === activityName) ?? null;
+  }
+
+  function showSidebarView(activityName) {
+    if (!sidebarViews.length) return;
+
+    let matched = false;
+    sidebarViews.forEach((view) => {
+      const isMatch = view.dataset.sidebarView === activityName;
+      if (isMatch) matched = true;
+      view.classList.toggle("hidden", !isMatch);
+    });
+
+    // Defensive fallback: if activity has no mapped view, show first declared view.
+    if (!matched) {
+      sidebarViews.forEach((view, index) => {
+        view.classList.toggle("hidden", index !== 0);
+      });
+    }
+  }
+
   // Helper to toggle visibility
   const toggle = (side) => {
     const s = state[side];
@@ -68,7 +183,21 @@ function initLayout() {
     if (side === "left") {
       updateActivityIndicator();
     }
+
+    persistLayout();
   };
+
+  // Restore persisted pane state first.
+  applyPaneState("left");
+  applyPaneState("right");
+  applyPaneState("bottom");
+
+  const persistedSelectedButton = getActivityButtonByName(persisted?.selectedActivity);
+  const markupSelectedButton = Array.from(activityButtons).find(
+    (btn) => btn.dataset.selected === "true"
+  );
+  const fallbackSelectedButton = activityButtons[0] ?? null;
+  setSelectedActivity(persistedSelectedButton ?? markupSelectedButton ?? fallbackSelectedButton);
 
   // Add Toggle Listeners
   if (btnToggleLeft) btnToggleLeft.addEventListener("click", () => toggle("left"));
@@ -76,14 +205,28 @@ function initLayout() {
   if (btnToggleBottom) btnToggleBottom.addEventListener("click", () => toggle("bottom"));
   if (btnClosePanel) btnClosePanel.addEventListener("click", () => toggle("bottom"));
 
-  // Activity Bar button clicks toggle the left sidebar (same as GNB toggle)
+  // Activity bar follows VS Code-like behavior:
+  // - Clicking current view toggles sidebar visibility
+  // - Clicking another view switches selected icon and shows sidebar
   activityButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
-      toggle("left");
+      const isSelected = btn.dataset.selected === "true";
+      if (isSelected) {
+        toggle("left");
+        return;
+      }
+
+      setSelectedActivity(btn);
+      if (!state.left.visible) {
+        toggle("left");
+      } else {
+        updateActivityIndicator();
+      }
     });
   });
 
   // Initialize activity indicator state
+  showSidebarView(getSelectedActivity());
   updateActivityIndicator();
 
   // --- Resizing Logic ---
@@ -145,12 +288,11 @@ function initLayout() {
     // constraint min size if visible
     if (newDim < s.min) newDim = s.min;
 
-    s.width = newDim; // store for re-opening
-    s.height = newDim;
-
     if (s === state.bottom) {
+      s.height = newDim; // store for re-opening
       s.el.style.height = `${newDim}px`;
     } else {
+      s.width = newDim; // store for re-opening
       s.el.style.width = `${newDim}px`;
     }
 
@@ -161,6 +303,8 @@ function initLayout() {
       // Sync activity indicator if left sidebar becomes visible
       if (s === state.left) updateActivityIndicator();
     }
+
+    persistLayout();
   }
 
   function getID(s) {
