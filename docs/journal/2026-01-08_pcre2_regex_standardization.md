@@ -8,6 +8,17 @@
 
 Resolved regex dialect mismatch between PostgreSQL and SQLite by standardizing both databases on **PCRE2** (Perl Compatible Regular Expressions 2). This ensures identical regex behavior across SaaS (PostgreSQL) and Desktop (SQLite) deployments, eliminating the risk of patterns passing validation but failing at runtime or behaving differently across backends.
 
+### Addendum (2026-02-11)
+
+`omni_regex` enable migrations were hardened to pin extension placement to `public`:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS omni_regex WITH SCHEMA public;
+```
+
+Rationale: extension placement must be deterministic in shared-schema service topologies, so editor
+and TM always resolve `regexp_like(...)` from the same extension schema.
+
 ---
 
 ## Problem Statement
@@ -148,7 +159,7 @@ Added Flyway migrations to enable the extension in each schema:
 ```sql
 -- Enable omni_regex extension for PCRE2 regex support
 -- This aligns PostgreSQL regex behavior with SQLite's sqlean extension
-CREATE EXTENSION IF NOT EXISTS omni_regex;
+CREATE EXTENSION IF NOT EXISTS omni_regex WITH SCHEMA public;
 ```
 
 As the research notes: "This approach keeps everything deterministic: image build installs the bits; Flyway enables them."

@@ -2,6 +2,7 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.jpa.SecurityTenantResolver;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.search.SearchMode;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
@@ -14,11 +15,19 @@ import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.infrastructure.persistence.sqlite.SqliteTranslationUnitRepository;
+import jakarta.persistence.EntityManager;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,6 +38,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -65,6 +75,16 @@ class SqliteTranslationUnitRepositoryTest {
   @Autowired TranslationUnitRepository repository;
 
   @Autowired TranslationMemoryRepository tmRepository;
+
+  @Autowired
+  @Qualifier("tmEntityManager")
+  EntityManager tmEntityManager;
+
+  @Autowired
+  @Qualifier("tmDataSource")
+  DataSource tmDataSource;
+
+  @Autowired SecurityTenantResolver tenantResolver;
 
   @Autowired
   @Qualifier("tmTransactionManager")
@@ -296,6 +316,130 @@ class SqliteTranslationUnitRepositoryTest {
               repository.matchIndicesByTm(testTmId, query);
 
           assertThat(indices.indices()).isNotEmpty();
+        });
+  }
+
+  @Test
+  @DisplayName("substring modes should treat %, _, and backslash literally")
+  void shouldTreatLikeWildcardsAsLiteralsInSubstringModes() {
+    txTemplate.executeWithoutResult(
+        status -> {
+          TranslationMemory tm =
+              tmRepository
+                  .findById(testTmId)
+                  .orElseThrow(() -> new AssertionError("Expected test TM to exist"));
+
+          repository.save(
+              new TranslationUnit(
+                  tm,
+                  "en",
+                  "literal_100%\\\\path",
+                  Set.of(new TranslationUnitVariant("es", "objetivo_100%\\\\ruta"))));
+          repository.save(
+              new TranslationUnit(
+                  tm,
+                  "en",
+                  "literalX100XXpath",
+                  Set.of(new TranslationUnitVariant("es", "objetivoX100XXruta"))));
+          repository.flush();
+
+          ListTranslationUnitsQuery sourceQuery =
+              new ListTranslationUnitsQuery(
+                  0,
+                  20,
+                  null,
+                  null,
+                  "literal_100%\\\\path",
+                  SearchMode.SUBSTRING_IC,
+                  List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
+          PageOf<TranslationUnitSummary> sourcePage = repository.listByTm(testTmId, sourceQuery);
+          assertThat(sourcePage.items())
+              .extracting(TranslationUnitSummary::sourceSeg)
+              .containsExactly("literal_100%\\\\path");
+
+          ListTranslationUnitsQuery targetQuery =
+              new ListTranslationUnitsQuery(
+                  0,
+                  20,
+                  null,
+                  null,
+                  "objetivo_100%\\\\ruta",
+                  SearchMode.SUBSTRING_IC,
+                  List.of("es"));
+          PageOf<TranslationUnitSummary> targetPage = repository.listByTm(testTmId, targetQuery);
+          assertThat(targetPage.items())
+              .extracting(TranslationUnitSummary::sourceSeg)
+              .containsExactly("literal_100%\\\\path");
+        });
+  }
+
+  @Test
+  @DisplayName("operator-heavy SUBSTRING_IC input is treated as literal text")
+  void shouldTreatOperatorHeavySubstringInputAsLiteral() {
+    txTemplate.executeWithoutResult(
+        status -> {
+          TranslationMemory tm =
+              tmRepository
+                  .findById(testTmId)
+                  .orElseThrow(() -> new AssertionError("Expected test TM to exist"));
+
+          repository.save(
+              new TranslationUnit(
+                  tm,
+                  "en",
+                  "literal foo OR bar phrase",
+                  Set.of(new TranslationUnitVariant("es", "uno"))));
+          repository.save(
+              new TranslationUnit(
+                  tm, "en", "foo token only", Set.of(new TranslationUnitVariant("es", "dos"))));
+          repository.flush();
+
+          ListTranslationUnitsQuery listQuery =
+              new ListTranslationUnitsQuery(
+                  0,
+                  20,
+                  null,
+                  null,
+                  "foo OR bar",
+                  SearchMode.SUBSTRING_IC,
+                  List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
+          PageOf<TranslationUnitSummary> listPage = repository.listByTm(testTmId, listQuery);
+          assertThat(listPage.items())
+              .extracting(TranslationUnitSummary::sourceSeg)
+              .containsExactly("literal foo OR bar phrase");
+
+          SearchMatchIndicesQuery indicesQuery =
+              new SearchMatchIndicesQuery(
+                  "foo OR bar",
+                  SearchMode.SUBSTRING_IC,
+                  List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE),
+                  null,
+                  null,
+                  null,
+                  null,
+                  null);
+          com.catnib.poc.common.pagination.MatchedIndices indices =
+              repository.matchIndicesByTm(testTmId, indicesQuery);
+          assertThat(indices.indices()).hasSize(1);
+        });
+  }
+
+  @Test
+  @DisplayName("listByTm should hydrate variants with a single batched query")
+  void shouldBatchVariantHydrationWithoutPerRowQueries() {
+    txTemplate.executeWithoutResult(
+        status -> {
+          AtomicInteger variantSelectCount = new AtomicInteger(0);
+          SqliteTranslationUnitRepository countedRepository =
+              new SqliteTranslationUnitRepository(
+                  tmEntityManager, countingDataSource(variantSelectCount), tenantResolver);
+
+          ListTranslationUnitsQuery query =
+              new ListTranslationUnitsQuery(0, 4, null, null, null, null, null);
+          PageOf<TranslationUnitSummary> page = countedRepository.listByTm(testTmId, query);
+
+          assertThat(page.items()).hasSize(4);
+          assertThat(variantSelectCount.get()).isEqualTo(1);
         });
   }
 
@@ -626,5 +770,40 @@ class SqliteTranslationUnitRepositoryTest {
           assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
           assertThat(result.total()).isEqualTo(expectedTotal);
         });
+  }
+
+  private DataSource countingDataSource(AtomicInteger variantSelectCount) {
+    return new DelegatingDataSource(tmDataSource) {
+      @Override
+      public Connection getConnection() throws SQLException {
+        return wrap(super.getConnection());
+      }
+
+      @Override
+      public Connection getConnection(String username, String password) throws SQLException {
+        return wrap(super.getConnection(username, password));
+      }
+
+      private Connection wrap(Connection delegate) {
+        return (Connection)
+            Proxy.newProxyInstance(
+                delegate.getClass().getClassLoader(),
+                new Class<?>[] {Connection.class},
+                (proxy, method, args) -> {
+                  if ("prepareStatement".equals(method.getName())
+                      && args != null
+                      && args.length > 0
+                      && args[0] instanceof String sql
+                      && sql.toLowerCase(Locale.ROOT).contains("from translation_unit_variants")) {
+                    variantSelectCount.incrementAndGet();
+                  }
+                  try {
+                    return method.invoke(delegate, args);
+                  } catch (InvocationTargetException ex) {
+                    throw ex.getTargetException();
+                  }
+                });
+      }
+    };
   }
 }

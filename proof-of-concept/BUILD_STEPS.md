@@ -271,6 +271,11 @@ The PostgreSQL database uses Row Level Security (RLS) with two application roles
 4. Enable RLS policies + FORCE RLS + tenant defaults: editor **V9**, TM **V11–V14**
 5. Add generic role-binding tables + RLS: editor **V10–V11**, TM **V15–V16**
 
+`omni_regex` placement rule:
+- Editor `V7` and TM `V9` enable `omni_regex` using
+  `CREATE EXTENSION IF NOT EXISTS omni_regex WITH SCHEMA public;`
+- This keeps extension placement deterministic across shared service schemas.
+
 **First-time Setup**:
 ```bash
 docker compose -f proof-of-concept/docker-compose.yml up -d  # Start PostgreSQL
@@ -540,6 +545,16 @@ curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?se
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=world"
 # → {"indices":[2,7,15],"total":100}
 
+# SUBSTRING_IC treats %, _, and \ literally (not wildcard syntax)
+curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=literal_100%5C%5Cpath&searchMode=SUBSTRING_IC"
+
+# Operator-heavy text is literal in SUBSTRING_IC (no FTS query-language interpretation)
+curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=foo%20OR%20bar&searchMode=SUBSTRING_IC"
+
+# Missing TM returns 404 for both list and search-matches
+curl -i "http://localhost:8085/api/translation-memories/11111111-1111-1111-1111-111111111111/translation-units?search=hello"
+curl -i "http://localhost:8085/api/translation-memories/11111111-1111-1111-1111-111111111111/translation-units/search-matches?search=hello"
+
 # Invalid search target token (deterministic validation error)
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=hello&searchTargets=bad-target!"
 # → 400 {"code":"VALIDATION_ERROR","fieldErrors":{"searchTargets[0]":"..."}}
@@ -557,6 +572,11 @@ curl -X POST "http://localhost:8085/api/translation-memories" \
 # OpenAPI spec
 curl http://localhost:8085/v3/api-docs
 # → {"openapi":"3.0.1",...}
+
+# SaaS extension schema verification (after migrations)
+psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" \
+  -c "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='omni_regex';"
+# → public
 ```
 
 **TranslationUnit write hardening checks:**

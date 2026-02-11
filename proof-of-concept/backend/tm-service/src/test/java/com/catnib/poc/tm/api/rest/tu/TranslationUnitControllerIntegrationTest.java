@@ -444,6 +444,26 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("NOT_FOUND");
+
+    ResponseEntity<ErrorResponse> listResponse =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units?search=hello",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            fakeTmId);
+    assertThat(listResponse.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(Objects.requireNonNull(listResponse.getBody()).code()).isEqualTo("NOT_FOUND");
+
+    ResponseEntity<ErrorResponse> matchResponse =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/search-matches?search=hello",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            fakeTmId);
+    assertThat(matchResponse.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(Objects.requireNonNull(matchResponse.getBody()).code()).isEqualTo("NOT_FOUND");
   }
 
   @Test

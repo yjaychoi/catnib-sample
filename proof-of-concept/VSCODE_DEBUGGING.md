@@ -332,11 +332,20 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 1. Set breakpoints in `PostgresTranslationUnitRepository.listByTm()` or `SqliteTranslationUnitRepository.listByTm()`
 2. GET http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=pattern&searchMode=REGEX
 3. Step through search clause building and SQL execution
+4. Verify literal wildcard semantics:
+   - `GET .../translation-units?search=literal_100%5C%5Cpath&searchMode=SUBSTRING_IC`
+   - confirm escaped `LIKE`/`ILIKE` branches (`ESCAPE '\\'`) treat `%`, `_`, and `\\` as literals
+5. Verify operator-heavy literal semantics:
+   - `GET .../translation-units?search=foo%20OR%20bar&searchMode=SUBSTRING_IC`
+   - confirm SQLite FTS path uses literalized `MATCH` input (no query-language interpretation)
 
 **Search Match Indices:**
 1. Set breakpoints in `SearchMatchingTranslationUnitIndices` use case
 2. GET http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=test
 3. Observe `ROW_NUMBER()` index calculation
+4. Verify missing-TM parity:
+   - `GET .../translation-memories/11111111-1111-1111-1111-111111111111/translation-units/search-matches?search=test`
+   - expected result is `404 NOT_FOUND` (same as list endpoint)
 
 **Cache Store (SaaS - Redis):**
 1. Set breakpoints in `RedisCacheStore.put()`, `getIfPresent()`, or `get()` (with loader)
@@ -726,6 +735,17 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 Regex patterns are validated at the database layer (PCRE2 via `omni_regex` for PostgreSQL and `sqlean` for SQLite). If using `searchMode=REGEX`, ensure the pattern is valid PCRE2 regex:
 - Invalid patterns return `INVALID_REGEX` error code
 - Use `SUBSTRING_IC` for literal text search
+
+### "search-matches/list returns 200 for missing TM" (unexpected)
+
+Expected behavior is `404 NOT_FOUND` for both:
+- `GET /api/translation-memories/{tmId}/translation-units`
+- `GET /api/translation-memories/{tmId}/translation-units/search-matches`
+
+If you observe `200`:
+1. Verify `SearchMatchingTranslationUnitIndices` use case includes TM existence check (`tmRepository.existsById(tmId)`).
+2. Verify both read controllers include `@ApiResponse(responseCode = "404", description = "Translation memory not found")`.
+3. Re-run `TranslationUnitControllerIntegrationTest` and `SearchMatchingTranslationUnitIndicesTest`.
 
 ### "Transaction required" or "No unique bean" errors (Desktop)
 

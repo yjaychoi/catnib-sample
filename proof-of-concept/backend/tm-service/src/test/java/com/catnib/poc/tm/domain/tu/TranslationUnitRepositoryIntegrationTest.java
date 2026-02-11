@@ -216,6 +216,90 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
         });
   }
 
+  @Test
+  @DisplayName("substring modes should treat %, _, and backslash literally")
+  void shouldTreatLikeWildcardsAsLiteralsInSubstringModes() {
+    txTemplate.executeWithoutResult(
+        status -> {
+          repository.save(
+              new TranslationUnit(
+                  testTm,
+                  "en",
+                  "literal_100%\\\\path",
+                  Set.of(new TranslationUnitVariant("es", "objetivo_100%\\\\ruta"))));
+          repository.save(
+              new TranslationUnit(
+                  testTm,
+                  "en",
+                  "literalX100XXpath",
+                  Set.of(new TranslationUnitVariant("es", "objetivoX100XXruta"))));
+          repository.flush();
+
+          ListTranslationUnitsQuery sourceQuery =
+              new ListTranslationUnitsQuery(
+                  0,
+                  20,
+                  null,
+                  null,
+                  "literal_100%\\\\path",
+                  SearchMode.SUBSTRING_IC,
+                  List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
+          PageOf<TranslationUnitSummary> sourcePage =
+              repository.listByTm(testTm.getId(), sourceQuery);
+          assertThat(sourcePage.items())
+              .extracting(TranslationUnitSummary::sourceSeg)
+              .containsExactly("literal_100%\\\\path");
+
+          ListTranslationUnitsQuery targetQuery =
+              new ListTranslationUnitsQuery(
+                  0,
+                  20,
+                  null,
+                  null,
+                  "objetivo_100%\\\\ruta",
+                  SearchMode.SUBSTRING_IC,
+                  List.of("es"));
+          PageOf<TranslationUnitSummary> targetPage =
+              repository.listByTm(testTm.getId(), targetQuery);
+          assertThat(targetPage.items())
+              .extracting(TranslationUnitSummary::sourceSeg)
+              .containsExactly("literal_100%\\\\path");
+        });
+  }
+
+  @Test
+  @DisplayName("operator-heavy SUBSTRING_IC input is treated as literal text")
+  void shouldTreatOperatorHeavySubstringInputAsLiteral() {
+    txTemplate.executeWithoutResult(
+        status -> {
+          repository.save(
+              new TranslationUnit(
+                  testTm,
+                  "en",
+                  "literal foo OR bar phrase",
+                  Set.of(new TranslationUnitVariant("es", "uno"))));
+          repository.save(
+              new TranslationUnit(
+                  testTm, "en", "foo token only", Set.of(new TranslationUnitVariant("es", "dos"))));
+          repository.flush();
+
+          ListTranslationUnitsQuery query =
+              new ListTranslationUnitsQuery(
+                  0,
+                  20,
+                  null,
+                  null,
+                  "foo OR bar",
+                  SearchMode.SUBSTRING_IC,
+                  List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
+          PageOf<TranslationUnitSummary> page = repository.listByTm(testTm.getId(), query);
+
+          assertThat(page.items())
+              .extracting(TranslationUnitSummary::sourceSeg)
+              .containsExactly("literal foo OR bar phrase");
+        });
+  }
+
   // --- Comprehensive Search Mode Tests ---
 
   static Stream<Arguments> searchModeSourceSegTests() {

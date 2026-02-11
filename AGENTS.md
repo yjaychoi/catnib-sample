@@ -869,6 +869,18 @@ Repository compatibility rule for legacy rows:
   (`LOWER(v.target_lang) = LOWER(?)`) so canonical query tokens still match legacy mixed-case
   stored `target_lang` values until backfill.
 
+Literal substring contract (`SUBSTRING` / `SUBSTRING_IC`):
+
+- `%`, `_`, and `\\` in user search text must be treated as literal characters in `LIKE`/`ILIKE`
+  branches by escaping patterns and using explicit `ESCAPE '\\'`.
+- SQLite `SUBSTRING_IC` FTS fast path must never pass raw user text directly to `MATCH`; wrap user
+  input as a literal FTS phrase (quoted + escaped) to avoid operator interpretation.
+- `search-matches` must mirror list semantics for missing TM IDs (`404 NOT_FOUND`).
+- SQLite TU summary hydration must use one tenant-scoped batched variant query per page
+  (`tenant_id = ? AND tu_id IN (...)`), not per-row variant lookups.
+- SQLite native SQL paths must bind UUIDs as parameters (`BLOB(16)` bytes) and must not
+  interpolate `X'...'` UUID hex literals inside per-row SQL loops.
+
 ---
 
 ### PostgreSQL Extensions in SaaS Deployments
@@ -931,7 +943,7 @@ The `omni_regex` extension is installed via a custom Docker image (`Dockerfile.p
 
 ```sql
 -- V9__enable_omni_regex.sql (tm-service) / V7__enable_omni_regex.sql (editor-service)
-CREATE EXTENSION IF NOT EXISTS omni_regex;
+CREATE EXTENSION IF NOT EXISTS omni_regex WITH SCHEMA public;
 ```
 
 **In Repository Code:**
@@ -1599,6 +1611,9 @@ include:
    `tenant_id` and be treated as direct tenant tables.
 5. **Shared assertions** — use `RlsPolicyAssertions` (test fixtures) for predicate fragments,
    child-table checks, and baseline policy validation
+6. **Extension placement check** — when a service depends on PostgreSQL extensions (for example
+   `omni_regex`), assert `pg_extension.extnamespace` resolves to `public` via
+   `RlsPolicyAssertions.assertExtensionSchema(...)`
 
 **Runbook**: RLS operational steps and verification SQL live in
 `docs/journal/2026-01-29_postgres-rls-implementation.md`. Do not reintroduce

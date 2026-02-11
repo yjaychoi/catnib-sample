@@ -35,6 +35,7 @@ public class SearchMatchingTranslationUnitIndicesController {
           "Returns indices of all translation units matching the search criteria. "
               + "Used for 'jump to next match' functionality in the client.")
   @ApiResponse(responseCode = "200", description = "Successfully retrieved match indices")
+  @ApiResponse(responseCode = "404", description = "Translation memory not found")
   @GetMapping("/search-matches")
   @RequireReadScope
   MatchedIndices matches(

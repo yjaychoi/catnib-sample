@@ -115,6 +115,21 @@ public final class RlsPolicyAssertions {
         .contains("app.current_tenant_uuid()");
   }
 
+  public void assertExtensionSchema(String extensionName, String expectedSchema) {
+    String schemaName =
+        jdbcTemplate.queryForObject(
+            "SELECT n.nspname "
+                + "FROM pg_extension e "
+                + "JOIN pg_namespace n ON n.oid = e.extnamespace "
+                + "WHERE e.extname = ?",
+            String.class,
+            extensionName);
+
+    assertThat(schemaName)
+        .as("extension %s should be installed in schema %s", extensionName, expectedSchema)
+        .isEqualTo(expectedSchema);
+  }
+
   public void assertAppUserNoBypassRls() {
     Boolean canBypassRls =
         jdbcTemplate.queryForObject(

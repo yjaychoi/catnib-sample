@@ -336,6 +336,12 @@ class EditorServiceRlsTest extends AbstractEditorPostgresTest {
     }
 
     @Test
+    @DisplayName("Verify omni_regex extension is installed in public schema")
+    void verifyOmniRegexExtensionSchema() {
+      rlsAssertions.assertExtensionSchema("omni_regex", "public");
+    }
+
+    @Test
     @DisplayName("All tenant_id tables have RLS enabled with app_user policy")
     void verifyTenantIdTablesHaveRlsPolicy() {
       rlsAssertions.assertTenantIdTablesHaveRlsPolicy("catnib_editor");

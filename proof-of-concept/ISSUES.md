@@ -10,10 +10,10 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 12 | 🟠 |
+| Medium Priority | 7 | 🟠 |
 | Minor (Nitpicks) | 12 | 🟢 |
-| **Total Open** | **24** | — |
-| Resolved / Closed | 45 | ✅ |
+| **Total Open** | **19** | — |
+| Resolved / Closed | 50 | ✅ |
 | Total Tracked | 69 | — |
 
 ---
@@ -46,7 +46,7 @@ Issues: _(resolved on 2026-02-11)_ `A19`, `A24`, `A25`, `A26`
 
 ### P6. TM Search Semantics + Extension Safety
 
-Issues: `A6`, `A18`, `A22`, `A28`, `A43`
+Issues: _(resolved on 2026-02-11)_ `A6`, `A18`, `A22`, `A28`, `A43`
 
 ### P7. EventBus Delivery Semantics + Transaction Boundary
 
@@ -225,6 +225,8 @@ and `/api/projects/2` are isolated buckets for the same user.
 **Location:** `editor-service/src/main/resources/db/migration/postgresql/editor/V7__enable_omni_regex.sql`,
 `tm-service/src/main/resources/db/migration/postgresql/tm/V9__enable_omni_regex.sql`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** Migrations use `CREATE EXTENSION IF NOT EXISTS omni_regex;` without `WITH SCHEMA public`.
 In shared-database multi-schema deployments, extension placement can become search_path-dependent.
 
@@ -232,10 +234,11 @@ In shared-database multi-schema deployments, extension placement can become sear
 - Service startup/query behavior can become order-dependent across schemas.
 - Regex function availability may drift between services.
 
-**Fix:**
-1. Install `omni_regex` with `WITH SCHEMA public`.
-2. Keep extension placement consistent with cross-service extension policy.
-3. Add migration verification test/assertion for extension schema placement.
+**Resolution (2026-02-11):**
+1. Updated editor `V7` and TM `V9` migrations to
+   `CREATE EXTENSION IF NOT EXISTS omni_regex WITH SCHEMA public;`.
+2. Added shared RLS assertion helper `assertExtensionSchema(...)`.
+3. Added extension-schema assertions to `EditorServiceRlsTest` and `TmServiceRlsTest`.
 
 ---
 
@@ -581,6 +584,8 @@ no enforced mapping that guarantees future tokens align with access control expe
 
 **Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** SQLite substring search paths build `LIKE` patterns directly from user input without
 escaping `%` and `_`, while PostgreSQL path escapes these characters.
 
@@ -588,10 +593,11 @@ escaping `%` and `_`, while PostgreSQL path escapes these characters.
 - Search semantics diverge between desktop (SQLite) and SaaS (PostgreSQL).
 - Users cannot reliably search for literal `%`/`_` text.
 
-**Fix:**
-1. Add shared `escapeLikePattern()` handling in SQLite repository.
-2. Use explicit `ESCAPE` clause where needed for cross-database consistency.
-3. Add parity tests for `%`/`_` literal search in both PostgreSQL and SQLite repositories.
+**Resolution (2026-02-11):**
+1. Added SQLite `escapeLikePattern()` handling for `\\`, `%`, and `_`.
+2. Added explicit `ESCAPE '\\'` to escaped `LIKE`/`ILIKE` branches (SQLite and PostgreSQL).
+3. Added repository integration coverage in PostgreSQL + SQLite suites for literal wildcard and
+   backslash behavior.
 
 ---
 
@@ -681,6 +687,8 @@ returns the full page content without compensating for remainder offsets.
 
 **Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** For `SUBSTRING_IC` and search length ≥ 3, SQLite path sends user input directly to
 `translation_units_fts MATCH ?`. FTS query syntax operators/quoting are interpreted, not treated as
 literal text.
@@ -689,10 +697,11 @@ literal text.
 - Search behavior diverges from PostgreSQL literal substring semantics.
 - User input with FTS syntax tokens can return surprising matches or syntax errors.
 
-**Fix:**
-1. Escape/quote user input for literal FTS matching (or safely fall back to LIKE/instr).
-2. Keep mode semantics aligned across SQLite/PostgreSQL.
-3. Add parity tests for punctuation/operator-heavy search strings.
+**Resolution (2026-02-11):**
+1. Added SQLite literal-FTS helper so `SUBSTRING_IC` no longer passes raw user text to `MATCH`.
+2. Kept short-input fallback path with escaped `LIKE` semantics.
+3. Added regression tests for operator-heavy search text (for example `foo OR bar`) to verify
+   literal interpretation in list and match-indices flows.
 
 ---
 
@@ -843,6 +852,8 @@ for sub-list indices without bounds/type validation.
 
 **Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** `buildSummaries()` executes one query per translation unit to fetch variants, instead of
 batch-fetching variants for all returned IDs.
 
@@ -850,10 +861,12 @@ batch-fetching variants for all returned IDs.
 - Query count grows linearly with page size.
 - Desktop list/search performance degrades at higher limits.
 
-**Fix:**
-1. Replace per-TU variant fetch with single batched query.
-2. Group by `tu_id` in memory to build summaries.
-3. Add a performance-focused repository test that asserts bounded query count per page.
+**Resolution (2026-02-11):**
+1. Replaced per-TU variant lookups with a single batched `IN (...)` variant query.
+2. Added explicit tenant predicate (`tenant_id = ?`) and parameterized UUID binding in the variant
+   hydration query.
+3. Added desktop integration coverage with deterministic query counting to assert one variant
+   hydration query per page.
 
 ---
 
@@ -1141,6 +1154,8 @@ CommonsRequestLoggingFilter logFilter() {
 
 **Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
 
+**Status:** ✅ Resolved (2026-02-11)
+
 **Issue:** The search-matches use case calls repository directly without validating that `tmId`
 exists, while the list endpoint validates TM existence first.
 
@@ -1149,9 +1164,12 @@ exists, while the list endpoint validates TM existence first.
   indices for unknown TM IDs).
 - Client-side error handling diverges across closely related endpoints.
 
-**Fix:**
-1. Align with list behavior by checking TM existence before repository query.
-2. Document the 404 behavior in OpenAPI response annotations.
+**Resolution (2026-02-11):**
+1. Added TM existence guard to `SearchMatchingTranslationUnitIndices` (throws
+   `ResourceNotFoundException` on missing TM).
+2. Documented `404` in OpenAPI annotations for both list and search-matches controllers.
+3. Added use-case unit coverage and REST integration assertions for missing-TM `404` behavior on
+   list and search-matches endpoints.
 
 ---
 

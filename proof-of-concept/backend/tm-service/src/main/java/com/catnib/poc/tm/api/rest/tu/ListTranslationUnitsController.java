@@ -30,6 +30,7 @@ public class ListTranslationUnitsController {
           "Lists translation units in a translation memory with offset pagination. "
               + "Supports sorting and search.")
   @ApiResponse(responseCode = "200", description = "Successfully retrieved translation units")
+  @ApiResponse(responseCode = "404", description = "Translation memory not found")
   @GetMapping
   @RequireReadScope
   PageOf<TranslationUnitSummary> list(

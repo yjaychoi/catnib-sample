@@ -16,6 +16,7 @@ import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortFie
 import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import jakarta.persistence.EntityManager;
+import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -329,6 +330,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
       return SearchClause.empty();
     }
 
+    UUID tenantId = tenantResolver.getCurrentTenant();
     List<String> conditions = new ArrayList<>();
     List<Object> params = new ArrayList<>();
 
@@ -339,8 +341,8 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
             // FTS5 trigram tokenizer requires 3+ chars for effective matching
             // For short strings, fallback to LIKE to ensure correctness
             if (search.length() < 3) {
-              conditions.add("LOWER(" + alias + ".source_seg) LIKE LOWER(?)");
-              params.add("%" + search + "%");
+              conditions.add("LOWER(" + alias + ".source_seg) LIKE LOWER(?) ESCAPE '\\'");
+              params.add("%" + escapeLikePattern(search) + "%");
             } else {
               // Use FTS5 - reference tu_rowid when in CTE ("numbered" alias)
               String rowidColumn = "numbered".equals(alias) ? "tu_rowid" : "rowid";
@@ -349,7 +351,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
                       + "."
                       + rowidColumn
                       + " IN (SELECT rowid FROM translation_units_fts WHERE translation_units_fts MATCH ?)");
-              params.add(search);
+              params.add(toFtsLiteralQuery(search));
             }
           }
           case SUBSTRING -> {
@@ -366,16 +368,16 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
         // Target language search
         String tPattern =
             switch (mode) {
-              case SUBSTRING, SUBSTRING_IC -> "%" + search + "%";
+              case SUBSTRING_IC -> "%" + escapeLikePattern(search) + "%";
+              case SUBSTRING -> search;
               case REGEX -> search; // No (?i) prefix
             };
 
         String dbCondition;
         if (mode == SearchMode.SUBSTRING_IC) {
-          dbCondition = "LOWER(v.target_seg) LIKE LOWER(?)";
+          dbCondition = "LOWER(v.target_seg) LIKE LOWER(?) ESCAPE '\\'";
         } else if (mode == SearchMode.SUBSTRING) {
           dbCondition = "instr(v.target_seg, ?) > 0";
-          tPattern = search;
         } else {
           dbCondition = "v.target_seg REGEXP ?";
         }
@@ -384,10 +386,11 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
             "EXISTS (SELECT 1 FROM translation_unit_variants v "
                 + "WHERE v.tu_id = "
                 + alias
-                + ".id AND LOWER(v.target_lang) = LOWER(?) "
+                + ".id AND v.tenant_id = ? AND LOWER(v.target_lang) = LOWER(?) "
                 + "AND "
                 + dbCondition
                 + ")");
+        params.add(uuidToBytes(tenantId));
         params.add(target);
         params.add(tPattern);
       }
@@ -413,22 +416,33 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
                     RowValueExtractor.requireUuidFromBytes(row, "id"))
             .toList();
 
-    // Fetch variants
+    // Fetch variants using one batched query scoped by tenant.
     Map<UUID, Set<TranslationUnitVariant>> variantsByTu = new HashMap<>();
-    for (UUID tuId : tuIds) {
+    if (!tuIds.isEmpty()) {
+      String placeholders = String.join(",", java.util.Collections.nCopies(tuIds.size(), "?"));
       String variantSql =
-          "SELECT target_lang, target_seg FROM translation_unit_variants WHERE tu_id = X'"
-              + uuidToHex(tuId)
-              + "'";
-      jdbc.query(
-          variantSql,
-          rs -> {
-            variantsByTu
-                .computeIfAbsent(tuId, k -> new HashSet<>())
-                .add(
-                    new TranslationUnitVariant(
-                        rs.getString("target_lang"), rs.getString("target_seg")));
-          });
+          "SELECT tu_id, target_lang, target_seg FROM translation_unit_variants "
+              + "WHERE tenant_id = ? AND tu_id IN ("
+              + placeholders
+              + ")";
+
+      List<Object> variantParams = new ArrayList<>();
+      variantParams.add(uuidToBytes(tenantResolver.getCurrentTenant()));
+      for (UUID tuId : tuIds) {
+        variantParams.add(uuidToBytes(tuId));
+      }
+
+      List<Map<String, @Nullable Object>> variantRows =
+          jdbc.queryForList(variantSql, variantParams.toArray());
+      for (Map<String, @Nullable Object> variantRow : variantRows) {
+        UUID tuId = RowValueExtractor.requireUuidFromBytes(variantRow, "tu_id");
+        variantsByTu
+            .computeIfAbsent(tuId, key -> new HashSet<>())
+            .add(
+                new TranslationUnitVariant(
+                    RowValueExtractor.requireString(variantRow, "target_lang"),
+                    RowValueExtractor.requireString(variantRow, "target_seg")));
+      }
     }
 
     return rows.stream()
@@ -460,5 +474,20 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
 
   private String uuidToHex(UUID uuid) {
     return uuid.toString().replace("-", "");
+  }
+
+  private byte[] uuidToBytes(UUID uuid) {
+    ByteBuffer buffer = ByteBuffer.allocate(16);
+    buffer.putLong(uuid.getMostSignificantBits());
+    buffer.putLong(uuid.getLeastSignificantBits());
+    return buffer.array();
+  }
+
+  private String escapeLikePattern(String pattern) {
+    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+  }
+
+  private String toFtsLiteralQuery(String search) {
+    return "\"" + search.replace("\"", "\"\"") + "\"";
   }
 }

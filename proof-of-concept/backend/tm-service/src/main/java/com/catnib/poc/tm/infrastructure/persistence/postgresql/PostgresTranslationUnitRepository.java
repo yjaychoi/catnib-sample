@@ -331,11 +331,11 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
       if (ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE.equals(target)) {
         switch (mode) {
           case SUBSTRING -> {
-            conditions.add(alias + ".source_seg LIKE ?");
+            conditions.add(alias + ".source_seg LIKE ? ESCAPE '\\'");
             params.add("%" + escapeLikePattern(search) + "%");
           }
           case SUBSTRING_IC -> {
-            conditions.add(alias + ".source_seg ILIKE ?");
+            conditions.add(alias + ".source_seg ILIKE ? ESCAPE '\\'");
             params.add("%" + escapeLikePattern(search) + "%");
           }
           case REGEX -> {
@@ -353,7 +353,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
                     + "WHERE v.tu_id = "
                     + alias
                     + ".id AND LOWER(v.target_lang) = LOWER(?) "
-                    + "AND v.target_seg LIKE ?)");
+                    + "AND v.target_seg LIKE ? ESCAPE '\\')");
             params.add(target);
             params.add("%" + escapeLikePattern(search) + "%");
           }
@@ -363,7 +363,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
                     + "WHERE v.tu_id = "
                     + alias
                     + ".id AND LOWER(v.target_lang) = LOWER(?) "
-                    + "AND v.target_seg ILIKE ?)");
+                    + "AND v.target_seg ILIKE ? ESCAPE '\\')");
             params.add(target);
             params.add("%" + escapeLikePattern(search) + "%");
           }
@@ -392,10 +392,10 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
 
   /**
    * Escapes special characters in LIKE patterns to prevent them from being interpreted as
-   * wildcards. Escapes: % and _
+   * wildcards. Escapes: backslash, %, and _
    */
   private String escapeLikePattern(String pattern) {
-    return pattern.replace("%", "\\%").replace("_", "\\_");
+    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
   }
 
   private List<TranslationUnitSummary> buildSummaries(List<Map<String, @Nullable Object>> rows) {

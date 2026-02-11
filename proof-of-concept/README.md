@@ -3137,8 +3137,8 @@ curl http://localhost:8085/api/projects
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/translation-memories/{tmId}/translation-units` | List TUs (offset pagination with search) |
-| `GET` | `/api/translation-memories/{tmId}/translation-units/search-matches` | Get indices of matching TUs |
+| `GET` | `/api/translation-memories/{tmId}/translation-units` | List TUs (offset pagination with search, `404` if TM missing) |
+| `GET` | `/api/translation-memories/{tmId}/translation-units/search-matches` | Get indices of matching TUs (`404` if TM missing) |
 
 #### Translation Units (CRUD)
 
@@ -3156,6 +3156,10 @@ curl http://localhost:8085/api/projects
 - Write authorization failures return `403` with `AUTH_FORBIDDEN`
 - Non-owner `write` scope alone does not grant update/delete access; owner/role binding (or admin/system bypass) is required
 - For bulk endpoints, `400` is only for request validation errors (for example `>200` IDs/units); valid-but-missing IDs resolve to strict `404`
+
+**Read-path semantics:**
+- `GET /translation-memories/{tmId}/translation-units` returns `404` when `{tmId}` does not exist
+- `GET /translation-memories/{tmId}/translation-units/search-matches` returns `404` when `{tmId}` does not exist
 
 ### Realtime Hub WebSocket Endpoints
 
@@ -3253,8 +3257,15 @@ query construction.
 | `SUBSTRING` | Case-sensitive substring | `Hello` matches "Hello World", `hello` does not |
 | `REGEX` | Regular expression (case-sensitive) | `^Hello.*world$` matches "Hello cruel world" |
 
+Substring literal rules:
+- `%`, `_`, and `\\` are treated as literal text in substring modes (not wildcard operators)
+- SQLite `SUBSTRING_IC` keeps the FTS fast path but literalizes user input before `MATCH`, so
+  operator-heavy text (for example `foo OR bar`) is interpreted as text, not FTS query syntax
+
 > [!NOTE]
 > Both PostgreSQL and SQLite use **PCRE2** for regex. PostgreSQL uses the `omni_regex` extension's `regexp_like()` function; SQLite uses the `sqlean` `re` extension. This ensures identical regex behavior across deployments. Invalid regex patterns return HTTP 400 with `INVALID_REGEX` error code.
+> PostgreSQL migrations pin `omni_regex` to `public` (`CREATE EXTENSION ... WITH SCHEMA public`)
+> so all service schemas share deterministic extension placement.
 
 ### BCP 47 Language Code Validation
 
@@ -3600,6 +3611,10 @@ curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?se
 # Search-matches (get indices of matching rows)
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=world&searchMode=REGEX"
 # → {"indices":[2,7,15],"total":100}
+
+# Missing TM now returns 404 on both read endpoints
+curl -i "http://localhost:8085/api/translation-memories/11111111-1111-1111-1111-111111111111/translation-units?search=hello"
+curl -i "http://localhost:8085/api/translation-memories/11111111-1111-1111-1111-111111111111/translation-units/search-matches?search=hello"
 ```
 
 **WebSocket Connection (via STOMP.js):**

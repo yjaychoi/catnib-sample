@@ -1,0 +1,56 @@
+package com.catnib.poc.tm.usecase.tu;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.catnib.poc.common.exception.ResourceNotFoundException;
+import com.catnib.poc.common.pagination.MatchedIndices;
+import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
+import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
+import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class SearchMatchingTranslationUnitIndicesTest {
+
+  private final TranslationMemoryRepository tmRepository = mock(TranslationMemoryRepository.class);
+  private final TranslationUnitRepository tuRepository = mock(TranslationUnitRepository.class);
+  private final SearchMatchingTranslationUnitIndices useCase =
+      new SearchMatchingTranslationUnitIndices(tmRepository, tuRepository);
+
+  @Test
+  void missingTranslationMemoryFailsWithNotFound() {
+    UUID tmId = UUID.randomUUID();
+    SearchMatchIndicesQuery query =
+        new SearchMatchIndicesQuery("hello", null, null, null, null, null, null, null);
+    when(tmRepository.existsById(tmId)).thenReturn(false);
+
+    assertThatThrownBy(() -> useCase.execute(tmId, query))
+        .isInstanceOf(ResourceNotFoundException.class)
+        .hasMessageContaining("TranslationMemory");
+
+    verify(tmRepository).existsById(tmId);
+    verifyNoInteractions(tuRepository);
+  }
+
+  @Test
+  void existingTranslationMemoryDelegatesToRepository() {
+    UUID tmId = UUID.randomUUID();
+    SearchMatchIndicesQuery query =
+        new SearchMatchIndicesQuery("hello", null, null, null, null, null, null, null);
+    MatchedIndices expected = new MatchedIndices(List.of(1L, 3L), 7L);
+    when(tmRepository.existsById(tmId)).thenReturn(true);
+    when(tuRepository.matchIndicesByTm(tmId, query)).thenReturn(expected);
+
+    MatchedIndices actual = useCase.execute(tmId, query);
+
+    assertThat(actual).isEqualTo(expected);
+    verify(tmRepository).existsById(tmId);
+    verify(tuRepository).matchIndicesByTm(tmId, query);
+  }
+}
