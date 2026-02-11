@@ -245,7 +245,9 @@ proof-of-concept/
 │   │   │   │   ├── EventBus.java                    # Interface (protobuf Message generic)
 │   │   │   │   ├── EventTopics.java                 # Topic derivation from class names
 │   │   │   │   ├── ResourceTypes.java               # Authorization resource type constants
-│   │   │   │   └── KafkaEventBus.java               # @Conditional(SaasCondition.class)
+│   │   │   │   ├── KafkaEventBus.java               # @Conditional(SaasCondition.class)
+│   │   │   │   ├── KafkaEventBusProperties.java     # Kafka EventBus instance identity config
+│   │   │   │   └── TransactionalEventPublisher.java # Shared after-commit event publisher
 │   │   │   ├── grpc/
 │   │   │   │   ├── GrpcServerNames.java             # In-process server name constants
 │   │   │   │   ├── GrpcProperties.java              # deadline-default, shutdown-timeout
@@ -958,7 +960,8 @@ sequence. Do not skip steps.
 
 #### EventBus System
 
-The `EventBus` interface provides type-safe publish/subscribe messaging using protobuf messages. It includes built-in **schema validation** and **lifecycle management**.
+The `EventBus` interface provides type-safe publish/subscribe messaging using protobuf messages. It
+includes built-in schema validation and lifecycle management.
 
 ```java
 // Publishing a type-safe protobuf event
@@ -980,7 +983,26 @@ eventBus.subscribe(TranslationUnitCreatedEvent.class, event -> {
 | Implementation | Profile | Serialization | Features |
 |----------------|---------|---------------|----------|
 | `InMemoryEventBus` | desktop | N/A (in-process) | Async delivery via bounded `ThreadPoolExecutor` (`catnib.eventbus.inmemory.*`) with caller-runs backpressure and saturation metrics. Validates protobuf on publish. |
-| `KafkaEventBus` | saas | Protobuf → JSON | Async delivery via Kafka topics. `@PreDestroy` ensures graceful consumer shutdown. |
+| `KafkaEventBus` | saas | Protobuf → JSON | One listener container per topic per JVM. Supports multi-handler in-process fan-out per topic. Consumer group IDs include per-instance identity for broadcast delivery across instances. |
+
+Kafka EventBus semantics:
+- Multiple handlers can subscribe to the same event class in one instance.
+- Handler failures are isolated per handler (logged and continued for sibling handlers).
+- Parse/deserialization failures remain record-level listener failures.
+- Group ID shape is `<base-group>-<instance-id>-<topic-slug>` (bounded/sanitized).
+- `instance-id` resolution order:
+  1. `catnib.eventbus.kafka.instance-id` (explicit override)
+  2. `HOSTNAME`
+  3. generated startup token fallback
+
+Transactional publish contract:
+- Domain/invalidation events emitted from transactional writes use
+  `TransactionalEventPublisher.publishAfterCommit(...)`.
+- No active transaction: publish immediately.
+- Active transaction: publish in `afterCommit`.
+- Active transaction with synchronization unavailable: fail closed.
+- Post-commit publish failures are logged and counted via
+  `catnib.eventbus.publish-after-commit-failures`.
 
 #### Protobuf Events
 
@@ -1872,7 +1894,7 @@ Important caveat:
 Project project = repository.save(CreateProjectCommand.from(command));
 roleBindingStore.upsert(new RoleBindingMutation(
     tenantId, ResourceTypes.PROJECT, project.getId(), userId, ResourceRole.OWNER));
-publishAfterCommit(ResourcePermissionsChangedEvent.newBuilder()
+transactionalEventPublisher.publishAfterCommit(ResourcePermissionsChangedEvent.newBuilder()
     .setTenantId(tenantId.toString())
     .setResourceType(ResourceTypes.PROJECT)
     .setResourceId(project.getId().toString())
@@ -1971,6 +1993,7 @@ Translation memory service with gRPC server.
     `ResourcePermissionsChangedEvent` after commit
   - `DeleteTranslationMemory` deletes bindings via `deleteByResource(...)` and publishes
     tenant-wide invalidation event (`affected_user_ids = []`) after commit
+  - `CreateTranslationUnits` publishes `TranslationUnitCreatedEvent` only after commit
 
 `DOCUMENT` authorization remains intentionally deferred and returns explicit deny until a document
 ownership model is introduced.
@@ -3482,10 +3505,12 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 ```bash
 # Kafka integration test (uses Testcontainers)
 ./gradlew :common-infrastructure:test --tests "KafkaEventBusIntegrationTest"
+./gradlew :common-infrastructure:test --tests "TransactionalEventPublisherTest"
 
 # gRPC and realtime authorization-path integration tests
 ./gradlew :tm-service:test --tests "GrpcInterceptorIntegrationTest"
 ./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"
+./gradlew :tm-service:test --tests "CreateTranslationUnitsTransactionalPublishTest"
 
 # PostgreSQL JPA audit, multi-tenancy, optimistic locking tests (editor-service)
 ./gradlew :editor-service:test --tests "PostgresJpaAuditTest"

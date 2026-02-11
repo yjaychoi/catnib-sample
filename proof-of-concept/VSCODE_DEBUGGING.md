@@ -257,10 +257,11 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 ### Debugging Specific Scenarios
 
 **Protobuf Event Bus (Desktop):**
-1. Set breakpoint in `InMemoryEventBus.publish()` and `subscribe()`
+1. Set breakpoints in `TransactionalEventPublisher.publishAfterCommit()`, `InMemoryEventBus.publish()`, and `subscribe()`
 2. Create a TranslationUnit via REST API
 3. Step through:
-   - `CreateTranslationUnits.execute()` publishes `TranslationUnitCreatedEvent`
+   - `CreateTranslationUnits.execute()` builds `TranslationUnitCreatedEvent`
+   - `TransactionalEventPublisher.publishAfterCommit()` registers after-commit callback
    - `InMemoryEventBus.publish()` dispatches by event class
    - `EventBusSubscriber.handleTuCreated()` receives event
    - `SimpMessagingTemplate.convertAndSend()` broadcasts to WebSocket clients
@@ -269,11 +270,16 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
    - `catnib.eventbus.inmemory.queue-depth`
 
 **Protobuf Event Bus (SaaS):**
-1. Set breakpoints in `KafkaEventBus.publish()`, `parseJson()`, and `handleRecord()`
+1. Set breakpoints in `TransactionalEventPublisher.publishAfterCommit()`, `KafkaEventBus.publish()`, `parseJson()`, and `handleRecord()`
 2. Create a TranslationUnit via REST API
 3. Observe:
    - Protobuf → JSON serialization via `JsonFormat.printer()`
    - Kafka topic derived from class name: `catnib.events.translation-unit-created`
+   - Async delivery via Kafka with per-instance consumer groups
+     (`<base-group>-<instance-id>-<topic-slug>`)
+   - `instance-id` resolution order: `catnib.eventbus.kafka.instance-id` -> `HOSTNAME` ->
+     generated startup token
+   - Handler failures are isolated per handler (logged, sibling handlers continue)
    - Async delivery via Kafka (check `PoC: Docker Logs (Kafka)` task)
    - JSON → Protobuf deserialization in consumer
 
@@ -282,7 +288,8 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 1. Set breakpoints in `EventBusSubscriber.handlePermissionsChangedWithContext()` and `CheckResourceAccess.invalidateAuthzCache()`
 2. Create a TranslationMemory via REST API: `POST /api/translation-memories`
 3. Observe event flow:
-   - `CreateTranslationMemory.execute()` publishes `ResourcePermissionsChangedEvent` to EventBus
+   - `CreateTranslationMemory.execute()` delegates to `TransactionalEventPublisher.publishAfterCommit(...)`
+   - after commit, `EventBus.publish(...)` emits `ResourcePermissionsChangedEvent`
    - `EventBusSubscriber.handlePermissionsChangedWithContext()` receives the event
    - For each affected user, calls `CheckResourceAccess.invalidateAuthzCache()` to clear cache entries
    - Cache entry removed immediately (no need to wait for 5-minute TTL)
@@ -577,6 +584,7 @@ You can run and debug specific tests directly from VS Code.
 |--------|------------|------|-------------|
 | **Common** | `TenantAwareEventHandlerTest` | Unit | Verifies tenant context wrapping for event handlers |
 | **Common** | `KafkaEventBusIntegrationTest` | Integration | Tests Kafka pub/sub using Testcontainers |
+| **Common** | `TransactionalEventPublisherTest` | Unit | Verifies immediate publish, after-commit publish, fail-closed sync-missing behavior, and failure metric increment |
 | **Common** | `RedisCacheStoreIntegrationTest` | Integration | Tests Redis cache using Testcontainers (`redis:8.4.0`) |
 | **Common** | `RedisCacheStoreNullCachingContractTest` | Integration | Verifies Redis null-caching contract behavior |
 | **Common** | `CacheStoreNullCachingContractTest` | TestFixture | Shared null-caching contract fixture for cache implementations |
@@ -598,6 +606,7 @@ You can run and debug specific tests directly from VS Code.
 | **TM** | `GrpcInterceptorIntegrationTest` | Integration | Verifies gRPC metadata/interceptor validation and authz request binding |
 | **TM** | `TranslationUnitRepositoryIntegrationTest` | Integration | PostgreSQL repository with search modes (Testcontainers) |
 | **TM** | `TranslationUnitControllerIntegrationTest` | Integration | Full CRUD HTTP tests |
+| **TM** | `CreateTranslationUnitsTransactionalPublishTest` | Integration | Verifies TU-created events publish after commit, suppress on rollback, and do not rollback writes on post-commit publish failure |
 | **Realtime** | `TmGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for TM service connectivity |
 | **Realtime** | `EditorGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for editor service connectivity |
 | **Realtime** | `CheckResourceAccessTest` | Unit | Tests authorization cache, error handling, and AuthzResult types |

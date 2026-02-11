@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.usecase.tm;
 
-import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.event.TransactionalEventPublisher;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -11,8 +11,6 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Use case for deleting a translation memory and its translation units. */
 @Service
@@ -21,15 +19,15 @@ public class DeleteTranslationMemory {
 
   private final TranslationMemoryRepository repository;
   private final TmRoleBindingStore roleBindingStore;
-  private final EventBus eventBus;
+  private final TransactionalEventPublisher transactionalEventPublisher;
 
   public DeleteTranslationMemory(
       TranslationMemoryRepository repository,
       TmRoleBindingStore roleBindingStore,
-      EventBus eventBus) {
+      TransactionalEventPublisher transactionalEventPublisher) {
     this.repository = repository;
     this.roleBindingStore = roleBindingStore;
-    this.eventBus = eventBus;
+    this.transactionalEventPublisher = transactionalEventPublisher;
   }
 
   /**
@@ -50,7 +48,7 @@ public class DeleteTranslationMemory {
     repository.delete(tm);
 
     // 3. Publish cache invalidation event after commit.
-    publishAfterCommit(
+    transactionalEventPublisher.publishAfterCommit(
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tm.getTenantId().toString())
             .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
@@ -58,20 +56,5 @@ public class DeleteTranslationMemory {
             .addAllAffectedUserIds(List.of()) // Empty list implies ALL users in tenant
             .setReason("Resource deleted")
             .build());
-  }
-
-  private void publishAfterCommit(ResourcePermissionsChangedEvent event) {
-    if (TransactionSynchronizationManager.isSynchronizationActive()
-        && TransactionSynchronizationManager.isActualTransactionActive()) {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-              eventBus.publish(event);
-            }
-          });
-      return;
-    }
-    eventBus.publish(event);
   }
 }

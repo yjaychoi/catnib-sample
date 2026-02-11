@@ -32,6 +32,9 @@ public interface EventBus {
   /**
    * Subscribes a handler to receive events of a specific protobuf type.
    *
+   * <p>Implementations must support multiple handlers for the same event class. A single publish
+   * operation fans out to all registered handlers in the current runtime instance.
+   *
    * @param eventClass the protobuf message class to subscribe to
    * @param handler the consumer that will process received events
    */

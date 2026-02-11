@@ -6,14 +6,23 @@ import com.google.protobuf.Message;
 import com.google.protobuf.util.JsonFormat;
 import jakarta.annotation.PreDestroy;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -34,25 +43,44 @@ import org.springframework.stereotype.Service;
 @Service
 @Conditional(SaasCondition.class)
 @ConditionalOnProperty(name = "catnib.kafka.enabled", havingValue = "true", matchIfMissing = true)
+@EnableConfigurationProperties(KafkaEventBusProperties.class)
 public class KafkaEventBus implements EventBus {
 
   private static final Logger log = LoggerFactory.getLogger(KafkaEventBus.class);
+  private static final int MAX_GROUP_ID_LENGTH = 255;
+  private static final Pattern NON_GROUP_ID_CHARS = Pattern.compile("[^a-zA-Z0-9._-]+");
+  private static final Pattern MULTI_DASHES = Pattern.compile("-{2,}");
 
   private final KafkaTemplate<String, String> kafkaTemplate;
   private final ConsumerFactory<String, String> consumerFactory;
   private final String consumerGroupId;
+  private final String instanceId;
+  private final String instanceIdSource;
   private final Map<String, KafkaMessageListenerContainer<String, String>> containers =
       new ConcurrentHashMap<>();
+  private final Map<String, List<Consumer<? extends Message>>> topicHandlers =
+      new ConcurrentHashMap<>();
+  private final Map<String, Class<? extends Message>> topicEventClasses = new ConcurrentHashMap<>();
   private final JsonFormat.Printer jsonPrinter;
+  private final JsonFormat.Parser jsonParser;
 
   public KafkaEventBus(
       KafkaTemplate<String, String> kafkaTemplate,
       ConsumerFactory<String, String> consumerFactory,
-      @Value("${spring.kafka.consumer.group-id}") String consumerGroupId) {
+      @Value("${spring.kafka.consumer.group-id}") String consumerGroupId,
+      KafkaEventBusProperties properties) {
     this.kafkaTemplate = kafkaTemplate;
     this.consumerFactory = consumerFactory;
     this.consumerGroupId = consumerGroupId;
+    ResolvedInstanceIdentity resolvedInstanceIdentity = resolveInstanceIdentity(properties);
+    this.instanceId = resolvedInstanceIdentity.instanceId();
+    this.instanceIdSource = resolvedInstanceIdentity.source();
     this.jsonPrinter = JsonFormat.printer().omittingInsignificantWhitespace();
+    this.jsonParser = JsonFormat.parser().ignoringUnknownFields();
+    log.info(
+        "KafkaEventBus instance identity resolved to '{}' (source={})",
+        instanceId,
+        instanceIdSource);
   }
 
   @PreDestroy
@@ -69,6 +97,8 @@ public class KafkaEventBus implements EventBus {
               }
             });
     containers.clear();
+    topicHandlers.clear();
+    topicEventClasses.clear();
     log.info("All Kafka listener containers stopped");
   }
 
@@ -86,29 +116,63 @@ public class KafkaEventBus implements EventBus {
 
   @Override
   public <E extends Message> void subscribe(Class<E> eventClass, Consumer<E> handler) {
+    Objects.requireNonNull(eventClass, "eventClass cannot be null");
+    Objects.requireNonNull(handler, "handler cannot be null");
     String topic = EventTopics.topicFor(eventClass);
-    containers.computeIfAbsent(topic, key -> startListener(key, eventClass, handler));
-    log.info("Subscribed to {} for {}", topic, eventClass.getSimpleName());
+    registerTopicEventClass(topic, eventClass);
+    List<Consumer<? extends Message>> handlers =
+        topicHandlers.computeIfAbsent(topic, key -> new CopyOnWriteArrayList<>());
+    handlers.add(handler);
+    containers.computeIfAbsent(topic, this::startListener);
+    log.info(
+        "Subscribed handler to topic {} for {} (handlers={})",
+        topic,
+        eventClass.getSimpleName(),
+        handlers.size());
   }
 
-  private <E extends Message> KafkaMessageListenerContainer<String, String> startListener(
-      String topic, Class<E> eventClass, Consumer<E> handler) {
+  private KafkaMessageListenerContainer<String, String> startListener(String topic) {
+    Class<? extends Message> eventClass = requireTopicEventClass(topic);
     ContainerProperties properties = new ContainerProperties(topic);
-    // Use injected group ID with topic suffix for independent consumption per topic
-    properties.setGroupId(consumerGroupId + "-" + topic.replace(".", "-"));
+    String groupId = groupIdForTopic(topic);
+    properties.setGroupId(groupId);
     properties.setMessageListener(
-        (MessageListener<String, String>) record -> handleRecord(record, eventClass, handler));
+        (MessageListener<String, String>) record -> handleRecord(record, topic, eventClass));
     KafkaMessageListenerContainer<String, String> container =
         new KafkaMessageListenerContainer<>(consumerFactory, properties);
     container.start();
+    log.info(
+        "Started Kafka listener for topic {} with group {} (instance={}, source={})",
+        topic,
+        groupId,
+        instanceId,
+        instanceIdSource);
     return container;
   }
 
-  private <E extends Message> void handleRecord(
-      ConsumerRecord<String, String> record, Class<E> eventClass, Consumer<E> handler) {
+  private void handleRecord(
+      ConsumerRecord<String, String> record, String topic, Class<? extends Message> eventClass) {
     try {
-      E event = parseJson(record.value(), eventClass);
-      handler.accept(event);
+      Message event = parseJson(record.value(), eventClass);
+      List<Consumer<? extends Message>> handlers = topicHandlers.get(topic);
+      if (handlers == null || handlers.isEmpty()) {
+        log.debug("No handlers registered for topic {}", topic);
+        return;
+      }
+      for (Consumer<? extends Message> handler : handlers) {
+        try {
+          @SuppressWarnings("unchecked")
+          Consumer<Message> typedHandler = (Consumer<Message>) handler;
+          typedHandler.accept(event);
+        } catch (Exception e) {
+          log.error(
+              "Event handler failed for {} on topic {}: {}",
+              eventClass.getSimpleName(),
+              topic,
+              e.getMessage(),
+              e);
+        }
+      }
     } catch (InvalidProtocolBufferException e) {
       // Schema validation failed - throw descriptive exception
       throw new EventBusSchemaException(
@@ -134,7 +198,100 @@ public class KafkaEventBus implements EventBus {
     // Get the builder for this message type via reflection
     Method newBuilderMethod = eventClass.getMethod("newBuilder");
     Message.Builder builder = (Message.Builder) newBuilderMethod.invoke(null);
-    JsonFormat.parser().ignoringUnknownFields().merge(json, builder);
+    jsonParser.merge(json, builder);
     return (E) builder.build();
   }
+
+  private void registerTopicEventClass(String topic, Class<? extends Message> eventClass) {
+    Class<? extends Message> existing = topicEventClasses.putIfAbsent(topic, eventClass);
+    if (existing != null && !existing.equals(eventClass)) {
+      throw new IllegalStateException(
+          String.format(
+              "Topic %s is already registered for %s and cannot be re-used for %s",
+              topic, existing.getName(), eventClass.getName()));
+    }
+  }
+
+  private Class<? extends Message> requireTopicEventClass(String topic) {
+    Class<? extends Message> eventClass = topicEventClasses.get(topic);
+    if (eventClass == null) {
+      throw new IllegalStateException("No event type registered for topic " + topic);
+    }
+    return eventClass;
+  }
+
+  private String groupIdForTopic(String topic) {
+    String base = sanitizeGroupIdToken(consumerGroupId);
+    String topicSlug = sanitizeGroupIdToken(topic.replace('.', '-'));
+    String rawGroupId = base + "-" + instanceId + "-" + topicSlug;
+    return truncateWithHash(rawGroupId);
+  }
+
+  private static String sanitizeGroupIdToken(String rawToken) {
+    String normalized = sanitizeOptionalToken(rawToken);
+    return normalized.isEmpty() ? "eventbus" : normalized;
+  }
+
+  private static String truncateWithHash(String value) {
+    if (value.length() <= MAX_GROUP_ID_LENGTH) {
+      return value;
+    }
+    String hash = shortHash(value);
+    int prefixLength = MAX_GROUP_ID_LENGTH - hash.length() - 1;
+    if (prefixLength < 1) {
+      return hash.substring(0, Math.min(hash.length(), MAX_GROUP_ID_LENGTH));
+    }
+    return value.substring(0, prefixLength) + "-" + hash;
+  }
+
+  private static String shortHash(String value) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      byte[] bytes = digest.digest(value.getBytes(StandardCharsets.UTF_8));
+      StringBuilder hex = new StringBuilder();
+      for (int i = 0; i < 6; i++) {
+        hex.append(String.format("%02x", bytes[i]));
+      }
+      return hex.toString();
+    } catch (NoSuchAlgorithmException e) {
+      return Integer.toHexString(value.hashCode());
+    }
+  }
+
+  private static ResolvedInstanceIdentity resolveInstanceIdentity(
+      KafkaEventBusProperties properties) {
+    String configured = sanitizeOptionalToken(properties.getInstanceId());
+    if (!configured.isEmpty()) {
+      return new ResolvedInstanceIdentity(configured, "property");
+    }
+    String hostname = sanitizeOptionalToken(System.getenv("HOSTNAME"));
+    if (!hostname.isEmpty()) {
+      return new ResolvedInstanceIdentity(hostname, "hostname");
+    }
+    String startupToken =
+        sanitizeGroupIdToken("startup-" + UUID.randomUUID().toString().substring(0, 12));
+    return new ResolvedInstanceIdentity(startupToken, "generated");
+  }
+
+  private static String sanitizeOptionalToken(String rawToken) {
+    if (rawToken == null || rawToken.isBlank()) {
+      return "";
+    }
+    String normalized = NON_GROUP_ID_CHARS.matcher(rawToken.trim()).replaceAll("-");
+    normalized = MULTI_DASHES.matcher(normalized).replaceAll("-");
+    return trimDelimiters(normalized);
+  }
+
+  private static String trimDelimiters(String value) {
+    String normalized = value;
+    while (normalized.startsWith("-") || normalized.startsWith(".") || normalized.startsWith("_")) {
+      normalized = normalized.substring(1);
+    }
+    while (normalized.endsWith("-") || normalized.endsWith(".") || normalized.endsWith("_")) {
+      normalized = normalized.substring(0, normalized.length() - 1);
+    }
+    return normalized;
+  }
+
+  private record ResolvedInstanceIdentity(String instanceId, String source) {}
 }

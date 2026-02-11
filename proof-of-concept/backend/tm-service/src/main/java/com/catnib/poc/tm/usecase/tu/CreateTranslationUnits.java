@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.usecase.tu;
 
-import com.catnib.poc.common.event.EventBus;
+import com.catnib.poc.common.event.TransactionalEventPublisher;
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.common.security.PrincipalContext;
@@ -33,8 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>All variant target languages are configured in the TM
  * </ul>
  *
- * <p>After successful creation, publishes {@link TranslationUnitCreatedEvent} protobuf events to
- * the EventBus for real-time subscribers.
+ * <p>After successful transaction commit, publishes {@link TranslationUnitCreatedEvent} protobuf
+ * events for real-time subscribers.
  */
 @Service
 @Transactional
@@ -42,17 +42,17 @@ public class CreateTranslationUnits {
 
   private final TranslationMemoryRepository tmRepository;
   private final TranslationUnitRepository tuRepository;
-  private final EventBus eventBus;
+  private final TransactionalEventPublisher transactionalEventPublisher;
   private final PrincipalContext principalContext;
 
   public CreateTranslationUnits(
       TranslationMemoryRepository tmRepository,
       TranslationUnitRepository tuRepository,
-      EventBus eventBus,
+      TransactionalEventPublisher transactionalEventPublisher,
       PrincipalContext principalContext) {
     this.tmRepository = tmRepository;
     this.tuRepository = tuRepository;
-    this.eventBus = eventBus;
+    this.transactionalEventPublisher = transactionalEventPublisher;
     this.principalContext = principalContext;
   }
 
@@ -145,7 +145,7 @@ public class CreateTranslationUnits {
                                   .build())
                       .toList())
               .build();
-      eventBus.publish(event);
+      transactionalEventPublisher.publishAfterCommit(event);
     }
   }
 }

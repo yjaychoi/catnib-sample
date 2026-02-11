@@ -1126,6 +1126,21 @@ The desktop bundle uses a custom `TransactionAttributeSource` that determines th
 
 SQLite repositories should have explicit class-level annotations for clarity, but use cases can use plain `@Transactional`.
 
+### Transactional Domain Event Publishing (MANDATORY)
+
+For domain/invalidation events emitted from transactional write flows:
+
+- Use `TransactionalEventPublisher.publishAfterCommit(...)` (shared component in
+  `common-infrastructure`).
+- Do **not** call `EventBus.publish(...)` directly inside an active transaction.
+- Behavior contract:
+  - no active transaction -> immediate publish
+  - active transaction + synchronization active -> publish in `afterCommit`
+  - active transaction + synchronization inactive -> fail closed (`IllegalStateException`)
+- Post-commit publish failures must be logged and counted via
+  `catnib.eventbus.publish-after-commit-failures`; they must not rethrow into request semantics
+  after commit.
+
 ---
 
 ## BaseEntity Features
@@ -1776,7 +1791,7 @@ TranslationUnitCreatedEvent event = TranslationUnitCreatedEvent.newBuilder()
     .setTmId(tmId.toString())
     .setTuId(tu.getId().toString())
     .build();
-eventBus.publish(event);  // Topic derived: catnib.events.translation-unit-created
+transactionalEventPublisher.publishAfterCommit(event);  // transactional write paths
 
 // Subscribing
 @PostConstruct
@@ -1784,6 +1799,20 @@ public void subscribeToEvents() {
     eventBus.subscribe(TranslationUnitCreatedEvent.class, this::handleTuCreated);
 }
 ```
+
+**Subscriber semantics:**
+- `EventBus.subscribe(...)` supports multiple handlers for the same event class.
+- `KafkaEventBus` runs one listener container per topic per JVM and fans each consumed record out to
+  all in-process handlers registered for that topic.
+- Handler exceptions are isolated per handler (logged and continued); parse/deserialization failures
+  remain record-level listener failures.
+
+**SaaS fan-out semantics:**
+- Kafka consumer group IDs include per-instance identity for broadcast delivery across replicas.
+- Instance identity resolution order:
+  1. `catnib.eventbus.kafka.instance-id` (explicit override)
+  2. `HOSTNAME`
+  3. generated startup token fallback
 
 **Topic Naming:** Topics are derived automatically via `EventTopics.topicFor(Class)`. Event classes must end with `Event` suffix, use `CamelCase`, and result in `kebab-case` topics with `catnib.events.` prefix.
 
@@ -1978,7 +2007,7 @@ ResourcePermissionsChangedEvent event = ResourcePermissionsChangedEvent.newBuild
     .addAllAffectedUserIds(List.of()) // Empty = all users in tenant
     .setReason("Resource deleted")
     .build();
-eventBus.publish(event);
+transactionalEventPublisher.publishAfterCommit(event);
 ```
 
 The Realtime Hub subscribes to this event and invalidates the corresponding `AuthzResult` cache entries immediately.
@@ -2079,7 +2108,9 @@ public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
 
 **Event Types:**
 1. Define protobuf message in `contracts/src/main/proto/`
-2. Publish from domain service: `eventBus.publish(event)`
+2. Publish from domain service:
+   - transactional write flow: `transactionalEventPublisher.publishAfterCommit(event)`
+   - non-transactional flow: `eventBus.publish(event)`
 3. Add subscription in hub's `EventBusSubscriber`:
    - Pure fan-out: `eventBus.subscribe(MyEvent.class, this::handleMyEvent)`
    - Tenant-scoped data access: annotate handler with `@TenantScopedEventHandler` and register via

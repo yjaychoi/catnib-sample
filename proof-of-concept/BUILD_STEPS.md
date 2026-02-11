@@ -83,9 +83,12 @@ cd proof-of-concept/backend
 # Focused cache/eventbus reliability tests
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreNullCachingContractTest"
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCacheStoreNullCachingContractTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.event.InMemoryEventBusTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.event.InMemoryEventBusPropertiesTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"
 
 # Build executable JARs
 ./gradlew :editor-service:bootJar
@@ -202,6 +205,10 @@ SaaS gRPC routing in local dev:
   - `catnib.grpc.editor.host` / `catnib.grpc.editor.port` /
     `catnib.grpc.editor.transport-mode`
   - local Traefik dev uses `transport-mode=PLAINTEXT`; non-local targets must use `TLS`
+- Kafka EventBus fan-out uses per-instance group IDs:
+  - override with `catnib.eventbus.kafka.instance-id=<stable-id>` when running multiple local
+    instances of the same service
+  - default resolution is `HOSTNAME`, then a generated startup token fallback
 
 **Ingress validation guardrails (startup fail-fast):**
 - local hosts are restricted to `localhost`, `127.0.0.1`, `::1`, `host.docker.internal`
@@ -597,6 +604,9 @@ psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" \
   - open metrics: `curl http://localhost:8085/actuator/metrics/catnib.eventbus.inmemory.saturation-events`
   - open queue depth: `curl http://localhost:8085/actuator/metrics/catnib.eventbus.inmemory.queue-depth`
   - under heavy publish load, saturation counter should increase and service should stay responsive
+- Transactional publish failure visibility:
+  - open metric: `curl http://localhost:8085/actuator/metrics/catnib.eventbus.publish-after-commit-failures`
+  - normal steady-state should remain at `0`; non-zero indicates post-commit EventBus delivery failures
 
 **SaaS Mode - Via Traefik Gateway:**
 
@@ -808,6 +818,15 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
   - `catnib.eventbus.inmemory.pool-size`
   - `catnib.eventbus.inmemory.queue-capacity`
   - `catnib.eventbus.inmemory.shutdown-timeout`
+
+### "catnib.eventbus.publish-after-commit-failures increasing"
+
+- This metric counts EventBus failures that occurred inside `afterCommit` callbacks.
+- Confirm writes are still committing successfully (failures here are side-effect delivery failures, not DB rollbacks).
+- Check logs from `TransactionalEventPublisher` for event type and exception details.
+- Validate Kafka/EventBus connectivity and subscriber health, then re-run:
+  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"`
+  - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"`
 
 ### "Traefik not routing requests"
 

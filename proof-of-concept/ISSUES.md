@@ -10,10 +10,10 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 7 | 🟠 |
+| Medium Priority | 5 | 🟠 |
 | Minor (Nitpicks) | 12 | 🟢 |
-| **Total Open** | **19** | — |
-| Resolved / Closed | 50 | ✅ |
+| **Total Open** | **17** | — |
+| Resolved / Closed | 52 | ✅ |
 | Total Tracked | 69 | — |
 
 ---
@@ -50,7 +50,7 @@ Issues: _(resolved on 2026-02-11)_ `A6`, `A18`, `A22`, `A28`, `A43`
 
 ### P7. EventBus Delivery Semantics + Transaction Boundary
 
-Issues: `A21`, `A23`
+Issues: _(resolved on 2026-02-11)_ `A21`, `A23`
 
 ### P8. Desktop Storage + Startup Resilience
 
@@ -664,7 +664,9 @@ returns the full page content without compensating for remainder offsets.
 
 **Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
 
-**Issue:** Kafka implementation currently:
+**Status:** ✅ Resolved (2026-02-11)
+
+**Issue (historical):** Kafka implementation previously:
 - Registers only one listener container per topic (`computeIfAbsent`), so later `subscribe()` calls
   for the same topic are ignored.
 - Uses shared service group IDs per topic, which load-balances events across instances rather than
@@ -674,10 +676,15 @@ returns the full page content without compensating for remainder offsets.
 - Adding multiple handlers for one event type can silently drop handlers.
 - In multi-instance realtime-hub deployments, some connected clients can miss events.
 
-**Fix:**
-1. Support multiple in-process handlers per topic consistently with in-memory behavior.
-2. For fan-out use cases, use per-instance consumer groups or a dedicated broadcast strategy.
-3. Add tests for multi-handler and multi-instance delivery semantics.
+**Resolution (2026-02-11):**
+1. Refactored `KafkaEventBus` to keep one listener container per topic per JVM plus in-process
+   multi-handler fan-out per topic.
+2. Added per-instance consumer group identity (`<base-group>-<instance-id>-<topic-slug>`) with
+   `catnib.eventbus.kafka.instance-id` override and stable fallback resolution.
+3. Added fail-closed topic/event-class registration checks and handler-failure isolation
+   (log-and-continue for sibling handlers).
+4. Expanded integration coverage for multi-handler delivery, multi-instance broadcast, handler
+   isolation, and topic mismatch fail-closed behavior.
 
 ---
 
@@ -712,8 +719,10 @@ literal text.
 
 **Location:** `tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
 
-**Issue:** Remaining gap: `CreateTranslationUnits` publishes `TranslationUnitCreatedEvent` inside
-the transactional method before commit. If commit fails after publish, consumers can observe
+**Status:** ✅ Resolved (2026-02-11)
+
+**Issue (historical):** `CreateTranslationUnits` published `TranslationUnitCreatedEvent` inside the
+transactional method before commit. If commit failed after publish, consumers could observe
 rolled-back state.
 
 `DeleteTranslationMemory` and role-binding permission-change events now publish after commit.
@@ -722,10 +731,18 @@ rolled-back state.
 - If commit fails after publish, downstream consumers can observe events for rolled-back writes.
 - Realtime/authz invalidation behavior can become inconsistent with durable DB state.
 
-**Fix:**
-1. Publish events in `afterCommit` via transaction synchronization, or adopt a transactional outbox.
-2. Keep `EventBus` side effects decoupled from uncommitted state.
-3. Add tests that simulate post-publish transaction failure and verify no external delivery.
+**Resolution (2026-02-11):**
+1. Introduced shared `TransactionalEventPublisher` in `common-infrastructure` and moved TU-created
+   domain-event publication to `afterCommit`.
+2. Refactored TM/editor use cases (`CreateTranslationMemory`, `DeleteTranslationMemory`,
+   `CreateProject`) to use the same shared publisher (removed duplicated private
+   `publishAfterCommit` methods).
+3. Added fail-closed behavior for transaction-active/synchronization-missing cases (no immediate
+   publish fallback).
+4. Added guarded post-commit failure handling with observability metric
+   `catnib.eventbus.publish-after-commit-failures` so committed writes are not reported as request
+   failures.
+5. Added regression tests for commit/rollback behavior and post-commit publish-failure semantics.
 
 ---
 
