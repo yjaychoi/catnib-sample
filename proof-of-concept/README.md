@@ -612,6 +612,7 @@ proof-of-concept/
 │       └── package.json
 │
 ├── docker-compose.yml                # PostgreSQL + Kafka + LocalStack + Redis + Traefik
+├── docker-compose.audit.yml          # Optional Postgres pgaudit override (non-dev verification)
 ├── traefik/
 │   └── local-dev.yml                 # Traefik routing, OpenAPI paths, and JWT injection
 ├── BUILD_STEPS.md                    # Build instructions
@@ -1232,6 +1233,9 @@ single-JVM desktop-bundle and multi-JVM SaaS topologies.
 > - **SaaS/PostgreSQL (with RLS)**: native SQL is tenant-filtered **by the database** *only when*
 >   `TenantContext` is set for the thread. If `TenantContext` is missing, the RLS DataSource fails
 >   fast before checkout (no data leak, but a runtime failure).
+>   Postgres-only native repositories (for example `PostgresTranslationUnitRepository`) intentionally
+>   rely on this RLS + `TenantContext` contract and do not read tenant IDs directly from
+>   `SecurityTenantResolver` for list/count/match SQL paths.
 > - **Desktop/SQLite** or **non-web execution contexts**: you **must** add explicit
 >   `AND tenant_id = ?` clauses because there is no RLS.
 >
@@ -1451,6 +1455,68 @@ FROM pg_policies
 WHERE schemaname IN ('catnib_editor', 'catnib_tm')
 ORDER BY schemaname, tablename, policyname;
 ```
+
+**RLS Audit Verification (Opt-In, Non-Dev)**
+
+```bash
+cd proof-of-concept
+docker compose -f docker-compose.yml -f docker-compose.audit.yml up -d postgres
+```
+
+Startup mode can be confirmed from postgres logs:
+- `Starting Postgres with pgaudit settings` (pgaudit mode)
+- `pgaudit not available; using log_statement=mod fallback` (fallback mode)
+
+```sql
+SHOW shared_preload_libraries;
+SHOW log_statement;
+```
+
+If `shared_preload_libraries` includes `pgaudit`, also run:
+
+```sql
+SHOW pgaudit.log;
+SHOW pgaudit.log_catalog;
+```
+
+Expected values in `pgaudit` mode:
+- `pgaudit.log` is `write,ddl,role`
+- `pgaudit.log_catalog` is `off`
+
+Expected values in fallback mode:
+- `shared_preload_libraries` does not include `pgaudit`
+- `log_statement` is `mod`
+
+RLS-denied write probe:
+
+```sql
+SET search_path TO catnib_tm, public;
+SELECT set_config('app.tenant_id', '00000000-0000-0000-0000-000000000002', false);
+INSERT INTO translation_memories (
+  id, tenant_id, name, source_lang, created_at, created_by_user_id, updated_at, updated_by_user_id, version
+) VALUES (
+  '11111111-1111-1111-1111-111111111111',
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  'rls-audit-probe',
+  'en',
+  NOW(),
+  '00000000-0000-0000-0000-000000000002',
+  NOW(),
+  '00000000-0000-0000-0000-000000000002',
+  0
+);
+```
+
+Then verify postgres logs include RLS-denial evidence (`AUDIT` in pgaudit mode, or statement/error
+lines in fallback mode):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.audit.yml logs postgres | rg -n "AUDIT|statement: INSERT|row-level security policy"
+```
+
+If `postgresql-18-pgaudit` is unavailable in your apt source or managed Postgres environment,
+use provider-equivalent controls (for example `log_statement=mod` + structured DB logs) and keep
+the same denied-write probe as the verification baseline.
 
 #### JPA Auditing
 
@@ -1902,6 +1968,21 @@ transactionalEventPublisher.publishAfterCommit(ResourcePermissionsChangedEvent.n
     .setReason("Role bindings changed")
     .build());
 ```
+
+#### Deterministic Project Seeding
+
+`ProjectDataInitializer` now uses deterministic IDs and idempotent insert logic instead of a
+`count()==0` gate:
+
+- deterministic seed IDs:
+  - `00000000-0000-0000-0000-000000000101` (`Project A`)
+  - `00000000-0000-0000-0000-000000000102` (`Mobile App Localization`)
+- each seed executes under one explicit `TransactionTemplate` boundary (check + insert together)
+- legacy name guard prevents duplicate defaults when older random-ID seed rows already exist
+- duplicate-key races are handled as convergent no-ops when the deterministic seed row already exists
+
+This keeps restarts and overlapping seeder execution idempotent while preserving
+`PrincipalContext.withSystemUserForTenant(...)` attribution.
 
 #### gRPC Topology (Editor Service)
 
@@ -3100,6 +3181,21 @@ docker compose -f proof-of-concept/docker-compose.yml logs -f
 # Stop
 docker compose -f proof-of-concept/docker-compose.yml down
 ```
+
+**Optional audit mode (non-dev verification):**
+
+```bash
+# Start Postgres with audit settings (pgaudit when available, fallback otherwise)
+docker compose \
+  -f proof-of-concept/docker-compose.yml \
+  -f proof-of-concept/docker-compose.audit.yml \
+  up -d postgres
+```
+
+`docker-compose.audit.yml` is opt-in and configures:
+- `pgaudit` settings when `pgaudit.so` is available
+- fallback `log_statement=mod` when `pgaudit` is unavailable
+- startup log hinting for active mode (`Starting Postgres with pgaudit settings` vs fallback warning)
 
 #### Services
 

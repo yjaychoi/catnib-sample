@@ -90,6 +90,13 @@ All tasks are defined in `.vscode/tasks.json`.
 | `PoC: Verify Traefik gRPC Ports` | Verify Traefik TM/editor gRPC ingress is reachable on `localhost:50052` and `localhost:50053` |
 
 > **Note:** Desktop mode uses embedded SQLite, in-memory event bus, filesystem storage, and Caffeine cache — no Docker infrastructure required.
+>
+> **Optional audit-mode Postgres (non-dev verification):**
+> `docker compose -f proof-of-concept/docker-compose.yml -f proof-of-concept/docker-compose.audit.yml up -d postgres`
+> Then verify:
+> `SHOW shared_preload_libraries;` and `SHOW log_statement;`
+> (if `pgaudit` is loaded, also check `SHOW pgaudit.log;` and `SHOW pgaudit.log_catalog;`).
+> Inspect postgres logs for `AUDIT` (pgaudit mode) or `statement: INSERT` + `row-level security policy` (fallback mode).
 
 ### Backend Build Tasks
 
@@ -194,6 +201,8 @@ For testing the distributed microservices architecture.
 
 1. **Start infrastructure:**
    - Run task: `PoC: Start Infrastructure`
+   - For RLS-audit verification, start Postgres with override:
+     `docker compose -f proof-of-concept/docker-compose.yml -f proof-of-concept/docker-compose.audit.yml up -d postgres`
    - Wait for containers to be healthy (check with `docker compose -f proof-of-concept/docker-compose.yml ps`)
    - Traefik dashboard available at http://localhost:8090
 

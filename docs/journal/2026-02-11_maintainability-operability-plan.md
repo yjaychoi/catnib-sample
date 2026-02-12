@@ -2,7 +2,7 @@
 
 **Date:** 2026-02-11
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Completed
 **Scope:** Remove redundant tenant-resolver coupling from Postgres TM native SQL (A33), add a non-dev verifiable RLS audit trail (A34), and make editor project seeding idempotent/race-tolerant (A39).
 **Target Issues:** A33, A34, A39
 
@@ -39,6 +39,30 @@
   - prior `ISSUES.md` status updates and bucket movements.
 - Shared docs (`README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, `ISSUES.md`) must be edited against current `HEAD` and merged cumulatively (no overwrite of earlier-plan doc changes).
 - `ISSUES.md` summary/fix-bucket counts must be recomputed after this plan's status updates.
+
+## Implementation Results (2026-02-11)
+
+- A33 completed:
+  - removed `SecurityTenantResolver` dependency from `PostgresTranslationUnitRepository`
+  - removed explicit `tu.tenant_id = ?` predicates/params from native list/count/match SQL
+  - added integration coverage for `TenantContext`-only native SQL execution with cleared `SecurityContext`
+- A39 completed:
+  - added deterministic seed IDs for editor defaults (`Project A`, `Mobile App Localization`)
+  - added deterministic-ID project constructor/factory
+  - replaced count-gate seeding with transaction-wrapped per-seed idempotent flow
+  - added legacy-name compatibility guard and duplicate-key race convergence handling
+  - added `@Order(0)` to project seeder and new idempotency/concurrency test coverage
+- A34 completed with verified fallback handling:
+  - added optional `docker-compose.audit.yml`
+  - `Dockerfile.postgres` now installs `postgresql-18-pgaudit` when available
+  - discovered runtime gap: `pgaudit` package unavailable in current apt source for this image
+  - implemented automatic fallback mode in audit override (`log_statement=mod`) when `pgaudit` is unavailable
+  - verified denied-write RLS probe and observable DB log evidence in fallback mode
+- Documentation updated:
+  - `proof-of-concept/README.md`
+  - `proof-of-concept/BUILD_STEPS.md`
+  - `proof-of-concept/VSCODE_DEBUGGING.md`
+  - `proof-of-concept/ISSUES.md`
 
 ## Executive Summary
 
@@ -281,29 +305,29 @@ Additional antipatterns discovered in the seeder:
 
 ### A33
 
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmServiceRlsTest.java` (regression verification only)
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmServiceRlsTest.java` (regression verification only)
 
 ### A34
 
-- [ ] `/REDACTED_PATH/proof-of-concept/Dockerfile.postgres`
-- [ ] `/REDACTED_PATH/proof-of-concept/docker-compose.yml` (no default noise increase; document optional audit mode)
-- [ ] `/REDACTED_PATH/proof-of-concept/docker-compose.audit.yml` (new, if chosen for explicit audit-enabled startup)
-- [ ] `/REDACTED_PATH/proof-of-concept/BUILD_STEPS.md`
-- [ ] `/REDACTED_PATH/proof-of-concept/VSCODE_DEBUGGING.md`
-- [ ] `/REDACTED_PATH/proof-of-concept/README.md`
+- [x] `/REDACTED_PATH/proof-of-concept/Dockerfile.postgres`
+- [x] `/REDACTED_PATH/proof-of-concept/docker-compose.yml` (no default noise increase; document optional audit mode)
+- [x] `/REDACTED_PATH/proof-of-concept/docker-compose.audit.yml` (new, if chosen for explicit audit-enabled startup)
+- [x] `/REDACTED_PATH/proof-of-concept/BUILD_STEPS.md`
+- [x] `/REDACTED_PATH/proof-of-concept/VSCODE_DEBUGGING.md`
+- [x] `/REDACTED_PATH/proof-of-concept/README.md`
 
 ### A39
 
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/Project.java` (add deterministic-ID constructor/factory)
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SeedersSystemUserTest.java`
-- [ ] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectDataInitializerIdempotencyTest.java` (new)
+- [x] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/Project.java` (add deterministic-ID constructor/factory)
+- [x] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SeedersSystemUserTest.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectDataInitializerIdempotencyTest.java` (new)
 
 ### Issue tracking
 
-- [ ] `/REDACTED_PATH/proof-of-concept/ISSUES.md`
+- [x] `/REDACTED_PATH/proof-of-concept/ISSUES.md`
 
 ## Testing and Verification Plan
 
@@ -363,26 +387,21 @@ Additional antipatterns discovered in the seeder:
 ```bash
 cd /REDACTED_PATH/proof-of-concept/backend
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.domain.tu.TranslationUnitRepositoryIntegrationTest"
-./gradlew :tm-service:test --tests "com.catnib.poc.tm.TmServiceRlsTest"
-./gradlew :editor-service:test --tests "com.catnib.poc.editor.SeedersSystemUserTest"
-./gradlew :editor-service:test --tests "com.catnib.poc.editor.ProjectDataInitializerIdempotencyTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"
-./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"
-./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.FileSystemBlobStoreTest"
-./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopFlywayInitializerTest"
-./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest"
+./gradlew :editor-service:test --tests "com.catnib.poc.editor.SeedersSystemUserTest" --tests "com.catnib.poc.editor.ProjectDataInitializerIdempotencyTest"
+./gradlew :desktop-bundle:test --tests "DesktopProfileConditionsTest"
+./gradlew test
 ```
 
 ```bash
-# A34 audit-mode verification (if using compose override)
+# A34 audit-mode verification (pgaudit-or-fallback override)
 cd /REDACTED_PATH/proof-of-concept
 docker compose -f docker-compose.yml -f docker-compose.audit.yml up -d postgres
-psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" -c "SHOW shared_preload_libraries;"
-psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" -c "SHOW pgaudit.log;"
-psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" -c "SHOW pgaudit.log_catalog;"
-psql "postgresql://app_user:user_password@localhost:5432/catnib_poc" -c "SET search_path TO catnib_tm, public; SELECT set_config('app.tenant_id', '00000000-0000-0000-0000-000000000002', false); INSERT INTO translation_memories (id, tenant_id, name, source_lang, created_at, created_by_user_id, updated_at, updated_by_user_id, version) VALUES ('11111111-1111-1111-1111-111111111111', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-audit-probe', 'en', NOW(), '00000000-0000-0000-0000-000000000002', NOW(), '00000000-0000-0000-0000-000000000002', 0);"
-docker compose -f docker-compose.yml -f docker-compose.audit.yml logs postgres | rg -n "AUDIT|row-level security policy|tenant"
+docker exec catnib-postgres psql -U app_owner -d catnib_poc -c "SHOW shared_preload_libraries;" -c "SHOW log_statement;"
+docker exec catnib-postgres psql -U app_user -d catnib_poc -v ON_ERROR_STOP=1 \
+  -c "SET search_path TO catnib_tm, public;" \
+  -c "SELECT set_config('app.tenant_id', '00000000-0000-0000-0000-000000000002', false);" \
+  -c "INSERT INTO translation_memories (id, tenant_id, name, source_lang, created_at, created_by_user_id, updated_at, updated_by_user_id, version) VALUES ('11111111-1111-1111-1111-111111111111', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-audit-probe', 'en', NOW(), '00000000-0000-0000-0000-000000000002', NOW(), '00000000-0000-0000-0000-000000000002', 0);"
+docker logs catnib-postgres | rg -n "AUDIT|statement: INSERT|row-level security policy"
 ```
 
 ## Rollout Plan

@@ -10,10 +10,10 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 4 | 🟠 |
+| Medium Priority | 1 | 🟠 |
 | Minor (Nitpicks) | 9 | 🟢 |
-| **Total Open** | **13** | — |
-| Resolved / Closed | 57 | ✅ |
+| **Total Open** | **10** | — |
+| Resolved / Closed | 60 | ✅ |
 | Total Tracked | 70 | — |
 
 ---
@@ -58,7 +58,7 @@ Issues: _(resolved on 2026-02-11)_ `A27`, `A30`, `A35`, `A36`, `A42`
 
 ### P9. Maintainability + Operational Guardrails
 
-Issues: `A33`, `A34`, `A39`, `A44`
+Issues: _(A33/A34/A39 resolved on 2026-02-11)_ `A44`
 
 ### P10. Build Toolchain Compatibility
 
@@ -997,15 +997,23 @@ so the constructor log can only observe the default field initializer value.
 
 **Legacy ID:** #26
 
-**Location:** PostgreSQL‑only repositories (if/when split from shared SQLite code)
+**Location:** `tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
 
-**Issue:** Shared repositories still include explicit `tenant_id` predicates even though RLS
-already enforces tenant isolation in SaaS mode.
+**Status:** ✅ Resolved (2026-02-11)
 
-**Impact:** Extra parameters/boilerplate; harder to reason about repository APIs.
+**Issue (historical):** Postgres-only TM native SQL depended on `SecurityTenantResolver` and added
+explicit `tenant_id` predicates, duplicating RLS behavior.
 
-**Fix:** When a Postgres‑only repository is introduced, remove explicit `tenant_id` filters there
-and keep them only in shared SQLite code paths.
+**Impact:**
+- Added unnecessary coupling of Postgres repository paths to web-auth context extraction.
+- Made internal `TenantContext`-only execution paths harder to reason about.
+
+**Resolution (2026-02-11):**
+1. Removed `SecurityTenantResolver` dependency from `PostgresTranslationUnitRepository`.
+2. Removed redundant `tu.tenant_id = ?` predicates and tenant parameters from native list/count/match SQL paths.
+3. Added integration coverage proving native list/match queries still work with `TenantContext`
+   present while `SecurityContext` is explicitly cleared.
+4. Left role-binding stores unchanged (still explicitly scoped by tenant + resource tuple per AGENTS contract).
 
 ---
 
@@ -1013,14 +1021,23 @@ and keep them only in shared SQLite code paths.
 
 **Legacy ID:** #27
 
-**Location:** PostgreSQL configuration
+**Location:** `Dockerfile.postgres`, `docker-compose.audit.yml`, RLS runbooks (`README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`)
 
-**Issue:** There is no configured audit trail for RLS policy violations or unexpected cross‑tenant
-query attempts.
+**Status:** ✅ Resolved (2026-02-11)
 
-**Impact:** Harder to detect tenant‑isolation bugs in production.
+**Issue (historical):** There was no explicit, testable non-dev audit path for RLS-denied
+operations.
 
-**Fix:** Consider enabling `pgaudit` (or equivalent) and log RLS violations in non‑dev environments.
+**Impact:** Cross-tenant denial visibility depended on ad-hoc logging setup.
+
+**Resolution (2026-02-11):**
+1. Updated `Dockerfile.postgres` to install `postgresql-18-pgaudit` when available in configured apt sources.
+2. Added opt-in `docker-compose.audit.yml` that:
+   - enables `pgaudit` (`shared_preload_libraries=pgaudit`, `pgaudit.log=write,ddl,role`, `pgaudit.log_catalog=off`) when `pgaudit.so` exists
+   - falls back automatically to `log_statement=mod` when `pgaudit` is unavailable.
+3. Kept default `docker-compose.yml` behavior unchanged (no steady-state local-dev log noise increase).
+4. Added runbook verification steps for both modes (`SHOW pgaudit.*` when loaded, `SHOW log_statement` in fallback mode) plus an RLS-denied write probe and log evidence capture.
+5. Documented provider-equivalent fallback controls when `pgaudit` is unavailable.
 
 ---
 
@@ -1107,17 +1124,26 @@ Consider adding a "Maintenance" menu in desktop UI.
 
 **Location:** `editor-service/infrastructure/seed/ProjectDataInitializer.java`
 
-**Issue:** The check `if (repository.count() == 0)` is not atomic. In rare cases (fast restart, race condition), duplicate seed data could be created.
+**Status:** ✅ Resolved (2026-02-11)
 
-```java
-if (repository.count() == 0) {
-    repository.saveAll(List.of(new Project("Website Redesign"), ...));
-}
-```
+**Issue (historical):** Seeder used `count()==0` check-then-insert with random IDs and no explicit
+runtime transaction boundary, leaving restart/concurrency duplication edges.
 
-**Impact:** Minimal for PoC; could cause confusion in development.
+**Impact:** Repeated or overlapping seeder execution could create duplicate default rows.
 
-**Fix:** Use idempotent inserts or ON CONFLICT handling in Phase 1. For PoC, acceptable.
+**Resolution (2026-02-11):**
+1. Added deterministic project seed IDs:
+   - `00000000-0000-0000-0000-000000000101` (`Project A`)
+   - `00000000-0000-0000-0000-000000000102` (`Mobile App Localization`)
+2. Added deterministic-ID constructor/factory support in `Project`.
+3. Replaced count gate with per-seed idempotent flow:
+   - `existsById(seedId)` primary check
+   - legacy-name compatibility check (`ProjectSpecifications.nameEquals(...)`) for old random-ID rows
+4. Wrapped each check+insert seed path in explicit `TransactionTemplate` execution under
+   `PrincipalContext.withSystemUserForTenant(...)`.
+5. Added duplicate-key race tolerance for verified unique-collision convergence.
+6. Added regression coverage in `ProjectDataInitializerIdempotencyTest` and extended
+   `SeedersSystemUserTest` to assert deterministic IDs are present.
 
 ---
 

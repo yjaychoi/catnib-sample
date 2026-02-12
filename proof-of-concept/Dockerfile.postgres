@@ -16,7 +16,13 @@ RUN set -eux; \
       > /etc/apt/sources.list.d/pigsty-io.list
 
 # Install omnigres package for PG18 (contains omni_regex for PCRE2 regex support)
+# and install pgaudit when the package is available in the configured repository.
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends postgresql-18-omnigres; \
+    if apt-cache show postgresql-18-pgaudit >/dev/null 2>&1; then \
+      apt-get install -y --no-install-recommends postgresql-18-pgaudit; \
+    else \
+      echo "WARNING: postgresql-18-pgaudit package not available in configured apt repositories"; \
+    fi; \
     rm -rf /var/lib/apt/lists/*

@@ -159,6 +159,7 @@ Desktop EventBus tuning lives in:
 16. `WebSocketConfig` registers STOMP endpoint at `/ws`
 17. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out
 18. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
+    - project seeds use deterministic IDs and idempotent transaction-wrapped inserts
 
 #### SaaS Mode (PostgreSQL + Kafka, Separate Processes)
 
@@ -236,6 +237,15 @@ Required for SaaS mode only. Desktop mode uses embedded SQLite, in-memory event 
 
 ```bash
 docker compose -f proof-of-concept/docker-compose.yml up -d
+```
+
+**Optional audit mode (non-dev verification):**
+
+```bash
+docker compose \
+  -f proof-of-concept/docker-compose.yml \
+  -f proof-of-concept/docker-compose.audit.yml \
+  up -d postgres
 ```
 
 ### Connection Details
@@ -323,7 +333,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d    # Fresh PostgreSQ
 **Redis Connection:** `localhost:6379` (no password by default)
 
 **Docker Images:**
-- PostgreSQL: `postgres:18.1` (custom image with `omni_regex` extension via `Dockerfile.postgres`)
+- PostgreSQL: `postgres:18.1` (custom image with `omni_regex` and optional `pgaudit` package via `Dockerfile.postgres`)
 - Kafka: `apache/kafka:4.1.1` (KRaft mode, no Zookeeper)
 - LocalStack: `localstack/localstack:4.6`
 - Redis: `redis:8.4.0` (with persistence enabled)
@@ -334,6 +344,63 @@ docker compose -f proof-of-concept/docker-compose.yml up -d    # Fresh PostgreSQ
 > **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (hot-reload).
 >
 > **Rate limiting semantics:** Traefik limits are coarse, per-instance edge guards (per client IP in local-dev). Per-user distributed limits are enforced inside services via `DistributedRateLimiter`.
+
+### Audit Verification (Opt-In, Non-Dev)
+
+Use this only when validating RLS auditability:
+
+```bash
+cd proof-of-concept
+docker compose -f docker-compose.yml -f docker-compose.audit.yml up -d postgres
+```
+
+```sql
+SHOW shared_preload_libraries;
+SHOW log_statement;
+```
+
+If `shared_preload_libraries` includes `pgaudit`, also run:
+
+```sql
+SHOW pgaudit.log;
+SHOW pgaudit.log_catalog;
+```
+
+Expected in `pgaudit` mode:
+- `pgaudit.log` is `write,ddl,role`
+- `pgaudit.log_catalog` is `off`
+
+Expected in fallback mode:
+- `shared_preload_libraries` does not include `pgaudit`
+- `log_statement` is `mod`
+
+RLS-denied write probe:
+
+```sql
+SET search_path TO catnib_tm, public;
+SELECT set_config('app.tenant_id', '00000000-0000-0000-0000-000000000002', false);
+INSERT INTO translation_memories (
+  id, tenant_id, name, source_lang, created_at, created_by_user_id, updated_at, updated_by_user_id, version
+) VALUES (
+  '11111111-1111-1111-1111-111111111111',
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  'rls-audit-probe',
+  'en',
+  NOW(),
+  '00000000-0000-0000-0000-000000000002',
+  NOW(),
+  '00000000-0000-0000-0000-000000000002',
+  0
+);
+```
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.audit.yml logs postgres | rg -n "AUDIT|statement: INSERT|row-level security policy"
+```
+
+If `postgresql-18-pgaudit` is not available in your apt source or managed Postgres provider, use
+provider-equivalent DB audit controls (for example `log_statement=mod`) with the same denied-write
+probe.
 
 ### View Logs
 

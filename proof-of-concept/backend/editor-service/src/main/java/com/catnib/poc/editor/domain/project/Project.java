@@ -5,6 +5,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -48,6 +49,15 @@ public class Project extends BaseEntity {
   protected Project() {}
 
   public Project(String name) {
+    this(UUID.randomUUID(), name);
+  }
+
+  public static Project withId(UUID id, String name) {
+    return new Project(id, name);
+  }
+
+  public Project(UUID id, String name) {
+    this.id = Objects.requireNonNull(id, "id must not be null");
     this.name = name;
   }
 

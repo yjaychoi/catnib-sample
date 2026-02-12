@@ -1,0 +1,20 @@
+services:
+  postgres:
+    # Audit mode is opt-in and intended for non-dev verification environments.
+    # If pgaudit is unavailable in the image, fallback to log_statement=mod.
+    user: "postgres"
+    command:
+      - "sh"
+      - "-lc"
+      - |
+        set -eu
+        POSTGRES_BIN="/usr/lib/postgresql/18/bin/postgres"
+        if [ -f "$$(pg_config --pkglibdir)/pgaudit.so" ]; then
+          echo "Starting Postgres with pgaudit settings"
+          exec "$$POSTGRES_BIN" \
+            -c shared_preload_libraries=pgaudit \
+            -c pgaudit.log=write,ddl,role \
+            -c pgaudit.log_catalog=off
+        fi
+        echo "pgaudit not available; using log_statement=mod fallback"
+        exec "$$POSTGRES_BIN" -c log_statement=mod

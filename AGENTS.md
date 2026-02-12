@@ -1141,6 +1141,21 @@ For domain/invalidation events emitted from transactional write flows:
   `catnib.eventbus.publish-after-commit-failures`; they must not rethrow into request semantics
   after commit.
 
+### Seeder Transaction Pattern (MANDATORY)
+
+For `CommandLineRunner` seeders:
+
+- Do **not** assume `@Transactional` on an `@Bean CommandLineRunner` method wraps lambda runtime
+  execution.
+- Wrap check+insert logic in `TransactionTemplate` (or delegate to a proxied `@Service`) so the
+  whole seed mutation path is one explicit runtime transaction.
+- Keep `PrincipalContext.withSystemUserForTenant(...)` as the outer scope so one tenant/user context
+  wraps the full transactional operation.
+- Use deterministic seed IDs and idempotent guards (`existsById` primary, compatibility fallback for
+  legacy rows) instead of `count()==0` gates.
+- Handle duplicate-key races as convergent no-op only when collision is verified as the deterministic
+  seed identity; rethrow unrelated integrity violations.
+
 ---
 
 ## BaseEntity Features
@@ -1152,19 +1167,21 @@ All entities extend `BaseEntity` to inherit auditing, multi-tenancy, and optimis
 Hibernate's `@TenantId` automatically filters all JPA/JPQL queries by `tenant_id`. `SecurityTenantResolver` extracts tenant from `SecurityContextHolder` (no manual setup needed).
 
 **Native SQL**:
-- **SQLite / shared repositories**: MUST add explicit `AND tenant_id = ?` (no RLS).
-- **PostgreSQL (SaaS)**: RLS adds a DB-level tenant filter when `TenantContext` is set, but keep
-  explicit `tenant_id` predicates in shared code paths to stay database-agnostic.
-  If `TenantContext` is missing, RLS-protected queries fail closed (runtime error), not open.
+- **SQLite / shared repositories**: MUST add explicit tenant predicates (`tenant_id = ?`) with
+  parameter binding.
+- **PostgreSQL-only repositories over RLS-protected tables**: may rely on PostgreSQL RLS +
+  `TenantContext` and omit explicit tenant predicates in query text.
+- **Do not** remove explicit tenant tuple predicates from role-binding stores or any shared
+  cross-database path where SQLite parity is required.
+- If `TenantContext` is missing, RLS-protected queries fail closed (runtime error), not open.
 
-Native SQL repositories typically inject `SecurityTenantResolver` and add explicit `AND tenant_id = ?` clauses:
+For Postgres-only native repositories that intentionally rely on RLS, avoid coupling query builders
+to `SecurityTenantResolver.getCurrentTenant()`:
 
 ```java
-public PostgresEntityRepository(
-    EntityManager em, DataSource dataSource, SecurityTenantResolver tenantResolver) {
+public PostgresEntityRepository(EntityManager em, DataSource dataSource) {
   super(Entity.class, em);
   this.jdbc = new JdbcTemplate(dataSource);
-  this.tenantResolver = tenantResolver;
 }
 ```
 
@@ -1181,7 +1198,9 @@ Spring Data JPA Auditing populates `createdAt`, `updatedAt`, `createdByUserId`, 
 `SecurityAuditorAware` extracts the current user from `SecurityContextHolder`:
 - **SaaS mode**: Reads `user_id` claim from JWT
 - **Desktop mode**: Returns `UserIds.DEFAULT_USER` from `DesktopAuthentication`
-- **Schema validation/seeding**: Returns `UserIds.DEFAULT_USER` (safe default when no auth context exists)
+- **No auth context**: Throws `IllegalStateException` (fail-closed)
+- **Seed/background flows**: MUST establish context via
+  `PrincipalContext.withSystemUserForTenant(...)` or `withPrincipal(...)`
 
 **SQLite Gotcha**: Timestamps have second-level precision. Reload entity from DB before asserting equality, or use 1-second tolerance.
 
@@ -1633,6 +1652,25 @@ include:
 **Runbook**: RLS operational steps and verification SQL live in
 `docs/journal/2026-01-29_postgres-rls-implementation.md`. Do not reintroduce
 `postgres-rls-plan.md` or `postgres-rls-fix-plan.md`.
+
+### RLS Audit Verification Mode (Non-Dev)
+
+RLS audit verification is opt-in and must not increase default local-dev log noise:
+
+- Default local startup remains `proof-of-concept/docker-compose.yml` only.
+- Audit verification mode uses:
+  - `proof-of-concept/docker-compose.audit.yml`
+  - `proof-of-concept/Dockerfile.postgres` (installs `postgresql-18-pgaudit` when available)
+- Runtime behavior in audit mode:
+  - if `pgaudit.so` exists: enable `shared_preload_libraries=pgaudit`,
+    `pgaudit.log=write,ddl,role`, `pgaudit.log_catalog=off`
+  - if `pgaudit.so` is unavailable: automatic fallback to `log_statement=mod`
+- Verification baseline:
+  - `SHOW shared_preload_libraries;`
+  - `SHOW log_statement;`
+  - when pgaudit is loaded: `SHOW pgaudit.log;` and `SHOW pgaudit.log_catalog;`
+  - run an RLS-denied write probe and confirm postgres logs include denial evidence
+    (`AUDIT` lines in pgaudit mode, or statement + RLS denial lines in fallback mode).
 
 ---
 

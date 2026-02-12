@@ -24,6 +24,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -165,6 +167,43 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
 
     assertThat(page.items()).hasSize(1);
     assertThat(page.items().get(0).sourceSeg()).isEqualTo("Hello world");
+  }
+
+  @Test
+  @DisplayName("native queries should work with tenant context when security context is cleared")
+  void shouldUseTenantContextForNativeQueriesWhenSecurityContextIsCleared() {
+    txTemplate.executeWithoutResult(
+        status -> {
+          SecurityContext originalContext = SecurityContextHolder.getContext();
+          try {
+            SecurityContextHolder.clearContext();
+            TenantContext.set(TenantIds.DEFAULT_TENANT);
+
+            ListTranslationUnitsQuery listQuery =
+                new ListTranslationUnitsQuery(0, 10, null, null, "hello", null, null);
+            PageOf<TranslationUnitSummary> page = repository.listByTm(testTm.getId(), listQuery);
+            assertThat(page.total()).isEqualTo(1L);
+            assertThat(page.items()).hasSize(1);
+
+            SearchMatchIndicesQuery indicesQuery =
+                new SearchMatchIndicesQuery(
+                    "hello",
+                    SearchMode.SUBSTRING_IC,
+                    List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+            com.catnib.poc.common.pagination.MatchedIndices indices =
+                repository.matchIndicesByTm(testTm.getId(), indicesQuery);
+            assertThat(indices.total()).isEqualTo(5L);
+            assertThat(indices.indices()).containsExactly(4L);
+          } finally {
+            SecurityContextHolder.setContext(originalContext);
+            TenantContext.set(TenantIds.DEFAULT_TENANT);
+          }
+        });
   }
 
   @Test
