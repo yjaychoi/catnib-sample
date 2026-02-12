@@ -212,9 +212,7 @@
               <div class="sidebar-header">
                 <span>Explorer</span>
                 <div class="icon-group-tight">
-                  <span class="material-symbols-outlined icon-btn" data-action="upload-file"
-                    >upload_file</span
-                  >
+                  <button type="button" class="material-symbols-outlined icon-btn" data-action="upload-file" aria-label="upload-file">upload_file</button>
                   <span class="material-symbols-outlined icon-btn">more_horiz</span>
                 </div>
               </div>
@@ -405,7 +403,7 @@
               <div class="sidebar-header">
                 <span>TM Management</span>
                 <div class="icon-group-tight">
-                  <span class="material-symbols-outlined icon-btn" data-action="add-tm">add</span>
+                  <button type="button" class="material-symbols-outlined icon-btn" data-action="add-tm" aria-label="add-tm">add</button>
                   <span class="material-symbols-outlined icon-btn">more_horiz</span>
                 </div>
               </div>
@@ -497,20 +495,20 @@
                 <span>manual_en-fr.md</span>
               </div>
               <div class="icon-group" data-component="toolbar-actions">
-                <div class="toolbar-btn" data-action="filter">
+                <button type="button" class="toolbar-btn" data-action="filter">
                   <span class="material-symbols-outlined icon-sm">filter_list</span>
                   <span>Filter rows</span>
-                </div>
+                </button>
                 <div class="divider-v"></div>
-                <div class="toolbar-btn" data-action="sort">
+                <button type="button" class="toolbar-btn" data-action="sort">
                   <span class="material-symbols-outlined icon-sm">sort</span>
                   <span>Sort by ID</span>
-                </div>
+                </button>
                 <div class="divider-v"></div>
-                <div class="toolbar-btn" data-action="search">
+                <button type="button" class="toolbar-btn" data-action="search">
                   <span class="material-symbols-outlined icon-sm">search</span>
                   <span>Search</span>
-                </div>
+                </button>
               </div>
             </div>
 
@@ -648,21 +646,15 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                 <button class="panel-tab" data-panel-tab="problems">Problems</button>
                 <div class="flex-1 flex justify-end items-center px-2 py-1">
                   <div class="icon-group">
-                    <div class="toolbar-btn" data-action="filter-comments">
+                    <button type="button" class="toolbar-btn" data-action="filter-comments">
                       <span class="material-symbols-outlined icon-sm">filter_list</span>
                       <span>Segment</span>
-                    </div>
+                    </button>
                     <div class="divider-v"></div>
                     <div class="icon-group-tight">
-                      <span class="material-symbols-outlined icon-btn" data-action="add-comment"
-                        >add</span
-                      >
-                      <span class="material-symbols-outlined icon-btn" data-action="more-options"
-                        >more_horiz</span
-                      >
-                      <span class="material-symbols-outlined icon-btn" data-action="close-panel"
-                        >close</span
-                      >
+                      <button type="button" class="material-symbols-outlined icon-btn" data-action="add-comment" aria-label="add-comment">add</button>
+                      <button type="button" class="material-symbols-outlined icon-btn" data-action="more-options" aria-label="more-options">more_horiz</button>
+                      <button type="button" class="material-symbols-outlined icon-btn" data-action="close-panel" aria-label="close-panel">close</button>
                     </div>
                   </div>
                 </div>
@@ -847,7 +839,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
               <div class="sidebar-header">
                 <span>Terminology</span>
                 <div class="icon-group-tight">
-                  <span class="material-symbols-outlined icon-btn" data-action="add-term">add</span>
+                  <button type="button" class="material-symbols-outlined icon-btn" data-action="add-term" aria-label="add-term">add</button>
                   <span class="material-symbols-outlined icon-btn">more_horiz</span>
                 </div>
               </div>
@@ -957,24 +949,25 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
         </div>
         <div
           class="flex items-center gap-1 hover-statusbar px-1 rounded cursor-pointer"
-          data-status="saved"
+          data-status="live"
         >
           <span class="material-symbols-outlined icon-sm">cloud_done</span>
-          <span data-bind="sync.status">Saved</span>
+          <span data-bind="sync.status">Live</span>
         </div>
-        <div
+        <button
+          type="button"
           class="flex items-center gap-3 hover-statusbar px-1 rounded cursor-pointer"
           data-action="show-problems"
         >
-          <div class="flex items-center gap-1">
+          <span class="flex items-center gap-1">
             <span class="material-symbols-outlined icon-xs">cancel</span>
             <span data-bind="problems.errors">0 Errors</span>
-          </div>
-          <div class="flex items-center gap-1">
+          </span>
+          <span class="flex items-center gap-1">
             <span class="material-symbols-outlined icon-xs">warning</span>
             <span data-bind="problems.warnings">1 Warning</span>
-          </div>
-        </div>
+          </span>
+        </button>
       </div>
       <div class="flex items-center gap-4">
         <div class="hover-statusbar px-1 rounded cursor-pointer">Ln 102, Col 42</div>

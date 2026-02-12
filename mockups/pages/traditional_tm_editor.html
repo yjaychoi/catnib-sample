@@ -212,12 +212,14 @@
               <div class="sidebar-header">
                 <span>Explorer</span>
                 <div class="icon-group-tight">
-                  <span class="material-symbols-outlined icon-btn" data-action="open-project"
-                    >folder_open</span
+                  <button
+                    type="button"
+                    class="material-symbols-outlined icon-btn"
+                    data-action="explorer-menu"
+                    aria-label="explorer-menu"
                   >
-                  <span class="material-symbols-outlined icon-btn" data-action="create-project"
-                    >create_new_folder</span
-                  >
+                    more_horiz
+                  </button>
                 </div>
               </div>
               <div class="flex-1 overflow-y-auto px-3 py-4">
@@ -316,7 +318,7 @@
               <div class="sidebar-header">
                 <span>TM Management</span>
                 <div class="icon-group-tight">
-                  <span class="material-symbols-outlined icon-btn" data-action="add-tm">add</span>
+                  <button type="button" class="material-symbols-outlined icon-btn" data-action="add-tm" aria-label="add-tm">add</button>
                   <span class="material-symbols-outlined icon-btn">more_horiz</span>
                 </div>
               </div>
@@ -406,20 +408,20 @@
               data-component="toolbar"
             >
               <div class="icon-group" data-component="toolbar-actions">
-                <div class="toolbar-btn" data-action="filter">
+                <button type="button" class="toolbar-btn" data-action="filter">
                   <span class="material-symbols-outlined icon-sm">filter_list</span>
                   <span>Filter rows</span>
-                </div>
+                </button>
                 <div class="divider-v"></div>
-                <div class="toolbar-btn" data-action="sort">
+                <button type="button" class="toolbar-btn" data-action="sort">
                   <span class="material-symbols-outlined icon-sm">sort</span>
                   <span>Sort by ID</span>
-                </div>
+                </button>
                 <div class="divider-v"></div>
-                <div class="toolbar-btn" data-action="search">
+                <button type="button" class="toolbar-btn" data-action="search">
                   <span class="material-symbols-outlined icon-sm">search</span>
                   <span>Search</span>
-                </div>
+                </button>
               </div>
             </div>
 
@@ -492,8 +494,7 @@
               <!-- COMPO: ActiveSegment
                    Interactive behavior:
                    - Click on row to select and focus textarea
-                   - Ctrl+Enter saves entry
-                   - data-action="save" saves the TM entry
+                   - Edits are written directly (no explicit save)
               -->
               <div
                 class="grid grid-cols-12 gap-0 active-segment z-10"
@@ -530,16 +531,9 @@
                       >
 Bitte wenden Sie sich an den Support.</textarea
                       >
-                      <!-- Actions inside textarea container -->
+                      <!-- Action hint: edits apply immediately -->
                       <div class="absolute bottom-1.5 right-2 flex items-center gap-1">
-                        <span class="text-[9px] text-fg-dim opacity-60 mr-1">Ctrl+Enter</span>
-                        <button
-                          class="action-btn-minimal action-primary"
-                          title="Save Entry"
-                          data-action="save"
-                        >
-                          <span class="material-symbols-outlined text-sm">save</span>
-                        </button>
+                        <span class="text-[9px] text-fg-dim opacity-60">Live write</span>
                       </div>
                     </div>
                   </div>
@@ -599,21 +593,15 @@ Bitte wenden Sie sich an den Support.</textarea
                 <button class="panel-tab" data-panel-tab="metadata">Metadata</button>
                 <div class="flex-1 flex justify-end items-center px-2 py-1">
                   <div class="icon-group">
-                    <div class="toolbar-btn" data-action="filter-comments">
+                    <button type="button" class="toolbar-btn" data-action="filter-comments">
                       <span class="material-symbols-outlined icon-sm">filter_list</span>
                       <span>Entry</span>
-                    </div>
+                    </button>
                     <div class="divider-v"></div>
                     <div class="icon-group-tight">
-                      <span class="material-symbols-outlined icon-btn" data-action="add-comment"
-                        >add</span
-                      >
-                      <span class="material-symbols-outlined icon-btn" data-action="more-options"
-                        >more_horiz</span
-                      >
-                      <span class="material-symbols-outlined icon-btn" data-action="close-panel"
-                        >close</span
-                      >
+                      <button type="button" class="material-symbols-outlined icon-btn" data-action="add-comment" aria-label="add-comment">add</button>
+                      <button type="button" class="material-symbols-outlined icon-btn" data-action="more-options" aria-label="more-options">more_horiz</button>
+                      <button type="button" class="material-symbols-outlined icon-btn" data-action="close-panel" aria-label="close-panel">close</button>
                     </div>
                   </div>
                 </div>
@@ -624,7 +612,7 @@ Bitte wenden Sie sich an den Support.</textarea
                 data-panel-content="comments"
                 data-component="comments-list"
               >
-                <div class="flex gap-3 p-3 hover-surface group">
+                <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-1">
                   <div class="avatar avatar-md bg-info text-canvas">JD</div>
                   <div class="flex-1">
                     <div class="flex justify-between items-baseline">
@@ -767,7 +755,11 @@ Bitte wenden Sie sich an den Support.</textarea
                         >written, legal support documentation, user guidance for contract terms and
                         conditions</span
                       >
-                      <button type="button" class="text-primary text-[10px] underline cursor-pointer">
+                      <button
+                        type="button"
+                        class="text-primary text-[10px] underline cursor-pointer"
+                        data-action="show-all"
+                      >
                         Show all
                       </button>
                     </div>
@@ -794,10 +786,10 @@ Bitte wenden Sie sich an den Support.</textarea
         </div>
         <div
           class="flex items-center gap-1 hover-statusbar px-1 rounded cursor-pointer"
-          data-status="saved"
+          data-status="live"
         >
           <span class="material-symbols-outlined icon-sm">cloud_done</span>
-          <span data-bind="sync.status">Auto-Saved</span>
+          <span data-bind="sync.status">Live</span>
         </div>
       </div>
       <div class="flex items-center gap-4">

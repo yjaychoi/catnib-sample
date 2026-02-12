@@ -301,18 +301,23 @@
 }
 
 .dark .sidebar-project-btn {
-  background-color: color-mix(in srgb, var(--c-text-muted) 36%, var(--c-chrome));
-  border-color: color-mix(in srgb, var(--c-border) 70%, var(--c-text-muted));
-  color: var(--c-text);
+  background-color: color-mix(in srgb, var(--c-text-muted) 22%, var(--c-sidebar));
+  border-color: color-mix(in srgb, var(--c-border) 84%, var(--c-sidebar));
+  color: color-mix(in srgb, var(--c-text) 72%, var(--c-text-secondary));
 }
 
 .dark .sidebar-project-btn:hover {
-  background-color: color-mix(in srgb, var(--c-text-muted) 44%, var(--c-chrome));
-  border-color: color-mix(in srgb, var(--c-border) 58%, var(--c-text-muted));
+  background-color: color-mix(in srgb, var(--c-text-muted) 28%, var(--c-sidebar));
+  border-color: color-mix(in srgb, var(--c-border-active) 52%, var(--c-border));
+  color: color-mix(in srgb, var(--c-text) 88%, var(--c-text-secondary));
 }
 
 .dark .sidebar-project-btn:active {
-  background-color: color-mix(in srgb, var(--c-text-muted) 30%, var(--c-chrome));
+  background-color: color-mix(in srgb, var(--c-text-muted) 32%, var(--c-sidebar));
+}
+
+.dark .sidebar-project-btn .material-symbols-outlined {
+  opacity: 0.82;
 }
 
 /* Icon group - consistent container for action icons in headers/toolbars
@@ -810,11 +815,12 @@
 
 /*
  * Textarea that expands with content.
- * Uses field-sizing: content (modern browsers) for automatic height.
+ * Uses compatibility-safe sizing in mockups.
+ * React conversion should auto-grow via scrollHeight-based hook.
  * Always reserves pb-6 (24px) at bottom for action buttons overlay.
  */
 .textarea-autoexpand {
-  field-sizing: content; /* Modern CSS - auto-grows with content */
+  height: auto;
   min-height: 3.5rem; /* Fallback minimum: ~2 lines + action button space */
   max-height: 50vh; /* Prevent excessive growth */
   overflow-y: auto; /* Scroll if exceeds max-height */
