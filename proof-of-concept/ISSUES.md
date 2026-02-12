@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-02-11
+**Last Updated:** 2026-02-12
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -9,12 +9,13 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 0 | 🔴 |
-| Medium Priority | 1 | 🟠 |
-| Minor (Nitpicks) | 9 | 🟢 |
-| **Total Open** | **10** | — |
+| High Priority | 2 | 🔴 |
+| Medium Priority | 6 | 🟠 |
+| Minor (Nitpicks) | 0 | 🟢 |
+| Post-POC Backlog | 9 | 📦 |
+| **Total Open** | **17** | — |
 | Resolved / Closed | 60 | ✅ |
-| Total Tracked | 70 | — |
+| Total Tracked | 77 | — |
 
 ---
 
@@ -22,7 +23,7 @@
 
 The following buckets group non-resolved issues that should be fixed together in the same PR.
 
-Ignored for now (per request): `A13`, `A14`, `A16`, `A37`, `A40`, `A41`.
+Ignored for now (per request): `B1`, `B2`, `B3`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`.
 
 ### P1. Authorization + API Safety Hardening
 
@@ -58,19 +59,494 @@ Issues: _(resolved on 2026-02-11)_ `A27`, `A30`, `A35`, `A36`, `A42`
 
 ### P9. Maintainability + Operational Guardrails
 
-Issues: _(A33/A34/A39 resolved on 2026-02-11)_ `A44`
+Issues: _(A33/A34/A39 resolved on 2026-02-11)_
 
-### P10. Build Toolchain Compatibility
+### P10. Authorization Enforcement + Error-Surface Hardening
 
-Issues: `A29`
+Issues: `B10`, `B11`, `B12`, `B17`
 
-### P11. Strategic Product/Architecture Debt
+### P11. Desktop Runtime Guardrails
 
-Issues: `A15`, `A38`
+Issues: `B15`, `B16`
+
+### P12. Desktop Blob Storage Parity
+
+Issues: `B13`
+
+### P13. Realtime Delivery Durability
+
+Issues: `B14`
 
 ---
 
-## 🔴 High-Priority Issues (3 Resolved, 0 Open)
+## 🔴 High-Priority Issues
+
+### B10. **Role-Bound REST Paths Bypass Final Resource Authorization (Read + Create)**
+
+**Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
+`proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/GetProject.java`,
+`proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`,
+`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/GetTranslationMemory.java`,
+`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`,
+`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`,
+`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
+
+**Issue:** Role-bound REST paths use scope + tenant isolation but skip final resource-level
+authorization (owner/role/bypass) in key flows:
+- `POST /translation-units` create path does not call
+  `CheckResourceAccess.requireTranslationMemoryWriteAccess(...)`.
+- Read paths (`GET`/list/search-matches) return role-bound resources without final read
+  authorization filtering/enforcement.
+
+This does not conflict with resolved `A1` (which addressed update/delete TM scoping + write checks).
+The remaining gap is create/read parity.
+
+**Impact:**
+- A non-owner user with `SCOPE_write` can create TUs in a TM they are not authorized to modify.
+- A tenant user with `SCOPE_read` can enumerate/read role-bound resources without a role binding.
+- REST authorization semantics diverge from realtime `SUBSCRIBE` checks that already use final
+  resource authorization.
+
+**Fix:**
+1. Add TM write authorization check to `CreateTranslationUnits` using `ResourceAction.WRITE`.
+2. Add final READ authorization checks for single-resource reads and authorization-aware filtering
+   for list/read-search flows.
+3. Add integration tests for owner/read-only/non-owner outcomes for read + create paths.
+
+---
+
+### B11. **Desktop Security Secret Flow Is Fail-Open by Default (REST + WebSocket)**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`,
+`proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`,
+`proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`,
+`proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
+
+**Issue:** Desktop auth currently allows permissive fallback when no secret is negotiated:
+- `catnib.desktop.secret-negotiation.enabled` defaults to `false`.
+- `DesktopSecurityFilter` allows non-health requests when `expectedSecret == null`.
+- `WebSocketHandshakeInterceptor` allows desktop handshake in dev-mode branch when no secret exists.
+- `DesktopSecretNegotiator` timeout path logs warning and keeps no-auth fallback semantics.
+
+This is currently documented behavior (and `A42` intentionally preserved it while fixing startup
+latency), but it remains a hardening gap for strict desktop auth enforcement.
+
+**Impact:**
+- Desktop REST and WebSocket paths can run without enforced shared-secret validation.
+- Electron/JVM startup misconfiguration can silently degrade to permissive auth behavior.
+
+**Fix:**
+1. Add strict mode for desktop secret enforcement (fail-closed outside actuator health/info).
+2. Keep permissive behavior only as explicit opt-in local-dev mode.
+3. Add integration tests for strict/no-secret, invalid-secret, and negotiated-secret success paths.
+
+---
+
+## 📋 Medium-Priority Issues
+
+### B12. **Authorization gRPC Handlers Echo Raw Exception Messages**
+
+**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`,
+`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`,
+`proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+
+**Issue:** gRPC error mapping forwards low-level exception detail into status descriptions:
+- Authorization handlers forward `e.getMessage()` for `INTERNAL` and `INVALID_ARGUMENT`.
+- Tenant metadata interceptor includes parser detail in
+  `Status.INVALID_ARGUMENT.withDescription("Invalid UUID in metadata: " + e.getMessage())`.
+
+This is separate from resolved `A7`, which covered REST `GlobalExceptionHandler` responses.
+
+**Impact:**
+- Internal exception strings leak to downstream callers.
+- Client-visible error text becomes unstable and implementation-coupled.
+
+**Fix:** Replace raw messages with stable sanitized descriptions/codes; keep detailed exception text
+server-side in logs only.
+
+---
+
+### B13. **Desktop FileSystem Blob Store Drops Caller-Supplied Metadata**
+
+**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`,
+`proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
+
+**Issue:** Desktop blob write paths accept `BlobMetadata` but do not persist metadata fields:
+- `put`, `putIfAbsent`, and `putIfMatch` ignore metadata content and only write bytes.
+- Read paths rebuild metadata from filesystem probes (`Files.probeContentType`, file attrs), not from the originally supplied metadata.
+- `BlobController` does not process `Range` requests, so desktop HTTP blob reads always return full
+  payloads even though `BlobStore#getRange(...)` exists.
+
+**Impact:**
+- Desktop blob behavior diverges from metadata-preserving semantics used by S3-backed storage.
+- Returned content type can drift from upload intent, especially for extensionless or ambiguous keys.
+- Desktop large-file reads cannot use partial-content resume/seek semantics available in SaaS paths.
+
+**Fix:**
+1. Persist metadata sidecar content atomically with blob writes.
+2. Serve `head/get/getRange` metadata from persisted values, with deterministic fallback for legacy blobs.
+3. Add HTTP `Range` handling in `BlobController` (`206 Partial Content`, `Content-Range`,
+   `Accept-Ranges`) using `BlobStore#getRange(...)`.
+4. Add parity tests asserting metadata round-trip and partial-content behavior across desktop and
+   SaaS blob stores.
+
+---
+
+### B14. **Realtime Fan-Out Remains Best-Effort with No Retry/DLQ Path**
+
+**Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`,
+`proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`,
+`proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
+
+**Issue:** Realtime delivery still lacks retry/dead-letter handling:
+- `EventBusSubscriber` explicitly documents best-effort semantics and TODOs DLQ.
+- `InMemoryEventBus` logs handler failures and drops failed deliveries.
+- `KafkaEventBus` logs per-handler failures and continues without retry or terminal routing.
+
+This is distinct from resolved `A21`/`A23` (subscription topology and transactional publish timing);
+delivery durability/replay is still best-effort only.
+Current docs also describe this best-effort model; this issue tracks remaining reliability hardening.
+
+**Impact:**
+- Transient fan-out failures can permanently skip client-visible realtime updates.
+- There is no deterministic replay or failure sink for operational recovery.
+
+**Fix:**
+1. Add bounded retry with backoff for transient fan-out failures.
+2. Add dead-letter sink/topic for non-recoverable fan-out failures with replay context.
+3. Emit fan-out retry/failure/drop metrics for alerting and triage.
+
+---
+
+### B15. **Desktop Runtime Enables Global Bean-Definition Overriding**
+
+**Location:** `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`,
+`proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java`
+
+**Issue:** Desktop production runtime sets `spring.main.allow-bean-definition-overriding: true`.
+This masks duplicate bean definitions at startup instead of failing fast, even though desktop bundle
+already uses `ModulePrefixedBeanNameGenerator` to avoid component-scan name collisions.
+
+**Impact:**
+- Conflicting bean definitions can silently replace each other.
+- Miswiring regressions are harder to detect and can change runtime behavior without startup failure.
+- Security/infrastructure bean collisions are more likely to degrade into hidden behavior drift.
+
+**Fix:**
+1. Remove/disable bean-definition overriding in main desktop runtime config.
+2. Keep overriding opt-in only for test contexts (`@Base*IntegrationTest`).
+3. Resolve any remaining collisions with explicit bean names/qualifiers and add a startup guard test.
+
+---
+
+### B16. **JPA Open-Session-In-View Is Left Implicitly Enabled**
+
+**Location:** `proof-of-concept/backend/editor-service/src/main/resources/application.yml`,
+`proof-of-concept/backend/tm-service/src/main/resources/application.yml`,
+`proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
+
+**Issue:** None of the JPA-backed runtimes set `spring.jpa.open-in-view=false`. Spring Boot’s
+default behavior enables OpenEntityManagerInView when this property is missing.
+
+**Impact:**
+- Database access can leak into web/serialization phase outside use-case transaction boundaries.
+- Lazy-loading/N+1 query regressions become harder to detect and profile.
+- DB connections can be held longer than necessary under REST load.
+
+**Fix:**
+1. Set `spring.jpa.open-in-view: false` in JPA-backed runtime configs.
+2. Keep entity loading/mapping fully inside explicit use-case transaction boundaries.
+3. Add targeted integration coverage for common read endpoints after OSIV is disabled.
+
+---
+
+
+### B17. **Desktop Secret Negotiation Lacks an End-to-End Local Debug Runbook**
+
+**Legacy ID:** A44
+
+**Location:** `proof-of-concept/README.md`,
+`proof-of-concept/VSCODE_DEBUGGING.md`,
+`proof-of-concept/BUILD_STEPS.md`,
+`.vscode/launch.json`
+
+**Issue:** Secret negotiation behavior is implemented, but the docs do not provide one deterministic
+workflow for enabling and validating it end-to-end in local development. Existing notes mention that
+desktop uses `X-Catnib-Desktop-Auth` and that browser handshakes cannot set arbitrary headers, but
+there is no single runbook that tells developers exactly how to:
+
+1. enable negotiation safely,
+2. inject a known secret over stdin,
+3. verify expected `401` behavior when the header is missing,
+4. verify expected success when the header is present,
+5. test WebSocket handshake behavior with and without the secret header, and
+6. distinguish VS Code desktop compound topology (separate backend + Electron processes) from true
+   Electron-owned stdin protocol validation.
+
+**Impact:**
+- Developers can enable negotiation in local debug and misinterpret expected `401` responses as
+  regressions.
+- Secret negotiation can appear "broken" when using browser-based flows that cannot send the
+  required header, creating noisy triage and false bug reports.
+- There is no repeatable acceptance checklist for future changes to `DesktopSecretNegotiator`,
+  `DesktopSecurityFilter`, and Electron startup wiring.
+- Security behavior is harder to validate consistently across contributors without a shared,
+  command-level protocol test path.
+
+**Fix:**
+1. Add a dedicated "Desktop Secret Negotiation: enable + test" section in `README.md` with exact
+   commands and expected outcomes:
+   - deterministic fixed-secret stdin injection flow,
+   - REST validation (`401` without header, success with matching header),
+   - WebSocket validation (`wscat`/non-browser header-capable clients).
+2. Add an explicit "Electron-owned stdin protocol check" flow for packaged/prod-like mode to verify
+   negotiation when Electron owns backend process lifecycle.
+3. Document in `VSCODE_DEBUGGING.md` and `BUILD_STEPS.md` that `PoC: Full Stack (Desktop)` is not
+   end-to-end for stdin secret protocol, and link to the deterministic protocol test workflow.
+4. Keep AGENTS documentation requirements aligned so future changes to secret-negotiation behavior
+   must update the same docs set (`README`, `VSCODE_DEBUGGING`, `BUILD_STEPS`, `ISSUES` as needed).
+
+---
+
+## 🔧 Minor Issues (Nitpicks)
+
+No active minor issues at the moment. Deferred low-priority items are tracked in
+`Post-POC backlog` (`B1`–`B9`).
+
+## Post-POC backlog
+
+### B1. **Missing Logging Configuration**
+
+**Legacy ID:** A13, #13
+
+**Issue:** No `logback-spring.xml` or custom logging configuration. All logging uses Spring Boot defaults.
+
+**Impact:** Operational visibility in production
+
+**Fix:** Add structured logging configuration, especially for:
+- Correlation IDs (for request tracing across services)
+- JSON formatting option for SaaS (log aggregation)
+- Log rotation and retention policies
+- Different log levels per profile (DEBUG for dev, INFO for prod)
+
+---
+
+### B2. **No CORS Configuration**
+
+**Legacy ID:** A14, #16
+
+**Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production SaaS deployment will need it.
+
+**Impact:** SaaS production may fail on cross-origin requests
+
+**Note:** With the Traefik gateway architecture documented in [`traefik-websockets.md`](../docs/journal/2026-01-06_traefik-websockets.md), CORS can be handled at either:
+1. **Traefik level** (recommended) — Add CORS headers middleware in Traefik for centralized control
+2. **Spring Boot level** — Profile-based `WebMvcConfigurer` if per-service CORS is needed
+
+**Fix (if Spring Boot approach is chosen):**
+```java
+@Configuration
+@Profile("saas")
+public class CorsConfig implements WebMvcConfigurer {
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/api/**")
+            .allowedOrigins("${app.cors.allowed-origins}")
+            .allowedMethods("GET", "POST", "PATCH", "DELETE");
+    }
+}
+```
+
+---
+
+### B3. **TranslationUnit Data Model Incompatible with Pivot Workflow**
+
+**Legacy ID:** A15, #17
+
+**Location:** `tm-service/domain/tu/TranslationUnit.java`
+
+**Issue:** The current data model treats one language as "source" and others as "target variants". This is incompatible with the pivot-based workflow mentioned in the entity's own Javadoc:
+
+```java
+/**
+ * <strong>NOTE:</strong> This data model uses a traditional TM structure (source segment +
+ * target variants) which is incompatible with the project's eventual multi-language pivot workflow.
+ */
+```
+
+**Impact:** Phase 1+ will require significant refactoring of the TM domain model.
+
+**Fix:** This is acknowledged tech debt. When implementing Phase 1:
+- Consider a peer-based model where all segments are equal (`segments` collection without source/target distinction)
+- Or use a `pivot` language that can be dynamically selected
+
+---
+
+### B4. **Observability Strategy Not Yet Implemented**
+
+**Legacy ID:** A16, #18
+
+**Location:** All services (backend, realtime-hub, frontend)
+
+**Issue:** No comprehensive observability implementation covering traces, metrics, and logs. Specific gaps include:
+
+- No authorization metrics (cache hit/miss rate, denial rate, gRPC latency)
+- No structured logging with trace correlation (correlation IDs)
+- No distributed tracing across service boundaries
+- No realtime hub operational metrics (connection counts, fan-out events, backpressure)
+
+**Impact:**
+
+- Can't optimize authorization cache TTL or detect abuse patterns
+- Can't diagnose performance issues or trace requests across services
+- Can't monitor realtime hub health or detect degradation
+- Difficult to correlate logs across distributed services
+
+**Fix:** Implement the comprehensive OpenTelemetry observability strategy documented in [`docs/journal/2026-01-08_opentelemetry-with-traefik.md`](../docs/journal/2026-01-08_opentelemetry-with-traefik.md).
+
+**Key components:**
+
+1. **Backend Services**: OpenTelemetry Java Agent for automatic instrumentation
+   - Automatic traces for HTTP/gRPC/JDBC/Kafka boundaries
+   - MDC injection for `trace_id` and `span_id` in logs
+   - Custom spans for authorization checks with Micrometer metrics:
+
+     ```java
+     Counter.builder("authz.cache.hits").register(meterRegistry);
+     Counter.builder("authz.cache.misses").register(meterRegistry);
+     Counter.builder("authz.denials").tag("resource_type", "").register(meterRegistry);
+     Timer.builder("authz.grpc.latency").tag("resource_type", resourceType).register(meterRegistry);
+     ```
+
+2. **Logging**: Single `logback-spring.xml` in `common-infrastructure` with:
+   - Trace correlation IDs in log pattern: `[trace=%X{trace_id:-none} span=%X{span_id:-none}]`
+   - Profile-based appenders (console for SaaS, file rotation for desktop)
+   - Service name in log output: `[${spring.application.name}]`
+
+3. **Realtime Hub Metrics** (from OTel doc section 14.3):
+
+     ```text
+     ws.connections.active       - Per-tenant connection counts
+     ws.fanout.events.total      - Events/sec delivered
+     ws.fanout.drops.total       - Events dropped due to backpressure
+     ws.subscriptions.active     - Subscription registry size
+     kafka.consumer.lag          - Hub consumer falling behind
+     ws.auth.failures            - Handshake auth failure rate
+     ws.ping.latency             - Ping/pong roundtrip time
+     ```
+
+4. **Trace Propagation**: W3C `traceparent` headers across all boundaries
+   - Browser → Traefik → Services → Kafka → WS Hub
+   - Span Links for async fan-out (not parent-child relationships)
+
+---
+
+### B5. **Contracts Build Emits Gradle 10-Incompatible Deprecation Warnings**
+
+**Legacy ID:** A29, #57
+
+**Location:** `backend/contracts/build.gradle` (protobuf/protoc artifact resolution path)
+
+**Issue:** Running Gradle with `--warning-mode all` emits deprecation warnings for multi-string dependency notation in protoc/protoc-gen artifact handling. Gradle reports this will fail in Gradle 10.
+
+**Impact:**
+- Future Gradle upgrades can break local builds and CI for proto generation.
+- Toolchain upgrades become riskier without proactive remediation.
+
+**Deep verification (2026-02-06):**
+1. `./gradlew help --warning-mode all` emits two deprecation warnings that will fail in Gradle 10.
+2. `build/reports/problems/problems-report.html` attributes both warnings to plugin id
+   `com.google.protobuf` (not to application Java code).
+3. The warnings map to protoc/protoc-gen artifact notation used during protobuf tool resolution in
+   the `contracts` build path.
+
+**Fix:**
+1. Upgrade/adjust protobuf Gradle plugin configuration to use Gradle-10-safe dependency notation.
+2. Add CI guardrails (for example, warning-mode checks) before upgrading the build runtime.
+
+---
+
+
+### B6. **No Application Name in Log Output**
+
+**Legacy ID:** A37, #30
+
+**Issue:** When running multiple services (SaaS mode), log output doesn't clearly identify which service is logging.
+
+**Fix:** Configure `spring.application.name` in log pattern:
+```yaml
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [${spring.application.name}] - %msg%n"
+```
+
+---
+
+### B7. **No FTS5 Index Rebuild Strategy**
+
+**Legacy ID:** A38, #31
+
+**Location:** SQLite FTS5 virtual table migrations
+
+**Issue:** FTS5 virtual tables in SQLite can become fragmented over time with many updates/deletes, degrading search performance. There's no documented strategy for rebuilding the index.
+
+**Impact:** Search performance degrades over time in desktop mode.
+
+**Fix:** Document rebuild strategy for desktop maintenance:
+```sql
+-- Rebuild FTS index (run periodically or when performance degrades)
+INSERT INTO translation_units_fts(translation_units_fts) VALUES('rebuild');
+```
+Consider adding a "Maintenance" menu in desktop UI.
+
+---
+
+### B8. **Temporary JWT in Traefik Uses Weak Signature**
+
+**Legacy ID:** A40, #33
+
+**Location:** `traefik/local-dev.yml`
+
+**Issue:** Local dev uses a hardcoded HS256 secret shared between Traefik and services instead of an issuer/JWKS trust chain. `JwtSecurityConfig` validates signature and required claims, but trust is anchored to a static local secret.
+
+**Impact:** Not production-grade token trust (no issuer/JWKS rotation, no key distribution boundary), even though malformed/signature-invalid tokens are rejected.
+
+**Current state**: Acceptable for Phase 1 development, but clearly marked with `TODO(auth)`.
+
+**Fix:** When integrating real auth:
+1. Replace middleware with ForwardAuth to authentication proxy
+2. Configure `spring.security.oauth2.resourceserver.jwt.issuer-uri` in all services
+3. Remove `inject-default-jwt` middleware entirely
+
+---
+
+### B9. **No Request/Response Logging**
+
+**Legacy ID:** A41, #14
+
+**Issue:** No request logging interceptor for debugging API calls during development.
+
+**Impact:** Debugging API issues requires manual curl/DevTools inspection
+
+**Fix:** Add `CommonsRequestLoggingFilter` or custom interceptor:
+```java
+@Bean
+@Profile("dev")
+CommonsRequestLoggingFilter logFilter() {
+    CommonsRequestLoggingFilter filter = new CommonsRequestLoggingFilter();
+    filter.setIncludeQueryString(true);
+    filter.setIncludeHeaders(true);
+    return filter;
+}
+```
+
+---
+
+
+
+## ✅ Resolved / Closed Issues
+
+The following issues are retained for historical context and were moved out of the active queue.
 
 ### A1. **TM Write Endpoints Lack Full Resource Scoping + App-Layer Authorization Checks**
 
@@ -158,8 +634,6 @@ with no TLS/mTLS toggle.
 4. Added tests for empty `affected_user_ids` tenant-wide invalidation semantics.
 
 ---
-
-## 📋 Medium-Priority Issues
 
 ### A4. **Redis Lease Acquire Can Return “Acquired” Without Persisting a Lease**
 
@@ -423,132 +897,6 @@ publish enqueues a task per handler.
    - `catnib.eventbus.inmemory.active-threads`
 4. Added/updated tests in `InMemoryEventBusTest` and `InMemoryEventBusPropertiesTest` to lock in
    bounded behavior and property defaults.
-
----
-
-### A13. **Missing Logging Configuration**
-
-**Legacy ID:** #13
-
-**Issue:** No `logback-spring.xml` or custom logging configuration. All logging uses Spring Boot defaults.
-
-**Impact:** Operational visibility in production
-
-**Fix:** Add structured logging configuration, especially for:
-- Correlation IDs (for request tracing across services)
-- JSON formatting option for SaaS (log aggregation)
-- Log rotation and retention policies
-- Different log levels per profile (DEBUG for dev, INFO for prod)
-
----
-
-### A14. **No CORS Configuration**
-
-**Legacy ID:** #16
-
-**Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production SaaS deployment will need it.
-
-**Impact:** SaaS production may fail on cross-origin requests
-
-**Note:** With the Traefik gateway architecture documented in [`traefik-websockets.md`](../docs/journal/2026-01-06_traefik-websockets.md), CORS can be handled at either:
-1. **Traefik level** (recommended) — Add CORS headers middleware in Traefik for centralized control
-2. **Spring Boot level** — Profile-based `WebMvcConfigurer` if per-service CORS is needed
-
-**Fix (if Spring Boot approach is chosen):**
-```java
-@Configuration
-@Profile("saas")
-public class CorsConfig implements WebMvcConfigurer {
-    @Override
-    public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/**")
-            .allowedOrigins("${app.cors.allowed-origins}")
-            .allowedMethods("GET", "POST", "PATCH", "DELETE");
-    }
-}
-```
-
----
-
-### A15. **TranslationUnit Data Model Incompatible with Pivot Workflow**
-
-**Legacy ID:** #17
-
-**Location:** `tm-service/domain/tu/TranslationUnit.java`
-
-**Issue:** The current data model treats one language as "source" and others as "target variants". This is incompatible with the pivot-based workflow mentioned in the entity's own Javadoc:
-
-```java
-/**
- * <strong>NOTE:</strong> This data model uses a traditional TM structure (source segment +
- * target variants) which is incompatible with the project's eventual multi-language pivot workflow.
- */
-```
-
-**Impact:** Phase 1+ will require significant refactoring of the TM domain model.
-
-**Fix:** This is acknowledged tech debt. When implementing Phase 1:
-- Consider a peer-based model where all segments are equal (`segments` collection without source/target distinction)
-- Or use a `pivot` language that can be dynamically selected
-
----
-
-### A16. **Observability Strategy Not Yet Implemented**
-
-**Legacy ID:** #18
-
-**Location:** All services (backend, realtime-hub, frontend)
-
-**Issue:** No comprehensive observability implementation covering traces, metrics, and logs. Specific gaps include:
-
-- No authorization metrics (cache hit/miss rate, denial rate, gRPC latency)
-- No structured logging with trace correlation (correlation IDs)
-- No distributed tracing across service boundaries
-- No realtime hub operational metrics (connection counts, fan-out events, backpressure)
-
-**Impact:**
-
-- Can't optimize authorization cache TTL or detect abuse patterns
-- Can't diagnose performance issues or trace requests across services
-- Can't monitor realtime hub health or detect degradation
-- Difficult to correlate logs across distributed services
-
-**Fix:** Implement the comprehensive OpenTelemetry observability strategy documented in [`docs/journal/2026-01-08_opentelemetry-with-traefik.md`](../docs/journal/2026-01-08_opentelemetry-with-traefik.md).
-
-**Key components:**
-
-1. **Backend Services**: OpenTelemetry Java Agent for automatic instrumentation
-   - Automatic traces for HTTP/gRPC/JDBC/Kafka boundaries
-   - MDC injection for `trace_id` and `span_id` in logs
-   - Custom spans for authorization checks with Micrometer metrics:
-
-     ```java
-     Counter.builder("authz.cache.hits").register(meterRegistry);
-     Counter.builder("authz.cache.misses").register(meterRegistry);
-     Counter.builder("authz.denials").tag("resource_type", "").register(meterRegistry);
-     Timer.builder("authz.grpc.latency").tag("resource_type", resourceType).register(meterRegistry);
-     ```
-
-2. **Logging**: Single `logback-spring.xml` in `common-infrastructure` with:
-   - Trace correlation IDs in log pattern: `[trace=%X{trace_id:-none} span=%X{span_id:-none}]`
-   - Profile-based appenders (console for SaaS, file rotation for desktop)
-   - Service name in log output: `[${spring.application.name}]`
-
-3. **Realtime Hub Metrics** (from OTel doc section 14.3):
-
-     ```text
-     ws.connections.active       - Per-tenant connection counts
-     ws.fanout.events.total      - Events/sec delivered
-     ws.fanout.drops.total       - Events dropped due to backpressure
-     ws.subscriptions.active     - Subscription registry size
-     kafka.consumer.lag          - Hub consumer falling behind
-     ws.auth.failures            - Handshake auth failure rate
-     ws.ping.latency             - Ping/pong roundtrip time
-     ```
-
-4. **Trace Propagation**: W3C `traceparent` headers across all boundaries
-   - Browser → Traefik → Services → Kafka → WS Hub
-   - Span Links for async fan-out (not parent-child relationships)
 
 ---
 
@@ -894,33 +1242,6 @@ batch-fetching variants for all returned IDs.
 
 ---
 
-### A29. **Contracts Build Emits Gradle 10-Incompatible Deprecation Warnings**
-
-**Legacy ID:** #57
-
-**Location:** `backend/contracts/build.gradle` (protobuf/protoc artifact resolution path)
-
-**Issue:** Running Gradle with `--warning-mode all` emits deprecation warnings for multi-string dependency notation in protoc/protoc-gen artifact handling. Gradle reports this will fail in Gradle 10.
-
-**Impact:**
-- Future Gradle upgrades can break local builds and CI for proto generation.
-- Toolchain upgrades become riskier without proactive remediation.
-
-**Deep verification (2026-02-06):**
-1. `./gradlew help --warning-mode all` emits two deprecation warnings that will fail in Gradle 10.
-2. `build/reports/problems/problems-report.html` attributes both warnings to plugin id
-   `com.google.protobuf` (not to application Java code).
-3. The warnings map to protoc/protoc-gen artifact notation used during protobuf tool resolution in
-   the `contracts` build path.
-
-**Fix:**
-1. Upgrade/adjust protobuf Gradle plugin configuration to use Gradle-10-safe dependency notation.
-2. Add CI guardrails (for example, warning-mode checks) before upgrading the build runtime.
-
----
-
-## 🔧 Minor Issues (Nitpicks)
-
 ### A30. **Desktop Flyway Initializer Silently Swallows Filesystem Setup Failures**
 
 **Location:** `desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java:89`,
@@ -1084,40 +1405,6 @@ operations.
 
 ---
 
-### A37. **No Application Name in Log Output**
-
-**Legacy ID:** #30
-
-**Issue:** When running multiple services (SaaS mode), log output doesn't clearly identify which service is logging.
-
-**Fix:** Configure `spring.application.name` in log pattern:
-```yaml
-logging:
-  pattern:
-    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [${spring.application.name}] - %msg%n"
-```
-
----
-
-### A38. **No FTS5 Index Rebuild Strategy**
-
-**Legacy ID:** #31
-
-**Location:** SQLite FTS5 virtual table migrations
-
-**Issue:** FTS5 virtual tables in SQLite can become fragmented over time with many updates/deletes, degrading search performance. There's no documented strategy for rebuilding the index.
-
-**Impact:** Search performance degrades over time in desktop mode.
-
-**Fix:** Document rebuild strategy for desktop maintenance:
-```sql
--- Rebuild FTS index (run periodically or when performance degrades)
-INSERT INTO translation_units_fts(translation_units_fts) VALUES('rebuild');
-```
-Consider adding a "Maintenance" menu in desktop UI.
-
----
-
 ### A39. **ProjectDataInitializer Creates Duplicates on Restart Edge Cases**
 
 **Legacy ID:** #32
@@ -1144,47 +1431,6 @@ runtime transaction boundary, leaving restart/concurrency duplication edges.
 5. Added duplicate-key race tolerance for verified unique-collision convergence.
 6. Added regression coverage in `ProjectDataInitializerIdempotencyTest` and extended
    `SeedersSystemUserTest` to assert deterministic IDs are present.
-
----
-
-### A40. **Temporary JWT in Traefik Uses Weak Signature**
-
-**Legacy ID:** #33
-
-**Location:** `traefik/local-dev.yml`
-
-**Issue:** Local dev uses a hardcoded HS256 secret shared between Traefik and services instead of an issuer/JWKS trust chain. `JwtSecurityConfig` validates signature and required claims, but trust is anchored to a static local secret.
-
-**Impact:** Not production-grade token trust (no issuer/JWKS rotation, no key distribution boundary), even though malformed/signature-invalid tokens are rejected.
-
-**Current state**: Acceptable for Phase 1 development, but clearly marked with `TODO(auth)`.
-
-**Fix:** When integrating real auth:
-1. Replace middleware with ForwardAuth to authentication proxy
-2. Configure `spring.security.oauth2.resourceserver.jwt.issuer-uri` in all services
-3. Remove `inject-default-jwt` middleware entirely
-
----
-
-### A41. **No Request/Response Logging**
-
-**Legacy ID:** #14
-
-**Issue:** No request logging interceptor for debugging API calls during development.
-
-**Impact:** Debugging API issues requires manual curl/DevTools inspection
-
-**Fix:** Add `CommonsRequestLoggingFilter` or custom interceptor:
-```java
-@Bean
-@Profile("dev")
-CommonsRequestLoggingFilter logFilter() {
-    CommonsRequestLoggingFilter filter = new CommonsRequestLoggingFilter();
-    filter.setIncludeQueryString(true);
-    filter.setIncludeHeaders(true);
-    return filter;
-}
-```
 
 ---
 
@@ -1235,55 +1481,6 @@ exists, while the list endpoint validates TM existence first.
    list and search-matches endpoints.
 
 ---
-
-### A44. **Desktop Secret Negotiation Lacks an End-to-End Local Debug Runbook**
-
-**Location:** `proof-of-concept/README.md`,
-`proof-of-concept/VSCODE_DEBUGGING.md`,
-`proof-of-concept/BUILD_STEPS.md`,
-`.vscode/launch.json`
-
-**Issue:** Secret negotiation behavior is implemented, but the docs do not provide one deterministic
-workflow for enabling and validating it end-to-end in local development. Existing notes mention that
-desktop uses `X-Catnib-Desktop-Auth` and that browser handshakes cannot set arbitrary headers, but
-there is no single runbook that tells developers exactly how to:
-
-1. enable negotiation safely,
-2. inject a known secret over stdin,
-3. verify expected `401` behavior when the header is missing,
-4. verify expected success when the header is present,
-5. test WebSocket handshake behavior with and without the secret header, and
-6. distinguish VS Code desktop compound topology (separate backend + Electron processes) from true
-   Electron-owned stdin protocol validation.
-
-**Impact:**
-- Developers can enable negotiation in local debug and misinterpret expected `401` responses as
-  regressions.
-- Secret negotiation can appear "broken" when using browser-based flows that cannot send the
-  required header, creating noisy triage and false bug reports.
-- There is no repeatable acceptance checklist for future changes to `DesktopSecretNegotiator`,
-  `DesktopSecurityFilter`, and Electron startup wiring.
-- Security behavior is harder to validate consistently across contributors without a shared,
-  command-level protocol test path.
-
-**Fix:**
-1. Add a dedicated "Desktop Secret Negotiation: enable + test" section in `README.md` with exact
-   commands and expected outcomes:
-   - deterministic fixed-secret stdin injection flow,
-   - REST validation (`401` without header, success with matching header),
-   - WebSocket validation (`wscat`/non-browser header-capable clients).
-2. Add an explicit "Electron-owned stdin protocol check" flow for packaged/prod-like mode to verify
-   negotiation when Electron owns backend process lifecycle.
-3. Document in `VSCODE_DEBUGGING.md` and `BUILD_STEPS.md` that `PoC: Full Stack (Desktop)` is not
-   end-to-end for stdin secret protocol, and link to the deterministic protocol test workflow.
-4. Keep AGENTS documentation requirements aligned so future changes to secret-negotiation behavior
-   must update the same docs set (`README`, `VSCODE_DEBUGGING`, `BUILD_STEPS`, `ISSUES` as needed).
-
----
-
-## ✅ Resolved / Closed Issues
-
-The following issues are retained for historical context and were moved out of the active queue.
 
 ### 1. **Background Jobs and Event Handlers Lack Tenant Context Propagation**
 
@@ -1723,8 +1920,6 @@ hardening opportunity if custom/alternate `JwtDecoder` wiring is introduced late
 **Verification:** `traefik/local-dev.yml` no longer references `X-User-Id`.
 
 ---
-
-## 🔧 Minor Issues (Nitpicks)
 
 ### 34. **EventBus TenantAware Handler Registration Not Enforced**
 
