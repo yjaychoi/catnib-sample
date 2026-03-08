@@ -8,6 +8,7 @@ import com.catnib.poc.tm.domain.tm.TranslationMemorySpecifications;
 import com.catnib.poc.tm.dto.tm.ListTranslationMemoriesQuery;
 import com.catnib.poc.tm.dto.tm.ListTranslationMemoriesQuery.TranslationMemorySortField;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
+import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -26,9 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class ListTranslationMemories {
 
   private final TranslationMemoryRepository repository;
+  private final CheckResourceAccess checkResourceAccess;
 
-  public ListTranslationMemories(TranslationMemoryRepository repository) {
+  public ListTranslationMemories(
+      TranslationMemoryRepository repository, CheckResourceAccess checkResourceAccess) {
     this.repository = repository;
+    this.checkResourceAccess = checkResourceAccess;
   }
 
   /** Lists translation memories with offset pagination. */
@@ -36,6 +40,12 @@ public class ListTranslationMemories {
     // Build specification from search
     Specification<TranslationMemory> spec =
         TranslationMemorySpecifications.nameContains(query.search());
+    if (!checkResourceAccess.currentPrincipalHasGlobalBypass()) {
+      spec =
+          spec.and(
+              TranslationMemorySpecifications.readableBy(
+                  checkResourceAccess.currentUserIdOrThrow()));
+    }
 
     // Build sort with id tiebreaker for stable ordering
     Sort sort = buildSort(query.effectiveSort(), query.effectiveDir());

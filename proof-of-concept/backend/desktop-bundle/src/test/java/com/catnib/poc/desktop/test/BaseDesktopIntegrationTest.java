@@ -41,7 +41,9 @@ import org.springframework.test.context.TestPropertySource;
       "spring.main.allow-bean-definition-overriding=true",
       "catnib.datasource.contexts.editor-service.url=jdbc:sqlite:${java.io.tmpdir}/catnib-tests/editor.db",
       "catnib.datasource.contexts.tm-service.url=jdbc:sqlite:${java.io.tmpdir}/catnib-tests/tm.db",
-      "catnib.storage.fs.root=${java.io.tmpdir}/catnib-tests/blobs"
+      "catnib.storage.fs.root=${java.io.tmpdir}/catnib-tests/blobs",
+      "catnib.desktop.auth.mode=PERMISSIVE",
+      "catnib.desktop.secret-negotiation.enabled=false"
     })
 @WithDefaultSecurityContext
 @Import(DesktopTestConfig.class)

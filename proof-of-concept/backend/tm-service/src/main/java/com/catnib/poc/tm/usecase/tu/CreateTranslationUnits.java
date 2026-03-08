@@ -15,6 +15,7 @@ import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.TranslationUnitInp
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.VariantInput;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
+import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -44,16 +45,19 @@ public class CreateTranslationUnits {
   private final TranslationUnitRepository tuRepository;
   private final TransactionalEventPublisher transactionalEventPublisher;
   private final PrincipalContext principalContext;
+  private final CheckResourceAccess checkResourceAccess;
 
   public CreateTranslationUnits(
       TranslationMemoryRepository tmRepository,
       TranslationUnitRepository tuRepository,
       TransactionalEventPublisher transactionalEventPublisher,
-      PrincipalContext principalContext) {
+      PrincipalContext principalContext,
+      CheckResourceAccess checkResourceAccess) {
     this.tmRepository = tmRepository;
     this.tuRepository = tuRepository;
     this.transactionalEventPublisher = transactionalEventPublisher;
     this.principalContext = principalContext;
+    this.checkResourceAccess = checkResourceAccess;
   }
 
   /**
@@ -70,6 +74,8 @@ public class CreateTranslationUnits {
         tmRepository
             .findById(tmId)
             .orElseThrow(() -> new ResourceNotFoundException("TranslationMemory", tmId));
+    checkResourceAccess.requireTranslationMemoryWriteAccess(
+        tm, com.catnib.poc.common.authz.ResourceAction.WRITE);
 
     // Normalize TM target languages for comparison
     Set<String> tmTargets =

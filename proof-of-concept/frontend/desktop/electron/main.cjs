@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog } = require("electron");
+const { app, BrowserWindow, dialog, session } = require("electron");
 const { spawn } = require("child_process");
 const crypto = require("crypto");
 const path = require("path");
@@ -254,9 +254,35 @@ function createWindow() {
   }
 }
 
+function installDesktopAuthHeaderInjection() {
+  if (isDev || !sharedSecret) {
+    return;
+  }
+
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    {
+      urls: [
+        "http://localhost:8085/*",
+        "ws://localhost:8085/*",
+        "http://127.0.0.1:8085/*",
+        "ws://127.0.0.1:8085/*",
+      ],
+    },
+    (details, callback) => {
+      callback({
+        requestHeaders: {
+          ...details.requestHeaders,
+          "X-Catnib-Desktop-Auth": sharedSecret,
+        },
+      });
+    }
+  );
+}
+
 app.whenReady().then(async () => {
   try {
     await startBackend();
+    installDesktopAuthHeaderInjection();
     createWindow();
   } catch (error) {
     showFatalBackendError("Failed to initialize backend.", error);

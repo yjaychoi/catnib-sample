@@ -13,27 +13,27 @@ public final class GrpcRequestValidator {
   public static void validateContextMatchesRequest(
       UUID contextTenant, UUID contextUser, String requestTenantId, String requestUserId) {
 
-    UUID requestTenant = parseUuid(requestTenantId, "tenant_id");
-    UUID requestUser = parseUuid(requestUserId, "user_id");
+    UUID requestTenant = parseUuid(requestTenantId);
+    UUID requestUser = parseUuid(requestUserId);
 
     if (!contextTenant.equals(requestTenant)) {
       throw Status.INVALID_ARGUMENT
-          .withDescription("Request tenant_id does not match context")
+          .withDescription(GrpcAuthorizationStatusDescriptions.INVALID_REQUEST_CONTEXT_MISMATCH)
           .asRuntimeException();
     }
     if (!contextUser.equals(requestUser)) {
       throw Status.INVALID_ARGUMENT
-          .withDescription("Request user_id does not match context")
+          .withDescription(GrpcAuthorizationStatusDescriptions.INVALID_REQUEST_CONTEXT_MISMATCH)
           .asRuntimeException();
     }
   }
 
-  private static UUID parseUuid(String value, String fieldName) {
+  private static UUID parseUuid(String value) {
     try {
       return UUID.fromString(value);
     } catch (IllegalArgumentException e) {
       throw Status.INVALID_ARGUMENT
-          .withDescription("Invalid UUID for " + fieldName + ": " + value)
+          .withDescription(GrpcAuthorizationStatusDescriptions.INVALID_REQUEST_IDENTIFIERS)
           .asRuntimeException();
     }
   }

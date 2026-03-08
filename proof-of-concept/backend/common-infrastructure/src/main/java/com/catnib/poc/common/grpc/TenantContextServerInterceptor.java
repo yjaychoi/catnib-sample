@@ -65,8 +65,10 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
       tenantId = UUID.fromString(tenantIdStr);
       userId = UUID.fromString(userIdStr);
     } catch (IllegalArgumentException e) {
+      log.warn("Invalid UUID in gRPC metadata", e);
       call.close(
-          Status.INVALID_ARGUMENT.withDescription("Invalid UUID in metadata: " + e.getMessage()),
+          Status.INVALID_ARGUMENT.withDescription(
+              GrpcAuthorizationStatusDescriptions.INVALID_METADATA_IDENTIFIERS),
           new Metadata());
       return new ServerCall.Listener<>() {};
     }

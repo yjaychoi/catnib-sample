@@ -2,21 +2,30 @@ package com.catnib.poc.tm.api.rest.tm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.RoleBindingMutation;
+import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.test.BaseSpringBootTest;
-import com.catnib.poc.common.test.SecurityTestUtils;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.AbstractTmPostgresTest;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
+import com.catnib.poc.tm.usecase.authz.TmRoleBindingStore;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +33,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.annotation.DirtiesContext;
 
 @BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
@@ -32,14 +44,55 @@ import org.springframework.test.annotation.DirtiesContext;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest {
 
+  static final String TENANT_ID = "00000000-0000-0000-0000-000000000002";
+  static final String OWNER_USER_ID = "00000000-0000-0000-0000-000000000002";
+  static final String NON_OWNER_USER_ID = "00000000-0000-0000-0000-000000000003";
+
+  static final String OWNER_READ_TOKEN = "owner-read-token";
+  static final String OWNER_WRITE_TOKEN = "owner-write-token";
+  static final String NON_OWNER_READ_TOKEN = "non-owner-read-token";
+  static final String NON_OWNER_ADMIN_TOKEN = "non-owner-admin-token";
+
+  @TestConfiguration
+  static class JwtDecoderOverrideConfig {
+    @Bean
+    @Primary
+    JwtDecoder testJwtDecoder() {
+      return token ->
+          switch (token) {
+            case OWNER_READ_TOKEN -> jwt(token, OWNER_USER_ID, "read");
+            case OWNER_WRITE_TOKEN -> jwt(token, OWNER_USER_ID, "read write");
+            case NON_OWNER_READ_TOKEN -> jwt(token, NON_OWNER_USER_ID, "read");
+            case NON_OWNER_ADMIN_TOKEN -> jwt(token, NON_OWNER_USER_ID, "read admin");
+            default -> throw new BadJwtException("Unknown test token: " + token);
+          };
+    }
+
+    private Jwt jwt(String token, String userId, String scope) {
+      return Jwt.withTokenValue(token)
+          .header("alg", "none")
+          .claim("sub", userId)
+          .claim("user_id", userId)
+          .claim("tenant_id", TENANT_ID)
+          .claim("scope", scope)
+          .issuedAt(Instant.now())
+          .expiresAt(Instant.now().plusSeconds(3600))
+          .build();
+    }
+  }
+
   @Autowired TestRestTemplate restTemplate;
   @Autowired TranslationMemoryRepository tmRepository;
+  @Autowired TmRoleBindingStore roleBindingStore;
+
+  @BeforeEach
+  void setUp() {
+    tmRepository.deleteAll();
+  }
 
   @Test
   @DisplayName("POST /translation-memories should create a TM")
   void shouldCreateTranslationMemory() {
-    tmRepository.deleteAll();
-
     String json =
         """
         {
@@ -49,7 +102,7 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
         }
         """;
 
-    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders());
+    HttpEntity<String> request = new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN));
 
     ResponseEntity<TranslationMemorySummary> response =
         restTemplate.postForEntity(
@@ -63,10 +116,43 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
   }
 
   @Test
+  @DisplayName("GET /translation-memories/{id} should return 403 for non-owner without binding")
+  void shouldReturn403ForGetWithoutBinding() {
+    TranslationMemorySummary summary = createTranslationMemory("TM forbidden", OWNER_WRITE_TOKEN);
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{id}",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(NON_OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            summary.id());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("AUTH_FORBIDDEN");
+  }
+
+  @Test
+  @DisplayName("GET /translation-memories/{id} should allow non-owner viewer binding")
+  void shouldAllowGetWithViewerBinding() {
+    TranslationMemorySummary summary = createTranslationMemory("TM shared", OWNER_WRITE_TOKEN);
+    grantTranslationMemoryRole(summary.id(), NON_OWNER_USER_ID, ResourceRole.VIEWER);
+
+    ResponseEntity<TranslationMemorySummary> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{id}",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(NON_OWNER_READ_TOKEN)),
+            TranslationMemorySummary.class,
+            summary.id());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(Objects.requireNonNull(response.getBody()).id()).isEqualTo(summary.id());
+  }
+
+  @Test
   @DisplayName("POST /translation-memories should canonicalize persisted language tags")
   void shouldCanonicalizePersistedLanguageTags() {
-    tmRepository.deleteAll();
-
     String json =
         """
         {
@@ -79,7 +165,7 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
     ResponseEntity<TranslationMemorySummary> response =
         restTemplate.postForEntity(
             "/api/translation-memories",
-            new HttpEntity<>(json, jsonHeaders()),
+            new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN)),
             TranslationMemorySummary.class);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -91,7 +177,7 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
         restTemplate.exchange(
             "/api/translation-memories/{id}",
             HttpMethod.GET,
-            new HttpEntity<>(authHeaders()),
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
             TranslationMemorySummary.class,
             summary.id());
     assertThat(fetched.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -115,7 +201,7 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
     ResponseEntity<ErrorResponse> response =
         restTemplate.postForEntity(
             "/api/translation-memories",
-            new HttpEntity<>(json, jsonHeaders()),
+            new HttpEntity<>(json, jsonHeaders(OWNER_WRITE_TOKEN)),
             ErrorResponse.class);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -125,27 +211,77 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
   }
 
   @Test
+  @DisplayName("GET /translation-memories should return only readable subset for non-owner")
+  @SuppressWarnings("unchecked")
+  void shouldFilterListToAuthorizedSubset() {
+    String prefix = "tm-authz-" + UUID.randomUUID();
+    TranslationMemorySummary hidden =
+        createTranslationMemory(prefix + "-hidden", OWNER_WRITE_TOKEN);
+    TranslationMemorySummary visible =
+        createTranslationMemory(prefix + "-visible", OWNER_WRITE_TOKEN);
+    grantTranslationMemoryRole(visible.id(), NON_OWNER_USER_ID, ResourceRole.VIEWER);
+
+    ResponseEntity<Map<String, Object>> response =
+        restTemplate.exchange(
+            "/api/translation-memories?search=" + prefix + "&offset=0&limit=10&sort=NAME&dir=ASC",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(NON_OWNER_READ_TOKEN)),
+            new ParameterizedTypeReference<>() {});
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    Map<String, Object> body = Objects.requireNonNull(response.getBody());
+    assertThat(body.get("total")).isEqualTo(1);
+    List<Map<String, Object>> items =
+        (List<Map<String, Object>>) Objects.requireNonNull(body.get("items"));
+    assertThat(items).hasSize(1);
+    assertThat(items.getFirst().get("id")).isEqualTo(visible.id().toString());
+    assertThat(items.getFirst().get("name")).isEqualTo(prefix + "-visible");
+    assertThat(hidden.id()).isNotEqualTo(visible.id());
+  }
+
+  @Test
+  @DisplayName("GET /translation-memories should allow admin bypass without role bindings")
+  @SuppressWarnings("unchecked")
+  void shouldAllowAdminBypassOnList() {
+    String prefix = "tm-admin-" + UUID.randomUUID();
+    createTranslationMemory(prefix + "-A", OWNER_WRITE_TOKEN);
+    createTranslationMemory(prefix + "-B", OWNER_WRITE_TOKEN);
+
+    ResponseEntity<Map<String, Object>> response =
+        restTemplate.exchange(
+            "/api/translation-memories?search=" + prefix + "&offset=0&limit=10&sort=NAME&dir=ASC",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(NON_OWNER_ADMIN_TOKEN)),
+            new ParameterizedTypeReference<>() {});
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    Map<String, Object> body = Objects.requireNonNull(response.getBody());
+    assertThat(body.get("total")).isEqualTo(2);
+    List<Map<String, Object>> items =
+        (List<Map<String, Object>>) Objects.requireNonNull(body.get("items"));
+    assertThat(items).hasSize(2);
+  }
+
+  @Test
   @DisplayName("GET /translation-memories should honor non-aligned offsets")
   @SuppressWarnings("unchecked")
   void shouldHonorNonAlignedOffsetWindow() {
-    tmRepository.deleteAll();
-    String prefix = "tm-offset-" + java.util.UUID.randomUUID();
-    createTranslationMemory(prefix + "-A");
-    createTranslationMemory(prefix + "-B");
-    createTranslationMemory(prefix + "-C");
+    String prefix = "tm-offset-" + UUID.randomUUID();
+    createTranslationMemory(prefix + "-A", OWNER_WRITE_TOKEN);
+    createTranslationMemory(prefix + "-B", OWNER_WRITE_TOKEN);
+    createTranslationMemory(prefix + "-C", OWNER_WRITE_TOKEN);
 
     ResponseEntity<Map<String, Object>> response =
         restTemplate.exchange(
             "/api/translation-memories?search=" + prefix + "&offset=1&limit=2&sort=NAME&dir=ASC",
             HttpMethod.GET,
-            new HttpEntity<>(authHeaders()),
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
             new ParameterizedTypeReference<>() {});
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     Map<String, Object> body = Objects.requireNonNull(response.getBody());
     assertThat(body.get("offset")).isEqualTo(1);
     assertThat(body.get("limit")).isEqualTo(2);
-    @SuppressWarnings("unchecked")
     List<Map<String, Object>> items =
         (List<Map<String, Object>>) Objects.requireNonNull(body.get("items"));
     assertThat(items).hasSize(2);
@@ -153,7 +289,7 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
     assertThat(items.get(1).get("name")).isEqualTo(prefix + "-C");
   }
 
-  private void createTranslationMemory(String name) {
+  private TranslationMemorySummary createTranslationMemory(String name, String token) {
     String json =
         """
         {
@@ -166,17 +302,30 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
     ResponseEntity<TranslationMemorySummary> response =
         restTemplate.postForEntity(
             "/api/translation-memories",
-            new HttpEntity<>(json, jsonHeaders()),
+            new HttpEntity<>(json, jsonHeaders(token)),
             TranslationMemorySummary.class);
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    return Objects.requireNonNull(response.getBody());
   }
 
-  private HttpHeaders authHeaders() {
-    return SecurityTestUtils.createAuthHeaders();
+  private void grantTranslationMemoryRole(UUID tmId, String userId, ResourceRole role) {
+    roleBindingStore.upsert(
+        new RoleBindingMutation(
+            UUID.fromString(TENANT_ID),
+            ResourceTypes.TRANSLATION_MEMORY,
+            tmId,
+            UUID.fromString(userId),
+            role));
   }
 
-  private HttpHeaders jsonHeaders() {
-    HttpHeaders headers = authHeaders();
+  private HttpHeaders authHeaders(String token) {
+    HttpHeaders headers = new HttpHeaders();
+    headers.setBearerAuth(token);
+    return headers;
+  }
+
+  private HttpHeaders jsonHeaders(String token) {
+    HttpHeaders headers = authHeaders(token);
     headers.setContentType(MediaType.APPLICATION_JSON);
     return headers;
   }

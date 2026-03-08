@@ -554,7 +554,7 @@ proof-of-concept/
 │       │   │   ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/ directory
 │       │   │   ├── DesktopPersistenceConfig.java    # Dual EMF setup (editor + tm)
 │       │   │   ├── DesktopTransactionAttributeSourceConfig.java  # Multi-TM resolution
-│       │   │   ├── DesktopSecretNegotiator.java     # stdin secret protocol (disabled by default)
+│       │   │   ├── DesktopSecretNegotiator.java     # stdin secret protocol (strict runtime default)
 │       │   │   ├── ModulePrefixedBeanNameGenerator.java  # Prevents bean name collisions
 │       │   │   ├── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
 │       │   │   ├── FtsFilteringDataSource.java      # Hides FTS tables from Hibernate
@@ -3732,6 +3732,10 @@ public abstract class AbstractEditorPostgresTest {
 
 ### Smoke Tests (Manual)
 
+These examples assume the explicit permissive desktop-dev workflow (`npm --prefix proof-of-concept/frontend/desktop run dev`
+or the VS Code launch `PoC: Full Stack (Desktop, Permissive Dev)`). The packaged desktop runtime
+defaults to strict secret enforcement; use the runbook below for stdin-protocol validation.
+
 ```bash
 # Health check
 curl http://localhost:8085/actuator/health
@@ -3758,6 +3762,64 @@ curl -i "http://localhost:8085/api/translation-memories/11111111-1111-1111-1111-
 curl -i "http://localhost:8085/api/translation-memories/11111111-1111-1111-1111-111111111111/translation-units/search-matches?search=hello"
 ```
 
+### Desktop Secret Negotiation Runbook
+
+Use this when you need deterministic strict-mode validation instead of the permissive local-dev
+workflow.
+
+**Lane 1: Strict backend-only protocol check**
+
+```bash
+cd proof-of-concept/backend
+./gradlew :desktop-bundle:bootJar
+JAR=$(find desktop-bundle/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1)
+printf 'SECRET:dev-mode\n' | java -jar "$JAR" --spring.profiles.active=desktop
+```
+
+Expected behavior while that process is running:
+
+```bash
+# Actuator health/info stay open
+curl http://localhost:8085/actuator/health
+
+# Protected REST fails closed without the negotiated header
+curl -i http://localhost:8085/api/projects
+
+# Matching header succeeds
+curl -i -H 'X-Catnib-Desktop-Auth: dev-mode' http://localhost:8085/api/projects
+
+# WebSocket handshake also requires the header in strict mode
+wscat -c ws://localhost:8085/ws --headers='X-Catnib-Desktop-Auth: dev-mode'
+```
+
+**Lane 2: Packaged/prod-like Electron check**
+
+```bash
+cd proof-of-concept/backend
+./gradlew :desktop-bundle:bootJar
+mkdir -p ../frontend/desktop/resources
+cp $(find desktop-bundle/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1) \
+  ../frontend/desktop/resources/desktop-bundle.jar
+
+cd ../frontend/desktop
+NODE_ENV=production npx electron ./electron/main.cjs
+```
+
+Expected behavior:
+
+- Electron spawns the backend and sends `SECRET:<hex>` over stdin.
+- The Electron main process injects `X-Catnib-Desktop-Auth` on localhost HTTP/WebSocket requests at
+  the session layer, so renderer traffic succeeds without manually setting headers.
+- This lane validates the strict packaged flow. It is different from the VS Code compound launch,
+  which runs the backend separately in explicit permissive mode.
+
+**Lane 3: Explicit permissive local development**
+
+- Use `npm --prefix proof-of-concept/frontend/desktop run dev`, `npm --prefix proof-of-concept/frontend/desktop run backend`, or the VS Code launch `PoC: Full Stack (Desktop, Permissive Dev)`.
+- Those flows intentionally set `catnib.desktop.auth.mode=PERMISSIVE` and
+  `catnib.desktop.secret-negotiation.enabled=false`.
+- They are convenient for browser/Vite iteration, but they do **not** validate stdin negotiation.
+
 **WebSocket Connection (via STOMP.js):**
 
 ```javascript
@@ -3768,8 +3830,6 @@ const client = new Client({
     // brokerURL: 'ws://localhost:8888/realtime/ws',  // SaaS: via Traefik
 
     connectHeaders: {
-        // Desktop mode (if secret negotiation enabled and the client can send headers):
-        'X-Catnib-Desktop-Auth': sharedSecret,
         // SaaS fallback (if no auth cookie is available):
         // 'Authorization': `Bearer ${jwt}`
     },
@@ -3792,6 +3852,8 @@ client.activate();
 > Browsers cannot send custom headers in the WebSocket handshake. For SaaS, use a
 > JWT cookie (preferred) or pass `Authorization` in the STOMP CONNECT headers as a fallback.
 > In local dev, Traefik injects the Authorization header for you.
+> In packaged desktop mode, Electron injects `X-Catnib-Desktop-Auth` for localhost requests at the
+> session layer; renderer code should not try to send that header manually.
 
 ---
 
@@ -3857,11 +3919,14 @@ Start order:
 
 **Desktop mode:**
 
-- If secret negotiation is enabled (`catnib.desktop.secret-negotiation.enabled=true`), ensure the **WebSocket handshake** includes `X-Catnib-Desktop-Auth` (non-browser clients like Electron/wscat can set this header)
-- Secret negotiation is non-blocking at `ApplicationReadyEvent` time: backend readiness is signaled immediately and secret timeout is monitored asynchronously
-- On timeout, backend logs a warning and keeps existing development-mode fallback semantics (no strict fail-closed enforcement in this slice)
-- Browsers cannot send custom handshake headers; keep negotiation disabled for dev browser access or use a browser-safe auth mechanism
-- If disabled (default), no auth required during handshake (development mode)
+- Runtime default is strict: non-health/info REST and desktop WebSocket handshakes fail closed until
+  a secret is negotiated and the request includes `X-Catnib-Desktop-Auth`
+- Secret negotiation remains non-blocking at `ApplicationReadyEvent` time: readiness is signaled
+  immediately and timeout warnings are asynchronous
+- Electron packaged/prod-like mode injects the negotiated header automatically for localhost
+  HTTP/WebSocket traffic
+- Browsers cannot send custom handshake headers; use the explicit permissive local-dev workflow when
+  stdin negotiation is not part of the topology
 
 **SaaS mode:**
 

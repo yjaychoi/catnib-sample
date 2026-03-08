@@ -141,58 +141,23 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
     // Desktop mode: Check desktop auth header
     String desktopAuth = headers.getFirst(DESKTOP_AUTH_HEADER);
-    if (desktopAuth != null) {
-      // Validate desktop secret if filter is available
-      if (desktopSecurityFilter != null) {
-        String expectedSecret = desktopSecurityFilter.getExpectedSecret();
-        // If secret is set, validate it; if null (dev mode), allow any value
+    if (desktopSecurityFilter != null) {
+      @Nullable String expectedSecret = desktopSecurityFilter.getExpectedSecret();
+      if (desktopAuth != null) {
         if (expectedSecret != null && !expectedSecret.equals(desktopAuth)) {
           log.warn("Invalid desktop auth secret");
           return rejectUnauthorized(response);
         }
+        if (expectedSecret == null && !desktopSecurityFilter.isPermissiveMode()) {
+          log.warn("Desktop WebSocket rejected before secret negotiation completed");
+          return rejectUnauthorized(response);
+        }
+        return authenticateDesktop(attributes, response, "desktop secret");
       }
-      // Desktop mode - use default tenant/user
-      RateLimitDecision decision =
-          distributedRateLimiter.tryConsume(
-              RateLimitKey.forUser(
-                  RateLimitScopes.WS_HANDSHAKE,
-                  TenantIds.DEFAULT_TENANT.toString(),
-                  UserIds.DEFAULT_USER.toString(),
-                  "/ws"),
-              1);
-      if (!decision.allowed()) {
-        return rejectRateLimited(response, decision);
-      }
-      attributes.put(USER_ID_ATTR, UserIds.DEFAULT_USER.toString());
-      attributes.put(TENANT_ID_ATTR, TenantIds.DEFAULT_TENANT.toString());
-      attributes.put(
-          AUTHORITIES_ATTR,
-          List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE, Authorities.SCOPE_ADMIN));
-      log.debug("WebSocket authenticated via desktop secret");
-      return true;
-    }
 
-    // Desktop development mode: if no secret was negotiated, allow without headers
-    // This mirrors DesktopSecurityFilter behavior for REST requests
-    if (desktopSecurityFilter != null && desktopSecurityFilter.getExpectedSecret() == null) {
-      RateLimitDecision decision =
-          distributedRateLimiter.tryConsume(
-              RateLimitKey.forUser(
-                  RateLimitScopes.WS_HANDSHAKE,
-                  TenantIds.DEFAULT_TENANT.toString(),
-                  UserIds.DEFAULT_USER.toString(),
-                  "/ws"),
-              1);
-      if (!decision.allowed()) {
-        return rejectRateLimited(response, decision);
+      if (expectedSecret == null && desktopSecurityFilter.isPermissiveMode()) {
+        return authenticateDesktop(attributes, response, "desktop permissive mode");
       }
-      attributes.put(USER_ID_ATTR, UserIds.DEFAULT_USER.toString());
-      attributes.put(TENANT_ID_ATTR, TenantIds.DEFAULT_TENANT.toString());
-      attributes.put(
-          AUTHORITIES_ATTR,
-          List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE, Authorities.SCOPE_ADMIN));
-      log.debug("WebSocket authenticated via desktop dev mode");
-      return true;
     }
 
     // SaaS mode: allow handshake without token but require STOMP CONNECT auth
@@ -314,5 +279,27 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
       return request.getRemoteAddress().getAddress().getHostAddress();
     }
     return "unknown";
+  }
+
+  private boolean authenticateDesktop(
+      Map<String, Object> attributes, ServerHttpResponse response, String modeLabel) {
+    RateLimitDecision decision =
+        distributedRateLimiter.tryConsume(
+            RateLimitKey.forUser(
+                RateLimitScopes.WS_HANDSHAKE,
+                TenantIds.DEFAULT_TENANT.toString(),
+                UserIds.DEFAULT_USER.toString(),
+                "/ws"),
+            1);
+    if (!decision.allowed()) {
+      return rejectRateLimited(response, decision);
+    }
+    attributes.put(USER_ID_ATTR, UserIds.DEFAULT_USER.toString());
+    attributes.put(TENANT_ID_ATTR, TenantIds.DEFAULT_TENANT.toString());
+    attributes.put(
+        AUTHORITIES_ATTR,
+        List.of(Authorities.SCOPE_READ, Authorities.SCOPE_WRITE, Authorities.SCOPE_ADMIN));
+    log.debug("WebSocket authenticated via {}", modeLabel);
+    return true;
   }
 }

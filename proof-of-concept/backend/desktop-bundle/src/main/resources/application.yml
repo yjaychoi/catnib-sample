@@ -82,9 +82,8 @@ catnib:
       queue-capacity: 5000
       shutdown-timeout: 5s
   desktop:
-    # TODO(electron): Enable secret negotiation when Electron wrapper is ready.
-    # Electron will write "SECRET:{hex}" to JVM stdin, JVM responds with "READY" on stdout.
-    # All HTTP requests must then include X-Catnib-Desktop-Auth header with the secret.
+    auth:
+      mode: STRICT
     secret-negotiation:
-      enabled: false
+      enabled: true
     secret-timeout-seconds: 5

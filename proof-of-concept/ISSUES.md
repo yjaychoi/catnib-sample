@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-02-12
+**Last Updated:** 2026-03-08
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -9,12 +9,12 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 2 | 🔴 |
-| Medium Priority | 6 | 🟠 |
+| High Priority | 0 | 🔴 |
+| Medium Priority | 4 | 🟠 |
 | Minor (Nitpicks) | 0 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **17** | — |
-| Resolved / Closed | 60 | ✅ |
+| **Total Open** | **13** | — |
+| Resolved / Closed | 64 | ✅ |
 | Total Tracked | 77 | — |
 
 ---
@@ -63,7 +63,7 @@ Issues: _(A33/A34/A39 resolved on 2026-02-11)_
 
 ### P10. Authorization Enforcement + Error-Surface Hardening
 
-Issues: `B10`, `B11`, `B12`, `B17`
+Issues: _(resolved on 2026-03-08)_ `B10`, `B11`, `B12`, `B17`
 
 ### P11. Desktop Runtime Guardrails
 
@@ -81,88 +81,11 @@ Issues: `B14`
 
 ## 🔴 High-Priority Issues
 
-### B10. **Role-Bound REST Paths Bypass Final Resource Authorization (Read + Create)**
-
-**Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`,
-`proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/GetProject.java`,
-`proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`,
-`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/GetTranslationMemory.java`,
-`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`,
-`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`,
-`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
-
-**Issue:** Role-bound REST paths use scope + tenant isolation but skip final resource-level
-authorization (owner/role/bypass) in key flows:
-- `POST /translation-units` create path does not call
-  `CheckResourceAccess.requireTranslationMemoryWriteAccess(...)`.
-- Read paths (`GET`/list/search-matches) return role-bound resources without final read
-  authorization filtering/enforcement.
-
-This does not conflict with resolved `A1` (which addressed update/delete TM scoping + write checks).
-The remaining gap is create/read parity.
-
-**Impact:**
-- A non-owner user with `SCOPE_write` can create TUs in a TM they are not authorized to modify.
-- A tenant user with `SCOPE_read` can enumerate/read role-bound resources without a role binding.
-- REST authorization semantics diverge from realtime `SUBSCRIBE` checks that already use final
-  resource authorization.
-
-**Fix:**
-1. Add TM write authorization check to `CreateTranslationUnits` using `ResourceAction.WRITE`.
-2. Add final READ authorization checks for single-resource reads and authorization-aware filtering
-   for list/read-search flows.
-3. Add integration tests for owner/read-only/non-owner outcomes for read + create paths.
-
----
-
-### B11. **Desktop Security Secret Flow Is Fail-Open by Default (REST + WebSocket)**
-
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`,
-`proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`,
-`proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`,
-`proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
-
-**Issue:** Desktop auth currently allows permissive fallback when no secret is negotiated:
-- `catnib.desktop.secret-negotiation.enabled` defaults to `false`.
-- `DesktopSecurityFilter` allows non-health requests when `expectedSecret == null`.
-- `WebSocketHandshakeInterceptor` allows desktop handshake in dev-mode branch when no secret exists.
-- `DesktopSecretNegotiator` timeout path logs warning and keeps no-auth fallback semantics.
-
-This is currently documented behavior (and `A42` intentionally preserved it while fixing startup
-latency), but it remains a hardening gap for strict desktop auth enforcement.
-
-**Impact:**
-- Desktop REST and WebSocket paths can run without enforced shared-secret validation.
-- Electron/JVM startup misconfiguration can silently degrade to permissive auth behavior.
-
-**Fix:**
-1. Add strict mode for desktop secret enforcement (fail-closed outside actuator health/info).
-2. Keep permissive behavior only as explicit opt-in local-dev mode.
-3. Add integration tests for strict/no-secret, invalid-secret, and negotiated-secret success paths.
+None currently open.
 
 ---
 
 ## 📋 Medium-Priority Issues
-
-### B12. **Authorization gRPC Handlers Echo Raw Exception Messages**
-
-**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`,
-`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`,
-`proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
-
-**Issue:** gRPC error mapping forwards low-level exception detail into status descriptions:
-- Authorization handlers forward `e.getMessage()` for `INTERNAL` and `INVALID_ARGUMENT`.
-- Tenant metadata interceptor includes parser detail in
-  `Status.INVALID_ARGUMENT.withDescription("Invalid UUID in metadata: " + e.getMessage())`.
-
-This is separate from resolved `A7`, which covered REST `GlobalExceptionHandler` responses.
-
-**Impact:**
-- Internal exception strings leak to downstream callers.
-- Client-visible error text becomes unstable and implementation-coupled.
-
-**Fix:** Replace raw messages with stable sanitized descriptions/codes; keep detailed exception text
-server-side in logs only.
 
 ---
 
@@ -257,56 +180,6 @@ default behavior enables OpenEntityManagerInView when this property is missing.
 1. Set `spring.jpa.open-in-view: false` in JPA-backed runtime configs.
 2. Keep entity loading/mapping fully inside explicit use-case transaction boundaries.
 3. Add targeted integration coverage for common read endpoints after OSIV is disabled.
-
----
-
-
-### B17. **Desktop Secret Negotiation Lacks an End-to-End Local Debug Runbook**
-
-**Legacy ID:** A44
-
-**Location:** `proof-of-concept/README.md`,
-`proof-of-concept/VSCODE_DEBUGGING.md`,
-`proof-of-concept/BUILD_STEPS.md`,
-`.vscode/launch.json`
-
-**Issue:** Secret negotiation behavior is implemented, but the docs do not provide one deterministic
-workflow for enabling and validating it end-to-end in local development. Existing notes mention that
-desktop uses `X-Catnib-Desktop-Auth` and that browser handshakes cannot set arbitrary headers, but
-there is no single runbook that tells developers exactly how to:
-
-1. enable negotiation safely,
-2. inject a known secret over stdin,
-3. verify expected `401` behavior when the header is missing,
-4. verify expected success when the header is present,
-5. test WebSocket handshake behavior with and without the secret header, and
-6. distinguish VS Code desktop compound topology (separate backend + Electron processes) from true
-   Electron-owned stdin protocol validation.
-
-**Impact:**
-- Developers can enable negotiation in local debug and misinterpret expected `401` responses as
-  regressions.
-- Secret negotiation can appear "broken" when using browser-based flows that cannot send the
-  required header, creating noisy triage and false bug reports.
-- There is no repeatable acceptance checklist for future changes to `DesktopSecretNegotiator`,
-  `DesktopSecurityFilter`, and Electron startup wiring.
-- Security behavior is harder to validate consistently across contributors without a shared,
-  command-level protocol test path.
-
-**Fix:**
-1. Add a dedicated "Desktop Secret Negotiation: enable + test" section in `README.md` with exact
-   commands and expected outcomes:
-   - deterministic fixed-secret stdin injection flow,
-   - REST validation (`401` without header, success with matching header),
-   - WebSocket validation (`wscat`/non-browser header-capable clients).
-2. Add an explicit "Electron-owned stdin protocol check" flow for packaged/prod-like mode to verify
-   negotiation when Electron owns backend process lifecycle.
-3. Document in `VSCODE_DEBUGGING.md` and `BUILD_STEPS.md` that `PoC: Full Stack (Desktop)` is not
-   end-to-end for stdin secret protocol, and link to the deterministic protocol test workflow.
-4. Keep AGENTS documentation requirements aligned so future changes to secret-negotiation behavior
-   must update the same docs set (`README`, `VSCODE_DEBUGGING`, `BUILD_STEPS`, `ISSUES` as needed).
-
----
 
 ## 🔧 Minor Issues (Nitpicks)
 
@@ -547,6 +420,69 @@ CommonsRequestLoggingFilter logFilter() {
 ## ✅ Resolved / Closed Issues
 
 The following issues are retained for historical context and were moved out of the active queue.
+
+### B10. **Role-Bound REST Paths Bypass Final Resource Authorization (Read + Create)**
+
+**Status:** ✅ Resolved (2026-03-08)
+
+**Resolution (2026-03-08):**
+1. Added final TM/project read authorization enforcement for single-resource reads.
+2. Added database-side authorization-aware list filtering for TM/project list endpoints using
+   owner-or-readable-role predicates derived from shared `RolePermissionMatrix`.
+3. Enforced TM-level final authorization on TU create/list/search paths and updated affected OpenAPI
+   `403` contracts.
+4. Added role-sensitive unit/integration coverage for owner, read-only non-owner, role-bound
+   non-owner, and admin-bypass flows.
+
+---
+
+### B11. **Desktop Security Secret Flow Is Fail-Open by Default (REST + WebSocket)**
+
+**Status:** ✅ Resolved (2026-03-08)
+
+**Resolution (2026-03-08):**
+1. Introduced `DesktopAuthMode` with strict runtime default and explicit permissive local-dev
+   override.
+2. Enabled desktop secret negotiation by default in packaged runtime and aligned REST/WebSocket
+   enforcement to fail closed when no secret is negotiated.
+3. Updated desktop local-dev tooling (`package.json`, `.vscode/launch.json`,
+   `BaseDesktopIntegrationTest`) to opt into permissive mode explicitly.
+4. Added desktop filter and WebSocket tests for strict missing/invalid/valid secret behavior and
+   permissive fallback.
+5. Updated Electron packaged flow so localhost HTTP/WebSocket requests receive
+   `X-Catnib-Desktop-Auth` via session-level header injection after stdin negotiation.
+
+---
+
+### B12. **Authorization gRPC Handlers Echo Raw Exception Messages**
+
+**Status:** ✅ Resolved (2026-03-08)
+
+**Resolution (2026-03-08):**
+1. Added shared sanitized gRPC status-description constants for metadata, request mismatch, missing
+   action, invalid identifiers, and internal authorization failures.
+2. Updated authz handlers, request validators, and tenant metadata interceptor to return stable
+   client-safe descriptions while logging detailed server-side exceptions.
+3. Added unit/integration assertions that raw exception text and raw invalid inputs are not exposed
+   in gRPC status descriptions.
+
+---
+
+### B17. **Desktop Secret Negotiation Lacks an End-to-End Local Debug Runbook**
+
+**Legacy ID:** A44
+
+**Status:** ✅ Resolved (2026-03-08)
+
+**Resolution (2026-03-08):**
+1. Added deterministic strict-mode backend-only and packaged Electron runbooks to `README.md`.
+2. Updated `BUILD_STEPS.md` and `VSCODE_DEBUGGING.md` to distinguish strict stdin-protocol
+   validation from permissive local-dev desktop workflows.
+3. Renamed VS Code desktop launch entries to make permissive local-dev intent explicit.
+4. Updated AGENTS guidance so future desktop secret changes must preserve strict-default semantics
+   and document explicit local-dev overrides.
+
+---
 
 ### A1. **TM Write Endpoints Lack Full Resource Scoping + App-Layer Authorization Checks**
 

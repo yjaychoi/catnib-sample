@@ -26,8 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Annotated with {@code @Transactional("tmTransactionManager")} to ensure all inherited {@link
  * SimpleJpaRepository} methods use the correct transaction manager.
  *
- * <p><strong>Note:</strong> All queries are automatically filtered by @TenantId. Use inherited
- * {@code existsById()} for authorization checks.
+ * <p><strong>Note:</strong> All queries are automatically filtered by @TenantId. Final
+ * owner/role/bypass authorization is enforced in the TM authz use case, not by tenant existence
+ * alone.
  */
 @Repository
 @Conditional(DesktopCondition.class)

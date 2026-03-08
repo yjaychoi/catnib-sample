@@ -52,6 +52,9 @@ class TenantContextServerInterceptorTest {
     interceptor.interceptCall(call, headers, (c, h) -> new ServerCall.Listener<>() {});
 
     assertThat(call.closedStatus.getCode()).isEqualTo(Status.INVALID_ARGUMENT.getCode());
+    assertThat(call.closedStatus.getDescription())
+        .isEqualTo(GrpcAuthorizationStatusDescriptions.INVALID_METADATA_IDENTIFIERS)
+        .doesNotContain("not-a-uuid");
   }
 
   @Test

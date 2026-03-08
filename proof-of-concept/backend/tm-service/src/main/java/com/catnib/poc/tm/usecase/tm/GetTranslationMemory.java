@@ -1,8 +1,10 @@
 package com.catnib.poc.tm.usecase.tm;
 
 import com.catnib.poc.common.exception.ResourceNotFoundException;
+import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
+import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -11,16 +13,20 @@ import org.springframework.stereotype.Service;
 public class GetTranslationMemory {
 
   private final TranslationMemoryRepository repository;
+  private final CheckResourceAccess checkResourceAccess;
 
-  public GetTranslationMemory(TranslationMemoryRepository repository) {
+  public GetTranslationMemory(
+      TranslationMemoryRepository repository, CheckResourceAccess checkResourceAccess) {
     this.repository = repository;
+    this.checkResourceAccess = checkResourceAccess;
   }
 
   public TranslationMemorySummary execute(UUID id) {
-    return repository
-        .findById(id)
-        .map(TranslationMemorySummary::from)
-        .orElseThrow(
-            () -> new ResourceNotFoundException("Translation Memory not found with id: " + id));
+    TranslationMemory tm =
+        repository
+            .findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("TranslationMemory", id));
+    checkResourceAccess.requireTranslationMemoryReadAccess(tm);
+    return TranslationMemorySummary.from(tm);
   }
 }

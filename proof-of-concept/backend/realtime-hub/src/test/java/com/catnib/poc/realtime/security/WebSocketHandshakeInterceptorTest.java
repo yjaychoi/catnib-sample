@@ -107,6 +107,7 @@ class WebSocketHandshakeInterceptorTest {
     void allowsRequestWithDesktopAuthHeader() {
       headers.add("X-Catnib-Desktop-Auth", "shared-secret");
       when(desktopSecurityFilter.getExpectedSecret()).thenReturn("shared-secret");
+      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -119,6 +120,7 @@ class WebSocketHandshakeInterceptorTest {
     void rejectsRequestWithoutAuth() {
       // No headers
       when(desktopSecurityFilter.getExpectedSecret()).thenReturn("some-secret"); // Enforce auth
+      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -144,6 +146,7 @@ class WebSocketHandshakeInterceptorTest {
     void rejectsRequestWithInvalidBearerFormat() {
       headers.add("Authorization", "Basic invalid-format");
       when(desktopSecurityFilter.getExpectedSecret()).thenReturn("some-secret"); // Enforce auth
+      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -172,6 +175,28 @@ class WebSocketHandshakeInterceptorTest {
 
       assertThat(userId).isEqualTo("u-1");
       assertThat(tenantId).isEqualTo("t-1");
+    }
+
+    @Test
+    void rejectsDesktopHandshakeBeforeSecretNegotiationInStrictMode() {
+      when(desktopSecurityFilter.getExpectedSecret()).thenReturn(null);
+      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
+
+      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
+
+      assertThat(result).isFalse();
+      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void allowsDesktopHandshakeWithoutSecretOnlyInPermissiveMode() {
+      when(desktopSecurityFilter.getExpectedSecret()).thenReturn(null);
+      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(true);
+
+      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
+
+      assertThat(result).isTrue();
+      assertThat(attributes).containsKey("userId").containsKey("tenantId");
     }
   }
 

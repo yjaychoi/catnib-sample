@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.api.grpc.authz;
 
 import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.grpc.GrpcAuthorizationStatusDescriptions;
 import com.catnib.poc.common.grpc.GrpcRequestValidator;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
@@ -13,6 +14,8 @@ import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,6 +31,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class AuthorizationGrpcHandler
     extends AuthorizationServiceGrpc.AuthorizationServiceImplBase {
+
+  private static final Logger log = LoggerFactory.getLogger(AuthorizationGrpcHandler.class);
 
   private final CheckResourceAccess checkResourceAccess;
   private final PrincipalContext principalContext;
@@ -68,11 +73,19 @@ public class AuthorizationGrpcHandler
     } catch (StatusRuntimeException e) {
       responseObserver.onError(e);
     } catch (IllegalStateException e) {
+      log.warn("Authorization request failed", e);
       responseObserver.onError(
-          Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
+          Status.INTERNAL
+              .withDescription(GrpcAuthorizationStatusDescriptions.INTERNAL_AUTHORIZATION_FAILURE)
+              .asRuntimeException());
     } catch (IllegalArgumentException e) {
+      log.warn("Invalid authorization request", e);
+      String description =
+          GrpcAuthorizationStatusDescriptions.RESOURCE_ACTION_REQUIRED.equals(e.getMessage())
+              ? GrpcAuthorizationStatusDescriptions.RESOURCE_ACTION_REQUIRED
+              : GrpcAuthorizationStatusDescriptions.INVALID_AUTHORIZATION_REQUEST;
       responseObserver.onError(
-          Status.INVALID_ARGUMENT.withDescription(e.getMessage()).asRuntimeException());
+          Status.INVALID_ARGUMENT.withDescription(description).asRuntimeException());
     }
   }
 
@@ -84,7 +97,8 @@ public class AuthorizationGrpcHandler
       case SUBSCRIBE -> ResourceAction.SUBSCRIBE;
       case MANAGE_PERMISSIONS -> ResourceAction.MANAGE_PERMISSIONS;
       case RESOURCE_ACTION_UNSPECIFIED, UNRECOGNIZED ->
-          throw new IllegalArgumentException("Resource action is required");
+          throw new IllegalArgumentException(
+              GrpcAuthorizationStatusDescriptions.RESOURCE_ACTION_REQUIRED);
     };
   }
 }

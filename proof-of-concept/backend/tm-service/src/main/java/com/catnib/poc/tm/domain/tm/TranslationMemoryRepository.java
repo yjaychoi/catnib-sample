@@ -14,15 +14,15 @@ import org.springframework.data.repository.NoRepositoryBean;
  * <p>This interface is not directly instantiated by Spring Data. Concrete implementations are
  * provided by database-specific classes in {@code infrastructure/persistence/}.
  *
- * <p><strong>Note:</strong> All queries are automatically filtered by @TenantId. Use {@code
- * existsById()} for authorization checks - if the entity exists within the current tenant context,
- * access is allowed.
+ * <p><strong>Note:</strong> All queries are automatically filtered by @TenantId. Tenant-scoped
+ * existence is not sufficient for final authorization on role-bound resources; use the owning
+ * service authz use case for owner/role/bypass enforcement.
  *
  * @see TranslationMemory
  */
 @NoRepositoryBean
 public interface TranslationMemoryRepository
     extends JpaRepository<TranslationMemory, UUID>, JpaSpecificationExecutor<TranslationMemory> {
-  // All standard JpaRepository methods (existsById, findById, etc.) are automatically
-  // filtered by @TenantId. No custom methods needed for authorization checks.
+  // All standard JpaRepository methods (existsById, findById, etc.) are automatically filtered by
+  // @TenantId. Final resource authorization is enforced by the owning service use case layer.
 }

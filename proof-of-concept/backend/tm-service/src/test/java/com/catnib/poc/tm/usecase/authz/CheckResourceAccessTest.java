@@ -74,6 +74,37 @@ class CheckResourceAccessTest {
   }
 
   @Test
+  void nonOwnerReadOnlyPrincipalIsDeniedForReadWithoutBinding() {
+    TranslationMemory tm = translationMemoryOwnedBy(OWNER_USER_ID);
+    setJwtAuthentication(TENANT_ID, NON_OWNER_USER_ID, Authorities.SCOPE_READ);
+    when(roleBindingStore.find(any(RoleBindingQuery.class))).thenReturn(java.util.Optional.empty());
+
+    var decision = checkResourceAccess.decideTranslationMemoryReadAccess(tm);
+
+    assertThat(decision.allowed()).isFalse();
+    assertThat(decision.reason()).isEqualTo("Forbidden");
+  }
+
+  @Test
+  void nonOwnerWithViewerRoleBindingIsAllowedForRead() {
+    TranslationMemory tm = translationMemoryOwnedBy(OWNER_USER_ID);
+    setJwtAuthentication(TENANT_ID, NON_OWNER_USER_ID, Authorities.SCOPE_READ);
+    when(roleBindingStore.find(any(RoleBindingQuery.class)))
+        .thenReturn(
+            java.util.Optional.of(
+                new RoleBinding(
+                    TENANT_ID,
+                    "TRANSLATION_MEMORY",
+                    tm.getId(),
+                    NON_OWNER_USER_ID,
+                    ResourceRole.VIEWER)));
+
+    var decision = checkResourceAccess.decideTranslationMemoryReadAccess(tm);
+
+    assertThat(decision.allowed()).isTrue();
+  }
+
+  @Test
   void nonOwnerWithWriteScopeIsAllowedForTransitionalWritePaths() {
     TranslationMemory tm = translationMemoryOwnedBy(OWNER_USER_ID);
     setJwtAuthentication(TENANT_ID, NON_OWNER_USER_ID, Authorities.SCOPE_WRITE);
@@ -122,6 +153,17 @@ class CheckResourceAccessTest {
     assertThatThrownBy(
             () ->
                 checkResourceAccess.requireTranslationMemoryWriteAccess(tm, ResourceAction.DELETE))
+        .isInstanceOf(AccessDeniedException.class)
+        .hasMessage("Forbidden");
+  }
+
+  @Test
+  void requireReadAccessThrowsAccessDeniedForUnauthorizedPrincipal() {
+    TranslationMemory tm = translationMemoryOwnedBy(OWNER_USER_ID);
+    setJwtAuthentication(TENANT_ID, NON_OWNER_USER_ID, Authorities.SCOPE_READ);
+    when(roleBindingStore.find(any(RoleBindingQuery.class))).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(() -> checkResourceAccess.requireTranslationMemoryReadAccess(tm))
         .isInstanceOf(AccessDeniedException.class)
         .hasMessage("Forbidden");
   }

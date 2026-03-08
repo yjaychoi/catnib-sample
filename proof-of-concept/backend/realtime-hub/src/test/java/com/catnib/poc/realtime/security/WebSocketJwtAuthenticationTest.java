@@ -192,6 +192,7 @@ class WebSocketJwtAuthenticationTest {
       headers.set("X-Catnib-Desktop-Auth", "secret-123");
       when(request.getHeaders()).thenReturn(headers);
       when(desktopSecurityFilter.getExpectedSecret()).thenReturn("secret-123");
+      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -214,6 +215,24 @@ class WebSocketJwtAuthenticationTest {
       headers.set("X-Catnib-Desktop-Auth", "wrong-secret");
       when(request.getHeaders()).thenReturn(headers);
       when(desktopSecurityFilter.getExpectedSecret()).thenReturn("correct-secret");
+      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
+
+      boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
+
+      assertThat(result).isFalse();
+      verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void shouldRejectDesktopHandshakeWithoutNegotiatedSecretInStrictMode() {
+      WebSocketHandshakeInterceptor interceptor =
+          new WebSocketHandshakeInterceptor(
+              desktopSecurityFilter, null, distributedRateLimiter, false, "catnib_auth");
+
+      HttpHeaders headers = new HttpHeaders();
+      when(request.getHeaders()).thenReturn(headers);
+      when(desktopSecurityFilter.getExpectedSecret()).thenReturn(null);
+      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 

@@ -149,7 +149,8 @@ Desktop EventBus tuning lives in:
 6. `DesktopTransactionAttributeSourceConfig` routes transactions to correct manager based on package
 7. `FtsFilteringDataSource` wraps TM DataSource to hide FTS tables from Hibernate validator
 8. `ModulePrefixedBeanNameGenerator` registers beans with module-prefixed names to prevent collisions
-9. `DesktopSecurityFilter` initializes (secret negotiation disabled by default)
+9. `DesktopSecurityFilter` initializes in strict mode by default (packaged runtime expects stdin
+   secret negotiation; local-dev permissive mode is explicit)
 10. `InProcessServerNameProvider` generates unique gRPC server names (e.g., `tm-service-a1b2c3d4`, `editor-service-a1b2c3d4`)
 11. TM + editor `InProcessGrpcServerRunner` components start authz gRPC servers with unique names
 12. gRPC clients create in-process channels to the TM/editor server names as needed
@@ -730,7 +731,7 @@ The `App.tsx` component includes an integration test UI.
 # Install wscat for CLI WebSocket testing
 npm install -g wscat
 
-# Connect to desktop bundle
+# Strict desktop lane: handshake requires the negotiated header
 wscat -c ws://localhost:8085/ws --headers="X-Catnib-Desktop-Auth: dev-mode"
 # Or SaaS via Traefik (Realtime Hub)
 wscat -c ws://localhost:8888/realtime/ws
@@ -738,6 +739,33 @@ wscat -c ws://localhost:8888/realtime/ws
 # Send CONNECT frame, then SUBSCRIBE frame
 # See realtime events when TranslationUnits are created
 ```
+
+**Desktop Secret Negotiation Runbook:**
+
+```bash
+cd proof-of-concept/backend
+./gradlew :desktop-bundle:bootJar
+JAR=$(find desktop-bundle/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1)
+printf 'SECRET:dev-mode\n' | java -jar "$JAR" --spring.profiles.active=desktop
+```
+
+Expected follow-up checks:
+
+```bash
+curl http://localhost:8085/actuator/health
+curl -i http://localhost:8085/api/projects
+curl -i -H 'X-Catnib-Desktop-Auth: dev-mode' http://localhost:8085/api/projects
+wscat -c ws://localhost:8085/ws --headers='X-Catnib-Desktop-Auth: dev-mode'
+```
+
+For browser/Vite iteration, use the explicit permissive workflow instead:
+
+- `npm --prefix proof-of-concept/frontend/desktop run backend`
+- `npm --prefix proof-of-concept/frontend/desktop run dev`
+- `PoC: Full Stack (Desktop, Permissive Dev)` in VS Code
+
+Those flows set `catnib.desktop.auth.mode=PERMISSIVE` and
+`catnib.desktop.secret-negotiation.enabled=false`. They do not validate stdin negotiation.
 
 ---
 
@@ -946,8 +974,12 @@ Check routing configuration:
 **Desktop mode:**
 - Ensure desktop bundle is running: `curl http://localhost:8085/actuator/health`
 - WebSocket endpoint: `ws://localhost:8085/ws`
-- Auth optional in dev mode (secret negotiation disabled by default)
-- When secret negotiation is enabled, readiness signaling is non-blocking and timeout warnings are asynchronous; fallback auth semantics remain unchanged in this slice
+- Runtime default is strict: protected REST and desktop WebSocket handshake requests require the
+  negotiated `X-Catnib-Desktop-Auth` header
+- Packaged Electron sends `SECRET:<hex>` over stdin and injects the negotiated header on localhost
+  HTTP/WebSocket requests
+- The VS Code desktop compound and `npm run dev` are explicit permissive local-dev flows, not
+  stdin-protocol end-to-end validation
 
 **SaaS mode:**
 - Ensure realtime-hub is running: `curl http://localhost:8082/actuator/health`

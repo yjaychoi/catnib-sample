@@ -652,6 +652,20 @@ write/admin), do **not** rely on the default shared test token path.
   non-owner/read-only, non-owner/write, non-owner/admin).
 - Keep `@BaseSpringBootTest`; override only decoder behavior for that test class.
 
+### Shared PostgreSQL Test Pool Sizing
+
+When integration tests use `SharedPostgresContainer`, keep the default Hikari pool small in test
+profile config.
+
+- Set `spring.datasource.hikari.maximum-pool-size` to a low value (current standard: `4`)
+- Set `spring.datasource.hikari.minimum-idle=0`
+- Set a short `spring.datasource.hikari.idle-timeout` (current standard: `10000`)
+- If a test needs a narrower pool (for example the connection-reuse tests), override it with
+  class-local `@TestPropertySource`
+
+This avoids exhausting PostgreSQL `max_connections` when many `@DirtiesContext` integration test
+classes keep distinct cached `ApplicationContext` instances alive during the same Gradle test task.
+
 ### Disabling Seeders in Lightweight Tests
 
 For tests that don't require DB seed data (e.g., OpenAPI-only contexts), disable seeders:
@@ -2117,9 +2131,13 @@ Traefik injects the JWT via the `inject-default-jwt` middleware.
 > Use a **JWT cookie** for the handshake (preferred) or send `Authorization` in the STOMP CONNECT
 > headers as a fallback.
 
-**Desktop Mode:** Uses `X-Catnib-Desktop-Auth` header with optional secret negotiation (same as REST
-endpoints). Browsers cannot set this header in the handshake; keep negotiation disabled for dev
-browser access or use the browser-safe SaaS mechanisms above.
+**Desktop Mode:** Uses `X-Catnib-Desktop-Auth` header with strict secret enforcement by default
+(same as REST endpoints). Local browser/Electron development must opt into
+`catnib.desktop.auth.mode=PERMISSIVE` and `catnib.desktop.secret-negotiation.enabled=false`
+explicitly when stdin negotiation is not part of the flow. Packaged Electron remains strict by
+default and injects the negotiated header at the session layer for localhost HTTP/WebSocket
+requests. Browsers cannot set this header in the handshake; do not treat the VS Code permissive
+desktop launch as stdin-protocol end-to-end validation.
 
 > [!IMPORTANT]
 > **No SaaS dev-mode fallback**: unauthenticated sessions cannot subscribe. If handshake is

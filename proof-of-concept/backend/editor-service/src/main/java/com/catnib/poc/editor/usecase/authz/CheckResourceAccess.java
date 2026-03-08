@@ -1,11 +1,14 @@
 package com.catnib.poc.editor.usecase.authz;
 
 import com.catnib.poc.common.authz.AccessDecision;
+import com.catnib.poc.common.authz.AuthorityBypassPolicy;
+import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.authz.ResourceAuthorizer;
 import com.catnib.poc.common.authz.ResourceRole;
 import com.catnib.poc.common.authz.RoleBinding;
 import com.catnib.poc.common.authz.RoleBindingQuery;
 import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.authz.ResourceAccessInfo;
@@ -14,6 +17,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -31,14 +35,17 @@ public class CheckResourceAccess {
   private final ProjectRepository projectRepository;
   private final EditorRoleBindingStore roleBindingStore;
   private final ResourceAuthorizer resourceAuthorizer;
+  private final PrincipalContext principalContext;
 
   public CheckResourceAccess(
       ProjectRepository projectRepository,
       EditorRoleBindingStore roleBindingStore,
-      ResourceAuthorizer resourceAuthorizer) {
+      ResourceAuthorizer resourceAuthorizer,
+      PrincipalContext principalContext) {
     this.projectRepository = projectRepository;
     this.roleBindingStore = roleBindingStore;
     this.resourceAuthorizer = resourceAuthorizer;
+    this.principalContext = principalContext;
   }
 
   public ResourceAccessInfo execute(ResourceAccessQuery query) {
@@ -52,6 +59,29 @@ public class CheckResourceAccess {
     return decision.allowed()
         ? ResourceAccessInfo.allowed()
         : ResourceAccessInfo.denied(decision.reason());
+  }
+
+  /** Enforces final read authorization for a project. */
+  public void requireProjectReadAccess(Project project) {
+    AccessDecision decision = decideProjectAccess(project, ResourceAction.READ);
+    if (!decision.allowed()) {
+      throw new AccessDeniedException(decision.reason());
+    }
+  }
+
+  /** Returns true when the current principal can bypass project-level resource filtering. */
+  public boolean currentPrincipalHasGlobalBypass() {
+    return AuthorityBypassPolicy.hasGlobalBypass(
+        SecurityContextHolder.getContext().getAuthentication());
+  }
+
+  /** Returns the current user for authorization-aware filtering, or throws when unauthenticated. */
+  public UUID currentUserIdOrThrow() {
+    @Nullable UUID userId = principalContext.userIdOrNullIfUnauthenticated();
+    if (userId == null) {
+      throw new AccessDeniedException("Unauthenticated");
+    }
+    return userId;
   }
 
   private AccessDecision checkProjectAccess(ResourceAccessQuery query) {
@@ -74,11 +104,23 @@ public class CheckResourceAccess {
       return AccessDecision.deny("Resource not found or access denied");
     }
 
+    return decideProjectAccess(project, userId, query.action());
+  }
+
+  private AccessDecision decideProjectAccess(Project project, ResourceAction action) {
+    @Nullable UUID userId = principalContext.userIdOrNullIfUnauthenticated();
+    if (userId == null) {
+      return AccessDecision.deny("Unauthenticated");
+    }
+    return decideProjectAccess(project, userId, action);
+  }
+
+  private AccessDecision decideProjectAccess(Project project, UUID userId, ResourceAction action) {
     @Nullable ResourceRole roleBinding = resolveRoleBinding(project, userId);
     @Nullable Authentication authentication =
         SecurityContextHolder.getContext().getAuthentication();
     return resourceAuthorizer.decide(
-        authentication, userId, query.action(), project.getCreatedByUserId(), roleBinding);
+        authentication, userId, action, project.getCreatedByUserId(), roleBinding);
   }
 
   private @Nullable ResourceRole resolveRoleBinding(Project project, UUID userId) {

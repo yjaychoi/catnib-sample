@@ -35,11 +35,8 @@ import org.springframework.stereotype.Component;
  *   <li>All HTTP requests must include X-Catnib-Desktop-Auth header with the secret
  * </ol>
  *
- * <p>Timeout: If no secret is received within the configured timeout, the JVM continues without
- * secret validation (development mode). This allows running the JVM without Electron for testing.
- *
- * <p>This component is disabled by default to avoid blocking stdin in tests/dev mode. Enable with:
- * {@code catnib.desktop.secret-negotiation.enabled=true}
+ * <p>Timeout warnings are non-blocking. Strict desktop auth still fails closed at REST/WebSocket
+ * boundaries until a secret is negotiated or tooling explicitly opts into permissive mode.
  */
 @Component
 @Conditional(DesktopCondition.class)
@@ -142,7 +139,7 @@ public class DesktopSecretNegotiator {
 
   void onSecretTimeout() {
     log.warn(
-        "No secret received within {}s - running in development mode (no auth required)",
+        "No secret received within {}s - desktop auth remains unavailable until a secret is negotiated or permissive mode is enabled explicitly",
         secretTimeoutSeconds);
   }
 

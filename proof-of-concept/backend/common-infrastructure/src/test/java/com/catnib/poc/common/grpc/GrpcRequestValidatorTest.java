@@ -1,5 +1,6 @@
 package com.catnib.poc.common.grpc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.grpc.Status;
@@ -22,7 +23,14 @@ class GrpcRequestValidatorTest {
                     UUID.randomUUID().toString(),
                     contextUser.toString()))
         .isInstanceOf(StatusRuntimeException.class)
-        .hasMessageContaining(Status.INVALID_ARGUMENT.getCode().name());
+        .satisfies(
+            ex -> {
+              StatusRuntimeException statusException = (StatusRuntimeException) ex;
+              assertThat(statusException.getStatus().getCode())
+                  .isEqualTo(Status.INVALID_ARGUMENT.getCode());
+              assertThat(statusException.getStatus().getDescription())
+                  .isEqualTo(GrpcAuthorizationStatusDescriptions.INVALID_REQUEST_CONTEXT_MISMATCH);
+            });
   }
 
   @Test
@@ -38,7 +46,14 @@ class GrpcRequestValidatorTest {
                     contextTenant.toString(),
                     UUID.randomUUID().toString()))
         .isInstanceOf(StatusRuntimeException.class)
-        .hasMessageContaining(Status.INVALID_ARGUMENT.getCode().name());
+        .satisfies(
+            ex -> {
+              StatusRuntimeException statusException = (StatusRuntimeException) ex;
+              assertThat(statusException.getStatus().getCode())
+                  .isEqualTo(Status.INVALID_ARGUMENT.getCode());
+              assertThat(statusException.getStatus().getDescription())
+                  .isEqualTo(GrpcAuthorizationStatusDescriptions.INVALID_REQUEST_CONTEXT_MISMATCH);
+            });
   }
 
   @Test
@@ -51,6 +66,14 @@ class GrpcRequestValidatorTest {
                 GrpcRequestValidator.validateContextMatchesRequest(
                     contextTenant, contextUser, "not-a-uuid", contextUser.toString()))
         .isInstanceOf(StatusRuntimeException.class)
-        .hasMessageContaining("Invalid UUID");
+        .satisfies(
+            ex -> {
+              StatusRuntimeException statusException = (StatusRuntimeException) ex;
+              assertThat(statusException.getStatus().getCode())
+                  .isEqualTo(Status.INVALID_ARGUMENT.getCode());
+              assertThat(statusException.getStatus().getDescription())
+                  .isEqualTo(GrpcAuthorizationStatusDescriptions.INVALID_REQUEST_IDENTIFIERS)
+                  .doesNotContain("not-a-uuid");
+            });
   }
 }

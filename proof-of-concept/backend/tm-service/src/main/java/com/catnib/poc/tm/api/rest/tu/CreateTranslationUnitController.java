@@ -50,6 +50,13 @@ public class CreateTranslationUnitController {
                 mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class))),
     @ApiResponse(
+        responseCode = "403",
+        description = "Caller is not authorized to modify this translation memory",
+        content =
+            @Content(
+                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
         responseCode = "404",
         description = "Translation memory not found",
         content =

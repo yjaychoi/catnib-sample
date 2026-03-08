@@ -1,0 +1,7 @@
+spring:
+  datasource:
+    hikari:
+      # TM integration tests share the same PostgreSQL container pattern as editor-service.
+      maximum-pool-size: 4
+      minimum-idle: 0
+      idle-timeout: 10000

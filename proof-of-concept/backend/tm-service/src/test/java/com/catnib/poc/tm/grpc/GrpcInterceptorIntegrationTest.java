@@ -3,6 +3,7 @@ package com.catnib.poc.tm.grpc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catnib.poc.common.grpc.GrpcAuthorizationStatusDescriptions;
 import com.catnib.poc.common.grpc.GrpcInterceptors;
 import com.catnib.poc.common.grpc.TenantContextServerInterceptor;
 import com.catnib.poc.common.grpc.TenantPropagatingClientInterceptor;
@@ -182,6 +183,10 @@ class GrpcInterceptorIntegrationTest {
         .matches(
             ex ->
                 ((StatusRuntimeException) ex).getStatus().getCode()
-                    == Status.INVALID_ARGUMENT.getCode());
+                    == Status.INVALID_ARGUMENT.getCode())
+        .matches(
+            ex ->
+                GrpcAuthorizationStatusDescriptions.INVALID_REQUEST_CONTEXT_MISMATCH.equals(
+                    ((StatusRuntimeException) ex).getStatus().getDescription()));
   }
 }

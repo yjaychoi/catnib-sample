@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.infrastructure.grpc;
 
+import com.catnib.poc.common.grpc.GrpcAuthorizationStatusDescriptions;
 import com.catnib.poc.common.grpc.GrpcMetadataKeys;
 import com.catnib.poc.common.grpc.GrpcRequestValidator;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
@@ -57,7 +58,7 @@ public final class AuthorizationRequestValidationInterceptor implements ServerIn
             if (req.getAction()
                 == com.catnib.poc.contracts.authz.ResourceAction.RESOURCE_ACTION_UNSPECIFIED) {
               throw Status.INVALID_ARGUMENT
-                  .withDescription("Resource action is required")
+                  .withDescription(GrpcAuthorizationStatusDescriptions.RESOURCE_ACTION_REQUIRED)
                   .asRuntimeException();
             }
           } catch (StatusRuntimeException e) {

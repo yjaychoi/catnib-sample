@@ -1,21 +1,27 @@
 # Implementation Plan: Authorization Enforcement and Desktop Secret Hardening
 
 **Date:** 2026-02-12
-**Type:** Implementation Plan
-**Status:** Ready for Approval
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Close the remaining P10 security gaps by enforcing final resource authorization on role-bound read/create paths, hardening desktop secret behavior to fail closed by default, sanitizing gRPC authz error surfaces, and publishing a deterministic local debug runbook.
 **Target Issues:** B10, B11, B12, B17
 
 ## Executive Summary
 
-This plan addresses four related hardening gaps in one cohesive slice:
+This plan/report addressed four related hardening gaps in one cohesive slice and was fully
+implemented and verified on 2026-03-08:
 
 1. B10: enforce final resource authorization (owner/role/bypass) on REST read and TU create paths.
 2. B11: move desktop secret behavior from implicit fail-open to strict fail-closed by default, with explicit local-dev opt-in permissive mode.
 3. B12: sanitize gRPC authorization error descriptions so internal exception detail is logged server-side only.
 4. B17: add an end-to-end deterministic desktop secret negotiation runbook and align VS Code/Electron dev topology documentation.
 
-The highest-risk parts are: (a) B10 list/read authorization filtering while preserving pagination totals and parity, and (b) B11 strict-default rollout without breaking packaged Electron secret negotiation or explicit local-dev flows. The implementation sequence below lands tests and wiring guards first, then enforcement, then docs and issue closure.
+The highest-risk parts were: (a) B10 list/read authorization filtering while preserving
+pagination totals and parity, and (b) B11 strict-default rollout without breaking packaged
+Electron secret negotiation or explicit local-dev flows. During execution, two additional details
+had to be made explicit: packaged Electron strict mode also needed session-level injection of the
+negotiated desktop secret on localhost HTTP/WS requests, and the shared Postgres integration suite
+needed capped Hikari test pools to avoid connection exhaustion during full-suite verification.
 
 ## Context and Problem Statement
 
@@ -126,7 +132,8 @@ Together, these create authorization inconsistency across REST/WebSocket/gRPC an
   - resource missing -> `404 NOT_FOUND`.
 - OpenAPI contracts for affected endpoints explicitly include `403` responses.
 - Desktop runtime defaults to strict fail-closed secret enforcement for non-health/info paths.
-- Packaged Electron flow remains operational under strict default by using stdin secret negotiation as the runtime default path.
+- Packaged Electron flow remains operational under strict default by using stdin secret
+  negotiation plus Electron-owned header propagation as the runtime default path.
 - Permissive desktop behavior is explicit and documented as local-dev opt-in.
 - gRPC authz endpoints/interceptors/validators return stable sanitized error descriptions; internal details and raw parser inputs appear only in logs.
 - A deterministic, command-level runbook exists for:
@@ -146,7 +153,8 @@ Together, these create authorization inconsistency across REST/WebSocket/gRPC an
 - Do not weaken existing A1 strict TM-scoped write semantics.
 - Do not reintroduce ad-hoc `@PreAuthorize("hasAuthority(...)")` strings for standard read/write/admin policy.
 - Keep desktop non-blocking readiness behavior from A42 (no startup latch blocking).
-- Keep packaged Electron startup semantics intact: backend receives stdin secret and renderer HTTP/WS traffic succeeds without manual header injection.
+- Keep packaged Electron startup semantics intact: backend receives stdin secret and renderer
+  HTTP/WS traffic succeeds without operator-side manual header injection.
 - Keep local browser/Electron dev usable via explicit permissive override (not implicit fallback).
 - In strict mode, only actuator health/info endpoints bypass desktop secret checks; all other REST/WS paths fail closed when secret is missing/invalid.
 
@@ -285,76 +293,88 @@ plans build on this slice:
 
 ### B10 Core Code
 
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/GetTranslationMemory.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/authz/CheckResourceAccess.java`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/GetProject.java`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/authz/CheckResourceAccess.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/project/GetProjectController.java` (add 403 OpenAPI contract)
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tm/GetTranslationMemoryController.java` (add 403 OpenAPI contract)
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/CreateTranslationUnitsController.java` (add 403 OpenAPI contract)
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/CreateTranslationUnitController.java` (add 403 OpenAPI contract)
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/ListTranslationUnitsController.java` (add 403 OpenAPI contract)
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/SearchMatchingTranslationUnitIndicesController.java` (add 403 OpenAPI contract)
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemoryRepository.java` (remove outdated authorization guidance)
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationMemoryRepository.java` (remove outdated authorization guidance)
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationMemoryRepository.java` (remove outdated authorization guidance)
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/GetTranslationMemory.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/authz/CheckResourceAccess.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/GetProject.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/authz/CheckResourceAccess.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RolePermissionMatrix.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/authz/ProjectRoleBindingId.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/authz/ProjectRoleBindingRecord.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/authz/TranslationMemoryRoleBindingId.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/authz/TranslationMemoryRoleBindingRecord.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/project/GetProjectController.java` (add 403 OpenAPI contract)
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tm/GetTranslationMemoryController.java` (add 403 OpenAPI contract)
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/CreateTranslationUnitsController.java` (add 403 OpenAPI contract)
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/CreateTranslationUnitController.java` (add 403 OpenAPI contract)
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/ListTranslationUnitsController.java` (add 403 OpenAPI contract)
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/SearchMatchingTranslationUnitIndicesController.java` (add 403 OpenAPI contract)
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemoryRepository.java` (remove outdated authorization guidance)
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationMemoryRepository.java` (remove outdated authorization guidance)
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationMemoryRepository.java` (remove outdated authorization guidance)
 
 ### B10 Authorization Predicate Guardrail
 
-- [ ] Keep list authorization filtering database-side (owner/role-binding predicate composition) and avoid introducing unbounded resource-ID materialization helper paths.
+- [x] Keep list authorization filtering database-side (owner/role-binding predicate composition) and avoid introducing unbounded resource-ID materialization helper paths.
 
 ### B11 Desktop Secret Enforcement
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java`
-- [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java` (explicit test-mode override if needed)
-- [ ] `proof-of-concept/frontend/desktop/package.json` (explicit local-dev permissive backend args)
-- [ ] `.vscode/launch.json` (explicit local-dev permissive desktop backend launch)
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopAuthMode.java`
+- [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java` (explicit test-mode override if needed)
+- [x] `proof-of-concept/frontend/desktop/package.json` (explicit local-dev permissive backend args)
+- [x] `.vscode/launch.json` (explicit local-dev permissive desktop backend launch)
+- [x] `proof-of-concept/frontend/desktop/electron/main.cjs` (session-level strict-mode desktop auth header propagation)
 
 ### B12 gRPC Sanitization
 
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcRequestValidator.java`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcRequestValidator.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcAuthorizationStatusDescriptions.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
 
 ### Tests
 
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectAuthorizationIntegrationTest.java` (new)
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/authz/CheckResourceAccessTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/usecase/authz/CheckResourceAccessTest.java` (new)
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/DesktopSecurityFilterTest.java` (new)
-- [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java`
-- [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketJwtAuthenticationTest.java`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopSecretNegotiatorTest.java`
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/TenantContextServerInterceptorTest.java`
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/GrpcRequestValidatorTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandlerTest.java` (new)
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandlerTest.java` (new)
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java`
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectAuthorizationIntegrationTest.java` (new)
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/authz/CheckResourceAccessTest.java`
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/usecase/authz/CheckResourceAccessTest.java` (new)
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/DesktopSecurityFilterTest.java` (new)
+- [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java`
+- [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketJwtAuthenticationTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopSecretNegotiatorTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/TenantContextServerInterceptorTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/GrpcRequestValidatorTest.java`
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandlerTest.java` (new)
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandlerTest.java` (new)
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/grpc/GrpcInterceptorIntegrationTest.java`
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndicesTest.java`
+- [x] `proof-of-concept/backend/editor-service/src/test/resources/application-test.yml`
+- [x] `proof-of-concept/backend/tm-service/src/test/resources/application-test.yml`
 
 ### Documentation and Tracking
 
-- [ ] `AGENTS.md`
-- [ ] `proof-of-concept/README.md`
-- [ ] `proof-of-concept/BUILD_STEPS.md`
-- [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
-- [ ] `.vscode/launch.json`
-- [ ] `proof-of-concept/frontend/desktop/package.json`
-- [ ] `proof-of-concept/ISSUES.md`
+- [x] `AGENTS.md`
+- [x] `proof-of-concept/README.md`
+- [x] `proof-of-concept/BUILD_STEPS.md`
+- [x] `proof-of-concept/VSCODE_DEBUGGING.md`
+- [x] `.vscode/launch.json`
+- [x] `proof-of-concept/frontend/desktop/package.json`
+- [x] `proof-of-concept/ISSUES.md`
 
 ## Testing and Verification Plan
 
@@ -530,23 +550,130 @@ Residual risks:
 5. Desktop strict-default rollout is paired with negotiation-enabled runtime defaults for packaged Electron and explicit permissive local-dev overrides.
 6. gRPC sanitization retains detailed server logs while returning stable client-safe status descriptions.
 
-## Documentation Updates
+## Documentation Impacts
 
 - `AGENTS.md`
-  - update desktop secret guidance to strict-default + explicit local-dev permissive override.
-  - update WebSocket desktop notes to align with strict-mode handshake behavior.
+  - updated desktop secret guidance to strict-default + explicit local-dev permissive override.
+  - updated WebSocket desktop notes to align with strict-mode handshake behavior.
+  - added shared Postgres integration-test pool sizing guidance.
 - `proof-of-concept/README.md`
-  - add deterministic "Desktop Secret Negotiation End-to-End Runbook" section.
+  - added deterministic "Desktop Secret Negotiation End-to-End Runbook" guidance.
 - `proof-of-concept/BUILD_STEPS.md`
-  - add command-level strict-mode validation flow and expected results.
+  - added command-level strict-mode validation flow and expected results.
 - `proof-of-concept/VSCODE_DEBUGGING.md`
-  - clarify desktop compound topology limitations and reference runbook.
+  - clarified desktop compound topology limitations and linked the strict vs permissive runbook split.
 - `.vscode/launch.json`
-  - make permissive local desktop debug explicit; add/rename config to avoid stdin E2E ambiguity.
+  - renamed desktop launch/compound entries to make permissive local desktop debug explicit.
 - `proof-of-concept/frontend/desktop/package.json`
-  - keep local desktop npm dev workflow explicit about permissive mode vs strict stdin-protocol validation.
+  - made local desktop npm dev workflow explicitly permissive.
 - `proof-of-concept/ISSUES.md`
-  - move B10/B11/B12/B17 to resolved and recalculate summary table and bucket statuses.
+  - moved B10/B11/B12/B17 to resolved and recalculated summary table and bucket statuses.
+
+## What Was Implemented
+
+1. B10 final authorization is now enforced on project reads/lists, TM reads/lists, and TM-scoped
+   TU create/list/search paths. Database-side authorization predicates filter list results while
+   preserving pagination totals, and read predicates derive readable roles from shared
+   `RolePermissionMatrix`.
+2. B11 desktop auth now defaults to strict fail-closed behavior for non-health/info endpoints, with
+   a single `DesktopAuthMode` consumed by REST and WebSocket checks. Packaged desktop runtime keeps
+   secret negotiation enabled by default, while local dev remains available only via explicit
+   permissive overrides in VS Code and desktop npm scripts.
+3. B12 gRPC authz status descriptions are now sanitized across handlers, interceptors, and request
+   validators. Full exception detail stays in server logs; client-visible descriptions are stable
+   and do not echo parser values or internal messages.
+4. B17 documentation and local tooling now publish a two-lane runbook: strict packaged/stdin
+   verification and permissive local-dev workflow. The issue tracker and agent guidance were
+   updated to the implemented state.
+
+## File Change Summary
+
+- Authorization enforcement and filtering:
+  - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/GetProject.java`
+  - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`
+  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/GetTranslationMemory.java`
+  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
+  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
+  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`
+  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
+  - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java`
+  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`
+- Desktop strict-mode hardening:
+  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopAuthMode.java`
+  - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
+  - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
+  - `proof-of-concept/frontend/desktop/electron/main.cjs`
+- gRPC sanitization:
+  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcAuthorizationStatusDescriptions.java`
+  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcRequestValidator.java`
+  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+  - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`
+  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
+- Verification support and docs:
+  - `proof-of-concept/backend/editor-service/src/test/resources/application-test.yml`
+  - `proof-of-concept/backend/tm-service/src/test/resources/application-test.yml`
+  - `AGENTS.md`
+  - `proof-of-concept/README.md`
+  - `proof-of-concept/BUILD_STEPS.md`
+  - `proof-of-concept/VSCODE_DEBUGGING.md`
+  - `proof-of-concept/ISSUES.md`
+
+## Implementation Deviations from Plan
+
+1. Database-side authorization filtering needed service-local JPA role-binding records and id
+   classes in editor-service and tm-service. The original plan assumed spec composition only; in
+   practice, JPA-visible binding records were required to express portable existence predicates.
+2. Packaged Electron strict-mode compatibility required more than backend stdin negotiation and
+   strict defaults. Electron now injects the negotiated secret into localhost HTTP and WebSocket
+   requests at the session layer so renderer traffic satisfies the strict backend checks without
+   operator-side header work.
+3. Full-suite verification exposed shared Postgres connection exhaustion in `editor-service`
+   integration tests. To keep the suite within PostgreSQL `max_connections`, editor-service and
+   tm-service test profiles now cap Hikari pools (`maximum-pool-size=4`, `minimum-idle=0`,
+   `idle-timeout=10000`).
+
+## Verification Snapshot
+
+Verified on 2026-03-08 with these commands:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.grpc.GrpcRequestValidatorTest" --tests "com.catnib.poc.common.grpc.TenantContextServerInterceptorTest" --tests "com.catnib.poc.common.security.DesktopSecurityFilterTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.authz.CheckResourceAccessTest" --tests "com.catnib.poc.tm.usecase.tu.SearchMatchingTranslationUnitIndicesTest" --tests "com.catnib.poc.tm.api.grpc.authz.AuthorizationGrpcHandlerTest" --tests "com.catnib.poc.tm.grpc.GrpcInterceptorIntegrationTest"
+./gradlew :editor-service:test --tests "com.catnib.poc.editor.usecase.authz.CheckResourceAccessTest" --tests "com.catnib.poc.editor.api.grpc.authz.AuthorizationGrpcHandlerTest"
+./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest" --tests "com.catnib.poc.realtime.security.WebSocketJwtAuthenticationTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest"
+./gradlew :editor-service:test --tests "com.catnib.poc.editor.ProjectAuthorizationIntegrationTest"
+./gradlew :editor-service:test --tests "com.catnib.poc.editor.ProjectDataInitializerIdempotencyTest" --tests "com.catnib.poc.editor.SeedersSystemUserTest"
+./gradlew :editor-service:test
+./gradlew test
+cd ..
+npm --prefix proof-of-concept/frontend/desktop run test:electron-main
+```
+
+Outcomes:
+
+- All targeted B10/B11/B12 regression tests passed.
+- `./gradlew :editor-service:test` passed after the test-pool cap fix.
+- `./gradlew test` passed for the full backend Gradle suite.
+- `npm --prefix proof-of-concept/frontend/desktop run test:electron-main` passed (`6/6` tests).
+
+## Known Gaps / Remaining Work
+
+- None remaining for this slice.
+
+## Operational Readiness Notes
+
+- Packaged desktop runtime now defaults to `catnib.desktop.auth.mode=STRICT` with secret
+  negotiation enabled, so fail-closed behavior is the production-like baseline.
+- Local desktop development remains intentionally available only through explicit permissive
+  overrides in `.vscode/launch.json` and `proof-of-concept/frontend/desktop/package.json`.
+- Strict desktop WebSocket verification still requires a header-capable client (for example
+  `wscat`) or packaged Electron; browser-only tooling remains unsuitable by design and is now
+  documented as such.
+- gRPC client-visible status descriptions are stable and sanitized; server logs remain the source of
+  truth for parser/exception detail during incident triage.
 
 ## References
 

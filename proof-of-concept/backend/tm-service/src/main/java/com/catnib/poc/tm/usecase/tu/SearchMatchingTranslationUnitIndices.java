@@ -2,9 +2,11 @@ package com.catnib.poc.tm.usecase.tu;
 
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.common.pagination.MatchedIndices;
+import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
+import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -14,17 +16,23 @@ public class SearchMatchingTranslationUnitIndices {
 
   private final TranslationMemoryRepository tmRepository;
   private final TranslationUnitRepository repository;
+  private final CheckResourceAccess checkResourceAccess;
 
   public SearchMatchingTranslationUnitIndices(
-      TranslationMemoryRepository tmRepository, TranslationUnitRepository repository) {
+      TranslationMemoryRepository tmRepository,
+      TranslationUnitRepository repository,
+      CheckResourceAccess checkResourceAccess) {
     this.tmRepository = tmRepository;
     this.repository = repository;
+    this.checkResourceAccess = checkResourceAccess;
   }
 
   public MatchedIndices execute(UUID tmId, SearchMatchIndicesQuery query) {
-    if (!tmRepository.existsById(tmId)) {
-      throw new ResourceNotFoundException("TranslationMemory", tmId);
-    }
+    TranslationMemory tm =
+        tmRepository
+            .findById(tmId)
+            .orElseThrow(() -> new ResourceNotFoundException("TranslationMemory", tmId));
+    checkResourceAccess.requireTranslationMemoryReadAccess(tm);
     return repository.matchIndicesByTm(tmId, query);
   }
 }

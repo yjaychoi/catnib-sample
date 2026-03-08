@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.usecase.authz;
 
 import com.catnib.poc.common.authz.AccessDecision;
+import com.catnib.poc.common.authz.AuthorityBypassPolicy;
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.authz.ResourceAuthorizer;
 import com.catnib.poc.common.authz.ResourceRole;
@@ -72,6 +73,38 @@ public class CheckResourceAccess {
     return decision.allowed()
         ? ResourceAccessInfo.allowed()
         : ResourceAccessInfo.denied(decision.reason());
+  }
+
+  /** Enforces final read authorization for a translation memory. */
+  public void requireTranslationMemoryReadAccess(TranslationMemory tm) {
+    AccessDecision decision = decideTranslationMemoryReadAccess(tm);
+    if (!decision.allowed()) {
+      throw new AccessDeniedException(decision.reason());
+    }
+  }
+
+  /** Computes final read authorization for a translation memory. */
+  public AccessDecision decideTranslationMemoryReadAccess(TranslationMemory tm) {
+    @Nullable UUID currentUserId = principalContext.userIdOrNullIfUnauthenticated();
+    if (currentUserId == null) {
+      return AccessDecision.deny("Unauthenticated");
+    }
+    return decideTranslationMemoryAccess(tm, currentUserId, ResourceAction.READ);
+  }
+
+  /** Returns true when the current principal can bypass TM-level resource filtering. */
+  public boolean currentPrincipalHasGlobalBypass() {
+    return AuthorityBypassPolicy.hasGlobalBypass(
+        SecurityContextHolder.getContext().getAuthentication());
+  }
+
+  /** Returns the current user for authorization-aware filtering, or throws when unauthenticated. */
+  public UUID currentUserIdOrThrow() {
+    @Nullable UUID userId = principalContext.userIdOrNullIfUnauthenticated();
+    if (userId == null) {
+      throw new AccessDeniedException("Unauthenticated");
+    }
+    return userId;
   }
 
   /**

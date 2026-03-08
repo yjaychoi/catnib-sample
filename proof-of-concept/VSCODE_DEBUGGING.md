@@ -42,7 +42,7 @@ All launch configurations are in `.vscode/launch.json`.
 | `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (HTTP 8083, gRPC server 50054) |
 | `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (HTTP 8081, gRPC server 50051) |
 | `PoC: Realtime Hub (SaaS)` | Java | Debug realtime-hub with `saas` profile (HTTP 8082, WebSocket /ws, gRPC clients via Traefik 50052/50053) |
-| `PoC: Backend Desktop Bundle` | Java | Debug desktop-bundle with `desktop` profile (port 8085, includes all services) |
+| `PoC: Backend Desktop Bundle (Permissive Dev)` | Java | Debug desktop-bundle with `desktop` profile plus explicit permissive local-dev overrides (port 8085, includes all services) |
 | `PoC: Web Client (Vite)` | Chrome | Debug React app via Chrome DevTools |
 | `PoC: Electron Main` | Node | Debug Electron main process |
 
@@ -68,7 +68,7 @@ Local SaaS debug intentionally uses `transport-mode=PLAINTEXT` for Traefik h2c i
 
 | Configuration | Components | Use Case |
 |---------------|------------|----------|
-| `PoC: Full Stack (Desktop)` | Desktop Bundle + Electron | Full desktop app debugging (includes realtime hub) |
+| `PoC: Full Stack (Desktop, Permissive Dev)` | Desktop Bundle + Electron | Full desktop app debugging with explicit permissive local-dev overrides (includes realtime hub) |
 | `PoC: Full Stack (SaaS)` | TM Service + Realtime Hub + Editor Service + Web Client | Full SaaS stack debugging |
 
 ---
@@ -139,7 +139,7 @@ The simplest setup for local development with a single JVM.
 #### Option A: Single Backend + Vite (Recommended)
 
 1. **Start the desktop bundle:**
-   - Press `F5` → Select **`PoC: Backend Desktop Bundle`**
+   - Press `F5` → Select **`PoC: Backend Desktop Bundle (Permissive Dev)`**
    - Wait for "Started DesktopBundleApplication" in console
    - Look for both authz server logs:
      - `In-process gRPC server started with name: tm-service-<uuid>`
@@ -188,7 +188,7 @@ Set breakpoints at:
 
 #### Option B: Full Stack with Electron
 
-1. Press `F5` → Select **`PoC: Full Stack (Desktop)`**
+1. Press `F5` → Select **`PoC: Full Stack (Desktop, Permissive Dev)`**
 2. Wait for all processes to start (backend + Vite + Electron)
 3. Electron window opens automatically
 4. Set breakpoints in Java, React, or Electron main process
@@ -420,12 +420,16 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 4. Verify audit fields populated correctly
 
 **Desktop Secret Negotiation (when enabled):**
-1. Enable in `application.yml`: `catnib.desktop.secret-negotiation.enabled: true`
-2. Set breakpoints in `DesktopSecretNegotiator.readSecretFromStdin()`
-3. In packaged mode, Electron-owned backend startup sends `SECRET:<hex>` over stdin
-4. Observe secret storage and immediate `READY` signal emission (timeout warning is asynchronous and non-blocking)
-5. Set breakpoint in `DesktopSecurityFilter.doFilterInternal()` to verify header validation and fallback behavior
-6. VS Code desktop full-stack debug launches backend and Electron as separate processes, so that topology does not exercise stdin secret delivery end-to-end
+1. Use `PoC: Backend Desktop Bundle (Permissive Dev)` or `PoC: Full Stack (Desktop, Permissive Dev)` only for browser/Vite iteration
+2. Those launch configs force `catnib.desktop.auth.mode=PERMISSIVE` and `catnib.desktop.secret-negotiation.enabled=false`
+3. For real stdin-protocol validation, build the jar and run it directly:
+   `cd proof-of-concept/backend && ./gradlew :desktop-bundle:bootJar`
+4. Pipe a deterministic secret to the jar:
+   `JAR=$(find desktop-bundle/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1)`
+   `printf 'SECRET:dev-mode\n' | java -jar "$JAR" --spring.profiles.active=desktop`
+5. Set breakpoints in `DesktopSecretNegotiator.readSecretFromStdin()` and `DesktopSecurityFilter.doFilterInternal()`
+6. In packaged Electron mode, the main process sends `SECRET:<hex>` over stdin and injects `X-Catnib-Desktop-Auth` for localhost requests at the session layer
+7. The VS Code desktop compound does **not** exercise stdin secret delivery end-to-end
 
 **Traefik Gateway Routing (SaaS):**
 1. Start Traefik: `docker compose -f proof-of-concept/docker-compose.yml up -d traefik`
@@ -466,7 +470,7 @@ The `PoC: Vite (web-client)` task automatically:
 2. Runs `npm run generate:api` to regenerate Orval clients
 3. Starts the Vite dev server only if both readiness and generation succeed
 
-**Full Stack launches (`PoC: Full Stack (Desktop)`, `PoC: Full Stack (SaaS)`) handle generation automatically.**
+**Full Stack launches (`PoC: Full Stack (Desktop, Permissive Dev)`, `PoC: Full Stack (SaaS)`) handle generation automatically.**
 
 ### Manual Regeneration
 
@@ -798,7 +802,7 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
 
 ### Quick Local Development (Desktop)
 ```
-1. F5 → PoC: Backend Desktop Bundle
+1. F5 → PoC: Backend Desktop Bundle (Permissive Dev)
 2. Wait for both in-process authz server logs:
    - "In-process gRPC server started with name: tm-service-<uuid>"
    - "Editor in-process gRPC server started with name: editor-service-<uuid>"
@@ -808,7 +812,7 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
 
 ### Full Desktop Experience (Electron)
 ```
-1. F5 → PoC: Full Stack (Desktop)
+1. F5 → PoC: Full Stack (Desktop, Permissive Dev)
 2. Wait for Electron window to open
 ```
 

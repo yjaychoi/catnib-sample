@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -25,8 +26,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *   <li>All HTTP requests must include X-Catnib-Desktop-Auth header with the secret
  * </ol>
  *
- * <p>TODO(auth): The stdin negotiation is deferred until Electron integration. Currently this
- * filter accepts any request when no secret has been negotiated.
+ * <p>Strict mode is the runtime default. Local browser/Electron development can opt into {@link
+ * DesktopAuthMode#PERMISSIVE} explicitly when stdin negotiation is not part of the flow.
  */
 @Component
 @Conditional(DesktopCondition.class)
@@ -34,8 +35,13 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
 
   private static final String AUTH_HEADER = "X-Catnib-Desktop-Auth";
 
-  // TODO(auth): Enable stdin negotiation when Electron integration is ready
+  private final DesktopAuthMode authMode;
   private volatile @Nullable String expectedSecret;
+
+  public DesktopSecurityFilter(
+      @Value("${catnib.desktop.auth.mode:STRICT}") DesktopAuthMode authMode) {
+    this.authMode = authMode;
+  }
 
   /**
    * Set the expected secret for header validation. Called by Electron integration during startup
@@ -54,6 +60,11 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
     return this.expectedSecret;
   }
 
+  /** Returns true when desktop requests may proceed while no secret has been negotiated. */
+  public boolean isPermissiveMode() {
+    return authMode == DesktopAuthMode.PERMISSIVE;
+  }
+
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -65,10 +76,12 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
       return;
     }
 
-    // If no secret was negotiated, allow the request (development mode)
-    // TODO(auth): Remove this fallback once Electron integration is complete
     String configuredSecret = expectedSecret;
     if (configuredSecret == null) {
+      if (!isPermissiveMode()) {
+        response.sendError(401, "Unauthorized: Desktop secret not negotiated");
+        return;
+      }
       setDesktopAuthentication();
       try {
         chain.doFilter(request, response);

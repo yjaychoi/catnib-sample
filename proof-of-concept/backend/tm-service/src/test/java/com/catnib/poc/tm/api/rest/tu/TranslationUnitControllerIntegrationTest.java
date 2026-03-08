@@ -2,6 +2,9 @@ package com.catnib.poc.tm.api.rest.tu;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.RoleBindingMutation;
+import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -10,6 +13,7 @@ import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
+import com.catnib.poc.tm.usecase.authz.TmRoleBindingStore;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
@@ -85,6 +89,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
   @Autowired TestRestTemplate restTemplate;
   @Autowired TranslationUnitRepository tuRepository;
   @Autowired TranslationMemoryRepository tmRepository;
+  @Autowired TmRoleBindingStore roleBindingStore;
 
   private TranslationMemory testTm;
 
@@ -398,6 +403,61 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
   }
 
   @Test
+  @DisplayName("POST /translation-units should deny non-owner write scope without TM binding")
+  void shouldDenyCreateForNonOwnerWithoutBinding() {
+    String json =
+        """
+        {
+          "units": [
+            {
+              "sourceLang": "en-US",
+              "sourceSeg": "Denied create",
+              "variants": [{"targetLang": "ko-KR", "targetSeg": "거부"}]
+            }
+          ]
+        }
+        """;
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.postForEntity(
+            "/api/translation-memories/{tmId}/translation-units",
+            new HttpEntity<>(json, jsonHeaders(NON_OWNER_WRITE_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("AUTH_FORBIDDEN");
+  }
+
+  @Test
+  @DisplayName("POST /translation-units should allow non-owner editor binding")
+  void shouldAllowCreateForNonOwnerWithEditorBinding() {
+    grantTranslationMemoryRole(testTm.getId(), NON_OWNER_USER_ID, ResourceRole.EDITOR);
+    String json =
+        """
+        {
+          "units": [
+            {
+              "sourceLang": "en-US",
+              "sourceSeg": "Bound create",
+              "variants": [{"targetLang": "ko-KR", "targetSeg": "허용"}]
+            }
+          ]
+        }
+        """;
+
+    ResponseEntity<TranslationUnitSummary[]> response =
+        restTemplate.postForEntity(
+            "/api/translation-memories/{tmId}/translation-units",
+            new HttpEntity<>(json, jsonHeaders(NON_OWNER_WRITE_TOKEN)),
+            TranslationUnitSummary[].class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    assertThat(response.getBody()).hasSize(1);
+  }
+
+  @Test
   @DisplayName("DELETE /translation-units/{id} should allow non-owner with admin scope")
   void shouldAllowNonOwnerWithAdminScope() {
     TranslationUnit tu =
@@ -416,6 +476,85 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
     assertThat(tuRepository.findById(tu.getId())).isEmpty();
+  }
+
+  @Test
+  @DisplayName("GET /translation-units should return 403 for non-owner without binding")
+  void shouldReturn403ForListWithoutBinding() {
+    tuRepository.save(
+        new TranslationUnit(
+            testTm, "en-US", "Hidden", Set.of(new TranslationUnitVariant("ko-KR", "숨김"))));
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units?search=Hidden",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(NON_OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("AUTH_FORBIDDEN");
+  }
+
+  @Test
+  @DisplayName("GET /translation-units should allow non-owner viewer binding")
+  void shouldAllowListWithViewerBinding() {
+    grantTranslationMemoryRole(testTm.getId(), NON_OWNER_USER_ID, ResourceRole.VIEWER);
+    tuRepository.save(
+        new TranslationUnit(
+            testTm, "en-US", "Visible", Set.of(new TranslationUnitVariant("ko-KR", "보임"))));
+
+    ResponseEntity<String> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units?search=Visible",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(NON_OWNER_READ_TOKEN)),
+            String.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(Objects.requireNonNull(response.getBody())).contains("\"sourceSeg\":\"Visible\"");
+  }
+
+  @Test
+  @DisplayName(
+      "GET /translation-units/search-matches should return 403 for non-owner without binding")
+  void shouldReturn403ForSearchMatchesWithoutBinding() {
+    tuRepository.save(
+        new TranslationUnit(
+            testTm, "en-US", "Match hidden", Set.of(new TranslationUnitVariant("ko-KR", "검색숨김"))));
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/search-matches?search=hidden",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(NON_OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("AUTH_FORBIDDEN");
+  }
+
+  @Test
+  @DisplayName("GET /translation-units/search-matches should allow non-owner viewer binding")
+  void shouldAllowSearchMatchesWithViewerBinding() {
+    grantTranslationMemoryRole(testTm.getId(), NON_OWNER_USER_ID, ResourceRole.VIEWER);
+    tuRepository.save(
+        new TranslationUnit(
+            testTm, "en-US", "Match visible", Set.of(new TranslationUnitVariant("ko-KR", "검색보임"))));
+
+    ResponseEntity<String> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units/search-matches?search=visible",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(NON_OWNER_READ_TOKEN)),
+            String.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(Objects.requireNonNull(response.getBody())).contains("\"total\":1");
   }
 
   @Test
@@ -693,5 +832,15 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     HttpHeaders headers = new HttpHeaders();
     headers.setBearerAuth(token);
     return headers;
+  }
+
+  private void grantTranslationMemoryRole(UUID tmId, String userId, ResourceRole role) {
+    roleBindingStore.upsert(
+        new RoleBindingMutation(
+            UUID.fromString(TENANT_ID),
+            ResourceTypes.TRANSLATION_MEMORY,
+            tmId,
+            UUID.fromString(userId),
+            role));
   }
 }

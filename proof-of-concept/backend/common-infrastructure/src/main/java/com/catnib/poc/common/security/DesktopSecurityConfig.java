@@ -15,11 +15,11 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * Security configuration for desktop mode using permissive authentication.
+ * Security configuration for desktop mode.
  *
- * <p>In desktop mode, security is relaxed since the app runs locally. The Electron wrapper can
- * optionally negotiate a shared secret for additional security, but for local development all
- * requests are permitted.
+ * <p>Desktop request authentication is enforced by {@link DesktopSecurityFilter}. Runtime defaults
+ * are strict and fail closed unless tooling opts into {@link DesktopAuthMode#PERMISSIVE} explicitly
+ * for local development.
  *
  * <p>Injects {@link DesktopSecurityFilter} to populate the SecurityContext with a {@link
  * DesktopAuthentication} principal for each request.

@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "dev": "concurrently -k \"npm:backend\" \"npm:renderer\" \"npm:electron\"",
-    "backend": "cd ../../backend && ./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop'",
+    "backend": "cd ../../backend && ./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop --catnib.desktop.auth.mode=PERMISSIVE --catnib.desktop.secret-negotiation.enabled=false'",
     "renderer": "cd ../web-client && npm run dev",
     "electron": "wait-on http://localhost:8085 && cross-env NODE_ENV=development electron ./electron/main.cjs",
     "test:electron-main": "node --test ./electron/backend-lifecycle.test.cjs",

@@ -1,6 +1,13 @@
 package com.catnib.poc.tm.domain.tm;
 
+import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.RolePermissionMatrix;
+import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.tm.domain.authz.TranslationMemoryRoleBindingRecord;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -11,6 +18,9 @@ import org.springframework.data.jpa.domain.Specification;
  * work across both SQLite (desktop) and PostgreSQL (SaaS) databases.
  */
 public final class TranslationMemorySpecifications {
+
+  private static final Set<ResourceRole> READABLE_ROLES =
+      RolePermissionMatrix.rolesAllowing(ResourceAction.READ);
 
   private TranslationMemorySpecifications() {}
 
@@ -26,5 +36,22 @@ public final class TranslationMemorySpecifications {
     }
     String pattern = "%" + search.toLowerCase(Locale.ROOT) + "%";
     return (root, query, cb) -> cb.like(cb.lower(root.get("name")), pattern);
+  }
+
+  /** Returns translation memories readable by the given user via ownership or role binding. */
+  public static Specification<TranslationMemory> readableBy(UUID userId) {
+    return (root, query, cb) -> {
+      var ownerPredicate = cb.equal(root.get("createdByUserId"), userId);
+      var bindingSubquery = query.subquery(UUID.class);
+      var bindingRoot = bindingSubquery.from(TranslationMemoryRoleBindingRecord.class);
+      bindingSubquery.select(bindingRoot.get("resourceId"));
+      bindingSubquery.where(
+          cb.equal(bindingRoot.get("tenantId"), root.get("tenantId")),
+          cb.equal(bindingRoot.get("resourceType"), ResourceTypes.TRANSLATION_MEMORY),
+          cb.equal(bindingRoot.get("resourceId"), root.get("id")),
+          cb.equal(bindingRoot.get("userId"), userId),
+          bindingRoot.get("role").in(READABLE_ROLES));
+      return cb.or(ownerPredicate, cb.exists(bindingSubquery));
+    };
   }
 }

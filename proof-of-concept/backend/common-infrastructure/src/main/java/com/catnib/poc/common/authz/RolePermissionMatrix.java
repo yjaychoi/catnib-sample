@@ -3,6 +3,7 @@ package com.catnib.poc.common.authz;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Canonical role-to-action mapping for resource authorization decisions. */
 public final class RolePermissionMatrix {
@@ -24,5 +25,13 @@ public final class RolePermissionMatrix {
   public static boolean allows(ResourceRole role, ResourceAction action) {
     Set<ResourceAction> actions = PERMISSIONS.get(role);
     return actions != null && actions.contains(action);
+  }
+
+  /** Returns the roles that allow the requested action. */
+  public static Set<ResourceRole> rolesAllowing(ResourceAction action) {
+    return PERMISSIONS.entrySet().stream()
+        .filter(entry -> entry.getValue().contains(action))
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toUnmodifiableSet());
   }
 }

@@ -31,6 +31,13 @@ public class GetProjectController {
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Successfully retrieved project"),
     @ApiResponse(
+        responseCode = "403",
+        description = "Caller is not authorized to read this project",
+        content =
+            @Content(
+                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
         responseCode = "404",
         description = "Project not found",
         content =
