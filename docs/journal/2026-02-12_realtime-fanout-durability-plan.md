@@ -74,6 +74,8 @@ Impact:
 3. Subscriber no longer loses fan-out events silently on transient failures.
 4. Operational visibility is explicit via dedicated metrics and structured logs.
 5. Behavior is controllable by runtime properties (`enabled`, retry limits, dlq enable/disable, inflight cap) for staged rollout.
+6. Delivery semantics remain bounded at-least-once; ambiguous failures may still produce duplicate
+   client-visible fan-out after retry.
 
 ## Constraints and Invariants
 
@@ -93,6 +95,18 @@ Impact:
 
 - This plan executes after P10/P11/P12. When editing shared files (`desktop-bundle` `application.yml`, docs, `ISSUES.md`), changes must be additive and must not revert earlier hardening or blob-parity documentation.
 - Issue/bucket counts in `ISSUES.md` must be recomputed from latest HEAD (post-P10/P11/P12 closures), not from static pre-sequence totals.
+- Desktop manual verification/docs in this plan must respect P10 strict desktop secret defaults.
+  Any desktop HTTP/WebSocket fan-out validation must use either:
+  - the negotiated `X-Catnib-Desktop-Auth` header path, or
+  - the explicit local-dev permissive override path.
+
+## Addendum (2026-03-08): Sequential Compatibility Adjustments
+
+Sequential review tightened two points so this plan composes cleanly with earlier slices:
+
+1. desktop fan-out runbooks must be secret-aware after P10 strict desktop auth,
+2. retry/dlq wording must stay explicit that the result is bounded at-least-once delivery, not
+   exactly-once fan-out.
 
 ## Alternatives Considered and Decision Rationale
 
@@ -140,7 +154,8 @@ Impact:
    - `multiplier`,
    - `dlq-enabled`,
    - `max-inflight-retries`,
-   - desktop dead-letter file path/size cap properties.
+   - desktop dead-letter file path/size cap properties, with default path rooted under the desktop
+     data directory (not cwd-relative).
 5. Add sink abstraction and profile-specific implementations:
    - `FanoutDeadLetterSink` interface (realtime-hub),
    - SaaS sink implementation that publishes dead-letter protobuf event via `EventBus.publish(...)`,
@@ -291,7 +306,8 @@ Impact:
    - force fan-out failure (temporary destination send failure),
    - verify retries in logs and dead-letter topic record after exhaustion.
 2. Desktop:
-   - force fan-out failure with local test seam,
+   - force fan-out failure with local test seam while using either negotiated
+     `X-Catnib-Desktop-Auth` or the explicit permissive local-dev override,
    - verify retry logs/metrics and no process crash.
 
 ### Command-Level Verification (planned)
@@ -309,7 +325,7 @@ Optional dead-letter topic verification in local SaaS:
 
 ```bash
 docker compose -f proof-of-concept/docker-compose.yml up -d
-docker exec -it catnib-kafka \
+docker exec catnib-kafka \
   kafka-console-consumer \
   --bootstrap-server localhost:9092 \
   --topic catnib.events.translation-unit-fanout-dead-letter \
@@ -385,7 +401,9 @@ Residual risk:
 4. Dedicated fan-out durability metrics are emitted and test-verified.
 5. Existing realtime happy-path integration tests remain green.
 6. Documentation explicitly reflects retry/dead-letter semantics and operational checks.
-7. `B14` is marked resolved in `ISSUES.md` with updated summary and bucket counts.
+7. Documentation explicitly states bounded at-least-once semantics (duplicates remain possible after
+   ambiguous failures).
+8. `B14` is marked resolved in `ISSUES.md` with updated summary and bucket counts.
 
 ## Open Questions and Decisions
 
@@ -406,11 +424,14 @@ Residual risk:
 - `AGENTS.md`
   - Update Protobuf Event Architecture / realtime fan-out semantics with retry + dead-letter + metrics guidance.
 - `proof-of-concept/README.md`
-  - Replace best-effort-only wording in realtime/event sections; document dead-letter topic (SaaS), desktop dead-letter file sink, and troubleshooting steps.
+  - Replace best-effort-only wording in realtime/event sections; document dead-letter topic (SaaS),
+    desktop dead-letter file sink, bounded at-least-once semantics, and troubleshooting steps.
 - `proof-of-concept/BUILD_STEPS.md`
-  - Add verification commands and expected fan-out retry/dead-letter behavior.
+  - Add verification commands and expected fan-out retry/dead-letter behavior, including desktop
+    secret-aware validation paths after P10.
 - `proof-of-concept/VSCODE_DEBUGGING.md`
-  - Add debug runbook for forcing fan-out failure and validating retry/dead-letter flow.
+  - Add debug runbook for forcing fan-out failure and validating retry/dead-letter flow, including
+    desktop strict-auth caveats after P10.
 - `proof-of-concept/ISSUES.md`
   - Move B14 to resolved and recompute counts.
 

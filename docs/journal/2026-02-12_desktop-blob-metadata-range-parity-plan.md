@@ -81,6 +81,8 @@ Target behavior after completion:
   - `Content-Range`
   - `Accept-Ranges: bytes`
   - correct `Content-Length`
+- Successful desktop full-body GET/HEAD responses advertise `Accept-Ranges: bytes` so clients can
+  discover range support before issuing a byte-range request.
 - Unsatisfiable ranges return `416 Range Not Satisfiable` with standards-compliant headers.
 - Cross-backend parity tests assert metadata and range semantics consistently.
 
@@ -98,6 +100,17 @@ Target behavior after completion:
 - This plan executes after P10/P11 and touches shared desktop/runtime docs and issue tracking.
 - While editing `desktop-bundle/src/main/resources/application.yml`, preserve previously hardened settings from earlier plans (desktop strict-secret defaults, `allow-bean-definition-overriding: false`, `spring.jpa.open-in-view: false`) unless an explicit superseding decision is approved.
 - Update `ISSUES.md` counts from latest HEAD (post-P10/P11 closures), not from static pre-sequence totals.
+- Desktop HTTP verification/docs in this plan must account for P10 strict desktop secret
+  enforcement. Any manual blob endpoint validation must use either negotiated
+  `X-Catnib-Desktop-Auth` headers or the explicit local-dev permissive override path.
+
+## Addendum (2026-03-08): Sequential Compatibility Adjustments
+
+Sequential review found two plan fixes were needed before execution:
+
+1. desktop blob smoke tests/docs must be secret-aware after P10 strict desktop auth,
+2. the plan must not simultaneously claim "no lazy sidecar backfill" and suggest optional
+   sidecar rewrite-on-read behavior.
 
 ## Alternatives Considered and Decision Rationale
 
@@ -175,6 +188,7 @@ Decision:
 4. For malformed range headers:
 - return deterministic client error response (`400`) rather than silently falling back to full-body responses.
 5. Keep full-response behavior when `Range` absent.
+  - advertise `Accept-Ranges: bytes` on successful GET/HEAD responses.
 6. Keep conditional GET semantics (`If-None-Match`) unchanged and explicitly ordered.
 
 ### Phase 3: Test Expansion and Parity Validation
@@ -268,11 +282,14 @@ cd proof-of-concept/backend
 
 Manual verification:
 
-1. Upload blob with extensionless key and explicit `Content-Type`.
-2. `HEAD /blobs/...` returns persisted content type.
-3. `GET /blobs/...` with `Range: bytes=0-9` returns `206` and correct headers/body.
-4. `GET /blobs/...` with malformed range syntax returns `400`.
-5. `GET /blobs/...` with unsatisfiable range returns `416`.
+1. Start desktop verification in one of two supported modes:
+   - strict mode with negotiated `X-Catnib-Desktop-Auth` header per the P10 runbook, or
+   - explicit local-dev permissive override.
+2. Upload blob with extensionless key and explicit `Content-Type`.
+3. `HEAD /blobs/...` returns persisted content type and advertises `Accept-Ranges: bytes`.
+4. `GET /blobs/...` with `Range: bytes=0-9` returns `206` and correct headers/body.
+5. `GET /blobs/...` with malformed range syntax returns `400`.
+6. `GET /blobs/...` with unsatisfiable range returns `416`.
 
 ## Rollout Plan
 
@@ -317,7 +334,7 @@ Data implications:
 ## Risks and Mitigations
 
 Risk 1: Blob and sidecar can become temporarily inconsistent on partial failures.
-- Mitigation: deterministic fallback read path; atomic temp+move per file; compensating blob delete on sidecar-write failure; optional sidecar rewrite on successful fallback reads.
+- Mitigation: deterministic fallback read path; atomic temp+move per file; compensating blob delete on sidecar-write failure.
 - Residual risk: brief mismatch windows after process crash between writes.
 
 Risk 2: Sidecar artifacts leak into blob listings.
@@ -333,11 +350,12 @@ Risk 4: Behavior drift between S3 and desktop persists due incomplete contract a
 
 1. Desktop `put`/`putIfAbsent`/`putIfMatch` persist metadata used by subsequent reads.
 2. `head`, `get`, and `getRange` return sidecar-backed metadata when present and deterministic fallback metadata for legacy blobs.
-3. Desktop HTTP GET supports `Range` with correct `206`/`416` semantics and deterministic `400` for malformed syntax.
+3. Desktop HTTP GET supports `Range` with correct `206`/`416` semantics, advertises
+   `Accept-Ranges: bytes`, and returns deterministic `400` for malformed syntax.
 4. Shared blob contract tests cover metadata parity and pass for both desktop and S3 implementations.
 5. Desktop unit/integration blob tests pass with new coverage.
 6. `README`, `BUILD_STEPS`, `VSCODE_DEBUGGING`, `AGENTS.md`, and `ISSUES` are updated to reflect final behavior.
-7. Sidecar write failure path is deterministic and tested (compensation attempted, failure surfaced with explicit logs/metrics).
+7. Sidecar write failure path is deterministic and tested (compensation attempted, failure surfaced with explicit logs).
 
 ## Open Questions and Decisions
 
@@ -362,9 +380,11 @@ Planned updates:
 - `proof-of-concept/README.md`
   - Update desktop blob feature matrix for metadata persistence and HTTP range support.
 - `proof-of-concept/BUILD_STEPS.md`
-  - Add blob range and metadata verification commands to smoke test section.
+  - Add blob range and metadata verification commands to smoke test section, including the required
+    strict-desktop-auth or permissive-local-dev validation path after P10.
 - `proof-of-concept/VSCODE_DEBUGGING.md`
-  - Add range-debugging path and expected responses for local verification.
+  - Add range-debugging path and expected responses for local verification, including strict
+    desktop auth caveats after P10.
 - `AGENTS.md`
   - Update Blob Storage Development Guidelines matrix and related notes so standards remain current.
 - `proof-of-concept/ISSUES.md`

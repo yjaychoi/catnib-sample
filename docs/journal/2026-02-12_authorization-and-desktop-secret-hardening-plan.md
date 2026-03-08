@@ -158,6 +158,15 @@ Together, these create authorization inconsistency across REST/WebSocket/gRPC an
   - explicit permissive local-dev overrides in `.vscode/launch.json` and desktop npm dev scripts.
 - When later plans edit shared files (`desktop-bundle` `application.yml`, README/BUILD/VSCODE docs, `ISSUES.md`), they must rebase on this plan's merged state and update issue counts incrementally from latest HEAD, not from static pre-P10 counts.
 
+## Addendum (2026-03-08): Sequential Compatibility Adjustments
+
+Sequential review found one additional B10 guardrail that needs to be explicit before downstream
+plans build on this slice:
+
+- authorization-aware list predicates must not hard-code readable role sets independently in editor
+  and TM specs; they need to derive readable roles from shared authz policy so query-time filtering
+  cannot drift from `RolePermissionMatrix`.
+
 ## Alternatives Considered and Decision Rationale
 
 ### B10 list/read enforcement
@@ -194,6 +203,9 @@ Together, these create authorization inconsistency across REST/WebSocket/gRPC an
   - Do not use unscoped bulk operations that bypass parent-resource authorization.
   - Do not break pagination totals while adding authorization filtering.
   - Do not materialize large resource-ID sets in memory for list authorization; keep predicates database-side.
+  - Do not hard-code `VIEWER`/`EDITOR`/`OWNER` readable-role lists in multiple query specs; derive
+    query-time readable roles from shared authz policy so list filtering stays aligned with
+    `RolePermissionMatrix`.
   - Do not ship read/create authorization changes without updating affected OpenAPI `403` contracts.
 - B11:
   - Do not preserve silent fallback when secret is missing in strict mode.
@@ -221,7 +233,9 @@ Together, these create authorization inconsistency across REST/WebSocket/gRPC an
 5. Add authorization-aware list filtering for:
    - projects list (`ListProjects`)
    - translation memories list (`ListTranslationMemories`)
-   using database-side authorization predicates (owner OR role-binding EXISTS) composed with existing search predicates.
+   using database-side authorization predicates composed with existing search predicates, while
+   deriving readable-role membership from shared authz policy instead of duplicating
+   role/action semantics in service-local query code.
 6. Keep admin/system global bypass fast-paths unchanged (no list filtering when bypass applies).
 7. Preserve non-aligned offset pagination semantics and `total` correctness for authorized subsets.
 8. Update OpenAPI responses for affected create/read endpoints to include `403` and align TM repository Javadocs with final authorization semantics.

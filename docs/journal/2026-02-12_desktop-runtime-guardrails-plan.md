@@ -105,6 +105,16 @@ Observed validation point:
 
 - This plan executes after P10. Any edits to `desktop-bundle/src/main/resources/application.yml` must be additive to P10 security hardening and must not revert secret-related defaults.
 - Shared docs (`README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, `ISSUES.md`) were also updated in P10; update sections incrementally from latest HEAD and avoid overwriting prior issue closures or count changes.
+- Desktop manual verification after P10 must no longer assume anonymous HTTP access. Any
+  web-facing desktop smoke check in this plan must use either:
+  - the negotiated `X-Catnib-Desktop-Auth` header path from the P10 runbook, or
+  - the explicit local-dev permissive override path.
+
+## Addendum (2026-03-08): Sequential Compatibility Adjustments
+
+Sequential review found that P11 verification needs to cover the editor read/list authorization
+suite introduced by P10 and that manual desktop smoke checks must respect P10 strict desktop auth
+defaults.
 
 ## Alternatives Considered and Decision Rationale
 
@@ -192,6 +202,7 @@ Observed validation point:
 - Tests:
   - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopBeanOverrideGuardTest.java` (new)
   - [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresFlywayIntegrationTest.java` (extend)
+  - [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectAuthorizationIntegrationTest.java` (post-P10, extend/run under OSIV-off if present)
   - [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java` (extend)
   - [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java` (extend)
   - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java` (extend)
@@ -216,6 +227,7 @@ Observed validation point:
   - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopBeanOverrideGuardTest" -Dspring.main.allow-bean-definition-overriding=false`
 - Editor read endpoints under OSIV-off:
   - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.PostgresFlywayIntegrationTest" -Dspring.jpa.open-in-view=false`
+  - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.ProjectAuthorizationIntegrationTest" -Dspring.jpa.open-in-view=false` (post-P10, if present)
 - TM read endpoints under OSIV-off:
   - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest" -Dspring.jpa.open-in-view=false`
   - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest" -Dspring.jpa.open-in-view=false`
@@ -233,8 +245,10 @@ Observed validation point:
 ### Manual Verification (if needed)
 
 1. Start desktop bundle and verify startup succeeds with runtime overriding disabled.
-   - `./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop --spring.main.allow-bean-definition-overriding=false --server.port=0'`
-2. Exercise representative GET endpoints and confirm no lazy-init runtime failures.
+   - `./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop --spring.main.allow-bean-definition-overriding=false'`
+2. Exercise representative GET endpoints and confirm no lazy-init runtime failures, using either
+   the negotiated `X-Catnib-Desktop-Auth` header path from P10 or the explicit local-dev
+   permissive override path.
 3. Check logs for absence of bean-override masking behavior.
 
 Pass criteria:
@@ -313,9 +327,11 @@ None.
 - `proof-of-concept/README.md`
   - Add/adjust runtime config notes for desktop fail-fast bean wiring and OSIV disabled behavior.
 - `proof-of-concept/BUILD_STEPS.md`
-  - Add verification notes for runtime startup under no-overriding + OSIV-off expectations.
+  - Add verification notes for runtime startup under no-overriding + OSIV-off expectations,
+    using P10's strict-desktop-auth or explicit permissive-local-dev paths for desktop HTTP checks.
 - `proof-of-concept/VSCODE_DEBUGGING.md`
-  - Add troubleshooting guidance for bean-collision failures now that runtime override is disabled.
+  - Add troubleshooting guidance for bean-collision failures now that runtime override is disabled,
+    without regressing P10 desktop-auth expectations.
 - `proof-of-concept/ISSUES.md`
   - Move B15/B16 to resolved and update summary table/bucket statuses.
 
