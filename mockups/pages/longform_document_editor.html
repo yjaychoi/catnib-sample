@@ -26,10 +26,25 @@
   </head>
   <body
     class="fonts-loading bg-app text-fg font-display h-screen flex flex-col overflow-hidden text-sm"
+    data-workbench-shell="editor-workbench"
+    data-center-pane-kind="document"
+    data-center-pane-variant="longform"
+    data-right-pane-kind="tm-terminology"
+    data-bottom-panel-views="preview,comments,problems"
   >
+    <!--
+      React hand-off:
+      - This page is one variant of a shared, editor-agnostic workbench shell.
+      - Shared shell regions: ActivityBar, Header, LeftSidebar, EditorTabs, BottomPanel, StatusBar.
+      - Current center pane kind: document editor.
+      - Current center pane variant: longform (variants are optional; future editor kinds may not have them).
+      - Current right sidebar pairing: TM matches + terminology.
+      - Supported bottom-panel views for this pane: preview, comments, problems.
+      - Future editor kinds should be able to reuse this shell without inheriting document-specific pane assumptions.
+    -->
     <div class="flex flex-1 overflow-hidden w-full">
       <!-- Activity Bar -->
-      <!-- COMPO: ActivityBar -->
+      <!-- COMPO: ActivityBar (Shared Workbench Shell) -->
       <aside
         class="w-[45px] bg-activity flex flex-col items-center border-r border-border shrink-0 z-20"
         data-component="activity-bar"
@@ -87,7 +102,7 @@
 
       <div class="flex-1 flex flex-col min-w-0">
         <!-- Header -->
-        <!-- COMPO: Header -->
+        <!-- COMPO: Header (Shared Workbench Shell) -->
         <header
           class="h-[35px] bg-chrome flex items-center justify-between px-3 shrink-0 select-none"
           data-component="header"
@@ -202,7 +217,9 @@
 
         <div class="flex flex-1 overflow-hidden">
           <!-- Left Sidebar -->
-          <!-- COMPO: LeftSidebar -->
+          <!-- COMPO: LeftSidebar (Shared Workbench Shell) -->
+          <!-- React hand-off: Explorer, Strings List, and TM Management are reusable shell-level views.
+               Workbench state should decide which view is visible; they are not owned by a specific center pane kind. -->
           <div
             class="w-56 bg-sidebar flex flex-col border-r border-t border-border shrink-0"
             data-component="left-sidebar"
@@ -454,11 +471,24 @@
           </div>
 
           <!-- Main Editor Area -->
-          <!-- COMPO: EditorLayout -->
-          <main class="flex-1 flex flex-col bg-sidebar min-w-0">
-            <!-- COMPO: EditorTabs -->
-            <div class="editor-tabs overflow-x-auto">
-              <div class="editor-tab active">
+          <!-- COMPO: CenterPane (Pane-specific region inside the shared workbench shell) -->
+          <main
+            class="flex-1 flex flex-col bg-sidebar min-w-0"
+            data-component="center-pane-shell"
+            data-center-pane-kind="document"
+            data-center-pane-variant="longform"
+          >
+            <!-- COMPO: EditorTabs (Shared Workbench Shell) -->
+            <!-- React hand-off: selecting a tab swaps the active center pane under the tab bar and may also
+                 swap the paired right sidebar. The outer shell, left sidebar, bottom panel shell, and status bar remain shared.
+                 Future tabs may target editor kinds beyond document and TM. -->
+            <div class="editor-tabs overflow-x-auto" data-component="editor-tabs">
+              <div
+                class="editor-tab active"
+                data-tab-center-pane-kind="document"
+                data-tab-center-pane-variant="longform"
+                data-tab-right-pane-kind="tm-terminology"
+              >
                 <span class="material-symbols-outlined text-base text-info">description</span>
                 <span>manual_en-fr.md</span>
                 <button class="tab-close">
@@ -466,7 +496,12 @@
                 </button>
               </div>
               <div class="tab-divider"></div>
-              <div class="editor-tab">
+              <div
+                class="editor-tab"
+                data-tab-center-pane-kind="document"
+                data-tab-center-pane-variant="longform"
+                data-tab-right-pane-kind="tm-terminology"
+              >
                 <span class="material-symbols-outlined text-base text-primary">data_object</span>
                 <span>global_strings.json</span>
                 <button class="tab-close">
@@ -474,7 +509,11 @@
                 </button>
               </div>
               <div class="tab-divider"></div>
-              <div class="editor-tab">
+              <div
+                class="editor-tab"
+                data-tab-center-pane-kind="preview"
+                data-tab-right-pane-kind="tm-terminology"
+              >
                 <span class="material-symbols-outlined text-base text-accent">preview</span>
                 <span>Preview: Landing Page</span>
                 <button class="tab-close">
@@ -482,7 +521,7 @@
                 </button>
               </div>
             </div>
-            <!-- COMPO: Breadcrumbs + Toolbar -->
+            <!-- COMPO: Breadcrumbs + Toolbar (document center-pane specific) -->
             <div
               class="flex items-center justify-between px-4 py-2 text-xs text-fg-muted bg-sidebar"
               data-component="breadcrumbs-toolbar"
@@ -513,7 +552,7 @@
             </div>
 
             <!-- Editor Scroll Canvas -->
-            <!-- COMPO: EditorCanvas -->
+            <!-- COMPO: CenterPaneCanvas (document longform specific) -->
             <div class="flex-1 overflow-y-scroll bg-canvas" data-component="editor-canvas">
               <div class="p-4 max-w-3xl mx-auto w-full">
                 <!-- A11Y: segment rows are intentionally non-tabbable; navigation uses arrows + click. -->
@@ -632,12 +671,14 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
               </div>
             </div>
 
-            <!-- COMPO: BottomPanel -->
+            <!-- COMPO: BottomPanel (Shared Workbench Shell) -->
             <div
               class="h-48 border-t border-border bg-chrome flex flex-col"
               data-component="bottom-panel"
+              data-bottom-panel-views="preview,comments,problems"
             >
-              <!-- TODO(panel): Implement tab switching + in-panel tab drag/drop in React. -->
+              <!-- React hand-off: BottomPanel is shared shell chrome. Document panes may expose Preview,
+                   Comments, and Problems; other pane kinds can support a different subset without changing the shell. -->
               <div class="panel-header">
                 <button class="panel-tab" data-panel-tab="preview">Preview</button>
                 <button class="panel-tab" data-panel-tab="comments" data-selected="true">
@@ -664,6 +705,8 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                 data-panel-content="comments"
                 data-component="comments-list"
               >
+                <!-- React hand-off: comment rows use one shared CommentItem contract
+                     (avatar + header metadata + body text), even when surrounding panes differ. -->
                 <div class="flex gap-3 p-3 hover-surface group" data-comment-id="comment-1">
                   <div
                     class="avatar avatar-md bg-info text-canvas"
@@ -691,16 +734,21 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
           </main>
 
           <!-- Right Sidebar -->
-          <!-- COMPO: RightSidebar -->
+          <!-- COMPO: RightSidebar (Pane-paired region; shell remains shared) -->
           <aside
             class="w-64 bg-sidebar flex flex-col border-l border-t border-border shrink-0"
             data-component="right-sidebar"
+            data-right-pane-kind="tm-terminology"
           >
+            <!-- React hand-off: document panes currently pair with TM matches and terminology.
+                 Other center pane kinds may swap in a different right-pane composition without changing the outer shell. -->
             <div class="sidebar-header">
               <span>Translation Memory</span>
               <span class="material-symbols-outlined icon-btn">more_horiz</span>
             </div>
             <div class="flex-1 overflow-y-auto" data-component="tm-matches">
+              <!-- React hand-off: TM match rows use one shared TMMatchItem contract
+                   (score/meta header + source text + target text). -->
               <!-- COMPO: TM Match (Flat List Item)
                    Interactive behavior:
                    - Click to insert match into target textarea
@@ -844,6 +892,8 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
                 </div>
               </div>
               <div class="flex-1 overflow-y-auto" data-component="term-list">
+                <!-- React hand-off: terminology cards use one shared TermCard contract
+                     (source, target, optional notes, status label). -->
                 <div class="term-grid">
                   <!-- Approved term -->
                   <div
@@ -934,7 +984,7 @@ La plateforme vous permet de collaborer de manière transparente avec les membre
         </div>
       </div>
     </div>
-    <!-- COMPO: StatusBar -->
+    <!-- COMPO: StatusBar (Shared Workbench Shell) -->
     <footer
       class="h-6 bg-statusbar flex items-center justify-between px-3 text-[11px] text-statusbar-text shrink-0 select-none w-full z-30"
       data-component="status-bar"

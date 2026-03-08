@@ -7,6 +7,10 @@
  * - GREY colors (not white)
  * - OVERLAY (no gutter)
  * - HIDDEN by default, visible on hover only
+ *
+ * React hand-off:
+ * - This file is shared shell styling for scroll containers, not pane-kind logic.
+ * - Keep the theme tokens, but do not couple future React pane composition to OverlayScrollbars-specific DOM shapes.
  */
 
 /* ============================================

@@ -3,6 +3,12 @@
  * Handles sidebar/panel toggling and resizing with auto-hide behavior.
  * Also manages Activity Bar indicator sync with left sidebar visibility.
  * Persists panel visibility and sizes in localStorage.
+ *
+ * React hand-off:
+ * - This file manages shared workbench shell layout only.
+ * - It owns pane visibility, pane sizing, and persisted shell chrome state.
+ * - It does NOT own center-pane kind switching, right-pane kind orchestration, or tab content selection.
+ * - A future React shell should move this behavior into layout state/hooks above individual editor panes.
  */
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -10,7 +16,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 function initLayout() {
-  // identifiers
+  // Shared shell region identifiers only; editor-pane content is intentionally out of scope here.
   const leftSidebar = document.querySelector('[data-component="left-sidebar"]');
   const rightSidebar = document.querySelector('[data-component="right-sidebar"]');
   const bottomPanel = document.querySelector('[data-component="bottom-panel"]');
@@ -29,7 +35,7 @@ function initLayout() {
   const LAYOUT_STORAGE_KEY = "catnib.layout.v1";
   const persisted = loadPersistedLayout();
 
-  // State management
+  // Shared workbench shell state. Center-pane kind/variant selection belongs to tab-level state in React.
   const state = {
     left: {
       el: leftSidebar,
@@ -107,8 +113,7 @@ function initLayout() {
 
   /**
    * Update Activity Bar indicator based on left sidebar visibility.
-   * When sidebar is hidden, no activity button should show as active.
-   * When sidebar is visible, the selected activity button shows indicator.
+   * This is shell-level affordance only; it should remain independent from whichever center pane is active.
    */
   function updateActivityIndicator() {
     activityButtons.forEach((btn) => {
@@ -208,6 +213,7 @@ function initLayout() {
   // Activity bar follows VS Code-like behavior:
   // - Clicking current view toggles sidebar visibility
   // - Clicking another view switches selected icon and shows sidebar
+  // - This switches shared left-sidebar views, not editor kinds
   activityButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const isSelected = btn.dataset.selected === "true";
@@ -229,7 +235,7 @@ function initLayout() {
   showSidebarView(getSelectedActivity());
   updateActivityIndicator();
 
-  // --- Resizing Logic ---
+  // --- Resizing Logic (shared shell chrome only) ---
 
   // Create Handles
   if (leftSidebar) createHandle(leftSidebar, "right", (w) => resize(state.left, w));

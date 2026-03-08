@@ -139,8 +139,9 @@
 }
 
 /* -----------------------
-   REUSABLE COMPONENT CLASSES
-   (For easier React migration)
+   WORKBENCH SHELL PRIMITIVES
+   Shared shell classes that should map cleanly to reusable React components/hooks.
+   Do not treat these as document-only or TM-only just because a given mockup page uses them.
    ----------------------- */
 
 /* Hover surfaces - consistent interactive feedback
@@ -395,7 +396,8 @@
 }
 
 /* -----------------------
-   SIDEBAR HEADERS
+   SIDEBAR / PANEL SHELL CHROME
+   Shared workbench framing for left sidebar, right sidebar, bottom panel, and tabs.
    ----------------------- */
 
 /*
@@ -453,7 +455,8 @@
 }
 
 /* -----------------------
-   EDITOR TABS
+   EDITOR TAB BAR (SHARED WORKBENCH SHELL)
+   Tab chrome is shared even when the selected tab swaps the center pane kind or right pane kind.
    ----------------------- */
 
 /*
@@ -601,6 +604,11 @@
   opacity: 1;
 }
 
+/* -----------------------
+   CENTER-PANE SHARED PRIMITIVES
+   These primitives can be reused by multiple pane kinds, but not every pane kind must use them.
+   ----------------------- */
+
 /* Grid header row */
 .grid-header {
   background-color: var(--c-chrome);
@@ -612,7 +620,7 @@
   user-select: none;
 }
 
-/* Metadata label - used in TM editor sidebars and panels */
+/* Metadata label - shared metadata primitive for sidebars and bottom-panel metadata views */
 .metadata-label {
   font-size: 10px;
   font-weight: 500;
@@ -668,6 +676,12 @@
 .status-not-started {
   color: var(--c-text-muted);
 }
+
+/* -----------------------
+   RIGHT-PANE ITEM PRIMITIVES
+   Current examples include TM matches, terminology cards, and metadata sections.
+   Future right-pane compositions can reuse these selectively.
+   ----------------------- */
 
 /* -----------------------
    TERMINOLOGY PANEL
@@ -749,7 +763,8 @@
 }
 
 /* -----------------------
-   MINIMAL ACTION BUTTONS
+   INLINE EDITING ACTIONS
+   These are pane-level primitives, not shell-level chrome.
    ----------------------- */
 
 /* Minimal action button - stays out of the way */
@@ -810,7 +825,7 @@
 }
 
 /* -----------------------
-   AUTO-EXPANDING TEXTAREA
+   CENTER-PANE EDITING BEHAVIOR
    ----------------------- */
 
 /*
@@ -828,7 +843,9 @@
   padding-bottom: 1.5rem; /* Space for action buttons */
 }
 
-/* Resize Handles */
+/* Resize Handles
+   Shared shell affordance for pane resizing.
+   Future React layout code should own these at the workbench-shell layer, not inside individual editor panes. */
 .resize-handle-left,
 .resize-handle-right,
 .resize-handle-top {

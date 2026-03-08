@@ -10,6 +10,7 @@
  * - Create <ScrollableContainer> wrapper component
  * - Pass overflowX/overflowY as props (not class-based detection)
  * - Remove DOMContentLoaded listener (use useEffect)
+ * - Keep this behavior at the shared workbench-shell/container layer; it should not encode pane-kind decisions
  *
  * @see https://github.com/KingSora/OverlayScrollbars
  */
@@ -22,6 +23,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const { OverlayScrollbars } = OverlayScrollbarsGlobal;
 
+  // Mockup shortcut: infer scroll direction from utility classes.
+  // Production React should make scrolling an explicit component contract instead.
   const selector = [
     ".overflow-y-auto",
     ".overflow-y-scroll",

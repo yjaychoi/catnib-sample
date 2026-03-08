@@ -1,6 +1,10 @@
 const fs = require("fs");
 const path = require("path");
 
+// Mockup navigation tooling only.
+// React hand-off: this script exists to regenerate the mockup preview index and should not be treated
+// as production routing/navigation logic for the real frontend.
+
 const PAGES_DIR = path.join(__dirname, "pages");
 const INDEX_FILE = path.join(__dirname, "index.html");
 

@@ -1,6 +1,10 @@
 /**
  * Theme Toggle
  * Toggles dark mode class on document root and persists preference.
+ *
+ * React hand-off:
+ * - This is mockup-only imperative wiring.
+ * - Production React should own theme state via a provider/store and expose a declarative toggle control.
  */
 const html = document.documentElement;
 const toggle = document.getElementById("theme-toggle");

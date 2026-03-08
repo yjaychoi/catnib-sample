@@ -1,3 +1,11 @@
+/**
+ * Tailwind token bridge for mockups.
+ *
+ * React hand-off:
+ * - This file documents the mockup token vocabulary and naming contract.
+ * - The future app should preserve the semantic token names, but should not depend on the Tailwind CDN global.
+ * - Treat this as a temporary mapping layer until tokens move into the real frontend build/theme system.
+ */
 tailwind.config = {
   darkMode: "class",
   theme: {
