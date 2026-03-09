@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 1 | 🟠 |
+| Medium Priority | 0 | 🟠 |
 | Minor (Nitpicks) | 0 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **10** | — |
-| Resolved / Closed | 67 | ✅ |
+| **Total Open** | **9** | — |
+| Resolved / Closed | 68 | ✅ |
 | Total Tracked | 77 | — |
 
 ---
@@ -75,7 +75,7 @@ Issues: _(resolved on 2026-03-09)_ `B13`
 
 ### P13. Realtime Delivery Durability
 
-Issues: `B14`
+Issues: _(resolved on 2026-03-09)_ `B14`
 
 ---
 
@@ -87,31 +87,7 @@ None currently open.
 
 ## 📋 Medium-Priority Issues
 
----
-
-### B14. **Realtime Fan-Out Remains Best-Effort with No Retry/DLQ Path**
-
-**Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`,
-`proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`,
-`proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
-
-**Issue:** Realtime delivery still lacks retry/dead-letter handling:
-- `EventBusSubscriber` explicitly documents best-effort semantics and TODOs DLQ.
-- `InMemoryEventBus` logs handler failures and drops failed deliveries.
-- `KafkaEventBus` logs per-handler failures and continues without retry or terminal routing.
-
-This is distinct from resolved `A21`/`A23` (subscription topology and transactional publish timing);
-delivery durability/replay is still best-effort only.
-Current docs also describe this best-effort model; this issue tracks remaining reliability hardening.
-
-**Impact:**
-- Transient fan-out failures can permanently skip client-visible realtime updates.
-- There is no deterministic replay or failure sink for operational recovery.
-
-**Fix:**
-1. Add bounded retry with backoff for transient fan-out failures.
-2. Add dead-letter sink/topic for non-recoverable fan-out failures with replay context.
-3. Emit fan-out retry/failure/drop metrics for alerting and triage.
+No active medium-priority issues.
 
 ---
 
@@ -397,6 +373,28 @@ The following issues are retained for historical context and were moved out of t
    `SearchMatchingTranslationUnitIndices`).
 3. Added runtime-property assertions to representative editor, TM, and desktop integration tests
    and verified the full backend suite passes with OSIV disabled.
+
+---
+
+### B14. **Realtime Fan-Out Remains Best-Effort with No Retry/DLQ Path**
+
+**Status:** ✅ Resolved (2026-03-09)
+
+**Resolution (2026-03-09):**
+1. Added `TranslationUnitFanoutDeliveryService` plus `catnib.realtime.fanout.*` properties so
+   translation-unit fan-out now uses bounded retry/backoff, bounded scheduler capacity, and
+   terminal dead-letter routing instead of throw-and-drop delivery.
+2. Added profile-specific terminal sinks:
+   `EventBusFanoutDeadLetterSink` republishes `TranslationUnitFanoutDeadLetterEvent` in SaaS, while
+   `DesktopFileFanoutDeadLetterSink` writes bounded owner-only JSONL records under
+   `~/.catnib-poc/realtime-fanout-dead-letter.jsonl` in desktop mode.
+3. Added durability metrics
+   (`catnib.realtime.fanout.attempts`, `retries`, `retry-successes`, `dead-letter-published`,
+   `dead-letter-failures`, `dropped-capacity`) and updated runtime/docs wording to bounded
+   at-least-once semantics.
+4. Added realtime-hub unit coverage plus desktop integration coverage
+   (`RealtimeFanoutDurabilityIntegrationTest`) for transient retry success and persistent
+   dead-letter recording.
 
 ---
 

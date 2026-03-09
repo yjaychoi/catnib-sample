@@ -321,6 +321,7 @@ proof-of-concept/
 │   ├── contracts/                    # gRPC proto definitions
 │   │   ├── src/main/proto/
 │   │   │   ├── authorization.proto   # AuthorizationService (generic resource access)
+│   │   │   ├── realtime_events.proto # Realtime operational dead-letter events
 │   │   │   └── tm_events.proto       # TranslationUnitCreatedEvent and other domain events
 │   │   └── build.gradle              # Protobuf plugin config
 │   │
@@ -533,7 +534,10 @@ proof-of-concept/
 │   │   │   │   ├── TmGrpcHealthIndicator.java         # Health check for TM gRPC connectivity
 │   │   │   │   └── EditorGrpcHealthIndicator.java     # Health check for editor gRPC connectivity
 │   │   │   ├── event/
-│   │   │   │   ├── EventBusSubscriber.java            # Kafka/InMemory -> WebSocket bridge + cache invalidation
+│   │   │   │   ├── EventBusSubscriber.java            # Kafka/InMemory -> fan-out delivery + cache invalidation
+│   │   │   │   ├── TranslationUnitFanoutDeliveryService.java # bounded retry + dead-letter routing
+│   │   │   │   ├── TranslationUnitFanoutProperties.java # catnib.realtime.fanout.* binding
+│   │   │   │   ├── FanoutDeadLetterSink.java          # SaaS Kafka / desktop JSONL terminal sinks
 │   │   │   │   └── WebSocketSessionEventListener.java # owner-checked lease release on disconnect
 │   │   │   ├── dto/
 │   │   │   │   ├── RealtimeMessage.java               # Sealed interface for WS messages
@@ -576,6 +580,7 @@ proof-of-concept/
 │       │   ├── InMemoryEventBusTest.java             # Bounded queue + caller-runs behavior
 │       │   └── InMemoryEventBusPropertiesTest.java   # Property defaults/binding
 │       ├── src/test/java/.../integration/
+│       │   ├── RealtimeFanoutDurabilityIntegrationTest.java # retry success + dead-letter file coverage
 │       │   ├── SqliteJpaAuditTest.java               # Audit fields with SQLite
 │       │   ├── SqliteMultiTenancyTest.java           # Tenant isolation with SQLite
 │       │   ├── SqliteOptimisticLockingTest.java      # @Version with SQLite
@@ -707,7 +712,7 @@ Centralizing via `common-infrastructure` eliminates duplicate declarations in `e
 | `contracts` | gRPC proto definitions (authz, events) + generated Java stubs |
 | `editor-service` | Project management REST API + PROJECT authz gRPC server |
 | `tm-service` | Translation memory storage, gRPC authorization service, event publishing |
-| `realtime-hub` | WebSocket/STOMP endpoint, EventBus -> client fan-out, gRPC authz client, atomic connection lease enforcement |
+| `realtime-hub` | WebSocket/STOMP endpoint, bounded-retry EventBus -> client fan-out, gRPC authz client, atomic connection lease enforcement |
 | `desktop-bundle` | Aggregator for single-JVM desktop deployment (includes all three services) |
 
 ---
@@ -1005,6 +1010,27 @@ Transactional publish contract:
 - Post-commit publish failures are logged and counted via
   `catnib.eventbus.publish-after-commit-failures`.
 
+Realtime fan-out durability contract:
+- `TranslationUnitCreatedEvent` fan-out is handled by a dedicated delivery helper, not by inline
+  `SimpMessagingTemplate` calls from the raw EventBus callback.
+- Delivery semantics are bounded at-least-once. Retries can still produce duplicate websocket
+  messages after ambiguous send failures.
+- `catnib.realtime.fanout.*` controls retry/backoff/dlq behavior:
+  `enabled`, `max-attempts`, `initial-backoff`, `max-backoff`, `multiplier`, `dlq-enabled`,
+  `max-inflight-retries`, and desktop dead-letter file bounds.
+- Terminal sink behavior is profile-specific:
+  - `saas`: publish `TranslationUnitFanoutDeadLetterEvent` to
+    `catnib.events.translation-unit-fanout-dead-letter`
+  - `desktop`: append bounded JSONL records at
+    `${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl`
+- Metrics:
+  - `catnib.realtime.fanout.attempts`
+  - `catnib.realtime.fanout.retries`
+  - `catnib.realtime.fanout.retry-successes`
+  - `catnib.realtime.fanout.dead-letter-published`
+  - `catnib.realtime.fanout.dead-letter-failures`
+  - `catnib.realtime.fanout.dropped-capacity`
+
 #### Protobuf Events
 
 All events are defined as protobuf messages in `contracts/src/main/proto/`:
@@ -1027,6 +1053,13 @@ message ResourcePermissionsChangedEvent {
   string resource_id = 3;         // UUID of affected resource
   repeated string affected_user_ids = 4;  // Empty = all users in tenant
   string reason = 5;              // Audit trail (e.g., "Resource deleted")
+}
+
+// realtime_events.proto
+message TranslationUnitFanoutDeadLetterEvent {
+  TranslationUnitCreatedEvent original_event = 1;
+  string destination = 2;
+  int32 attempt_count = 3;
 }
 ```
 
@@ -2261,6 +2294,13 @@ catnib:
     websocket-subscribe:
       refill-per-second: 30
       burst: 20
+  realtime:
+    fanout:
+      max-attempts: 3
+      initial-backoff: 250ms
+      max-backoff: 5s
+      dlq-enabled: true
+      max-inflight-retries: 256
 ```
 
 #### Architecture
@@ -2447,7 +2487,9 @@ The `EventBusSubscriber` bridges EventBus (protobuf) to WebSocket (sealed types)
 ```java
 @PostConstruct
 public void subscribeToEvents() {
-    eventBus.subscribe(TranslationUnitCreatedEvent.class, this::handleTuCreated);
+    eventBus.subscribe(
+        TranslationUnitCreatedEvent.class,
+        translationUnitFanoutDeliveryService::deliver);
     eventBus.subscribe(
         ResourcePermissionsChangedEvent.class,
         tenantAwareHandler.wrapWithSystemUser(
@@ -2455,14 +2497,9 @@ public void subscribeToEvents() {
             ResourcePermissionsChangedEvent::getTenantId));
 }
 
-private void handleTuCreated(TranslationUnitCreatedEvent event) {
-    String topic = "/topic/tm/" + event.getTmId();
-
-    // Convert protobuf → sealed WebSocket message
-    TranslationUnitCreatedMessage message = new TranslationUnitCreatedMessage(...);
-
-    // Fan out to all clients subscribed to this TM
-    messagingTemplate.convertAndSend(topic, message);
+public void deliver(TranslationUnitCreatedEvent event) {
+    // Convert protobuf -> sealed WebSocket message, then attempt bounded retry delivery.
+    // Exhausted or non-retryable failures route to the configured dead-letter sink.
 }
 
 private void handlePermissionsChangedWithContext(ResourcePermissionsChangedEvent event) {
@@ -2478,6 +2515,10 @@ private void handlePermissionsChangedWithContext(ResourcePermissionsChangedEvent
     }
 }
 ```
+
+`TranslationUnitCreatedEvent` fan-out is bounded-retry and terminally dead-lettered. This improves
+durability but remains bounded at-least-once, so duplicate client-visible messages are still
+possible after ambiguous send failures.
 
 **No database dependencies**: Hub is stateless. Authorization caching uses `CacheStore`,
 active-session ownership uses `ConnectionLeaseStore`, and distributed rate limits use

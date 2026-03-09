@@ -1,0 +1,35 @@
+syntax = "proto3";
+package catnib.events.v1;
+
+import "tm_events.proto";
+
+option java_multiple_files = true;
+option java_package = "com.catnib.poc.contracts.events";
+
+// Event published when realtime fan-out exhausts retries or fails terminally.
+// Published to topic: catnib.events.translation-unit-fanout-dead-letter
+message TranslationUnitFanoutDeadLetterEvent {
+  // Original domain event that failed fan-out delivery.
+  TranslationUnitCreatedEvent original_event = 1;
+
+  // STOMP destination that fan-out attempted to publish to.
+  string destination = 2;
+
+  // Number of delivery attempts that were executed before terminal routing.
+  int32 attempt_count = 3;
+
+  // Retry classification for the terminal failure.
+  string failure_classification = 4;
+
+  // Sanitized terminal failure message for replay triage.
+  string failure_message = 5;
+
+  // ISO-8601 timestamp of the first failed delivery attempt.
+  string first_failure_at = 6;
+
+  // ISO-8601 timestamp of the terminal failed delivery attempt.
+  string last_failure_at = 7;
+
+  // Hub instance identifier that routed this dead-letter event.
+  string hub_instance_id = 8;
+}

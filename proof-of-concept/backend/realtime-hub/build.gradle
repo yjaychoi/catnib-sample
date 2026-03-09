@@ -8,6 +8,7 @@ springBoot {
 
 dependencies {
     implementation project(':common-infrastructure')
+    implementation "com.google.protobuf:protobuf-java-util:${rootProject.versions.protobuf}"
 
     // WebSocket with STOMP for real-time client communication
     implementation 'org.springframework.boot:spring-boot-starter-websocket'

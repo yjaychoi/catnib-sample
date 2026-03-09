@@ -1868,7 +1868,9 @@ transactionalEventPublisher.publishAfterCommit(event);  // transactional write p
 // Subscribing
 @PostConstruct
 public void subscribeToEvents() {
-    eventBus.subscribe(TranslationUnitCreatedEvent.class, this::handleTuCreated);
+    eventBus.subscribe(
+        TranslationUnitCreatedEvent.class,
+        translationUnitFanoutDeliveryService::deliver);
 }
 ```
 
@@ -1878,6 +1880,29 @@ public void subscribeToEvents() {
   all in-process handlers registered for that topic.
 - Handler exceptions are isolated per handler (logged and continued); parse/deserialization failures
   remain record-level listener failures.
+
+**Realtime fan-out durability:**
+- Client-visible translation-unit fan-out must delegate to a dedicated delivery helper
+  (`TranslationUnitFanoutDeliveryService` pattern), not call `SimpMessagingTemplate` directly from
+  the raw EventBus callback.
+- Delivery semantics are bounded at-least-once, not exactly-once. Ambiguous send failures may still
+  produce duplicate WebSocket messages after retry.
+- Configure durability under `catnib.realtime.fanout.*`:
+  `enabled`, `max-attempts`, `initial-backoff`, `max-backoff`, `multiplier`, `dlq-enabled`,
+  `max-inflight-retries`, and desktop dead-letter file caps/path.
+- Terminal sink contract is profile-specific:
+  - SaaS: publish `TranslationUnitFanoutDeadLetterEvent` (`realtime_events.proto`) back onto
+    EventBus/Kafka.
+  - Desktop: append bounded JSONL records to
+    `${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl` with owner-only permissions when
+    supported.
+- Fan-out durability metrics:
+  - `catnib.realtime.fanout.attempts`
+  - `catnib.realtime.fanout.retries`
+  - `catnib.realtime.fanout.retry-successes`
+  - `catnib.realtime.fanout.dead-letter-published`
+  - `catnib.realtime.fanout.dead-letter-failures`
+  - `catnib.realtime.fanout.dropped-capacity`
 
 **SaaS fan-out semantics:**
 - Kafka consumer group IDs include per-instance identity for broadcast delivery across replicas.
@@ -2188,7 +2213,8 @@ public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
    - transactional write flow: `transactionalEventPublisher.publishAfterCommit(event)`
    - non-transactional flow: `eventBus.publish(event)`
 3. Add subscription in hub's `EventBusSubscriber`:
-   - Pure fan-out: `eventBus.subscribe(MyEvent.class, this::handleMyEvent)`
+   - Pure fan-out: subscribe a dedicated delivery helper (retry/dead-letter aware for
+     client-visible messages), not inline `SimpMessagingTemplate` sends in the raw callback
    - Tenant-scoped data access: annotate handler with `@TenantScopedEventHandler` and register via
      `tenantAwareHandler.wrapWithSystemUser(...)`
 4. Create sealed WebSocket message: `public record MyEventMessage(...) implements RealtimeMessage {}`

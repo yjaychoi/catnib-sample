@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.event.TenantAwareEventHandler;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
+import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,16 +18,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("NullAway.Init")
 class AuthorizationCacheInvalidationTest {
 
   @Mock private EventBus eventBus;
-  @Mock private SimpMessagingTemplate messagingTemplate;
   @Mock private CheckResourceAccess checkResourceAccess;
   @Mock private TenantAwareEventHandler tenantAwareEventHandler;
+  @Mock private TranslationUnitFanoutDeliveryService fanoutDeliveryService;
 
   private EventBusSubscriber subscriber;
 
@@ -36,9 +36,30 @@ class AuthorizationCacheInvalidationTest {
         .thenAnswer(invocation -> invocation.getArgument(0));
     subscriber =
         new EventBusSubscriber(
-            eventBus, messagingTemplate, checkResourceAccess, tenantAwareEventHandler);
+            eventBus, checkResourceAccess, tenantAwareEventHandler, fanoutDeliveryService);
     // Initialize subscriptions
     subscriber.subscribeToEvents();
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void shouldDelegateTranslationUnitFanoutToDeliveryService() {
+    TranslationUnitCreatedEvent event =
+        TranslationUnitCreatedEvent.newBuilder()
+            .setTmId("tm-1")
+            .setTuId("tu-1")
+            .setSourceLang("en")
+            .setSourceSeg("hello")
+            .setTenantId("tenant-1")
+            .build();
+
+    ArgumentCaptor<Consumer<TranslationUnitCreatedEvent>> captor =
+        ArgumentCaptor.forClass(Consumer.class);
+    verify(eventBus).subscribe(eq(TranslationUnitCreatedEvent.class), captor.capture());
+
+    captor.getValue().accept(event);
+
+    verify(fanoutDeliveryService).deliver(event);
   }
 
   @Test

@@ -85,9 +85,12 @@ cd proof-of-concept/backend
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"
+./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest"
+./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.DesktopFileFanoutDeadLetterSinkTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCacheStoreNullCachingContractTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.event.InMemoryEventBusTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.event.InMemoryEventBusPropertiesTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"
 
 # Build executable JARs
@@ -164,7 +167,8 @@ Desktop runtime wiring guardrails:
 14. `InMemoryEventBus` provides bounded async pub/sub (caller-runs on saturation) with protobuf messages
 15. `FileSystemBlobStore` initializes blob data at `~/.catnib-poc/blobs/` and metadata sidecars at `~/.catnib-poc/.blobs-metadata/`
 16. `WebSocketConfig` registers STOMP endpoint at `/ws`
-17. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out
+17. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out and delegates
+    translation-unit delivery to the bounded retry/dead-letter reliability path
 18. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
     - project seeds use deterministic IDs and idempotent transaction-wrapped inserts
 
@@ -733,6 +737,17 @@ psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" \
 - Transactional publish failure visibility:
   - open metric: `curl http://localhost:8085/actuator/metrics/catnib.eventbus.publish-after-commit-failures`
   - normal steady-state should remain at `0`; non-zero indicates post-commit EventBus delivery failures
+- Realtime fan-out durability visibility:
+  - open metrics:
+    - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.attempts`
+    - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.retries`
+    - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.dead-letter-published`
+    - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.dead-letter-failures`
+    - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.dropped-capacity`
+  - desktop terminal failures append JSONL records at
+    `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`
+  - semantics remain bounded at-least-once; retry success can still produce duplicates after
+    ambiguous send failures
 
 **SaaS Mode - Via Traefik Gateway:**
 

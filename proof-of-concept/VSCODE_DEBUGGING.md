@@ -166,7 +166,7 @@ The simplest setup for local development with a single JVM.
    - Java use cases (e.g., `CreateTranslationUnits.java`, `ListTranslationUnits.java`, `CheckResourceAccess.java`)
    - Java gRPC server (e.g., `AuthorizationGrpcHandler.java` in tm-service)
    - WebSocket interceptors (e.g., `WebSocketHandshakeInterceptor.java`, `AuthorizationChannelInterceptor.java`)
-   - Event subscribers (e.g., `EventBusSubscriber.java`)
+   - Event subscribers/delivery helpers (e.g., `EventBusSubscriber.java`, `TranslationUnitFanoutDeliveryService.java`)
    - React components (e.g., `App.tsx` via Chrome DevTools)
 
 **Debugging the authorization flow (WebSocket subscription):**
@@ -269,17 +269,22 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 ### Debugging Specific Scenarios
 
 **Protobuf Event Bus (Desktop):**
-1. Set breakpoints in `TransactionalEventPublisher.publishAfterCommit()`, `InMemoryEventBus.publish()`, and `subscribe()`
+1. Set breakpoints in `TransactionalEventPublisher.publishAfterCommit()`, `InMemoryEventBus.publish()`, `EventBusSubscriber.subscribeToEvents()`, and `TranslationUnitFanoutDeliveryService.deliver()`
 2. Create a TranslationUnit via REST API
 3. Step through:
    - `CreateTranslationUnits.execute()` builds `TranslationUnitCreatedEvent`
    - `TransactionalEventPublisher.publishAfterCommit()` registers after-commit callback
    - `InMemoryEventBus.publish()` dispatches by event class
-   - `EventBusSubscriber.handleTuCreated()` receives event
-   - `SimpMessagingTemplate.convertAndSend()` broadcasts to WebSocket clients
+   - `EventBusSubscriber` delegates TU fan-out to `TranslationUnitFanoutDeliveryService.deliver()`
+   - `TranslationUnitFanoutDeliveryService` maps the sealed websocket message, applies bounded retry if needed, and calls `SimpMessagingTemplate.convertAndSend()`
 4. For saturation diagnostics, watch:
    - `catnib.eventbus.inmemory.saturation-events`
    - `catnib.eventbus.inmemory.queue-depth`
+5. For durability diagnostics, watch:
+   - `catnib.realtime.fanout.retries`
+   - `catnib.realtime.fanout.dead-letter-published`
+   - `catnib.realtime.fanout.dead-letter-failures`
+   - desktop dead-letter file: `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`
 
 **Protobuf Event Bus (SaaS):**
 1. Set breakpoints in `TransactionalEventPublisher.publishAfterCommit()`, `KafkaEventBus.publish()`, `parseJson()`, and `handleRecord()`
@@ -294,6 +299,25 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
    - Handler failures are isolated per handler (logged, sibling handlers continue)
    - Async delivery via Kafka (check `PoC: Docker Logs (Kafka)` task)
    - JSON → Protobuf deserialization in consumer
+
+**Realtime Fan-Out Durability (Desktop):**
+1. Run `RealtimeFanoutDurabilityIntegrationTest` or connect a desktop client with either:
+   - negotiated `X-Catnib-Desktop-Auth`, or
+   - the explicit permissive local-dev override path
+2. Set breakpoints in:
+   - `TranslationUnitFanoutDeliveryService.deliver()`
+   - `TranslationUnitFanoutDeliveryService.scheduleRetry()`
+   - `TranslationUnitFanoutDeliveryService.routeToDeadLetter()`
+   - `DesktopFileFanoutDeadLetterSink.publish()`
+3. Force a transient or persistent `SimpMessagingTemplate.convertAndSend(...)` failure
+4. Verify:
+   - retry scheduling uses `catnib.realtime.fanout.*` bounds
+   - eventual retry success still reaches the websocket client
+   - persistent failure appends a JSONL record under
+     `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`
+   - metrics move: `catnib.realtime.fanout.retries`,
+     `catnib.realtime.fanout.dead-letter-published`,
+     `catnib.realtime.fanout.dead-letter-failures`
 
 **Authorization Cache Invalidation:**
 
@@ -635,8 +659,12 @@ You can run and debug specific tests directly from VS Code.
 | **Realtime** | `EditorGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for editor service connectivity |
 | **Realtime** | `CheckResourceAccessTest` | Unit | Tests authorization cache, error handling, and AuthzResult types |
 | **Realtime** | `AuthorizationCacheInvalidationTest` | Unit | Tests cache invalidation on ResourcePermissionsChangedEvent |
+| **Realtime** | `TranslationUnitFanoutDeliveryServiceTest` | Unit | Tests retry success, retry exhaustion, dead-letter routing, and drop metrics |
+| **Realtime** | `TranslationUnitFanoutPropertiesTest` | Unit | Verifies `catnib.realtime.fanout.*` defaults, overrides, and validation |
+| **Realtime** | `DesktopFileFanoutDeadLetterSinkTest` | Unit | Verifies bounded desktop dead-letter JSONL persistence |
 | **Realtime** | `WebSocketJwtAuthenticationTest` | Unit | Tests JWT validation in WebSocket handshake |
 | **Desktop** | `RealtimeEventFlowIntegrationTest` | Integration | **Critical:** Verifies end-to-end in-process gRPC + realtime fan-out flow |
+| **Desktop** | `RealtimeFanoutDurabilityIntegrationTest` | Integration | Forces transient/persistent fan-out failures and verifies retry + dead-letter handling |
 | **Desktop** | `CaffeineCacheStoreTest` | Unit | Tests Caffeine cache with YAML config binding and all cache operations |
 | **Desktop** | `CaffeineCacheStoreNullCachingContractTest` | Unit | Verifies Caffeine null-caching contract behavior |
 | **Desktop** | `InMemoryEventBusTest` | Unit | Tests bounded async event pub/sub and caller-runs backpressure behavior |

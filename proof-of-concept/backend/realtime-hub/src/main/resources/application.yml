@@ -62,6 +62,18 @@ catnib:
       burst: 20
   authz:
     cache-ttl-seconds: 300
+  realtime:
+    fanout:
+      enabled: true
+      max-attempts: 3
+      initial-backoff: 250ms
+      max-backoff: 5s
+      multiplier: 2.0
+      dlq-enabled: true
+      max-inflight-retries: 256
+      desktop-dead-letter-path: ${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl
+      desktop-dead-letter-max-bytes: 1048576
+      desktop-dead-letter-max-records: 1000
   grpc:
     deadline-default: 5s
     shutdown-timeout: 5s

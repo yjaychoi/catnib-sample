@@ -2,7 +2,7 @@
 
 **Date:** 2026-02-12
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Implemented (2026-03-09)
 **Scope:** Add bounded retry/backoff, dead-letter routing, and operational metrics for realtime fan-out failures without regressing existing EventBus semantics.
 **Target Issues:** B14
 
@@ -11,6 +11,21 @@
 `B14` tracks a durability gap in realtime delivery: fan-out failures are still effectively best-effort and can be dropped permanently. This plan adds a hub-local reliability layer for `TranslationUnitCreatedEvent` fan-out with bounded retries, terminal dead-letter routing with replay context, and explicit metrics for retries/failures/drops. The design is intentionally scoped to realtime fan-out (not global EventBus exactly-once redesign), preserves current transactional publish boundaries (`afterCommit` already handled by `TransactionalEventPublisher`), and introduces feature flags for safe rollout and fast rollback.
 
 To avoid common retry anti-patterns, retries are executed asynchronously via a bounded reliability executor/scheduler path (no long backoff sleeps on EventBus callback threads). Terminal failure sinks are profile-specific: SaaS publishes a dead-letter protobuf event to Kafka, while desktop persists bounded local dead-letter records for deterministic post-failure triage.
+
+## Implementation Result (2026-03-09)
+
+Implemented as planned with one testing-oriented adjustment: instead of extending
+`RealtimeEventFlowIntegrationTest` directly for failure injection, added sibling integration test
+`RealtimeFanoutDurabilityIntegrationTest` in `desktop-bundle` to isolate retry/dead-letter seams
+without destabilizing the existing happy-path flow.
+
+Delivered changes:
+- added `realtime_events.proto` with `TranslationUnitFanoutDeadLetterEvent`
+- replaced throw-and-drop TU fan-out with `TranslationUnitFanoutDeliveryService`
+- added profile-specific dead-letter sinks plus `catnib.realtime.fanout.*` runtime properties
+- added durability metrics/logging and desktop JSONL dead-letter persistence
+- updated AGENTS/README/BUILD_STEPS/VSCODE_DEBUGGING/ISSUES for bounded at-least-once semantics
+- resolved `B14` in `ISSUES.md`
 
 ## Context and Problem Statement
 
@@ -232,30 +247,31 @@ Sequential review tightened two points so this plan composes cleanly with earlie
 ## File-by-File Checklist
 
 - Contracts:
-  - [ ] `proof-of-concept/backend/contracts/src/main/proto/realtime_events.proto` (new)
+  - [x] `proof-of-concept/backend/contracts/src/main/proto/realtime_events.proto` (new)
 - Realtime implementation:
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusFanoutException.java` (remove or narrow usage)
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java` (new)
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutProperties.java` (new)
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/FanoutDeadLetterSink.java` (new)
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusFanoutDeadLetterSink.java` (new, SaaS)
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/DesktopFileFanoutDeadLetterSink.java` (new, desktop)
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
-  - [ ] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
+  - [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
+  - [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusFanoutException.java` (removed)
+  - [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java` (new)
+  - [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutProperties.java` (new)
+  - [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/FanoutDeadLetterSink.java` (new)
+  - [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusFanoutDeadLetterSink.java` (new, SaaS)
+  - [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/DesktopFileFanoutDeadLetterSink.java` (new, desktop)
+  - [x] `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
+  - [x] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
 - Tests:
-  - [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryServiceTest.java` (new)
-  - [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/DesktopFileFanoutDeadLetterSinkTest.java` (new)
-  - [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutPropertiesTest.java` (new)
-  - [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/AuthorizationCacheInvalidationTest.java` (keep green/regression)
-  - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java` (extend with resilience scenario or add sibling test)
-  - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/EventFanOutIntegrationTest.java` (keep green/regression)
+  - [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryServiceTest.java` (new)
+  - [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/DesktopFileFanoutDeadLetterSinkTest.java` (new)
+  - [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutPropertiesTest.java` (new)
+  - [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/AuthorizationCacheInvalidationTest.java` (keep green/regression)
+  - [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java` (kept green)
+  - [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java` (new sibling failure-injection coverage)
+  - [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/EventFanOutIntegrationTest.java` (keep green/regression)
 - Documentation and issue tracking:
-  - [ ] `AGENTS.md`
-  - [ ] `proof-of-concept/README.md`
-  - [ ] `proof-of-concept/BUILD_STEPS.md`
-  - [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
-  - [ ] `proof-of-concept/ISSUES.md`
+  - [x] `AGENTS.md`
+  - [x] `proof-of-concept/README.md`
+  - [x] `proof-of-concept/BUILD_STEPS.md`
+  - [x] `proof-of-concept/VSCODE_DEBUGGING.md`
+  - [x] `proof-of-concept/ISSUES.md`
 
 ## Testing and Verification Plan
 
@@ -310,16 +326,19 @@ Sequential review tightened two points so this plan composes cleanly with earlie
      `X-Catnib-Desktop-Auth` or the explicit permissive local-dev override,
    - verify retry logs/metrics and no process crash.
 
-### Command-Level Verification (planned)
+### Command-Level Verification (executed on 2026-03-09)
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest"
-./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.DesktopFileFanoutDeadLetterSinkTest"
-./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutPropertiesTest"
-./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"
+./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest" --tests "com.catnib.poc.realtime.event.DesktopFileFanoutDeadLetterSinkTest" --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutPropertiesTest" --tests "com.catnib.poc.realtime.event.AuthorizationCacheInvalidationTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest" --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest" --tests "com.catnib.poc.desktop.integration.EventFanOutIntegrationTest"
+./gradlew test
 ```
+
+Result:
+- targeted realtime-hub durability tests passed
+- targeted desktop fan-out integration tests passed
+- full backend Gradle test suite passed
 
 Optional dead-letter topic verification in local SaaS:
 

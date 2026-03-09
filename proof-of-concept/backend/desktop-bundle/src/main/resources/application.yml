@@ -82,6 +82,18 @@ catnib:
       pool-size: 4
       queue-capacity: 5000
       shutdown-timeout: 5s
+  realtime:
+    fanout:
+      enabled: true
+      max-attempts: 3
+      initial-backoff: 250ms
+      max-backoff: 5s
+      multiplier: 2.0
+      dlq-enabled: true
+      max-inflight-retries: 256
+      desktop-dead-letter-path: ${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl
+      desktop-dead-letter-max-bytes: 1048576
+      desktop-dead-letter-max-records: 1000
   desktop:
     auth:
       mode: STRICT
