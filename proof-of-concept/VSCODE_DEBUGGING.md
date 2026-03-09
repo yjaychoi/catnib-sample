@@ -394,9 +394,11 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 3. For conditional writes, debug `putIfAbsent()` and `putIfMatch()` for precondition logic
 
 **Blob Store (Desktop - FileSystem):**
-1. Set breakpoints in `FileSystemBlobStore.put()`, `get()`, or `presignGet()`
-2. Check storage root: `~/.catnib-poc/blobs/`
-3. Presigned URLs return HTTP URLs (via BlobController) for Electron — same HTTP patterns as SaaS
+1. Set breakpoints in `FileSystemBlobStore.put()`, `writeMetadataSidecar()`, `getRange()`, `BlobController.getBlob()`, or `BlobController.getRangeResponse()`
+2. Check both storage roots: `~/.catnib-poc/blobs/` for payloads and `~/.catnib-poc/.blobs-metadata/` for hidden sidecars
+3. Upload an extensionless key with an explicit `Content-Type` and confirm `HEAD /blobs/...` returns the persisted type instead of a filename-derived probe
+4. Send `Range: bytes=...` requests and step through `BlobController` to verify `206`, `400`, and `416` desktop responses
+5. Presigned URLs still return HTTP URLs (via BlobController) for Electron — same endpoint shape as SaaS, but backed by filesystem payloads plus sidecars
 
 **WebSocket Connection & STOMP:**
 1. Set breakpoints in `WebSocketHandshakeInterceptor.beforeHandshake()` - Auth validation

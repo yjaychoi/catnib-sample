@@ -10,10 +10,13 @@ import com.catnib.poc.common.storage.model.WriteSource;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -69,6 +72,7 @@ public class BlobController {
   @GetMapping("/**")
   public ResponseEntity<Resource> getBlob(
       @RequestHeader(value = "If-None-Match", required = false) @Nullable String ifNoneMatch,
+      @RequestHeader(value = "Range", required = false) @Nullable String rangeHeader,
       HttpServletRequest request) {
 
     String key = extractKey(request);
@@ -82,15 +86,11 @@ public class BlobController {
         return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(metadata.etag()).build();
       }
 
-      // Return full content with headers
-      ReadHandle handle = blobStore.get(blobKey);
-      MediaType contentType = parseContentType(metadata.contentType());
+      if (rangeHeader != null) {
+        return getRangeResponse(blobKey, metadata, rangeHeader);
+      }
 
-      return ResponseEntity.ok()
-          .contentType(contentType)
-          .contentLength(metadata.size())
-          .eTag(metadata.etag())
-          .body(new InputStreamResource(handle.asInputStream()));
+      return getFullResponse(blobKey, metadata);
 
     } catch (BlobNotFoundException e) {
       return ResponseEntity.notFound().build();
@@ -115,6 +115,7 @@ public class BlobController {
           .contentType(contentType)
           .contentLength(metadata.size())
           .eTag(metadata.etag())
+          .header(HttpHeaders.ACCEPT_RANGES, "bytes")
           .build();
 
     } catch (BlobNotFoundException e) {
@@ -167,6 +168,66 @@ public class BlobController {
       return "";
     }
     return path.substring(prefixLength);
+  }
+
+  private ResponseEntity<Resource> getFullResponse(BlobKey blobKey, BlobMetadata metadata) {
+    ReadHandle handle = blobStore.get(blobKey);
+    MediaType contentType = parseContentType(metadata.contentType());
+
+    return ResponseEntity.ok()
+        .contentType(contentType)
+        .contentLength(metadata.size())
+        .eTag(metadata.etag())
+        .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+        .body(new InputStreamResource(handle.asInputStream()));
+  }
+
+  private ResponseEntity<Resource> getRangeResponse(
+      BlobKey blobKey, BlobMetadata metadata, String rangeHeader) {
+    List<HttpRange> ranges;
+    try {
+      ranges = HttpRange.parseRanges(rangeHeader);
+    } catch (IllegalArgumentException e) {
+      return ResponseEntity.badRequest().build();
+    }
+
+    if (ranges.size() != 1) {
+      return ResponseEntity.badRequest().build();
+    }
+
+    HttpRange range = ranges.getFirst();
+    long totalSize = metadata.size();
+    long start;
+    long end;
+    try {
+      start = range.getRangeStart(totalSize);
+      end = range.getRangeEnd(totalSize);
+    } catch (IllegalArgumentException e) {
+      return requestedRangeNotSatisfiable(totalSize);
+    }
+
+    if (start < 0 || start >= totalSize || end < start) {
+      return requestedRangeNotSatisfiable(totalSize);
+    }
+
+    long rangeLength = end - start + 1;
+    ReadHandle handle = blobStore.getRange(blobKey, start, rangeLength);
+    MediaType contentType = parseContentType(handle.metadata().contentType());
+
+    return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
+        .contentType(contentType)
+        .contentLength(rangeLength)
+        .eTag(metadata.etag())
+        .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+        .header(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + totalSize)
+        .body(new InputStreamResource(handle.asInputStream()));
+  }
+
+  private ResponseEntity<Resource> requestedRangeNotSatisfiable(long totalSize) {
+    return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+        .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+        .header(HttpHeaders.CONTENT_RANGE, "bytes */" + totalSize)
+        .build();
   }
 
   /** Parse content type, defaulting to application/octet-stream if null or invalid. */

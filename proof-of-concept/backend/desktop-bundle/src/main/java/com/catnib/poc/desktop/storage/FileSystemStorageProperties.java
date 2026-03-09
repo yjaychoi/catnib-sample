@@ -18,4 +18,13 @@ public record FileSystemStorageProperties(@Nullable Path root) {
     }
     return Path.of(System.getProperty("user.home"), ".catnib-poc", "blobs");
   }
+
+  public Path resolvedMetadataRoot() {
+    Path resolvedRoot = resolvedRoot();
+    Path fileName = resolvedRoot.getFileName();
+    if (fileName == null) {
+      return resolvedRoot.resolveSibling(".blob-metadata");
+    }
+    return resolvedRoot.resolveSibling("." + fileName + "-metadata");
+  }
 }

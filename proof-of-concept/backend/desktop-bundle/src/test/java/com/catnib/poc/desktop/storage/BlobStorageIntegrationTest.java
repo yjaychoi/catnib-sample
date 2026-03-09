@@ -86,6 +86,8 @@ class BlobStorageIntegrationTest {
         .contentType(MediaType.TEXT_PLAIN)
         .expectHeader()
         .contentLength(contentBytes.length)
+        .expectHeader()
+        .valueEquals("Accept-Ranges", "bytes")
         .expectBody(byte[].class)
         .isEqualTo(contentBytes);
   }
@@ -122,7 +124,9 @@ class BlobStorageIntegrationTest {
         .expectHeader()
         .contentLength(contentBytes.length)
         .expectHeader()
-        .exists("ETag");
+        .exists("ETag")
+        .expectHeader()
+        .valueEquals("Accept-Ranges", "bytes");
   }
 
   @Test
@@ -180,5 +184,55 @@ class BlobStorageIntegrationTest {
         .exchange()
         .expectStatus()
         .is4xxClientError(); // Could be 400 (bad request) or 404 (not found)
+  }
+
+  @Test
+  void extensionlessBlob_preservesMetadataAndSupportsRangeGet() {
+    BlobKey key = BlobKey.of("integration-test/custom/blob");
+    byte[] contentBytes = "Hello from metadata parity".getBytes(StandardCharsets.UTF_8);
+    MediaType contentType = MediaType.parseMediaType("application/vnd.catnib.blob");
+
+    var putUrl =
+        blobStore.presignPut(
+            key, Duration.ofMinutes(15), contentType.toString(), contentBytes.length);
+    webClient
+        .put()
+        .uri(putUrl.getPath())
+        .contentType(contentType)
+        .bodyValue(contentBytes)
+        .exchange()
+        .expectStatus()
+        .isCreated();
+
+    var getUrl = blobStore.presignGet(key, Duration.ofMinutes(15));
+
+    webClient
+        .head()
+        .uri(getUrl.getPath())
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectHeader()
+        .contentType(contentType)
+        .expectHeader()
+        .valueEquals("Accept-Ranges", "bytes");
+
+    webClient
+        .get()
+        .uri(getUrl.getPath())
+        .header("Range", "bytes=6-13")
+        .exchange()
+        .expectStatus()
+        .isEqualTo(206)
+        .expectHeader()
+        .contentType(contentType)
+        .expectHeader()
+        .contentLength(8)
+        .expectHeader()
+        .valueEquals("Accept-Ranges", "bytes")
+        .expectHeader()
+        .valueEquals("Content-Range", "bytes 6-13/26")
+        .expectBody(byte[].class)
+        .isEqualTo("from met".getBytes(StandardCharsets.UTF_8));
   }
 }

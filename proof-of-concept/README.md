@@ -31,7 +31,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **Dual-frontend deployment works** — React app runs in both browser and Electron
 - ✅ **Orval code generation works** — Type-safe React Query clients generated from OpenAPI specs
 - ✅ **Offset-based pagination works** — Position-aware pagination with total count for virtualized table frameworks
-- ✅ **Blob storage abstraction works** — S3 for SaaS (presigned URLs, multipart), filesystem for desktop (atomic writes, HTTP URLs via BlobController)
+- ✅ **Blob storage abstraction works** — S3 for SaaS (presigned URLs, multipart), filesystem for desktop (atomic writes, persisted metadata sidecars, HTTP URLs + Range via BlobController)
 - ✅ **WebSocket realtime communication works** — STOMP protocol with gRPC-based authorization for subscriptions
 - ✅ **Traefik API gateway works** — Path-based routing without service prefixes, preserving OpenAPI/client parity
 - ✅ **Security-context-driven multi-tenancy works** — Tenant/user extracted from authentication, eliminating manual ThreadLocal management
@@ -176,7 +176,7 @@ flowchart TB
 19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities (max 200 per batch); single-entity endpoints delegate internally
 20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations. Both PostgreSQL (`omni_regex`) and SQLite (`sqlean`) use PCRE2 for consistent regex behavior.
 21. **Database-Side Regex Validation** — Invalid regex patterns are caught at the database layer and returned as HTTP 400 with `INVALID_REGEX` error code via `InvalidRegexException`
-22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, HTTP URLs via BlobController) implementations
+22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, hidden metadata sidecars, HTTP URLs, range reads via BlobController) implementations
 23. **Singleton Container Pattern** — Testcontainers PostgreSQL containers are started once static and shared across test classes (via `SharedPostgresContainer`) for faster integration tests
 24. **WebSocket Hub Architecture** — Dedicated `realtime-hub` service terminates WebSocket connections, authorizes subscriptions via gRPC, and fans out Kafka/InMemory events to subscribed clients
 25. **Authorization Error Differentiation** — `AuthzResult` record distinguishes between ALLOWED, DENIED (user lacks access), and ERROR (service unavailable) outcomes; only successful results (ALLOWED/DENIED) are cached
@@ -2685,7 +2685,7 @@ The `desktop-bundle` module contains ArchUnit tests that verify codebase quality
 
 The storage abstraction provides profile-specific blob/object storage:
 - **S3BlobStore** for SaaS mode (AWS SDK v2 + LocalStack)
-- **FileSystemBlobStore** for Desktop mode (atomic writes + HTTP URLs via BlobController)
+- **FileSystemBlobStore** for Desktop mode (atomic writes + hidden metadata sidecars + HTTP URLs via BlobController)
 
 #### BlobStore Interface
 
@@ -2808,8 +2808,11 @@ URL uploadUrl = storage.presignPut(key, Duration.ofMinutes(15),
 **Features:**
 - Atomic writes (temp file → fsync → atomic move)
 - Storage root: `~/.catnib-poc/blobs/`
+- Metadata sidecars: `~/.catnib-poc/.blobs-metadata/` (hidden sibling root, outside blob key-space)
 - HTTP-based presigned URLs via `BlobController` (same behavior as S3)
+- Caller-supplied `contentType` is preserved in sidecars, with deterministic filesystem fallback for legacy blobs
 - ETags via streaming MD5 for `head()`/conditional writes; fast size-mtime for `get()` to avoid double-read
+- Single-range HTTP GET support via `BlobController` (`206` / `416`, `Accept-Ranges: bytes`)
 - **Multipart uploads: NOT SUPPORTED** — Use direct upload via `presignPut()` instead (faster for local filesystem)
 
 **Presigned URL Semantics:**
@@ -2827,7 +2830,8 @@ URL url = blobStore.presignGet(key, Duration.ofMinutes(15));
 | TTL Enforcement | ✅ URLs expire | ❌ Skipped (desktop is single-user) |
 | HEAD Support | ✅ | ✅ Via BlobController |
 | Conditional GET | ✅ | ✅ (If-None-Match → 304) |
-| Range GET | ✅ | ✅ Via `BlobStore.getRange(...)` (BlobController HTTP Range passthrough not implemented) |
+| Content-Type Persistence | ✅ Object metadata | ✅ Hidden sidecar metadata with legacy filesystem fallback |
+| Range GET | ✅ | ✅ Single-range HTTP via BlobController + `BlobStore.getRange(...)` |
 | Multipart Upload | ✅ | ❌ Not supported (use direct upload) |
 
 **Configuration (`application.yml`):**
@@ -2847,6 +2851,12 @@ catnib:
 │   │       └── imports/
 │   │           └── {uuid}
 │   └── .tmp/          # Temporary files during writes
+├── .blobs-metadata/
+│   ├── tenants/
+│   │   └── {tenantId}/
+│   │       └── imports/
+│   │           └── {uuid}.meta
+│   └── .tmp/          # Temporary sidecar files during writes
 ├── editor.db
 └── tm.db
 ```
@@ -2888,7 +2898,8 @@ StorageException                    // Base exception
 | Presigned URLs | HTTPS with S3 signatures | HTTP via BlobController |
 | TTL enforcement | ✅ URLs expire | ❌ Skipped |
 | Multipart upload | ✅ Required for large files | ❌ Throws `UnsupportedOperationException` |
-| Range GET | ✅ HTTP Range headers | ✅ via `BlobStore.getRange(...)` (BlobController does not currently expose HTTP Range) |
+| Caller metadata | ✅ Stored with object metadata | ✅ Stored in hidden sibling sidecars with legacy fallback reads |
+| Range GET | ✅ HTTP Range headers | ✅ Single-range HTTP via BlobController |
 | State management | S3 server-side | N/A |
 
 **Common Mistakes:**
@@ -2954,11 +2965,11 @@ async function uploadFile(file: File, key: string) {
 
 | Test Class | Purpose | Runs Against |
 |------------|---------|--------------|
-| `BlobStoreContractTest` | Interface behaviors (18 tests) | Both implementations |
+| `BlobStoreContractTest` | Shared `BlobStore` interface behaviors, including metadata/range parity | Both implementations |
 | `S3BlobStoreIntegrationTest` | S3-specific features | LocalStack |
 | `FileSystemBlobStoreTest` | Desktop behaviors | Local filesystem |
-| `BlobControllerTest` | HTTP endpoint (8 tests) | MockMvc |
-| `BlobStorageIntegrationTest` | E2E presigned URLs (4 tests) | WebTestClient |
+| `BlobControllerTest` | Desktop HTTP endpoint semantics (`GET`, `HEAD`, `Range`) | MockMvc |
+| `BlobStorageIntegrationTest` | E2E desktop presigned URL flows, metadata headers, and range responses | WebTestClient |
 
 **Run all storage tests:**
 ```bash
@@ -2967,7 +2978,7 @@ async function uploadFile(file: File, key: string) {
 
 # SaaS (requires LocalStack)
 docker compose -f proof-of-concept/docker-compose.yml up -d localstack
-./gradlew :editor-service:test --tests "*BlobStore*"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3BlobStoreIntegrationTest"
 ```
 
 **Checklist for Storage Changes:**

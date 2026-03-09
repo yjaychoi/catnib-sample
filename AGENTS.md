@@ -1003,9 +1003,16 @@ The codebase uses a unified `BlobStore` interface with two implementations:
 | **Presigned URLs** | `https://bucket.s3.region.amazonaws.com/...` | `http://localhost:{port}/blobs/{key}` |
 | **TTL enforcement** | ✅ URLs expire | ❌ Skipped (single-user, URLs die with app) |
 | **Multipart upload** | ✅ Required for >5GB files | ❌ **Not supported** — throws `UnsupportedOperationException` |
-| **Range GET** | ✅ HTTP Range headers | ❌ Skipped (not needed for CAT tool blobs) |
+| **Caller metadata** | ✅ Stored with object metadata | ✅ Stored in hidden sidecars under sibling metadata root |
+| **Range GET** | ✅ HTTP Range headers | ✅ Single-range HTTP via `BlobController` |
 | **Conditional GET** | ✅ If-None-Match → 304 | ✅ Via BlobController |
 | **State management** | Server-side (S3 tracks uploads) | N/A (no multipart) |
+
+Desktop metadata sidecars must live outside blob key-space under a hidden sibling metadata root
+(for example `~/.catnib-poc/.blobs-metadata/` for the default desktop path). Do not place sidecars
+under the blob root or rely on `list(...)` filtering to hide them after the fact. Desktop HTTP
+range handling is intentionally single-range only: malformed or multi-range requests return `400`,
+and unsatisfiable ranges return `416` with `Content-Range: bytes */<full-size>`.
 
 ### Common Mistakes to Avoid
 
@@ -1072,7 +1079,7 @@ async function uploadFile(file: File, key: string) {
 > When modifying storage code:
 > 1. Test in SaaS mode with LocalStack (`docker-compose up localstack`)
 > 2. Test in Desktop mode with Electron app
-> 3. Verify both paths in `BlobStoreContractTest` (18 shared tests)
+> 3. Verify both paths in `BlobStoreContractTest` plus the desktop/S3 storage suites
 
 ### Testing Strategy
 

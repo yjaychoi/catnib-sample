@@ -162,7 +162,7 @@ Desktop runtime wiring guardrails:
 12. gRPC clients create in-process channels to the TM/editor server names as needed
 13. `CaffeineCacheStore` initializes in-process cache from `spring.cache.caffeine.spec`
 14. `InMemoryEventBus` provides bounded async pub/sub (caller-runs on saturation) with protobuf messages
-15. `FileSystemBlobStore` initializes at `~/.catnib-poc/blobs/`
+15. `FileSystemBlobStore` initializes blob data at `~/.catnib-poc/blobs/` and metadata sidecars at `~/.catnib-poc/.blobs-metadata/`
 16. `WebSocketConfig` registers STOMP endpoint at `/ws`
 17. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out
 18. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
@@ -676,6 +676,36 @@ curl -X POST "http://localhost:8085/api/translation-memories" \
 curl http://localhost:8085/v3/api-docs
 # → {"openapi":"3.0.1",...}
 
+# Desktop blob metadata/range parity (strict lane: replace dev-mode with negotiated secret)
+curl -X PUT \
+  -H 'X-Catnib-Desktop-Auth: dev-mode' \
+  -H 'Content-Type: application/vnd.catnib.blob' \
+  --data-binary 'Hello from metadata parity' \
+  http://localhost:8085/blobs/smoke/custom/blob
+
+curl -I \
+  -H 'X-Catnib-Desktop-Auth: dev-mode' \
+  http://localhost:8085/blobs/smoke/custom/blob
+# → 200 with Content-Type: application/vnd.catnib.blob and Accept-Ranges: bytes
+
+curl -i \
+  -H 'X-Catnib-Desktop-Auth: dev-mode' \
+  -H 'Range: bytes=6-13' \
+  http://localhost:8085/blobs/smoke/custom/blob
+# → 206 with Content-Range: bytes 6-13/26 and body "from met"
+
+curl -i \
+  -H 'X-Catnib-Desktop-Auth: dev-mode' \
+  -H 'Range: bytes=999-1000' \
+  http://localhost:8085/blobs/smoke/custom/blob
+# → 416 with Content-Range: bytes */26
+
+curl -i \
+  -H 'X-Catnib-Desktop-Auth: dev-mode' \
+  -H 'Range: bytes=abc' \
+  http://localhost:8085/blobs/smoke/custom/blob
+# → 400 Bad Request
+
 # SaaS extension schema verification (after migrations)
 psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" \
   -c "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='omni_regex';"
@@ -877,6 +907,7 @@ Output: `dist/` contains platform-specific installers.
 | Electron Build | `frontend/desktop/dist/` |
 | SQLite Databases | `~/.catnib-poc/editor.db`, `~/.catnib-poc/tm.db` |
 | Blob Storage (Desktop) | `~/.catnib-poc/blobs/` |
+| Blob Metadata Sidecars (Desktop) | `~/.catnib-poc/.blobs-metadata/` |
 
 ---
 

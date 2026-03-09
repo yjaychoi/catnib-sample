@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 2 | 🟠 |
+| Medium Priority | 1 | 🟠 |
 | Minor (Nitpicks) | 0 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **11** | — |
-| Resolved / Closed | 66 | ✅ |
+| **Total Open** | **10** | — |
+| Resolved / Closed | 67 | ✅ |
 | Total Tracked | 77 | — |
 
 ---
@@ -71,7 +71,7 @@ Issues: _(resolved on 2026-03-09)_ `B15`, `B16`
 
 ### P12. Desktop Blob Storage Parity
 
-Issues: `B13`
+Issues: _(resolved on 2026-03-09)_ `B13`
 
 ### P13. Realtime Delivery Durability
 
@@ -86,32 +86,6 @@ None currently open.
 ---
 
 ## 📋 Medium-Priority Issues
-
----
-
-### B13. **Desktop FileSystem Blob Store Drops Caller-Supplied Metadata**
-
-**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`,
-`proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
-
-**Issue:** Desktop blob write paths accept `BlobMetadata` but do not persist metadata fields:
-- `put`, `putIfAbsent`, and `putIfMatch` ignore metadata content and only write bytes.
-- Read paths rebuild metadata from filesystem probes (`Files.probeContentType`, file attrs), not from the originally supplied metadata.
-- `BlobController` does not process `Range` requests, so desktop HTTP blob reads always return full
-  payloads even though `BlobStore#getRange(...)` exists.
-
-**Impact:**
-- Desktop blob behavior diverges from metadata-preserving semantics used by S3-backed storage.
-- Returned content type can drift from upload intent, especially for extensionless or ambiguous keys.
-- Desktop large-file reads cannot use partial-content resume/seek semantics available in SaaS paths.
-
-**Fix:**
-1. Persist metadata sidecar content atomically with blob writes.
-2. Serve `head/get/getRange` metadata from persisted values, with deterministic fallback for legacy blobs.
-3. Add HTTP `Range` handling in `BlobController` (`206 Partial Content`, `Content-Range`,
-   `Accept-Ranges`) using `BlobStore#getRange(...)`.
-4. Add parity tests asserting metadata round-trip and partial-content behavior across desktop and
-   SaaS blob stores.
 
 ---
 
@@ -380,6 +354,23 @@ CommonsRequestLoggingFilter logFilter() {
 ## ✅ Resolved / Closed Issues
 
 The following issues are retained for historical context and were moved out of the active queue.
+
+### B13. **Desktop FileSystem Blob Store Drops Caller-Supplied Metadata**
+
+**Status:** ✅ Resolved (2026-03-09)
+
+**Resolution (2026-03-09):**
+1. Added hidden filesystem metadata sidecars under a sibling metadata root so desktop writes now
+   preserve caller `contentType` across `put`, `putIfAbsent`, and `putIfMatch`, while keeping
+   sidecar artifacts out of blob listings.
+2. Updated `head`, `get`, and `getRange` to prefer persisted sidecar metadata and fall back
+   deterministically to filesystem-derived metadata for legacy blobs or unreadable sidecars.
+3. Added single-range HTTP support in `BlobController` with `Accept-Ranges`, `206 Partial Content`,
+   deterministic `400` for malformed or multi-range requests, and `416` for unsatisfiable ranges.
+4. Expanded shared blob contract coverage plus desktop unit/integration tests to verify metadata
+   round-trip parity, legacy fallback behavior, sidecar rollback semantics, and range responses.
+
+---
 
 ### B15. **Desktop Runtime Enables Global Bean-Definition Overriding**
 

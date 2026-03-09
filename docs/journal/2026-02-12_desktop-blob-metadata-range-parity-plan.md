@@ -1,14 +1,14 @@
-# Implementation Plan: Desktop Blob Metadata and HTTP Range Parity
+# Desktop Blob Metadata and HTTP Range Parity
 
 **Date:** 2026-02-12
-**Type:** Implementation Plan
-**Status:** Ready for Approval
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Align desktop blob behavior with S3-backed behavior by persisting write metadata in filesystem storage and supporting HTTP byte-range responses in desktop blob endpoints.
 **Target Issues:** B13
 
 ## Executive Summary
 
-Desktop blob storage currently discards caller-provided metadata at write time and reconstructs metadata from filesystem probes at read time. The desktop HTTP blob endpoint also does not support `Range` requests, so partial-content reads are unavailable despite `BlobStore#getRange(...)` existing. This plan introduces persisted metadata sidecars in `FileSystemBlobStore`, deterministic legacy fallback behavior, and standards-compliant single-range handling in `BlobController`. Verification includes contract-level parity tests, desktop unit/integration tests, and documentation updates in the primary operator/developer guides and `AGENTS.md` blob-storage guidance.
+Desktop blob storage previously discarded caller-provided metadata at write time and reconstructed metadata from filesystem probes at read time. The desktop HTTP blob endpoint also lacked `Range` handling, so partial-content reads were unavailable despite `BlobStore#getRange(...)` existing. This work implemented persisted metadata sidecars in `FileSystemBlobStore`, deterministic legacy fallback behavior, and standards-compliant single-range handling in `BlobController`. Verification now includes expanded contract-level parity tests, desktop unit/integration coverage, a passing S3 parity run, a passing full backend suite, and manual desktop HTTP smoke checks with updated operator/developer documentation.
 
 ## Context and Problem Statement
 
@@ -394,6 +394,119 @@ Planned updates:
 
 - This change alters documented cross-deployment blob behavior (desktop range + metadata parity).
 - `AGENTS.md` must be updated in the same PR as implementation to keep conventions current.
+
+## What Was Implemented
+
+1. `FileSystemStorageProperties` now resolves a hidden sibling metadata root so desktop sidecars
+   live outside blob key-space by default (`~/.catnib-poc/.blobs-metadata/` for the standard
+   desktop root).
+2. `FileSystemBlobStore` now persists versioned metadata sidecars for desktop writes
+   (`put`, `putIfAbsent`, `putIfMatch`), deletes sidecars with blob deletes, uses sidecars in
+   `head`, `get`, and `getRange`, falls back deterministically for legacy or unreadable sidecars,
+   and compensates by deleting the just-written blob if sidecar persistence fails.
+3. `BlobController` now advertises `Accept-Ranges: bytes` on successful `GET`/`HEAD`, preserves
+   `If-None-Match` ordering, and supports single-range `GET` semantics with `206 Partial Content`,
+   deterministic `400` for malformed or multi-range requests, and `416` for unsatisfiable ranges.
+4. Shared blob contract coverage plus desktop unit/integration tests were expanded to verify
+   extensionless metadata parity, range responses, unreadable-sidecar fallback, list cleanliness,
+   and rollback behavior on sidecar-write failure.
+5. `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, `AGENTS.md`, and `ISSUES.md` were updated
+   to document the shipped behavior and close `B13`.
+
+## File Change Summary
+
+- Core implementation:
+  - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemStorageProperties.java`
+  - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+  - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
+- Automated verification coverage:
+  - `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
+  - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/FileSystemBlobStoreTest.java`
+  - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobControllerTest.java`
+  - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
+- Documentation and status tracking:
+  - `proof-of-concept/README.md`
+  - `proof-of-concept/BUILD_STEPS.md`
+  - `proof-of-concept/VSCODE_DEBUGGING.md`
+  - `AGENTS.md`
+  - `proof-of-concept/ISSUES.md`
+  - `docs/journal/2026-02-12_desktop-blob-metadata-range-parity-plan.md`
+
+## Implementation Deviations from Plan
+
+- No scope cuts or functional deviations were required; all planned acceptance criteria were
+  implemented.
+- Verification environment deviation: Testcontainers Ryuk connectivity was unavailable in this
+  execution environment, so the S3 parity run and the full backend suite were executed with
+  `TESTCONTAINERS_RYUK_DISABLED=true`. This changed the test harness environment only, not the
+  implementation or assertions.
+- Additional negative-path hardening beyond the minimum plan was added explicitly:
+  unreadable-sidecar fallback, sidecar-artifact exclusion from `list(...)`, rollback behavior on
+  sidecar-write failure, and multi-range rejection all received dedicated tests.
+
+## Verification Snapshot
+
+Automated verification:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.*"
+```
+
+Outcome: `BUILD SUCCESSFUL`
+
+```bash
+cd proof-of-concept/backend
+env TESTCONTAINERS_RYUK_DISABLED=true ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3BlobStoreIntegrationTest"
+```
+
+Outcome: `BUILD SUCCESSFUL`
+
+```bash
+cd proof-of-concept/backend
+env TESTCONTAINERS_RYUK_DISABLED=true ./gradlew test
+```
+
+Outcome: `BUILD SUCCESSFUL` in `5m 17s`
+
+Manual desktop smoke verification:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop --catnib.desktop.auth.mode=PERMISSIVE --catnib.desktop.secret-negotiation.enabled=false'
+```
+
+Verified against the running app:
+
+- `PUT /blobs/smoke/custom/blob` with `Content-Type: application/vnd.catnib.blob` returned `201`
+- `HEAD /blobs/smoke/custom/blob` returned `200`, `Content-Type: application/vnd.catnib.blob`,
+  `Accept-Ranges: bytes`, and `Content-Length: 26`
+- `GET /blobs/smoke/custom/blob` with `Range: bytes=6-13` returned `206`,
+  `Content-Range: bytes 6-13/26`, and body `from met`
+- `GET /blobs/smoke/custom/blob` with `Range: bytes=999-1000` returned `416` and
+  `Content-Range: bytes */26`
+- `GET /blobs/smoke/custom/blob` with `Range: bytes=abc` returned `400`
+- Sidecar file `~/.catnib-poc/.blobs-metadata/smoke/custom/blob.meta` contained
+  `contentType=application/vnd.catnib.blob` and `version=1`
+
+## Known Gaps / Remaining Work
+
+- None for `B13` within the scoped acceptance criteria.
+- Intentional non-goals remain unchanged: desktop multipart upload is still unsupported, and
+  desktop HTTP multi-range responses are intentionally rejected rather than assembled.
+
+## Operational Readiness Notes
+
+- Desktop operators should expect a new hidden metadata directory at
+  `~/.catnib-poc/.blobs-metadata/`; blob cleanup or backup procedures should treat it as part of
+  the desktop storage state.
+- Legacy blobs without sidecars remain readable through deterministic fallback behavior; no backfill
+  job is required for rollout.
+- Sidecar persistence failures now surface as `StorageException` with deterministic error code
+  `FS_BLOB_METADATA_PERSIST_FAILED`; if this appears in logs, inspect both blob-root and
+  metadata-root write permissions and disk health.
+- `BUILD_STEPS.md` now documents secret-aware/local-dev-aware smoke commands for metadata parity and
+  HTTP range verification.
 
 ## References
 

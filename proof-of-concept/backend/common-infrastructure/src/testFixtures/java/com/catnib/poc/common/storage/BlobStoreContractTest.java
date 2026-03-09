@@ -1,5 +1,6 @@
 package com.catnib.poc.common.storage;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.catnib.poc.common.storage.exception.BlobAlreadyExistsException;
@@ -34,7 +35,7 @@ public abstract class BlobStoreContractTest {
   void put_and_get_returns_same_content() throws IOException {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/file.txt");
-    byte[] content = "Hello, World!".getBytes();
+    byte[] content = "Hello, World!".getBytes(UTF_8);
     WriteSource source = new WriteSource.FromBytes(content);
     BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
 
@@ -51,7 +52,7 @@ public abstract class BlobStoreContractTest {
   void head_returns_correct_metadata() {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/metadata.txt");
-    byte[] content = "metadata test".getBytes();
+    byte[] content = "metadata test".getBytes(UTF_8);
     WriteSource source = new WriteSource.FromBytes(content);
     BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
 
@@ -63,10 +64,31 @@ public abstract class BlobStoreContractTest {
   }
 
   @Test
+  void metadata_roundtrip_preserves_explicit_contentType_for_extensionless_key()
+      throws IOException {
+    BlobStore store = createBlobStore();
+    BlobKey key = BlobKey.of("test/extensionless-blob");
+    byte[] content = "metadata parity".getBytes(UTF_8);
+    BlobMetadata metadata = BlobMetadata.of(content.length, "application/vnd.catnib.blob");
+
+    store.put(key, new WriteSource.FromBytes(content), metadata);
+
+    BlobMetadata head = store.head(key);
+    assertEquals("application/vnd.catnib.blob", head.contentType());
+    assertEquals(content.length, head.size());
+
+    try (ReadHandle handle = store.get(key)) {
+      assertEquals("application/vnd.catnib.blob", handle.metadata().contentType());
+      assertEquals(content.length, handle.metadata().size());
+      assertArrayEquals(content, handle.asInputStream().readAllBytes());
+    }
+  }
+
+  @Test
   void exists_returns_true_after_put() {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/exists.txt");
-    byte[] content = "exists".getBytes();
+    byte[] content = "exists".getBytes(UTF_8);
     WriteSource source = new WriteSource.FromBytes(content);
     BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
 
@@ -79,7 +101,7 @@ public abstract class BlobStoreContractTest {
   void delete_removes_blob() {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/delete.txt");
-    byte[] content = "delete me".getBytes();
+    byte[] content = "delete me".getBytes(UTF_8);
     WriteSource source = new WriteSource.FromBytes(content);
     BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
 
@@ -96,7 +118,7 @@ public abstract class BlobStoreContractTest {
   void presignGet_returns_valid_url() {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/presign-get.txt");
-    byte[] content = "presign get test".getBytes();
+    byte[] content = "presign get test".getBytes(UTF_8);
     WriteSource source = new WriteSource.FromBytes(content);
     BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
 
@@ -185,7 +207,7 @@ public abstract class BlobStoreContractTest {
     BlobMetadata metadata = BlobMetadata.of(0, "application/octet-stream");
 
     MultipartUpload upload = store.initiateMultipartUpload(key, metadata);
-    byte[] part1 = "Part 1".getBytes();
+    byte[] part1 = "Part 1".getBytes(UTF_8);
     store.uploadPart(upload, 1, new WriteSource.FromBytes(part1));
 
     store.abortMultipartUpload(upload);
@@ -199,7 +221,7 @@ public abstract class BlobStoreContractTest {
   void getRange_returns_correct_bytes() throws IOException {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/range.txt");
-    byte[] content = "0123456789ABCDEFGHIJ".getBytes();
+    byte[] content = "0123456789ABCDEFGHIJ".getBytes(UTF_8);
     WriteSource source = new WriteSource.FromBytes(content);
     BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
 
@@ -208,7 +230,23 @@ public abstract class BlobStoreContractTest {
     try (ReadHandle handle = store.getRange(key, 5, 10)) {
       byte[] retrieved = handle.asInputStream().readAllBytes();
       assertEquals(10, retrieved.length);
-      assertArrayEquals("56789ABCDE".getBytes(), retrieved);
+      assertArrayEquals("56789ABCDE".getBytes(UTF_8), retrieved);
+    }
+  }
+
+  @Test
+  void getRange_preserves_explicit_contentType_for_extensionless_key() throws IOException {
+    BlobStore store = createBlobStore();
+    BlobKey key = BlobKey.of("test/range-extensionless");
+    byte[] content = "0123456789".getBytes(UTF_8);
+    BlobMetadata metadata = BlobMetadata.of(content.length, "application/vnd.catnib.blob");
+
+    store.put(key, new WriteSource.FromBytes(content), metadata);
+
+    try (ReadHandle handle = store.getRange(key, 2, 4)) {
+      assertEquals("application/vnd.catnib.blob", handle.metadata().contentType());
+      assertEquals(4, handle.metadata().size());
+      assertArrayEquals("2345".getBytes(UTF_8), handle.asInputStream().readAllBytes());
     }
   }
 
@@ -218,8 +256,8 @@ public abstract class BlobStoreContractTest {
   void putIfAbsent_fails_when_exists() {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/conditional.txt");
-    byte[] content1 = "first".getBytes();
-    byte[] content2 = "second".getBytes();
+    byte[] content1 = "first".getBytes(UTF_8);
+    byte[] content2 = "second".getBytes(UTF_8);
 
     store.put(key, new WriteSource.FromBytes(content1), BlobMetadata.of(content1.length, null));
 
@@ -234,8 +272,8 @@ public abstract class BlobStoreContractTest {
   void putIfMatch_fails_on_etag_mismatch() {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/etag-match.txt");
-    byte[] content1 = "original".getBytes();
-    byte[] content2 = "updated".getBytes();
+    byte[] content1 = "original".getBytes(UTF_8);
+    byte[] content2 = "updated".getBytes(UTF_8);
 
     store.put(key, new WriteSource.FromBytes(content1), BlobMetadata.of(content1.length, null));
 
@@ -255,7 +293,7 @@ public abstract class BlobStoreContractTest {
   @Test
   void list_returns_keys_with_prefix() {
     BlobStore store = createBlobStore();
-    byte[] content = "test".getBytes();
+    byte[] content = "test".getBytes(UTF_8);
     WriteSource source = new WriteSource.FromBytes(content);
     BlobMetadata metadata = BlobMetadata.of(content.length, null);
 
@@ -271,7 +309,7 @@ public abstract class BlobStoreContractTest {
   @Test
   void list_paginates_correctly() {
     BlobStore store = createBlobStore();
-    byte[] content = "test".getBytes();
+    byte[] content = "test".getBytes(UTF_8);
     WriteSource source = new WriteSource.FromBytes(content);
     BlobMetadata metadata = BlobMetadata.of(content.length, null);
 
@@ -295,7 +333,7 @@ public abstract class BlobStoreContractTest {
   void read_after_write_consistency() throws IOException {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/consistency.txt");
-    byte[] content = "consistent".getBytes();
+    byte[] content = "consistent".getBytes(UTF_8);
     WriteSource source = new WriteSource.FromBytes(content);
     BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
 
@@ -313,8 +351,8 @@ public abstract class BlobStoreContractTest {
   void put_overwrites_existing_blob() throws IOException {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/overwrite.txt");
-    byte[] content1 = "original".getBytes();
-    byte[] content2 = "updated".getBytes();
+    byte[] content1 = "original".getBytes(UTF_8);
+    byte[] content2 = "updated".getBytes(UTF_8);
 
     store.put(key, new WriteSource.FromBytes(content1), BlobMetadata.of(content1.length, null));
     store.put(key, new WriteSource.FromBytes(content2), BlobMetadata.of(content2.length, null));
@@ -329,7 +367,7 @@ public abstract class BlobStoreContractTest {
   void delete_is_idempotent() {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("test/idempotent-delete.txt");
-    byte[] content = "delete".getBytes();
+    byte[] content = "delete".getBytes(UTF_8);
 
     store.put(key, new WriteSource.FromBytes(content), BlobMetadata.of(content.length, null));
     store.delete(key);

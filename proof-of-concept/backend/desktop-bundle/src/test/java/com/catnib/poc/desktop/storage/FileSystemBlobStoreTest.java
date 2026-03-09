@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catnib.poc.common.storage.BlobStore;
 import com.catnib.poc.common.storage.BlobStoreContractTest;
+import com.catnib.poc.common.storage.exception.StorageException;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.model.BlobMetadata;
 import com.catnib.poc.common.storage.model.ListResult;
@@ -12,6 +13,7 @@ import com.catnib.poc.common.storage.model.WriteSource;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -155,6 +157,71 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
     assertThat(endIndex).isEqualTo(Integer.MAX_VALUE);
   }
 
+  @Test
+  void legacyBlobWithoutSidecarFallsBackToFilesystemMetadata() throws Exception {
+    FileSystemBlobStore store = (FileSystemBlobStore) createBlobStore();
+    BlobKey key = BlobKey.of("legacy/blob.txt");
+    byte[] content = "legacy".getBytes(StandardCharsets.UTF_8);
+    store.put(
+        key, new WriteSource.FromBytes(content), BlobMetadata.of(content.length, "text/plain"));
+
+    Files.delete(store.metadataPathFor(key));
+
+    BlobMetadata metadata = store.head(key);
+    assertThat(metadata.contentType()).isEqualTo("text/plain");
+  }
+
+  @Test
+  void unreadableSidecarFallsBackToFilesystemMetadata() throws Exception {
+    FileSystemBlobStore store = (FileSystemBlobStore) createBlobStore();
+    BlobKey key = BlobKey.of("legacy/unreadable.txt");
+    byte[] content = "legacy".getBytes(StandardCharsets.UTF_8);
+    store.put(
+        key, new WriteSource.FromBytes(content), BlobMetadata.of(content.length, "text/plain"));
+
+    Files.writeString(store.metadataPathFor(key), "broken=\\u00ZZ");
+
+    BlobMetadata metadata = store.head(key);
+    assertThat(metadata.contentType()).isEqualTo("text/plain");
+  }
+
+  @Test
+  void list_excludesMetadataSidecars() throws Exception {
+    FileSystemBlobStore store = (FileSystemBlobStore) createBlobStore();
+    BlobKey key = BlobKey.of("prefix/file.txt");
+    byte[] content = "test".getBytes(StandardCharsets.UTF_8);
+    store.put(
+        key, new WriteSource.FromBytes(content), BlobMetadata.of(content.length, "text/plain"));
+
+    Path metadataRoot = store.metadataRoot();
+    Files.createDirectories(metadataRoot.resolve("prefix"));
+    Files.writeString(metadataRoot.resolve("prefix/ghost.txt.meta"), "version=1");
+
+    ListResult result = store.list("prefix/", 10, null);
+
+    assertThat(result.keys()).containsExactly(key);
+  }
+
+  @Test
+  void put_rollsBackBlobWhenMetadataSidecarPersistenceFails() {
+    FileSystemBlobStore store =
+        new FailingSidecarBlobStore(new FileSystemStorageProperties(tempDir), 8085);
+    store.ensureDirectories();
+    BlobKey key = BlobKey.of("broken/blob.txt");
+    byte[] content = "rollback".getBytes(StandardCharsets.UTF_8);
+
+    assertThatThrownBy(
+            () ->
+                store.put(
+                    key,
+                    new WriteSource.FromBytes(content),
+                    BlobMetadata.of(content.length, "text/plain")))
+        .isInstanceOf(StorageException.class)
+        .hasMessageContaining("FS_BLOB_METADATA_PERSIST_FAILED");
+
+    assertThat(store.exists(key)).isFalse();
+  }
+
   private static void invokeListWithNullablePrefix(
       FileSystemBlobStore store,
       @Nullable String prefix,
@@ -171,6 +238,18 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
       throw new RuntimeException(e.getCause());
     } catch (ReflectiveOperationException e) {
       throw new RuntimeException(e);
+    }
+  }
+
+  private static final class FailingSidecarBlobStore extends FileSystemBlobStore {
+
+    FailingSidecarBlobStore(FileSystemStorageProperties properties, int serverPort) {
+      super(properties, serverPort);
+    }
+
+    @Override
+    protected void writeMetadataSidecar(Path metadataPath, @Nullable String contentType) {
+      throw new StorageException("sidecar write failed");
     }
   }
 }
