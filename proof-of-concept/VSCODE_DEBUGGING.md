@@ -147,6 +147,9 @@ The simplest setup for local development with a single JVM.
    - WebSocket endpoint available at `ws://localhost:8085/ws`
    - Desktop in-process gRPC uses bounded `grpcExecutor` settings from
      `desktop-bundle` `catnib.grpc.desktop-executor.*` (not per-service SaaS YAML)
+   - Production runtime guardrails remain enabled in config:
+     - `spring.main.allow-bean-definition-overriding=false`
+     - `spring.jpa.open-in-view=false`
 
 2. **Start the frontend:**
    - Run task: `PoC: Vite (desktop-renderer)` (`Cmd+Shift+P` → "Tasks: Run Task")
@@ -780,6 +783,22 @@ If you observe `200`:
 The desktop bundle uses a custom `DesktopTransactionAttributeSourceConfig` to resolve multiple `PlatformTransactionManager` beans. Ensure:
 - SQLite repositories have `@Transactional("tmTransactionManager")` at class level
 - Use cases use plain `@Transactional` (qualifier inferred from package)
+
+### "BeanDefinitionOverrideException" (Desktop)
+
+- Desktop runtime no longer masks duplicate beans with overriding.
+- Fix the collision with explicit bean names/qualifiers.
+- `ModulePrefixedBeanNameGenerator` only protects component-scanned bean names; conflicting
+  `@Bean` method names still need manual resolution.
+- Keep bean overriding limited to the base test annotations.
+
+### "LazyInitializationException" or JSON serialization triggers extra SQL
+
+- `editor-service`, `tm-service`, and `desktop-bundle` now run with
+  `spring.jpa.open-in-view=false`.
+- Complete entity reads, authorization checks, and DTO mapping inside the use case.
+- Prefer `@Transactional(readOnly = true)` on repository-backed read use cases.
+- Do not re-enable OSIV in runtime configs to mask the problem.
 
 ### "UnsatisfiedDependencyException" (Initialization Order)
 

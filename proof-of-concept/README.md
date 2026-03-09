@@ -2521,6 +2521,15 @@ public class DesktopBundleApplication { ... }
 | `com.catnib.poc.editor.infrastructure.grpc.TmGrpcClient` | `tmGrpcClient` | `editor.tmGrpcClient` |
 | `com.catnib.poc.realtime.infrastructure.grpc.TmGrpcClient` | `tmGrpcClient` | `realtime.tmGrpcClient` |
 
+**Runtime wiring guardrails:**
+- `desktop-bundle` keeps `spring.main.allow-bean-definition-overriding=false`, so duplicate bean
+  definitions fail fast instead of silently replacing each other.
+- `ModulePrefixedBeanNameGenerator` handles component-scan collisions; any remaining `@Bean`
+  method-name collisions must be resolved with explicit bean names/qualifiers.
+- JPA-backed runtimes (`editor-service`, `tm-service`, `desktop-bundle`) set
+  `spring.jpa.open-in-view=false`. Read paths are expected to finish entity access, authorization,
+  and DTO mapping inside explicit `@Transactional(readOnly = true)` use-case boundaries.
+
 #### Startup Initialization Order
 
 The desktop bundle has a specific startup sequence to ensure components initialize correctly:
@@ -3662,6 +3671,8 @@ avoid fixed-port gRPC bind collisions in random-port, no-DataSource OpenAPI cont
 3. **Sets `allow-bean-definition-overriding=true`**: Resolves bean conflicts between test and production configs.
 4. **Configures Security Context**: Sets up a default tenant and user via `@WithDefaultSecurityContext`.
 
+This override setting is test scaffolding only. Runtime configs keep fail-fast bean wiring enabled.
+
 **Example:**
 ```java
 @BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
@@ -3686,6 +3697,8 @@ class MyDesktopTest {
   migrations run before Hibernate validation.
 - Desktop test data paths are redirected to temp locations to avoid touching `~/.catnib-poc`.
 - Do **not** manually run Flyway or change `spring.jpa.hibernate.ddl-auto` in desktop tests.
+- Desktop runtime keeps `spring.main.allow-bean-definition-overriding=false`; the base test
+  annotation enables overriding only for test fixtures and mocks.
 
 ### Singleton Container Pattern (Testcontainers)
 

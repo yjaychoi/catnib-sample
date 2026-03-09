@@ -128,6 +128,12 @@ Desktop EventBus tuning lives in:
 - defaults: pool 4, queue 5000, shutdown-timeout 5s
 - saturation uses caller-runs backpressure; watch `catnib.eventbus.inmemory.saturation-events`
 
+Desktop runtime wiring guardrails:
+- `spring.main.allow-bean-definition-overriding=false` so bean collisions fail fast
+- `spring.jpa.open-in-view=false` so DB access stays inside explicit use-case transactions
+- non-mutating repository-backed read use cases are expected to use
+  `@Transactional(readOnly = true)`
+
 | Aspect | Configuration |
 |--------|---------------|
 | **HTTP Port** | 8085 |
@@ -601,6 +607,11 @@ VITE_API_URL=http://localhost:8085 npm run generate:api
 
 After starting the backend, verify everything works:
 
+For the default packaged desktop runtime, protected REST calls require the negotiated
+`X-Catnib-Desktop-Auth` header. The plain desktop `curl` examples below assume the explicit
+permissive local-dev workflow; for strict runtime verification, use the desktop secret negotiation
+runbook and add the negotiated header to protected requests.
+
 ```bash
 # Health check (any mode)
 curl http://localhost:8085/actuator/health
@@ -980,6 +991,21 @@ Check routing configuration:
   HTTP/WebSocket requests
 - The VS Code desktop compound and `npm run dev` are explicit permissive local-dev flows, not
   stdin-protocol end-to-end validation
+
+### "BeanDefinitionOverrideException" (Desktop startup)
+
+- Desktop runtime now keeps `spring.main.allow-bean-definition-overriding=false`.
+- Treat this as a real wiring defect, not something to suppress in `application.yml`.
+- Resolve the collision with explicit bean names/qualifiers; `ModulePrefixedBeanNameGenerator`
+  only handles component-scanned bean names, not conflicting `@Bean` method names.
+
+### "LazyInitializationException" or controller serialization touches the DB
+
+- JPA-backed runtimes now keep `spring.jpa.open-in-view=false`.
+- Fix the read path inside the use case:
+  - add or preserve `@Transactional(readOnly = true)`
+  - complete DTO mapping and authorization checks before returning to the controller
+- Do not re-enable OSIV as a shortcut.
 
 **SaaS mode:**
 - Ensure realtime-hub is running: `curl http://localhost:8082/actuator/health`

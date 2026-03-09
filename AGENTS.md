@@ -787,19 +787,32 @@ public class TmGrpcClient {
 }
 ```
 
-## Desktop Bundle Bean Overriding
+## Desktop Bundle Runtime Wiring
 
-The `desktop-bundle` aggregates multiple modules that may define identical beans (e.g., `authorizationCheck` in both `editor` and `realtime`).
+The `desktop-bundle` runtime must **fail fast** on bean collisions.
 
-To resolve this, we enable bean definition overriding in `desktop-bundle/application.yml`:
+- Keep `spring.main.allow-bean-definition-overriding: false` in
+  `desktop-bundle/src/main/resources/application.yml`.
+- Rely on `ModulePrefixedBeanNameGenerator` to avoid component-scan collisions.
+- If an `@Bean` method name still collides, resolve it with explicit bean names/qualifiers.
+- Do **not** re-enable runtime overriding to suppress a collision.
+- Test-only override behavior remains allowed in `@BaseSpringBootTest` and
+  `@BaseDesktopIntegrationTest`.
+- When a guard test must prove the desktop runtime boots with overriding disabled, keep
+  `@BaseDesktopIntegrationTest` and override the property from a higher-precedence test source
+  (for example `@DynamicPropertySource`) instead of changing the base annotation.
 
-```yaml
-spring:
-  main:
-    allow-bean-definition-overriding: true
-```
+## JPA Runtime OSIV Policy
 
-This allows one module's bean to replace the other's (safe because they are functionally identical in desktop mode).
+JPA-backed runtime modules must keep Open Session In View disabled.
+
+- Set `spring.jpa.open-in-view: false` in `editor-service`, `tm-service`, and `desktop-bundle`
+  runtime configs.
+- Do not rely on lazy loading during controller serialization.
+- Repository-backed non-mutating read use cases must declare
+  `@Transactional(readOnly = true)`.
+- Finish DTO mapping and authorization checks inside the use-case transaction boundary, not from
+  the web layer after the transaction has ended.
 
 ---
 

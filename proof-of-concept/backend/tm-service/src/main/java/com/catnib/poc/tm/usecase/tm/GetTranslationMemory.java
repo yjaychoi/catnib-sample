@@ -7,9 +7,11 @@ import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Use case for retrieving a single translation memory by ID. */
 @Service
+@Transactional(readOnly = true)
 public class GetTranslationMemory {
 
   private final TranslationMemoryRepository repository;

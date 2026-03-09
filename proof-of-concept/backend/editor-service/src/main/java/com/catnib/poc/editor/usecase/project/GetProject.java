@@ -7,9 +7,11 @@ import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Use case for retrieving a single project by ID. */
 @Service
+@Transactional(readOnly = true)
 public class GetProject {
 
   private final ProjectRepository repository;

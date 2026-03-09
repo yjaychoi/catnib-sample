@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-03-08
+**Last Updated:** 2026-03-09
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 4 | 🟠 |
+| Medium Priority | 2 | 🟠 |
 | Minor (Nitpicks) | 0 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **13** | — |
-| Resolved / Closed | 64 | ✅ |
+| **Total Open** | **11** | — |
+| Resolved / Closed | 66 | ✅ |
 | Total Tracked | 77 | — |
 
 ---
@@ -67,7 +67,7 @@ Issues: _(resolved on 2026-03-08)_ `B10`, `B11`, `B12`, `B17`
 
 ### P11. Desktop Runtime Guardrails
 
-Issues: `B15`, `B16`
+Issues: _(resolved on 2026-03-09)_ `B15`, `B16`
 
 ### P12. Desktop Blob Storage Parity
 
@@ -140,46 +140,6 @@ Current docs also describe this best-effort model; this issue tracks remaining r
 3. Emit fan-out retry/failure/drop metrics for alerting and triage.
 
 ---
-
-### B15. **Desktop Runtime Enables Global Bean-Definition Overriding**
-
-**Location:** `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`,
-`proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java`
-
-**Issue:** Desktop production runtime sets `spring.main.allow-bean-definition-overriding: true`.
-This masks duplicate bean definitions at startup instead of failing fast, even though desktop bundle
-already uses `ModulePrefixedBeanNameGenerator` to avoid component-scan name collisions.
-
-**Impact:**
-- Conflicting bean definitions can silently replace each other.
-- Miswiring regressions are harder to detect and can change runtime behavior without startup failure.
-- Security/infrastructure bean collisions are more likely to degrade into hidden behavior drift.
-
-**Fix:**
-1. Remove/disable bean-definition overriding in main desktop runtime config.
-2. Keep overriding opt-in only for test contexts (`@Base*IntegrationTest`).
-3. Resolve any remaining collisions with explicit bean names/qualifiers and add a startup guard test.
-
----
-
-### B16. **JPA Open-Session-In-View Is Left Implicitly Enabled**
-
-**Location:** `proof-of-concept/backend/editor-service/src/main/resources/application.yml`,
-`proof-of-concept/backend/tm-service/src/main/resources/application.yml`,
-`proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
-
-**Issue:** None of the JPA-backed runtimes set `spring.jpa.open-in-view=false`. Spring Boot’s
-default behavior enables OpenEntityManagerInView when this property is missing.
-
-**Impact:**
-- Database access can leak into web/serialization phase outside use-case transaction boundaries.
-- Lazy-loading/N+1 query regressions become harder to detect and profile.
-- DB connections can be held longer than necessary under REST load.
-
-**Fix:**
-1. Set `spring.jpa.open-in-view: false` in JPA-backed runtime configs.
-2. Keep entity loading/mapping fully inside explicit use-case transaction boundaries.
-3. Add targeted integration coverage for common read endpoints after OSIV is disabled.
 
 ## 🔧 Minor Issues (Nitpicks)
 
@@ -420,6 +380,34 @@ CommonsRequestLoggingFilter logFilter() {
 ## ✅ Resolved / Closed Issues
 
 The following issues are retained for historical context and were moved out of the active queue.
+
+### B15. **Desktop Runtime Enables Global Bean-Definition Overriding**
+
+**Status:** ✅ Resolved (2026-03-09)
+
+**Resolution (2026-03-09):**
+1. Set `desktop-bundle` runtime `spring.main.allow-bean-definition-overriding=false`.
+2. Added `DesktopBeanOverrideGuardTest` to prove the desktop context boots with overriding
+   disabled while keeping test-only override behavior in the base test annotations.
+3. Confirmed no additional runtime bean-collision remediation was required beyond the existing
+   `ModulePrefixedBeanNameGenerator` and explicit bean naming already in place.
+
+---
+
+### B16. **JPA Open-Session-In-View Is Left Implicitly Enabled**
+
+**Status:** ✅ Resolved (2026-03-09)
+
+**Resolution (2026-03-09):**
+1. Set `spring.jpa.open-in-view=false` in `editor-service`, `tm-service`, and `desktop-bundle`
+   runtime configs.
+2. Added explicit `@Transactional(readOnly = true)` boundaries to repository-backed read use
+   cases (`GetProject`, `GetTranslationMemory`, `ListTranslationUnits`,
+   `SearchMatchingTranslationUnitIndices`).
+3. Added runtime-property assertions to representative editor, TM, and desktop integration tests
+   and verified the full backend suite passes with OSIV disabled.
+
+---
 
 ### B10. **Role-Bound REST Paths Bypass Final Resource Authorization (Read + Create)**
 

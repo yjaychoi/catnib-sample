@@ -9,8 +9,10 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
@@ -32,6 +34,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class PostgresFlywayIntegrationTest extends AbstractEditorPostgresTest {
 
   @LocalServerPort private int port;
+  @Autowired private Environment environment;
 
   private WebTestClient webTestClient;
 
@@ -42,6 +45,11 @@ class PostgresFlywayIntegrationTest extends AbstractEditorPostgresTest {
             .baseUrl("http://localhost:" + port)
             .defaultHeader(HttpHeaders.AUTHORIZATION, TestSecurityConfig.authorizationHeader())
             .build();
+  }
+
+  @Test
+  void runtimeDisablesOpenInView() {
+    assertThat(environment.getProperty("spring.jpa.open-in-view", Boolean.class)).isFalse();
   }
 
   @Test

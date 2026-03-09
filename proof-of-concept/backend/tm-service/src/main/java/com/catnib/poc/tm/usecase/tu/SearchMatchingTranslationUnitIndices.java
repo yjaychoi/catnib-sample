@@ -9,9 +9,11 @@ import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Use case for finding matching indices in translation units. */
 @Service
+@Transactional(readOnly = true)
 public class SearchMatchingTranslationUnitIndices {
 
   private final TranslationMemoryRepository tmRepository;

@@ -10,9 +10,11 @@ import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Use case for listing translation units with offset pagination. */
 @Service
+@Transactional(readOnly = true)
 public class ListTranslationUnits {
 
   private final TranslationMemoryRepository tmRepository;

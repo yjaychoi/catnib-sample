@@ -13,6 +13,7 @@ spring:
     hikari:
       connection-init-sql: SET search_path TO catnib_editor, public
   jpa:
+    open-in-view: false
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     hibernate:
       ddl-auto: validate

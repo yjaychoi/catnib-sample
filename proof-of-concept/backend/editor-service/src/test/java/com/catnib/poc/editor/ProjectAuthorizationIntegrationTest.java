@@ -22,6 +22,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -75,6 +76,7 @@ class ProjectAuthorizationIntegrationTest extends AbstractEditorPostgresTest {
 
   @Autowired private ProjectRepository projectRepository;
   @Autowired private EditorRoleBindingStore roleBindingStore;
+  @Autowired private Environment environment;
 
   private WebTestClient webTestClient;
 
@@ -86,6 +88,11 @@ class ProjectAuthorizationIntegrationTest extends AbstractEditorPostgresTest {
             .baseUrl("http://localhost:" + port)
             .responseTimeout(Duration.ofSeconds(30))
             .build();
+  }
+
+  @Test
+  void runtimeDisablesOpenInView() {
+    assertThat(environment.getProperty("spring.jpa.open-in-view", Boolean.class)).isFalse();
   }
 
   @Test

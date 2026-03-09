@@ -27,6 +27,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.env.Environment;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
@@ -68,6 +69,7 @@ class RealtimeEventFlowIntegrationTest {
 
   @Autowired private TranslationMemoryRepository tmRepository;
   @Autowired private CreateTranslationUnits createTranslationUnits;
+  @Autowired private Environment environment;
 
   private WebSocketStompClient stompClient;
   private StompSession stompSession;
@@ -119,6 +121,12 @@ class RealtimeEventFlowIntegrationTest {
                 })
             .get(5, TimeUnit.SECONDS);
     stompSession.setAutoReceipt(true);
+  }
+
+  @Test
+  @DisplayName("Runtime disables Open Session In View")
+  void runtimeDisablesOpenInView() {
+    assertThat(environment.getProperty("spring.jpa.open-in-view", Boolean.class)).isFalse();
   }
 
   @AfterEach

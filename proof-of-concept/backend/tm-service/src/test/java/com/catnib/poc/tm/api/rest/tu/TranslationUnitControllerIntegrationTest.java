@@ -30,6 +30,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -90,6 +91,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
   @Autowired TranslationUnitRepository tuRepository;
   @Autowired TranslationMemoryRepository tmRepository;
   @Autowired TmRoleBindingStore roleBindingStore;
+  @Autowired Environment environment;
 
   private TranslationMemory testTm;
 
@@ -100,6 +102,12 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
 
     testTm = new TranslationMemory("Test TM", "en-US", Set.of("ko-KR", "ja-JP"));
     testTm = tmRepository.save(testTm);
+  }
+
+  @Test
+  @DisplayName("Runtime disables Open Session In View")
+  void runtimeDisablesOpenInView() {
+    assertThat(environment.getProperty("spring.jpa.open-in-view", Boolean.class)).isFalse();
   }
 
   @Test

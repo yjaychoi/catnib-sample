@@ -2,7 +2,7 @@
 
 **Date:** 2026-02-12
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Completed (2026-03-09)
 **Scope:** Remove fail-open desktop bean overriding and disable OSIV in all JPA-backed runtimes while preserving test-time override behavior and endpoint correctness.
 **Target Issues:** B15, B16
 
@@ -14,6 +14,33 @@ This plan hardens runtime wiring in two related areas:
 2. B16: set `spring.jpa.open-in-view: false` in editor, TM, and desktop runtime configs to keep DB access inside explicit transactional/use-case boundaries.
 
 The changes are low-risk if executed in sequence: add guard tests and explicit bean wiring first, then flip runtime properties, then verify with focused integration suites and docs updates. Validation runs on 2026-02-12 already show the stack can boot and targeted endpoint suites can pass with both guardrails forced on (`allow-bean-definition-overriding=false`, `open-in-view=false`).
+
+## Implementation Outcome (2026-03-09)
+
+Implemented:
+
+1. Set `spring.main.allow-bean-definition-overriding: false` in
+   `desktop-bundle/src/main/resources/application.yml`.
+2. Set `spring.jpa.open-in-view: false` in editor, TM, and desktop runtime configs.
+3. Added explicit `@Transactional(readOnly = true)` to:
+   - `GetProject`
+   - `GetTranslationMemory`
+   - `ListTranslationUnits`
+   - `SearchMatchingTranslationUnitIndices`
+4. Added `DesktopBeanOverrideGuardTest` plus runtime-property assertions in representative
+   editor/TM/desktop integration suites.
+5. Updated `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, and `ISSUES.md`
+   to reflect runtime fail-fast bean wiring, OSIV-off policy, and B15/B16 closure.
+
+Verification executed on 2026-03-09:
+
+- `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopBeanOverrideGuardTest"` ✅
+- `./gradlew :editor-service:test --tests "com.catnib.poc.editor.PostgresFlywayIntegrationTest"` ✅
+- `./gradlew :editor-service:test --tests "com.catnib.poc.editor.ProjectAuthorizationIntegrationTest"` ✅
+- `./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest"` ✅
+- `./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"` ✅
+- `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest"` ✅
+- `./gradlew test` ✅
 
 ## Context and Problem Statement
 
@@ -184,34 +211,29 @@ defaults.
 ## File-by-File Checklist
 
 - Runtime config:
-  - [ ] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
-  - [ ] `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
-  - [ ] `proof-of-concept/backend/tm-service/src/main/resources/application.yml`
-- Runtime wiring (only if collisions are found):
-  - [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java`
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/health/TmGrpcHealthIndicator.java`
-  - [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/health/EditorGrpcHealthIndicator.java`
+  - [x] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
+  - [x] `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
+  - [x] `proof-of-concept/backend/tm-service/src/main/resources/application.yml`
+- Runtime wiring:
+  - [x] No runtime bean-collision edits were required after fail-fast validation.
 - Use-case transaction boundaries (B16):
-  - [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/GetProject.java`
-  - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/GetTranslationMemory.java`
-  - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`
-  - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
+  - [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/GetProject.java`
+  - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/GetTranslationMemory.java`
+  - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`
+  - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
 - Tests:
-  - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopBeanOverrideGuardTest.java` (new)
-  - [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresFlywayIntegrationTest.java` (extend)
-  - [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectAuthorizationIntegrationTest.java` (post-P10, extend/run under OSIV-off if present)
-  - [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java` (extend)
-  - [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java` (extend)
-  - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java` (extend)
+  - [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopBeanOverrideGuardTest.java` (new)
+  - [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresFlywayIntegrationTest.java` (extend)
+  - [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectAuthorizationIntegrationTest.java` (post-P10, extend/run under OSIV-off if present)
+  - [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java` (extend)
+  - [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java` (extend)
+  - [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java` (extend)
 - Documentation:
-  - [ ] `AGENTS.md`
-  - [ ] `proof-of-concept/README.md`
-  - [ ] `proof-of-concept/BUILD_STEPS.md`
-  - [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
-  - [ ] `proof-of-concept/ISSUES.md`
+  - [x] `AGENTS.md`
+  - [x] `proof-of-concept/README.md`
+  - [x] `proof-of-concept/BUILD_STEPS.md`
+  - [x] `proof-of-concept/VSCODE_DEBUGGING.md`
+  - [x] `proof-of-concept/ISSUES.md`
 
 ## Testing and Verification Plan
 
