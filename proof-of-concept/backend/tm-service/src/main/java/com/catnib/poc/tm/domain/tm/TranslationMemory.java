@@ -25,10 +25,17 @@ import java.util.UUID;
  * <p>TranslationMemory defines the container for translation pairs. Key concepts:
  *
  * <ul>
- *   <li>Language Configuration - Each TM has a source language and one or more target languages
+ *   <li>Language Configuration - The current aggregate can record one source language and multiple
+ *       configured target languages, but TM matching is still executed as bilingual source/target
+ *       pairs
  *   <li>Translation Units - TM entries containing source/target segment pairs
  *   <li>Fuzzy Matching - TMs support approximate matching (e.g., 85% match) for similar segments
  * </ul>
+ *
+ * <p><strong>Important:</strong> Pivot workflows are orchestrated above the TM engine. A
+ * translation memory must still be treated as a bilingual resource at runtime. For example, Korean
+ * -> English -> German requires separate Korean -> English and English -> German TMs rather than
+ * one pivot-aware TM.
  *
  * <h2>Storage Strategy</h2>
  *

@@ -49,6 +49,12 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 | **TranslationUnit CRUD** | Bulk list/create/update/delete with validation and authz gates | Higher-scale transactional batch processing and throughput tuning |
 | **Rate Limiting** | Traefik edge guard + app-level distributed limiter (Redis in SaaS, in-memory in desktop/tests) | Advanced quotas, tiered plans, billing integration |
 
+> [!IMPORTANT]
+> Multi-language and pivot workflows belong to the broader application/domain model, not to the
+> current TM engine. The TM engine remains strictly bilingual. In a pivot flow such as Korean ->
+> English -> German, Catnib must use one TM for Korean -> English and a separate TM for English ->
+> German.
+
 ### Technology Stack
 
 | Layer | Technology | Version |
@@ -2131,7 +2137,7 @@ public class TranslationMemory extends BaseEntity {
     @CollectionTable(name = "translation_memory_target_langs", 
         joinColumns = @JoinColumn(name = "tm_id"))
     @Column(name = "target_lang")
-    private Set<String> targetLangs = new HashSet<>();  // e.g., {"ko-KR", "ja-JP"}
+    private Set<String> targetLangs = new HashSet<>();  // Domain-model flexibility only; TM matching still runs per language pair
 }
 
 @Entity
@@ -2150,6 +2156,10 @@ public class TranslationUnit extends BaseEntity {
     private Set<TranslationUnitVariant> variants = new HashSet<>();
 }
 ```
+
+**Important:** The current aggregate shape can hold multiple target languages/variants, but that
+does **not** mean the TM engine supports pivot translation. Operationally, TM lookup is bilingual
+and scoped to one language pair at a time. Pivot workflows therefore require separate TMs per hop.
 
 #### gRPC Handler
 
@@ -3482,6 +3492,7 @@ When creating TranslationUnits:
 - Each variant's `targetLang` must be in the parent TM's `targetLangs`
 - Persisted TM/TU language values are canonicalized to `toLanguageTag()` output (for example `EN-us` -> `en-US`)
 - Canonical-equivalent duplicates are rejected with deterministic `400 VALIDATION_ERROR` (for example `ko-KR` + `ko-kr` in the same request)
+- This validation/model flexibility does not add pivot-aware TM matching; pivot still uses separate bilingual TMs per language pair
 
 ### gRPC Services (Internal Only)
 

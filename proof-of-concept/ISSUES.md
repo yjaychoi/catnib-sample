@@ -23,7 +23,7 @@
 
 The following buckets group non-resolved issues that should be fixed together in the same PR.
 
-Ignored for now (per request): `B1`, `B2`, `B3`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`.
+Ignored for now (per request): `B1`, `B2`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`.
 
 ### P1. Authorization + API Safety Hardening
 
@@ -139,52 +139,6 @@ public class CorsConfig implements WebMvcConfigurer {
     }
 }
 ```
-
----
-
-### B3. **TranslationUnit Data Model Incompatible with Pivot Workflow**
-
-**Legacy ID:** A15, #17
-
-**Location:** `tm-service/domain/tu/TranslationUnit.java`
-
-**Issue:** The current data model treats one language as "source" and others as "target variants". This is incompatible with the pivot-based workflow mentioned in the entity's own Javadoc:
-
-```java
-/**
- * <strong>NOTE:</strong> This data model uses a traditional TM structure (source segment +
- * target variants) which is incompatible with the project's eventual multi-language pivot workflow.
- */
-```
-
-**Impact:** Phase 1+ will require significant refactoring of the TM domain model.
-
-**Fix:** This is acknowledged tech debt. When implementing Phase 1:
-- Consider a peer-based model where all segments are equal (`segments` collection without source/target distinction)
-- Or use a `pivot` language that can be dynamically selected
-
----
-
-### B4. **Observability Strategy Not Yet Implemented**
-
-**Legacy ID:** A16, #18
-
-**Location:** All services (backend, realtime-hub, frontend)
-
-**Issue:** No comprehensive observability implementation covering traces, metrics, and logs. Specific gaps include:
-
-- No authorization metrics (cache hit/miss rate, denial rate, gRPC latency)
-- No structured logging with trace correlation (correlation IDs)
-- No distributed tracing across service boundaries
-- No realtime hub operational metrics (connection counts, fan-out events, backpressure)
-
-**Impact:**
-
-- Can't optimize authorization cache TTL or detect abuse patterns
-- Can't diagnose performance issues or trace requests across services
-- Can't monitor realtime hub health or detect degradation
-- Difficult to correlate logs across distributed services
-
 **Fix:** Implement the comprehensive OpenTelemetry observability strategy documented in [`docs/journal/2026-01-08_opentelemetry-with-traefik.md`](../docs/journal/2026-01-08_opentelemetry-with-traefik.md).
 
 **Key components:**

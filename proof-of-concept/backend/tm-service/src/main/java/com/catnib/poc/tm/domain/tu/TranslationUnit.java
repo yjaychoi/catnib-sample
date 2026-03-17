@@ -21,13 +21,16 @@ import java.util.UUID;
  *
  * <p>Translation units are the fundamental building blocks of a translation memory. Each unit
  * contains a source language segment and one or more target language variants (translations).
+ * Although this aggregate can hold multiple target variants, the TM engine still evaluates matches
+ * as bilingual source/target language pairs.
  *
- * <h2>Data Model Note</h2>
+ * <h2>TM Engine Scope</h2>
  *
- * <p><strong>NOTE:</strong> This data model uses a traditional TM structure (source segment +
- * target variants) which is incompatible with the project's eventual multi-language pivot workflow.
- * This model is intended for the proof-of-concept stage only. A pivot-based model would treat all
- * language segments as equivalent rather than having a designated "source".
+ * <p><strong>Important:</strong> The broader Catnib domain model supports multi-language projects
+ * and pivot workflows, but the TM engine does <strong>not</strong> support pivot translation inside
+ * a single translation memory. Translation memory remains a strictly bilingual resource: matching
+ * and reuse happen per language pair. For a pivot workflow such as Korean -> English -> German, the
+ * system must use one TM for Korean -> English and a separate TM for English -> German.
  *
  * <h2>Ownership</h2>
  *
