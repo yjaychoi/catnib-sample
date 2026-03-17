@@ -1,7 +1,6 @@
-package com.catnib.poc.realtime.config;
+package com.catnib.poc.realtime.infrastructure.websocket;
 
 import com.catnib.poc.realtime.infrastructure.session.TrackingWebSocketHandlerDecoratorFactory;
-import com.catnib.poc.realtime.security.AuthorizationChannelInterceptor;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;

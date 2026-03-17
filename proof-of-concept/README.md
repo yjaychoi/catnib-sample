@@ -177,7 +177,7 @@ flowchart TB
 14. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
 15. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations`
 16. **Exact Offset Pagination Windows** — list use cases support aligned and non-aligned offsets by over-fetching one page window and slicing to the exact requested `offset`/`limit`
-17. **SQLite Repository Transaction Managers** — SQLite repositories use `@Transactional("qualifier")` at class level; use cases use plain `@Transactional` (desktop bundle auto-inherits qualifier)
+17. **Descriptor-Driven Transaction Routing** — SQLite repositories keep explicit class-level transaction-manager qualifiers where needed, while desktop use cases use plain `@Transactional` and inherit the correct manager from descriptor-declared `transactionalPackagePrefixes`
 18. **Canonical BCP 47 Persistence + Duplicate Guards** — TM/TU write paths canonicalize language tags (`Locale.forLanguageTag(...).toLanguageTag()`) and reject canonical-equivalent duplicates before persistence
 19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities (max 200 per batch); single-entity endpoints delegate internally
 20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations. Both PostgreSQL (`omni_regex`) and SQLite (`sqlean`) use PCRE2 for consistent regex behavior.
@@ -187,7 +187,7 @@ flowchart TB
 24. **WebSocket Hub Architecture** — Dedicated `realtime-hub` service terminates WebSocket connections, authorizes subscriptions via gRPC, and fans out Kafka/InMemory events to subscribed clients
 25. **Authorization Error Differentiation** — `AuthzResult` record distinguishes between ALLOWED, DENIED (user lacks access), and ERROR (service unavailable) outcomes; only successful results (ALLOWED/DENIED) are cached
 26. **Active Cache Invalidation** — `ResourcePermissionsChangedEvent` published when permissions change (TM deleted, access revoked); realtime-hub invalidates affected authz cache entries immediately instead of waiting for TTL expiry
-27. **Module-Prefixed Bean Names** — `ModulePrefixedBeanNameGenerator` automatically prevents bean name collisions when desktop bundle aggregates multiple modules
+27. **Descriptor-Driven Desktop Module Registration** — Service modules publish desktop metadata through `@DesktopModule` / `@DesktopPersistenceSlice` and `AutoConfiguration.imports`, letting the desktop bundle discover component scans, persistence slices, Flyway defaults, and transaction routing without central hard-coded module lists
 28. **Sealed WebSocket Messages** — `RealtimeMessage` interface with sealed subtypes provides type-safe WebSocket messaging; Jackson `@JsonTypeInfo` enables discriminated unions in TypeScript
 29. **Desktop Secret Negotiation** — Electron/JVM negotiate shared secret via stdin/stdout protocol; prevents environment variable exposure to local processes
 30. **gRPC Health Indicators** — Custom `HealthIndicator` implementations verify gRPC connectivity in SaaS mode using lightweight authorization checks; exposes service health via `/actuator/health` for Kubernetes readiness probes
@@ -247,6 +247,13 @@ proof-of-concept/
 │   │   │   │       └── RedisCommandSupport.java     # Standardized Redis command failure mapping
 │   │   │   ├── config/
 │   │   │   │   └── CommonInfrastructureAutoConfiguration.java  # Manual ObjectMapper bean
+│   │   │   ├── desktop/
+│   │   │   │   ├── DesktopModule.java              # Service-owned desktop module annotation
+│   │   │   │   ├── DesktopPersistenceSlice.java    # Service-owned desktop persistence-slice annotation
+│   │   │   │   ├── DesktopModuleDescriptor.java    # Runtime module descriptor
+│   │   │   │   ├── DesktopPersistenceSliceDescriptor.java # Runtime slice descriptor
+│   │   │   │   ├── DesktopModuleDescriptorLoader.java # Loads + validates descriptors from AutoConfiguration.imports
+│   │   │   │   └── ModulePrefixedBeanNameGenerator.java # Shared module-prefixed bean-name generator
 │   │   │   ├── event/
 │   │   │   │   ├── EventBus.java                    # Interface (protobuf Message generic)
 │   │   │   │   ├── EventTopics.java                 # Topic derivation from class names
@@ -334,6 +341,8 @@ proof-of-concept/
 │   ├── editor-service/               # Editor service
 │   │   ├── src/main/java/com/catnib/poc/editor/
 │   │   │   ├── EditorServiceApplication.java
+│   │   │   ├── config/
+│   │   │   │   └── DesktopEditorAutoConfiguration.java # Desktop module descriptor + scan metadata
 │   │   │   ├── api/rest/
 │   │   │   │   └── project/
 │   │   │   │       ├── ProjectRestController.java       # Composed annotation
@@ -367,6 +376,8 @@ proof-of-concept/
 │   │   │           ├── GetProject.java
 │   │   │           └── ListProjects.java                # Uses PageOf for pagination
 │   │   └── src/main/resources/
+│   │       ├── META-INF/spring/
+│   │       │   └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
 │   │       ├── application.yml                          # SaaS config (default)
 │   │       └── db/migration/
 │   │           ├── postgresql/editor/
@@ -410,6 +421,8 @@ proof-of-concept/
 │   ├── tm-service/                   # Translation memory service
 │   │   ├── src/main/java/com/catnib/poc/tm/
 │   │   │   ├── TmServiceApplication.java
+│   │   │   ├── config/
+│   │   │   │   └── DesktopTmAutoConfiguration.java     # Desktop module descriptor + slice metadata
 │   │   │   ├── api/
 │   │   │   │   ├── grpc/authz/
 │   │   │   │   │   └── AuthorizationGrpcHandler.java    # gRPC authorization service
@@ -482,6 +495,8 @@ proof-of-concept/
 │   │   │           ├── UpdateTranslationUnits.java      # Bulk update
 │   │   │           └── DeleteTranslationUnits.java      # Bulk delete
 │   │   └── src/main/resources/
+│   │       ├── META-INF/spring/
+│   │       │   └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
 │   │       ├── application.yml
 │   │       └── db/migration/
 │   │           ├── postgresql/tm/
@@ -517,10 +532,9 @@ proof-of-concept/
 │   │   ├── src/main/java/com/catnib/poc/realtime/
 │   │   │   ├── RealtimeHubApplication.java
 │   │   │   ├── config/
-│   │   │   │   └── WebSocketConfig.java               # STOMP endpoint + origin allowlist + session decorator
+│   │   │   │   └── DesktopRealtimeAutoConfiguration.java # Desktop module descriptor + scan metadata
 │   │   │   ├── security/
 │   │   │   │   ├── WebSocketHandshakeInterceptor.java # JWT/Desktop auth + handshake rate limiting
-│   │   │   │   ├── AuthorizationChannelInterceptor.java # CONNECT/SUBSCRIBE authz + lease enforcement
 │   │   │   │   └── TopicType.java                     # Type-safe topic parsing registry
 │   │   │   ├── infrastructure/connection/
 │   │   │   │   ├── ConnectionLeaseStore.java          # Atomic lease abstraction
@@ -533,6 +547,9 @@ proof-of-concept/
 │   │   │   │   └── ActiveSessionLeaseRefresher.java   # scheduled lease refresh
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── WebSocketConnectionRegistry.java   # lease orchestration (tenant+user)
+│   │   │   ├── infrastructure/websocket/
+│   │   │   │   ├── WebSocketConfig.java               # STOMP endpoint + origin allowlist + session decorator
+│   │   │   │   └── AuthorizationChannelInterceptor.java # CONNECT/SUBSCRIBE authz + lease enforcement
 │   │   │   ├── infrastructure/grpc/
 │   │   │   │   ├── TmGrpcClient.java                  # gRPC client for TM authz checks
 │   │   │   │   └── EditorGrpcClient.java              # gRPC client for PROJECT authz checks
@@ -544,6 +561,7 @@ proof-of-concept/
 │   │   │   │   ├── TranslationUnitFanoutDeliveryService.java # bounded retry + dead-letter routing
 │   │   │   │   ├── TranslationUnitFanoutProperties.java # catnib.realtime.fanout.* binding
 │   │   │   │   ├── FanoutDeadLetterSink.java          # SaaS Kafka / desktop JSONL terminal sinks
+│   │   │   ├── infrastructure/event/
 │   │   │   │   └── WebSocketSessionEventListener.java # owner-checked lease release on disconnect
 │   │   │   ├── dto/
 │   │   │   │   ├── RealtimeMessage.java               # Sealed interface for WS messages
@@ -552,20 +570,21 @@ proof-of-concept/
 │   │   │       ├── CheckResourceAccess.java           # Cached authz checks (action-aware keys + prefix invalidation)
 │   │   │       └── AuthzResult.java                   # Authorization result (ALLOWED/DENIED/ERROR)
 │   │   └── src/main/resources/
+│   │       ├── META-INF/spring/
+│   │       │   └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
 │   │       └── application.yml                        # Port 8082, authz cache TTL, rate limit + lease + origin settings
 │   │
 │   └── desktop-bundle/               # Combined desktop build
 │       ├── src/main/java/com/catnib/poc/desktop/
-│       │   ├── DesktopBundleApplication.java        # @ComponentScan all modules (editor, tm, realtime)
+│       │   ├── DesktopBundleApplication.java        # Scans desktop/common; service modules self-register via descriptors
 │       │   ├── cache/
 │       │   │   └── CaffeineCacheStore.java          # @Conditional(DesktopCondition.class)
 │       │   ├── config/
 │       │   │   ├── DesktopFlywayInitializer.java    # Pre-JPA SQLite migrations
 │       │   │   ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/ directory
-│       │   │   ├── DesktopPersistenceConfig.java    # Dual EMF setup (editor + tm)
-│       │   │   ├── DesktopTransactionAttributeSourceConfig.java  # Multi-TM resolution
+│       │   │   ├── DesktopPersistenceConfig.java    # Descriptor-driven datasource/EMF/TM registrar
+│       │   │   ├── DesktopTransactionAttributeSourceConfig.java  # Descriptor-driven multi-TM resolution
 │       │   │   ├── DesktopSecretNegotiator.java     # stdin secret protocol (strict runtime default)
-│       │   │   ├── ModulePrefixedBeanNameGenerator.java  # Prevents bean name collisions
 │       │   │   ├── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
 │       │   │   ├── FtsFilteringDataSource.java      # Hides FTS tables from Hibernate
 │       │   │   └── SqleanRegexLoader.java           # SQLite regex extension loader
@@ -637,6 +656,10 @@ proof-of-concept/
 The tree above is intentionally condensed. The current authorization/routing implementation adds
 these critical files and seams:
 
+- `backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/`
+  - `DesktopModule`, `DesktopPersistenceSlice` (service-owned desktop registration annotations)
+  - `DesktopModuleDescriptorLoader` (loads and validates descriptors from `AutoConfiguration.imports`)
+  - `ModulePrefixedBeanNameGenerator` (shared bean-name collision guard for aggregated desktop modules)
 - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/`
   - `ApiScopeGate`, `ApiScopePolicy` (coarse API scope checks)
   - `ResourceAuthorizer`, `ResourceRole`, `RolePermissionMatrix` (shared final authorization engine)
@@ -664,6 +687,9 @@ these critical files and seams:
 - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
   and `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
   (typed topic parsing + owner-routed authz dispatch)
+- `backend/<service>/src/main/java/.../config/Desktop*AutoConfiguration.java`
+  and `backend/<service>/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`
+  (service-owned desktop module registration)
 - `backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RestScopeAnnotationRulesTest.java`
   (architecture test enforcing scope annotations on REST handlers)
 
@@ -736,6 +762,8 @@ Centralizing via `common-infrastructure` eliminates duplicate declarations in `e
 ### Quick Start (Desktop Mode)
 
 Desktop mode runs everything in a single Spring Boot process with SQLite databases.
+Service modules are discovered through descriptor-driven desktop auto-configurations, so the
+desktop bundle no longer hard-codes the full module list in one central class.
 
 ```bash
 # 1. Build the backend
@@ -753,6 +781,9 @@ VITE_API_URL=http://localhost:8085 npm run dev
 
 # 4. Open http://localhost:5173 in your browser
 ```
+
+Optional on Java 25: if you want to suppress the `sqlite-jdbc` native-access warning, launch the
+backend with `JAVA_TOOL_OPTIONS=--enable-native-access=ALL-UNNAMED`.
 
 ### Quick Start (SaaS Mode)
 
@@ -904,7 +935,7 @@ sequence. Do not skip steps.
 - Realtime routing path:
   - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
   - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
-  - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`
+  - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java`
   - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
 - Local SaaS debug wiring:
   - `proof-of-concept/traefik/local-dev.yml`
@@ -1283,7 +1314,9 @@ single-JVM desktop-bundle and multi-JVM SaaS topologies.
 
 **Manual Configuration Warning**
 
-If manually creating a `LocalContainerEntityManagerFactoryBean` (e.g., for multi-datasource setups like `DesktopPersistenceConfig`), you must explicitly register the `SecurityTenantResolver`:
+If manually creating a `LocalContainerEntityManagerFactoryBean` (for example the descriptor-driven
+slice registration used by `desktop-bundle`), you must explicitly register the
+`SecurityTenantResolver`:
 
 ```java
 props.put(org.hibernate.cfg.AvailableSettings.MULTI_TENANT_IDENTIFIER_RESOLVER, tenantResolver);
@@ -2541,31 +2574,47 @@ Since `realtime-hub` has no JPA entities, JPA auditing is explicitly disabled in
 
 Combines editor, TM, and realtime hub services into a single Spring Boot application for desktop deployment. Provides SQLite databases, in-memory event bus, filesystem blob storage, and Caffeine cache.
 
-#### Component Scanning
+#### Descriptor-Driven Module Registration
 
 ```java
 @SpringBootApplication
 @ComponentScan(
-    nameGenerator = ModulePrefixedBeanNameGenerator.class,  // Prevents bean name collisions
-    basePackages = {
-        "com.catnib.poc.desktop",
-        "com.catnib.poc.common",
-        "com.catnib.poc.editor",
-        "com.catnib.poc.tm",
-        "com.catnib.poc.realtime"  // NEW: Realtime hub components
-    }, 
-    excludeFilters = @ComponentScan.Filter(
-        type = FilterType.ASSIGNABLE_TYPE, 
-        classes = { 
-            EditorServiceApplication.class, 
-            TmServiceApplication.class,
-            RealtimeHubApplication.class  // NEW
-        }
-    ))
+    nameGenerator = ModulePrefixedBeanNameGenerator.class,
+    basePackages = {"com.catnib.poc.desktop", "com.catnib.poc.common"})
 public class DesktopBundleApplication { ... }
 ```
 
-**Module-Prefixed Bean Names**: The `ModulePrefixedBeanNameGenerator` automatically prefixes bean names with their module identifier to prevent collisions when multiple modules define classes with the same name (e.g., both `editor-service` and `realtime-hub` have `TmGrpcClient`).
+Service modules register themselves for desktop through service-owned auto-configurations:
+
+```java
+@AutoConfiguration
+@Conditional(DesktopCondition.class)
+@DesktopModule(
+    moduleId = "tm",
+    componentScanBasePackages = {"com.catnib.poc.tm"},
+    excludedApplicationClasses = {TmServiceApplication.class},
+    persistenceSlices = {
+      @DesktopPersistenceSlice(
+          beanPrefix = "tm",
+          contextId = "tm-service",
+          repositoryBasePackages = {"com.catnib.poc.tm.infrastructure.persistence.sqlite"},
+          entityBasePackages = {"com.catnib.poc.tm.domain"},
+          transactionalPackagePrefixes = {"com.catnib.poc.tm"},
+          defaultSqliteDbFile = "tm.db",
+          flywayLocations = {"classpath:db/migration/sqlite/tm"})
+    })
+@ComponentScan(
+    nameGenerator = ModulePrefixedBeanNameGenerator.class,
+    basePackages = {"com.catnib.poc.tm"})
+public class DesktopTmAutoConfiguration { ... }
+```
+
+`DesktopModuleDescriptorLoader` discovers these descriptors from each module's
+`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, validates
+uniqueness and package ownership, and then drives desktop persistence + transaction wiring from
+that metadata.
+
+**Module-Prefixed Bean Names**: The shared `ModulePrefixedBeanNameGenerator` automatically prefixes bean names with their module identifier to prevent collisions when multiple modules define classes with the same name (for example both `editor-service` and `realtime-hub` have `TmGrpcClient`).
 
 | Class | Default Name | Prefixed Name |
 |-------|--------------|---------------|
@@ -2580,48 +2629,76 @@ public class DesktopBundleApplication { ... }
 - JPA-backed runtimes (`editor-service`, `tm-service`, `desktop-bundle`) set
   `spring.jpa.open-in-view=false`. Read paths are expected to finish entity access, authorization,
   and DTO mapping inside explicit `@Transactional(readOnly = true)` use-case boundaries.
+- `DesktopModuleDescriptorLoader` fails startup on duplicate `moduleId` / `beanPrefix` /
+  `contextId`, or overlapping repository/entity/transactional package ownership.
 
 #### Startup Initialization Order
 
 The desktop bundle has a specific startup sequence to ensure components initialize correctly:
 
 1. **DesktopDataDirInitializer** — `BeanFactoryPostProcessor` ensuring `~/.catnib-poc/` exists before any beans
-2. **DesktopFlywayInitializer** — `ApplicationContextInitializer` running per-service Flyway migrations before Spring context refresh
-3. **FlywayJpaDependencyConfig** — `BeanDefinitionRegistryPostProcessor` adding `DependsOn` from EMF beans to Flyway beans
-4. **SqleanRegexLoader** — Extracts native sqlean regex extension from classpath to temp file
-5. **DesktopPersistenceConfig** — Creates dual `EntityManagerFactory` and `PlatformTransactionManager` beans
+2. **Desktop module descriptor loading** — service-owned `Desktop*AutoConfiguration` classes are
+   discovered from `AutoConfiguration.imports`
+3. **DesktopFlywayInitializer** — `ApplicationContextInitializer` runs per-slice SQLite migrations
+   before Spring context refresh
+4. **DesktopPersistenceConfig** — `BeanDefinitionRegistryPostProcessor` registers datasource,
+   entity-manager-factory, shared entity-manager, and transaction-manager beans for every declared
+   slice
+5. **FlywayJpaDependencyConfig** — adds `dependsOn` from descriptor-driven EMF beans to Flyway
+   initialization
+6. **DesktopTransactionAttributeSourceConfig** — enables transaction management and routes plain
+   `@Transactional` methods to the correct manager from descriptor metadata
+7. **SqleanRegexLoader** — extracts the native sqlean regex extension from the classpath when a
+   slice opts into regex loading
 
-#### Dual Persistence Configuration
+#### Descriptor-Driven Persistence Slices
 
-`DesktopPersistenceConfig` creates two separate persistence units:
+`DesktopPersistenceConfig` no longer hard-codes editor/TM branches. It registers one persistence
+slice per `@DesktopPersistenceSlice` declaration, keeping stable bean names such as
+`editorDataSource`, `editorEntityManagerFactory`, `editorEntityManager`, and
+`editorTransactionManager`.
 
-```java
-@Configuration
-class DesktopPersistenceConfig {
-    // Editor: ~/.catnib-poc/editor.db
-    @Configuration
-    @EnableJpaRepositories(
-        basePackages = "com.catnib.poc.editor",
-        entityManagerFactoryRef = "editorEntityManagerFactory",
-        transactionManagerRef = "editorTransactionManager")
-    static class EditorJpaConfig { ... }
-    
-    // TM: ~/.catnib-poc/tm.db
-    @Configuration
-    @EnableJpaRepositories(
-        basePackages = "com.catnib.poc.tm",
-        entityManagerFactoryRef = "tmEntityManagerFactory",
-        transactionManagerRef = "tmTransactionManager")
-    static class TmJpaConfig { ... }
-}
-```
+Each slice declares:
+
+- `beanPrefix` — stable bean-name prefix
+- `contextId` — property namespace under `catnib.datasource.contexts.*` and
+  `catnib.flyway.contexts.*`
+- `repositoryBasePackages` — owning SQLite repository package(s)
+- `entityBasePackages` — owning JPA entity package(s)
+- `transactionalPackagePrefixes` — package prefixes that should route to the slice transaction
+  manager
+- `defaultSqliteDbFile` and `flywayLocations` — default desktop storage + migration locations
+
+Current production slices:
+
+| Module | Slice | Default DB | Flyway Locations |
+|-------|-------|------------|------------------|
+| `editor-service` | `editor` | `~/.catnib-poc/editor.db` | `classpath:db/migration/sqlite/editor` |
+| `tm-service` | `tm` | `~/.catnib-poc/tm.db` | `classpath:db/migration/sqlite/tm` |
+| `realtime-hub` | stateless | — | — |
 
 > [!IMPORTANT]
 > Because `SimpleJpaRepository` methods are annotated with `@Transactional` (without qualifiers), we use a custom `TransactionAttributeSource` (`DesktopTransactionAttributeSourceConfig`) that inspects the target class's annotations.
 >
 > **ONLY** SQLite repository implementations (e.g., `SqliteProjectRepository`) **must** be annotated with `@Transactional("someTransactionManager")` at the class level. This is required **only** because they run in the desktop bundle, where multiple transaction managers coexist. PostgreSQL repositories used in the SaaS profile do not need this.
 >
-> Additionally, `EntityManager` beans are created using `SharedEntityManagerCreator` to ensure they participate in these managed transactions.
+> Use cases and other service classes can keep plain `@Transactional`. The desktop bundle maps them
+> to the correct manager from the descriptor-declared `transactionalPackagePrefixes`. `EntityManager`
+> beans are created using `SharedEntityManagerCreator` to ensure they participate in these managed
+> transactions.
+
+**Boot auto-configuration exclusions**:
+
+`DesktopBundleApplication` explicitly excludes Boot's generic single-datasource JPA auto-config:
+
+- `DataSourceAutoConfiguration`
+- `DataSourceInitializationAutoConfiguration`
+- `DataSourceTransactionManagerAutoConfiguration`
+- `HibernateJpaAutoConfiguration`
+- `DataJpaRepositoriesAutoConfiguration`
+
+That keeps the desktop modular monolith on the descriptor-driven slice registry only, instead of
+letting Boot build a competing default `dataSource` / `entityManagerFactory`.
 
 #### SQLite FTS Integration
 

@@ -1,0 +1,40 @@
+package com.catnib.poc.tm.config;
+
+import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.desktop.DesktopModule;
+import com.catnib.poc.common.desktop.DesktopPersistenceSlice;
+import com.catnib.poc.common.desktop.ModulePrefixedBeanNameGenerator;
+import com.catnib.poc.tm.TmServiceApplication;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.FilterType;
+
+/** Desktop-bundle registration for tm-service. */
+@AutoConfiguration
+@Conditional(DesktopCondition.class)
+@DesktopModule(
+    moduleId = "tm",
+    componentScanBasePackages = {"com.catnib.poc.tm"},
+    excludedApplicationClasses = {TmServiceApplication.class},
+    persistenceSlices = {
+      @DesktopPersistenceSlice(
+          beanPrefix = "tm",
+          contextId = "tm-service",
+          repositoryBasePackages = {"com.catnib.poc.tm.infrastructure.persistence.sqlite"},
+          entityBasePackages = {"com.catnib.poc.tm.domain"},
+          transactionalPackagePrefixes = {"com.catnib.poc.tm"},
+          defaultSqliteDbFile = "tm.db",
+          flywayLocations = {"classpath:db/migration/sqlite/tm"},
+          flywayHistoryTable = "flyway_schema_history_tm",
+          loadSqleanRegex = true,
+          filterFtsVirtualTables = true)
+    })
+@ComponentScan(
+    nameGenerator = ModulePrefixedBeanNameGenerator.class,
+    basePackages = {"com.catnib.poc.tm"},
+    excludeFilters =
+        @ComponentScan.Filter(
+            type = FilterType.ASSIGNABLE_TYPE,
+            classes = {TmServiceApplication.class, DesktopTmAutoConfiguration.class}))
+public class DesktopTmAutoConfiguration {}

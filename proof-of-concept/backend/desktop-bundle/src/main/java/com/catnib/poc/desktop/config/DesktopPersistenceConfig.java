@@ -1,20 +1,30 @@
 package com.catnib.poc.desktop.config;
 
+import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
+import com.catnib.poc.common.desktop.DesktopPersistenceSliceDescriptor;
 import com.catnib.poc.common.jpa.SecurityTenantResolver;
-import jakarta.persistence.EntityManager;
+import com.zaxxer.hikari.HikariDataSource;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import javax.sql.DataSource;
 import org.hibernate.cfg.AvailableSettings;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.BeanClassLoaderAware;
+import org.springframework.beans.factory.BeanFactoryAware;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.beans.factory.support.BeanDefinitionBuilder;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
-import org.springframework.context.annotation.Bean;
+import org.springframework.context.EnvironmentAware;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.PriorityOrdered;
 import org.springframework.core.env.Environment;
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
@@ -22,155 +32,202 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.util.StringUtils;
 
 /**
- * Dual persistence configuration for desktop bundle.
+ * Registers desktop persistence beans for every declared desktop persistence slice.
  *
- * <p>Creates separate {@link javax.sql.DataSource}, {@link
- * org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean}, and {@link
- * org.springframework.transaction.PlatformTransactionManager} for each service:
- *
- * <ul>
- *   <li>Editor service → {@code ~/.catnib-poc/editor.db}
- *   <li>TM service → {@code ~/.catnib-poc/tm.db}
- * </ul>
- *
- * <p>This enables running both services in one JVM while maintaining database isolation, matching
- * the SaaS schema-per-service approach.
+ * <p>The desktop bundle remains a modular monolith with explicit service-owned slices. Bean names
+ * stay stable (`editor*`, `tm*`, etc.), but the central desktop runtime no longer hard-codes which
+ * slices exist.
  */
 @Configuration
-class DesktopPersistenceConfig {
+class DesktopPersistenceConfig
+    implements BeanDefinitionRegistryPostProcessor,
+        BeanFactoryAware,
+        BeanClassLoaderAware,
+        EnvironmentAware,
+        PriorityOrdered {
 
-  @Bean
-  @ConfigurationProperties("catnib.datasource.contexts.editor-service")
-  DataSourceProperties editorDataSourceProperties() {
-    return new DataSourceProperties();
+  private @Nullable ConfigurableListableBeanFactory beanFactory;
+  private @Nullable ClassLoader beanClassLoader;
+  private @Nullable Environment environment;
+
+  @Override
+  public void setBeanFactory(org.springframework.beans.factory.BeanFactory beanFactory)
+      throws BeansException {
+    this.beanFactory = (ConfigurableListableBeanFactory) beanFactory;
   }
 
-  @Bean
-  DataSource editorDataSource(
-      @Qualifier("editorDataSourceProperties") DataSourceProperties properties) {
-    return properties.initializeDataSourceBuilder().build();
+  @Override
+  public void setBeanClassLoader(ClassLoader classLoader) {
+    this.beanClassLoader = classLoader;
   }
 
-  @Bean
-  @ConfigurationProperties("catnib.datasource.contexts.tm-service")
-  DataSourceProperties tmDataSourceProperties() {
-    return new DataSourceProperties();
+  @Override
+  public void setEnvironment(Environment environment) {
+    this.environment = environment;
   }
 
-  @Bean
-  DataSource tmDataSource(
-      @Qualifier("tmDataSourceProperties") DataSourceProperties properties,
-      SqleanRegexLoader regexLoader) {
-    com.zaxxer.hikari.HikariDataSource dataSource =
-        properties
-            .initializeDataSourceBuilder()
-            .type(com.zaxxer.hikari.HikariDataSource.class)
-            .build();
-
-    // Enable extensions in SQLite driver
-    dataSource.addDataSourceProperty("enable_load_extension", "true");
-
-    // Load regex extension on connection init
-    String path = regexLoader.getExtensionPath();
-    if (path != null) {
-      // Ensure path uses forward slashes to avoid escaping issues in SQL string
-      String safePath = path.replace('\\', '/');
-      dataSource.setConnectionInitSql(
-          "SELECT load_extension('" + safePath + "', 'sqlite3_regexp_init')");
-    }
-
-    return FtsFilteringDataSource.wrap(dataSource);
-  }
-
-  @Configuration
-  @EnableJpaRepositories(
-      basePackages = "com.catnib.poc.editor",
-      entityManagerFactoryRef = "editorEntityManagerFactory",
-      transactionManagerRef = "editorTransactionManager")
-  static class EditorJpaConfig {
-
-    @Bean
-    LocalContainerEntityManagerFactoryBean editorEntityManagerFactory(
-        @Qualifier("editorDataSource") DataSource dataSource,
-        Environment environment,
-        SecurityTenantResolver tenantResolver) {
-      return buildEmf(
-          "editor", dataSource, environment, List.of("com.catnib.poc.editor"), tenantResolver);
-    }
-
-    @Bean
-    EntityManager editorEntityManager(
-        @Qualifier("editorEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
-      return SharedEntityManagerCreator.createSharedEntityManager(
-          Objects.requireNonNull(emf.getObject()));
-    }
-
-    @Bean
-    JpaTransactionManager editorTransactionManager(
-        @Qualifier("editorEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
-      return new JpaTransactionManager(Objects.requireNonNull(emf.getObject()));
+  @Override
+  public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry)
+      throws BeansException {
+    for (DesktopPersistenceSliceDescriptor slice : persistenceSlices()) {
+      registerDataSourceProperties(registry, slice);
+      registerDataSource(registry, slice);
+      registerEntityManagerFactory(registry, slice);
+      registerEntityManager(registry, slice);
+      registerTransactionManager(registry, slice);
     }
   }
 
-  @Configuration
-  @EnableJpaRepositories(
-      basePackages = "com.catnib.poc.tm",
-      entityManagerFactoryRef = "tmEntityManagerFactory",
-      transactionManagerRef = "tmTransactionManager")
-  static class TmJpaConfig {
-
-    @Bean
-    LocalContainerEntityManagerFactoryBean tmEntityManagerFactory(
-        @Qualifier("tmDataSource") DataSource dataSource,
-        Environment environment,
-        SecurityTenantResolver tenantResolver) {
-      return buildEmf("tm", dataSource, environment, List.of("com.catnib.poc.tm"), tenantResolver);
-    }
-
-    @Bean
-    EntityManager tmEntityManager(
-        @Qualifier("tmEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
-      return SharedEntityManagerCreator.createSharedEntityManager(
-          Objects.requireNonNull(emf.getObject()));
-    }
-
-    @Bean
-    JpaTransactionManager tmTransactionManager(
-        @Qualifier("tmEntityManagerFactory") LocalContainerEntityManagerFactoryBean emf) {
-      return new JpaTransactionManager(Objects.requireNonNull(emf.getObject()));
-    }
+  @Override
+  public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory)
+      throws BeansException {
+    // no-op
   }
 
-  private static LocalContainerEntityManagerFactoryBean buildEmf(
-      String unitName,
-      DataSource dataSource,
-      Environment environment,
-      List<String> packages,
-      SecurityTenantResolver tenantResolver) {
-    HibernateJpaVendorAdapter vendorAdapter = new HibernateJpaVendorAdapter();
+  @Override
+  public int getOrder() {
+    return Ordered.HIGHEST_PRECEDENCE;
+  }
+
+  private List<DesktopPersistenceSliceDescriptor> persistenceSlices() {
+    ClassLoader classLoader =
+        beanClassLoader != null ? beanClassLoader : Thread.currentThread().getContextClassLoader();
+    return DesktopModuleDescriptorLoader.load(classLoader).stream()
+        .flatMap(descriptor -> descriptor.persistenceSlices().stream())
+        .toList();
+  }
+
+  private void registerDataSourceProperties(
+      BeanDefinitionRegistry registry, DesktopPersistenceSliceDescriptor slice) {
+    registry.registerBeanDefinition(
+        slice.dataSourcePropertiesBeanName(),
+        BeanDefinitionBuilder.genericBeanDefinition(
+                DataSourceProperties.class, () -> resolveDataSourceProperties(slice))
+            .getBeanDefinition());
+  }
+
+  private void registerDataSource(
+      BeanDefinitionRegistry registry, DesktopPersistenceSliceDescriptor slice) {
+    registry.registerBeanDefinition(
+        slice.dataSourceBeanName(),
+        BeanDefinitionBuilder.genericBeanDefinition(DataSource.class, () -> buildDataSource(slice))
+            .getBeanDefinition());
+  }
+
+  private void registerEntityManagerFactory(
+      BeanDefinitionRegistry registry, DesktopPersistenceSliceDescriptor slice) {
+    registry.registerBeanDefinition(
+        slice.entityManagerFactoryBeanName(),
+        BeanDefinitionBuilder.genericBeanDefinition(
+                LocalContainerEntityManagerFactoryBean.class,
+                () -> buildEntityManagerFactory(slice))
+            .getBeanDefinition());
+  }
+
+  private void registerEntityManager(
+      BeanDefinitionRegistry registry, DesktopPersistenceSliceDescriptor slice) {
+    var definition =
+        BeanDefinitionBuilder.rootBeanDefinition(SharedEntityManagerCreator.class)
+            .setFactoryMethod("createSharedEntityManager")
+            .addConstructorArgReference(slice.entityManagerFactoryBeanName())
+            .getBeanDefinition();
+    registry.registerBeanDefinition(slice.entityManagerBeanName(), definition);
+  }
+
+  private void registerTransactionManager(
+      BeanDefinitionRegistry registry, DesktopPersistenceSliceDescriptor slice) {
+    registry.registerBeanDefinition(
+        slice.transactionManagerBeanName(),
+        BeanDefinitionBuilder.rootBeanDefinition(JpaTransactionManager.class)
+            .addConstructorArgReference(slice.entityManagerFactoryBeanName())
+            .getBeanDefinition());
+  }
+
+  private DataSourceProperties resolveDataSourceProperties(
+      DesktopPersistenceSliceDescriptor slice) {
+    Binder binder = Binder.get(environment());
+    DataSourceProperties properties =
+        binder
+            .bind(
+                "catnib.datasource.contexts." + slice.contextId(),
+                Bindable.of(DataSourceProperties.class))
+            .orElseGet(DataSourceProperties::new);
+    if (!StringUtils.hasText(properties.getUrl())) {
+      properties.setUrl(defaultSqliteUrl(slice.defaultSqliteDbFile()));
+    }
+    if (!StringUtils.hasText(properties.getDriverClassName())) {
+      properties.setDriverClassName("org.sqlite.JDBC");
+    }
+    return properties;
+  }
+
+  private String defaultSqliteUrl(String defaultSqliteDbFile) {
+    return "jdbc:sqlite:" + System.getProperty("user.home") + "/.catnib-poc/" + defaultSqliteDbFile;
+  }
+
+  private DataSource buildDataSource(DesktopPersistenceSliceDescriptor slice) {
+    DataSourceProperties properties = resolveDataSourceProperties(slice);
+    DataSource dataSource;
+    if (slice.loadSqleanRegex()) {
+      HikariDataSource hikariDataSource =
+          properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
+      hikariDataSource.addDataSourceProperty("enable_load_extension", "true");
+      SqleanRegexLoader regexLoader = beanFactory().getBean(SqleanRegexLoader.class);
+      String extensionPath = regexLoader.getExtensionPath();
+      if (extensionPath != null) {
+        String safePath = extensionPath.replace('\\', '/');
+        hikariDataSource.setConnectionInitSql(
+            "SELECT load_extension('" + safePath + "', 'sqlite3_regexp_init')");
+      }
+      dataSource = hikariDataSource;
+    } else {
+      dataSource = properties.initializeDataSourceBuilder().build();
+    }
+
+    if (slice.filterFtsVirtualTables()) {
+      return FtsFilteringDataSource.wrap(dataSource);
+    }
+    return dataSource;
+  }
+
+  private LocalContainerEntityManagerFactoryBean buildEntityManagerFactory(
+      DesktopPersistenceSliceDescriptor slice) {
+    SecurityTenantResolver tenantResolver = beanFactory().getBean(SecurityTenantResolver.class);
     LocalContainerEntityManagerFactoryBean factoryBean =
         new LocalContainerEntityManagerFactoryBean();
-    factoryBean.setDataSource(dataSource);
-    factoryBean.setJpaVendorAdapter(vendorAdapter);
-    factoryBean.setPackagesToScan(packages.toArray(new String[0]));
-    factoryBean.setPersistenceUnitName(unitName);
-    factoryBean.setJpaPropertyMap(determineJpaProperties(environment, tenantResolver));
+    factoryBean.setDataSource(beanFactory().getBean(slice.dataSourceBeanName(), DataSource.class));
+    factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+    factoryBean.setPackagesToScan(slice.entityBasePackages().toArray(String[]::new));
+    factoryBean.setPersistenceUnitName(slice.beanPrefix());
+    factoryBean.setJpaPropertyMap(determineJpaProperties(tenantResolver));
     return factoryBean;
   }
 
-  private static Map<String, Object> determineJpaProperties(
-      Environment environment, SecurityTenantResolver tenantResolver) {
+  private Map<String, Object> determineJpaProperties(SecurityTenantResolver tenantResolver) {
     Map<String, Object> props = new HashMap<>();
-    String dialect = environment.getProperty("spring.jpa.database-platform");
+    String dialect = environment().getProperty("spring.jpa.database-platform");
     if (StringUtils.hasText(dialect)) {
       props.put("hibernate.dialect", dialect);
     }
-    String ddlAuto = environment.getProperty("spring.jpa.hibernate.ddl-auto");
+    String ddlAuto = environment().getProperty("spring.jpa.hibernate.ddl-auto");
     if (StringUtils.hasText(ddlAuto)) {
       props.put("hibernate.hbm2ddl.auto", ddlAuto);
     }
-    // Register multi-tenancy resolver for @TenantId support
     props.put(AvailableSettings.MULTI_TENANT_IDENTIFIER_RESOLVER, tenantResolver);
     return props;
+  }
+
+  private ConfigurableListableBeanFactory beanFactory() {
+    if (beanFactory == null) {
+      throw new IllegalStateException("BeanFactory has not been initialized");
+    }
+    return beanFactory;
+  }
+
+  private Environment environment() {
+    if (environment == null) {
+      throw new IllegalStateException("Environment has not been initialized");
+    }
+    return environment;
   }
 }

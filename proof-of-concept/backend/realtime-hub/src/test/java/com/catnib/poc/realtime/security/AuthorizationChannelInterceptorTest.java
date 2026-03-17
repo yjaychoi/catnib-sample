@@ -19,6 +19,7 @@ import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireResult;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.ConnectionInfo;
 import com.catnib.poc.realtime.infrastructure.session.WebSocketSessionHandleRegistry;
+import com.catnib.poc.realtime.infrastructure.websocket.AuthorizationChannelInterceptor;
 import com.catnib.poc.realtime.usecase.AuthzResult;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import java.time.Instant;

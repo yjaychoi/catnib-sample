@@ -1096,7 +1096,15 @@ async function uploadFile(file: File, key: string) {
 ## JDBC Security Guidelines
 
 > [!CAUTION]
-> **ALWAYS use parameterized queries** when executing JDBC queries with user-provided input. Never concatenate user input directly into SQL strings.
+> **ALWAYS use parameterized queries** when executing JDBC queries with runtime values. Never
+> concatenate runtime values directly into SQL strings.
+
+This rule applies to **all** runtime values, not just obvious user input:
+- user-provided text
+- UUIDs and tenant IDs
+- filenames and filesystem paths
+- server-generated identifiers
+- any other value that is not a fixed SQL keyword or static SQL fragment
 
 ### Correct Pattern
 
@@ -1105,6 +1113,27 @@ async function uploadFile(file: File, key: string) {
 String sql = "SELECT * FROM users WHERE name LIKE ? AND status = ?";
 List<Object> params = List.of("%" + searchTerm + "%", status);
 jdbc.queryForList(sql, params.toArray());
+```
+
+### Driver-Level Operations Over SQL String Assembly
+
+If a JDBC feature needs a runtime value but offers a driver/native API or connection callback, use
+that API instead of embedding the value into SQL text.
+
+```java
+// ✅ Prefer driver/callback/native APIs when available
+connection.createStatement().execute("SELECT 1"); // fixed SQL only
+// runtime values still go through driver APIs / bound params, not string concatenation
+```
+
+```java
+// ❌ Wrong: runtime path/value concatenated into SQL
+dataSource.setConnectionInitSql("SELECT load_extension('" + path + "', 'sqlite3_regexp_init')");
+```
+
+```java
+// ✅ Right principle: pass runtime values through driver/callback APIs, not SQL concatenation
+connectionCustomizer.loadExtension(path);
 ```
 
 ### SearchClause Pattern for Complex Queries
@@ -1149,16 +1178,67 @@ public class CreateProject {
 ```
 
 > [!NOTE]
-> Use cases do NOT need explicit transaction manager qualifiers. The desktop bundle's `DesktopTransactionAttributeSourceConfig` automatically infers the qualifier from the **package name**:
+> Use cases do NOT need explicit transaction manager qualifiers. The desktop bundle's
+> `DesktopTransactionAttributeSourceConfig` automatically infers the qualifier from the
+> `transactionalPackagePrefixes` declared on each service-owned `@DesktopPersistenceSlice`.
+> Current production descriptors map:
 > - `com.catnib.poc.editor.*` → `editorTransactionManager`
 > - `com.catnib.poc.tm.*` → `tmTransactionManager`
 
 The desktop bundle uses a custom `TransactionAttributeSource` that determines the transaction manager in this order:
 1. Explicit qualifier in `@Transactional("qualifier")`
 2. Class-level annotation for repositories extending `SimpleJpaRepository`
-3. Package-based inference for use cases and other services
+3. Descriptor-driven package-prefix inference for use cases and other services
 
 SQLite repositories should have explicit class-level annotations for clarity, but use cases can use plain `@Transactional`.
+
+### Desktop Modular Monolith Onboarding (MANDATORY)
+
+The `desktop-bundle` is an explicit modular monolith that embeds SaaS backend services into one JVM
+while preserving service-owned persistence boundaries. Do **not** collapse services into one shared
+desktop persistence context just to make onboarding “automatic”. Normal onboarding is now
+descriptor-driven and service-owned.
+
+When adding a new backend service to desktop:
+
+1. Add one service-owned desktop auto-configuration class in that service module.
+   - annotate it with `@AutoConfiguration`
+   - gate it with `@Conditional(DesktopCondition.class)`
+   - add `@ComponentScan` for the service package using `ModulePrefixedBeanNameGenerator`
+   - exclude the standalone `*Application` class and the desktop auto-config class itself from
+     component scan
+2. Annotate that class with `@DesktopModule`.
+   - set a unique `moduleId`
+   - set the service package in `componentScanBasePackages`
+   - list the standalone `*Application` class in `excludedApplicationClasses` when one exists
+3. Register the desktop auto-configuration in the service module’s
+   `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
+4. If the service owns persistence in desktop, declare one or more explicit
+   `@DesktopPersistenceSlice`s.
+   - each slice must have a unique `beanPrefix` and `contextId`
+   - declare `repositoryBasePackages`, `entityBasePackages`, and `transactionalPackagePrefixes`
+     explicitly
+   - declare `defaultSqliteDbFile` and `flywayLocations`
+   - only use slice options like `loadSqleanRegex` / `filterFtsVirtualTables` when the service
+     actually needs them
+5. If the service is stateless in desktop, declare zero persistence slices.
+6. Update only test infra that is intentionally environment-specific.
+   - for example temp datasource overrides in desktop integration base annotations when a new test
+     slice needs isolated temp files
+
+Rules:
+- each backend service keeps its own datasource/EMF/transaction manager in desktop just as it owns
+  its schema/storage in SaaS
+- do **not** introduce a shared or catch-all desktop persistence context
+- do **not** widen repository/entity/transactional package ownership so one service can see another
+  service's persistence slice implicitly
+- do **not** reintroduce central hard-coded module lists in `DesktopBundleApplication`,
+  `DesktopPersistenceConfig`, `DesktopFlywayInitializer`, or architecture tests for normal
+  onboarding
+- do **not** rely on arbitrary package scanning to infer persistence ownership; ownership must be
+  declared explicitly in the service descriptor
+- descriptor validation must stay strict: duplicate `moduleId` / `beanPrefix` / `contextId`, or
+  overlapping repository/entity/transactional package prefixes, are startup failures by design
 
 ### Transactional Domain Event Publishing (MANDATORY)
 
@@ -1185,6 +1265,8 @@ For `CommandLineRunner` seeders:
   whole seed mutation path is one explicit runtime transaction.
 - Keep `PrincipalContext.withSystemUserForTenant(...)` as the outer scope so one tenant/user context
   wraps the full transactional operation.
+- Runtime/default seeding must be explicit. Do **not** use `matchIfMissing = true` for seeders that
+  would populate real runtime data by default.
 - Use deterministic seed IDs and idempotent guards (`existsById` primary, compatibility fallback for
   legacy rows) instead of `count()==0` gates.
 - Handle duplicate-key races as convergent no-op only when collision is verified as the deterministic

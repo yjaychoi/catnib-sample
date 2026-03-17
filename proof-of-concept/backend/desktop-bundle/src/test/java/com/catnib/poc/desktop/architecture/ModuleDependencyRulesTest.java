@@ -2,6 +2,7 @@ package com.catnib.poc.desktop.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -42,12 +43,12 @@ class ModuleDependencyRulesTest {
   static void setUp() {
     List<URL> urls = new ArrayList<>();
 
-    Class<?>[] anchorClasses = {
-      com.catnib.poc.common.ProfileNames.class,
-      com.catnib.poc.editor.EditorServiceApplication.class,
-      com.catnib.poc.tm.TmServiceApplication.class,
-      com.catnib.poc.desktop.DesktopBundleApplication.class
-    };
+    List<Class<?>> anchorClasses = new ArrayList<>();
+    anchorClasses.add(com.catnib.poc.common.ProfileNames.class);
+    anchorClasses.add(com.catnib.poc.desktop.DesktopBundleApplication.class);
+    DesktopModuleDescriptorLoader.load(Thread.currentThread().getContextClassLoader()).stream()
+        .map(descriptor -> descriptor.configurationClass())
+        .forEach(anchorClasses::add);
 
     for (Class<?> anchor : anchorClasses) {
       URL location = anchor.getProtectionDomain().getCodeSource().getLocation();

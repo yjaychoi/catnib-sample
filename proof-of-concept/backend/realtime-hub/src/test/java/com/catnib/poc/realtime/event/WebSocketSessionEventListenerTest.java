@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
+import com.catnib.poc.realtime.infrastructure.event.WebSocketSessionEventListener;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
 import java.util.HashMap;
 import java.util.Map;

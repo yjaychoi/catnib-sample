@@ -1,4 +1,4 @@
-package com.catnib.poc.realtime.event;
+package com.catnib.poc.realtime.infrastructure.event;
 
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;

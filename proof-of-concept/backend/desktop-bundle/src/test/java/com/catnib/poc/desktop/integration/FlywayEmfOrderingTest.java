@@ -2,6 +2,7 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import java.util.Arrays;
 import org.junit.jupiter.api.Assumptions;
@@ -28,8 +29,10 @@ class FlywayEmfOrderingTest {
     boolean hasFlyway = Arrays.stream(FLYWAY_BEANS).anyMatch(factory::containsBeanDefinition);
     Assumptions.assumeTrue(hasFlyway, "Flyway beans not present in context");
 
-    assertDependsOnFlyway(factory, "editorEntityManagerFactory");
-    assertDependsOnFlyway(factory, "tmEntityManagerFactory");
+    DesktopModuleDescriptorLoader.load(Thread.currentThread().getContextClassLoader()).stream()
+        .flatMap(descriptor -> descriptor.persistenceSlices().stream())
+        .map(slice -> slice.entityManagerFactoryBeanName())
+        .forEach(emfBeanName -> assertDependsOnFlyway(factory, emfBeanName));
   }
 
   private void assertDependsOnFlyway(DefaultListableBeanFactory factory, String emfBeanName) {

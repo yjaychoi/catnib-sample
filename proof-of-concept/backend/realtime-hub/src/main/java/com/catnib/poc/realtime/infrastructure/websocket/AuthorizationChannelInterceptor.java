@@ -1,4 +1,4 @@
-package com.catnib.poc.realtime.security;
+package com.catnib.poc.realtime.infrastructure.websocket;
 
 import com.catnib.poc.common.authz.ApiScopePolicy;
 import com.catnib.poc.common.authz.ResourceAction;
@@ -12,6 +12,8 @@ import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireResult;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.ConnectionInfo;
 import com.catnib.poc.realtime.infrastructure.session.WebSocketSessionHandleRegistry;
+import com.catnib.poc.realtime.security.TopicType;
+import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
 import com.catnib.poc.realtime.usecase.AuthzResult;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import java.time.Duration;

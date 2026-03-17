@@ -2,6 +2,7 @@ package com.catnib.poc.desktop.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
 import com.catnib.poc.common.security.RequireAdminScope;
 import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.common.security.RequireWriteScope;
@@ -27,10 +28,10 @@ class RestScopeAnnotationRulesTest {
   @BeforeAll
   static void setUp() {
     List<URL> urls = new ArrayList<>();
-    Class<?>[] anchorClasses = {
-      com.catnib.poc.editor.EditorServiceApplication.class,
-      com.catnib.poc.tm.TmServiceApplication.class
-    };
+    List<Class<?>> anchorClasses = new ArrayList<>();
+    DesktopModuleDescriptorLoader.load(Thread.currentThread().getContextClassLoader()).stream()
+        .map(descriptor -> descriptor.configurationClass())
+        .forEach(anchorClasses::add);
     for (Class<?> anchor : anchorClasses) {
       URL location = anchor.getProtectionDomain().getCodeSource().getLocation();
       if (location != null && !urls.contains(location)) {

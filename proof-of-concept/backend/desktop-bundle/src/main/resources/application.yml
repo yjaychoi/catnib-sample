@@ -56,24 +56,6 @@ catnib:
       keep-alive: 30s
       allow-core-timeout: true
       rejection-policy: ABORT
-  flyway:
-    contexts:
-      editor-service:
-        locations:
-          - classpath:db/migration/sqlite/editor
-        table: flyway_schema_history_editor
-      tm-service:
-        locations:
-          - classpath:db/migration/sqlite/tm
-        table: flyway_schema_history_tm
-  datasource:
-    contexts:
-      editor-service:
-        url: jdbc:sqlite:${user.home}/.catnib-poc/editor.db
-        driver-class-name: org.sqlite.JDBC
-      tm-service:
-        url: jdbc:sqlite:${user.home}/.catnib-poc/tm.db
-        driver-class-name: org.sqlite.JDBC
   storage:
     fs:
       root: ${user.home}/.catnib-poc/blobs

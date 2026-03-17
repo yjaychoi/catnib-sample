@@ -9,13 +9,13 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 9 | 🔴 |
-| Medium Priority | 25 | 🟠 |
+| High Priority | 8 | 🔴 |
+| Medium Priority | 26 | 🟠 |
 | Minor (Nitpicks) | 19 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
 | **Total Open** | **62** | — |
-| Resolved / Closed | 68 | ✅ |
-| Total Tracked | 130 | — |
+| Resolved / Closed | 69 | ✅ |
+| Total Tracked | 131 | — |
 
 ---
 
@@ -59,7 +59,7 @@ Issues: _(resolved on 2026-02-11)_ `A27`, `A30`, `A35`, `A36`, `A42`
 
 ### P9. Maintainability + Operational Guardrails
 
-Issues: _(A33/A34/A39 resolved on 2026-02-11)_
+Issues: _(A33/A34/A39 resolved on 2026-02-11)_ `B77`
 
 ### P10. Authorization Enforcement + Error-Surface Hardening
 
@@ -112,54 +112,6 @@ boundary (`/api/blobs` bytes surface vs app-issued transfer descriptors/presigns
 3. Only if the product intentionally accepts hard runtime divergence, abandon the shared blob
    workflow for desktop and treat desktop file I/O as a separate mode-specific contract instead of
    silently implying SaaS parity.
-
----
-
-### B30. **Desktop Bundle Is Hard-Wired to Exactly Two Persistence Contexts and a Fixed Module Set**
-
-HUMAN_COMMENT: was configurable before, but then was changed to its current form due to entity manager factory issues when scanning. desktop build is a modular monolith that builds SaaS services into a single JVM. architecture must prevent code from one backend service accessing another service's persistence context. guidelines in AGENTS.md must include notes on updating this persistence context and module set whenever a new service is added.
-
-**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopTransactionAttributeSourceConfig.java`, `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
-
-**Issue:** The desktop runtime is not extensible. Component scanning is hard-coded to
-`desktop/common/editor/tm/realtime`, Flyway contexts are hard-coded to `editor-service` and
-`tm-service`, `DesktopPersistenceConfig` creates exactly two datasource/EMF/TM sets, and
-`DesktopTransactionAttributeSourceConfig` infers transaction managers from only two package
-prefixes.
-
-**Impact:** This does not necessarily block the first editor-owned CAT slice if it reuses the
-existing editor persistence context. It is still real extensibility debt: any later split of CAT
-storage, any new supporting module, or any third persistence context will require coordinated
-surgery across multiple framework files before business logic can land.
-
-**Fix:** Replace the hard-coded desktop aggregation with a data-driven registration model:
-- configurable module scan/registration,
-- configurable persistence-context definitions,
-- transaction-manager resolution that is not limited to `editor` and `tm` package prefixes.
-
----
-
-### B33. **Current Frontend Is a Throwaway Integration Dashboard, Not the CAT Workbench Shell**
-
-HUMAN_COMMENT: delete this issue. non-problem. frontend is not implemented yet. current demo page can be discarded outright later.
-
-**Location:** `proof-of-concept/frontend/web-client/src/App.tsx`, `proof-of-concept/frontend/web-client/orval.config.ts`, `mockups/pages/longform_tm_editor.html`, `mockups/pages/longform_document_editor.html`, `mockups/pages/traditional_tm_editor.html`, `mockups/pages/traditional_document_editor.html`
-
-**Issue:** The current React app is still a single-page integration test harness. It hard-codes
-project/TM list panels, manual TM subscription, test TU creation, and an `any[]` event log. The
-incoming CAT mockups assume a reusable shell with activity bar, explorer, tabs, primary
-source/target grid, right-side metadata/TM pane, and bottom panel across both TM and document
-editors.
-
-**Impact:** Merging the CAT frontend will be a rewrite, not an extension. The current web client
-does not provide a workbench shell, document editor routing, typed realtime UI model, or layout
-structure that the mockups can attach to incrementally.
-
-**Fix:** Introduce a proper workbench shell before the CAT merge:
-1. keep the current demo page as an isolated sample route,
-2. build reusable shell/layout primitives,
-3. move editor-specific state and realtime models into typed feature modules instead of the current
-   ad-hoc dashboard component.
 
 ---
 
@@ -794,6 +746,39 @@ handler:
 
 ---
 
+### B77. **Component Scanning Still Owns Shared and Desktop Module Wiring That Should Be Explicit**
+
+**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/EditorServiceApplication.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/TmServiceApplication.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/config/DesktopEditorAutoConfiguration.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/config/DesktopTmAutoConfiguration.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/config/DesktopRealtimeAutoConfiguration.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/DesktopModule.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/DesktopModuleDescriptorLoader.java`
+
+**Issue:** Runtime wiring still mixes broad package scanning with Spring Boot auto-configuration in
+ways that blur ownership boundaries. The service entry points scan `com.catnib.poc.common` even
+though `common-infrastructure` already publishes `CommonInfrastructureAutoConfiguration` through
+`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. That means the
+same shared module is partly owned by Boot imports and partly owned by broad component scanning,
+including scanned `@AutoConfiguration` classes that were supposed to be registered explicitly. The
+desktop path has a second version of the same problem: each service-local desktop auto-configuration
+declares `@DesktopModule(componentScanBasePackages=...)` metadata and also hard-codes its own
+`@ComponentScan(...)`, but the descriptor loader only validates that metadata and never performs the
+scan itself. The result is descriptor-driven onboarding in name, but duplicated scan ownership in
+practice.
+
+**Impact:** Shared infrastructure registration is less explicit than it looks, and future
+refactors can accidentally pull more `common` beans or auto-config classes into runtimes through
+package scanning instead of through a deliberate Boot registration boundary. The desktop module SPI
+also has two sources of truth for the same wiring decision, so module metadata can drift away from
+the actual beans that get scanned and registered.
+
+**Fix:** Make one mechanism own each boundary:
+1. stop broad-scanning `com.catnib.poc.common` from application entry points and rely on Boot
+   auto-configuration or explicit `@Import` for shared infrastructure,
+2. keep application component scans local to service-owned packages, preferably via marker classes
+   instead of raw package strings,
+3. for desktop modules, either make `@DesktopModule` actually drive component registration through a
+   registrar/import-selector path, or remove `componentScanBasePackages` from the descriptor model
+   and keep explicit `@ComponentScan` as the only source of truth.
+
+---
+
 ## 🔧 Minor Issues (Nitpicks)
 
 ### B36. **Canonical Language-Tag Helpers Claim Stable Ordering but Return Unordered Sets**
@@ -1374,6 +1359,34 @@ CommonsRequestLoggingFilter logFilter() {
 ## ✅ Resolved / Closed Issues
 
 The following issues are retained for historical context and were moved out of the active queue.
+
+### B30. **Desktop Bundle Is Hard-Wired to Exactly Two Persistence Contexts and a Fixed Module Set**
+
+**Status:** ✅ Resolved (2026-03-18)
+
+**Resolution (2026-03-18):**
+1. Added a shared desktop registration SPI in `common-infrastructure`
+   (`@DesktopModule`, `@DesktopPersistenceSlice`, descriptor records, and
+   `DesktopModuleDescriptorLoader`) so desktop module metadata is discovered from Spring Boot
+   `AutoConfiguration.imports` instead of hard-coded central lists.
+2. Moved desktop onboarding ownership into each service module by adding
+   `DesktopEditorAutoConfiguration`, `DesktopTmAutoConfiguration`, and
+   `DesktopRealtimeAutoConfiguration`, each with service-local component scan metadata and explicit
+   persistence-slice declarations where storage is owned.
+3. Replaced the central dual-context wiring with descriptor-driven desktop runtime registration:
+   `DesktopPersistenceConfig` now registers datasource/EMF/entity-manager/transaction-manager beans
+   per declared slice, `DesktopFlywayInitializer` derives slice defaults from descriptors plus
+   sparse override properties, and `DesktopTransactionAttributeSourceConfig` infers transaction
+   managers from descriptor-declared package prefixes.
+4. Made architecture/integration coverage descriptor-driven by loading module anchors from
+   `DesktopModuleDescriptorLoader`, and added a synthetic test-only fixture module discovered from
+   test `AutoConfiguration.imports` to prove a new desktop module can boot without editing central
+   runtime wiring.
+5. Explicitly excluded Boot’s generic single-datasource JPA auto-configuration path from
+   `DesktopBundleApplication` and enabled descriptor-aware transaction management explicitly so the
+   desktop modular monolith runs only on service-owned slices.
+
+---
 
 ### B13. **Desktop FileSystem Blob Store Drops Caller-Supplied Metadata**
 

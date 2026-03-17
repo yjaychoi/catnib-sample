@@ -1,6 +1,9 @@
 package com.catnib.poc.desktop.config;
 
+import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
+import com.catnib.poc.common.desktop.DesktopPersistenceSliceDescriptor;
 import java.util.Arrays;
+import java.util.List;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
@@ -26,9 +29,6 @@ public class FlywayJpaDependencyConfig
     implements BeanDefinitionRegistryPostProcessor, PriorityOrdered {
 
   private static final String[] FLYWAY_BEANS = {"flywayInitializer", "flyway"};
-  private static final String[] EMF_BEANS = {
-    "entityManagerFactory", "editorEntityManagerFactory", "tmEntityManagerFactory"
-  };
 
   @Override
   public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry)
@@ -39,7 +39,12 @@ public class FlywayJpaDependencyConfig
     }
     String[] flywayDeps =
         Arrays.stream(FLYWAY_BEANS).filter(registry::containsBeanDefinition).toArray(String[]::new);
-    for (String emfName : EMF_BEANS) {
+    List<String> emfBeans =
+        DesktopModuleDescriptorLoader.load(Thread.currentThread().getContextClassLoader()).stream()
+            .flatMap(descriptor -> descriptor.persistenceSlices().stream())
+            .map(DesktopPersistenceSliceDescriptor::entityManagerFactoryBeanName)
+            .toList();
+    for (String emfName : emfBeans) {
       if (!registry.containsBeanDefinition(emfName)) {
         continue;
       }
@@ -64,6 +69,6 @@ public class FlywayJpaDependencyConfig
 
   @Override
   public int getOrder() {
-    return PriorityOrdered.HIGHEST_PRECEDENCE;
+    return PriorityOrdered.HIGHEST_PRECEDENCE + 100;
   }
 }

@@ -1,0 +1,13 @@
+CREATE TABLE fixture_notes (
+    id BLOB(16) PRIMARY KEY,
+    tenant_id BLOB(16) NOT NULL,
+    name TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by_user_id BLOB(16) NOT NULL DEFAULT X'00000000000000000000000000000000',
+    updated_by_user_id BLOB(16) NOT NULL DEFAULT X'00000000000000000000000000000000',
+    version BIGINT NOT NULL DEFAULT 0,
+    UNIQUE (tenant_id, id)
+);
+
+CREATE INDEX idx_fixture_notes_tenant_id ON fixture_notes(tenant_id);

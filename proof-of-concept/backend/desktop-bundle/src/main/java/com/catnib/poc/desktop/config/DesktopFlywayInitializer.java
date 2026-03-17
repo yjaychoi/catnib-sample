@@ -1,5 +1,7 @@
 package com.catnib.poc.desktop.config;
 
+import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
+import com.catnib.poc.common.desktop.DesktopPersistenceSliceDescriptor;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -20,14 +22,10 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 /**
- * Runs Flyway migrations for multiple SQLite databases before the ApplicationContext is refreshed,
- * ensuring tables exist before any JPA validation.
+ * Runs Flyway migrations for each declared desktop persistence slice before context refresh.
  *
- * <p>This initializer reads from {@code catnib.flyway.contexts} and {@code
- * catnib.datasource.contexts} to run migrations for each configured service (e.g., editor-service,
- * tm-service).
- *
- * <p>Desktop-bundle specific: This class is only used in the desktop-bundle module.
+ * <p>Descriptor metadata provides defaults; {@code catnib.datasource.contexts.*} and {@code
+ * catnib.flyway.contexts.*} remain sparse override namespaces.
  */
 public class DesktopFlywayInitializer
     implements ApplicationContextInitializer<ConfigurableApplicationContext> {
@@ -37,34 +35,99 @@ public class DesktopFlywayInitializer
   @Override
   public void initialize(ConfigurableApplicationContext applicationContext) {
     ConfigurableEnvironment env = applicationContext.getEnvironment();
-
     Binder binder = Binder.get(env);
 
-    Map<String, FlywayProperties> flywayContexts =
+    Map<String, FlywayProperties> flywayOverrides =
         binder
             .bind("catnib.flyway.contexts", Bindable.mapOf(String.class, FlywayProperties.class))
             .orElseGet(HashMap::new);
-    Map<String, DataSourceProperties> datasourceContexts =
+    Map<String, DataSourceProperties> datasourceOverrides =
         binder
             .bind(
                 "catnib.datasource.contexts",
                 Bindable.mapOf(String.class, DataSourceProperties.class))
             .orElseGet(HashMap::new);
 
-    if (flywayContexts.isEmpty() || datasourceContexts.isEmpty()) {
-      return;
-    }
+    ClassLoader classLoader =
+        applicationContext.getClassLoader() != null
+            ? applicationContext.getClassLoader()
+            : Thread.currentThread().getContextClassLoader();
+    List<DesktopPersistenceSliceDescriptor> slices =
+        DesktopModuleDescriptorLoader.load(classLoader).stream()
+            .flatMap(descriptor -> descriptor.persistenceSlices().stream())
+            .toList();
 
-    flywayContexts.forEach(
-        (name, flywayProps) -> {
-          DataSourceProperties dsProps = datasourceContexts.get(name);
-          if (dsProps != null) {
-            runFlywayForContext(flywayProps, dsProps);
-          }
-        });
+    validateKnownContexts(slices, datasourceOverrides.keySet(), "catnib.datasource.contexts");
+    validateKnownContexts(slices, flywayOverrides.keySet(), "catnib.flyway.contexts");
+
+    for (DesktopPersistenceSliceDescriptor slice : slices) {
+      runFlywayForSlice(
+          effectiveFlywaySettings(slice, flywayOverrides.get(slice.contextId()), env),
+          effectiveDataSourceProperties(slice, datasourceOverrides.get(slice.contextId())));
+    }
   }
 
-  private void runFlywayForContext(FlywayProperties flywayProps, DataSourceProperties dsProps) {
+  private void validateKnownContexts(
+      List<DesktopPersistenceSliceDescriptor> slices,
+      java.util.Set<String> configuredContexts,
+      String root) {
+    java.util.Set<String> knownContexts =
+        slices.stream()
+            .map(DesktopPersistenceSliceDescriptor::contextId)
+            .collect(java.util.stream.Collectors.toSet());
+    List<String> unknownContexts =
+        configuredContexts.stream()
+            .filter(contextId -> !knownContexts.contains(contextId))
+            .sorted()
+            .toList();
+    if (!unknownContexts.isEmpty()) {
+      throw new IllegalStateException(
+          "Unknown desktop persistence contexts under " + root + ": " + unknownContexts);
+    }
+  }
+
+  private EffectiveFlywaySettings effectiveFlywaySettings(
+      DesktopPersistenceSliceDescriptor slice,
+      @Nullable FlywayProperties override,
+      ConfigurableEnvironment env) {
+    String propertyPrefix = "catnib.flyway.contexts." + slice.contextId();
+    List<String> overrideLocations =
+        override == null ? List.of() : sanitizeList(override.getLocations());
+    List<String> locations =
+        hasExplicitCollectionProperty(env, propertyPrefix + ".locations")
+                && !overrideLocations.isEmpty()
+            ? overrideLocations
+            : slice.flywayLocations();
+    List<String> schemas = override == null ? List.of() : sanitizeList(override.getSchemas());
+    List<String> ignoreMigrationPatterns =
+        override == null ? List.of() : sanitizeList(override.getIgnoreMigrationPatterns());
+    String table =
+        override != null && StringUtils.hasText(override.getTable())
+            ? override.getTable()
+            : slice.flywayHistoryTable();
+    boolean baselineOnMigrate = override != null && override.isBaselineOnMigrate();
+    return new EffectiveFlywaySettings(
+        locations, schemas, ignoreMigrationPatterns, table, baselineOnMigrate);
+  }
+
+  private DataSourceProperties effectiveDataSourceProperties(
+      DesktopPersistenceSliceDescriptor slice, @Nullable DataSourceProperties override) {
+    DataSourceProperties properties = override != null ? override : new DataSourceProperties();
+    if (!StringUtils.hasText(properties.getUrl())) {
+      properties.setUrl(defaultSqliteUrl(slice.defaultSqliteDbFile()));
+    }
+    if (!StringUtils.hasText(properties.getDriverClassName())) {
+      properties.setDriverClassName("org.sqlite.JDBC");
+    }
+    return properties;
+  }
+
+  private String defaultSqliteUrl(String defaultSqliteDbFile) {
+    return "jdbc:sqlite:" + System.getProperty("user.home") + "/.catnib-poc/" + defaultSqliteDbFile;
+  }
+
+  private void runFlywayForSlice(
+      EffectiveFlywaySettings flywaySettings, DataSourceProperties dsProps) {
     ensureSqliteDirectoryExists(dsProps.getUrl());
 
     DataSource dataSource = dsProps.initializeDataSourceBuilder().build();
@@ -72,18 +135,18 @@ public class DesktopFlywayInitializer
     var flywayConfig =
         Flyway.configure()
             .dataSource(dataSource)
-            .locations(toLocations(flywayProps.getLocations()))
-            .baselineOnMigrate(flywayProps.isBaselineOnMigrate());
+            .locations(toLocations(flywaySettings.locations()))
+            .baselineOnMigrate(flywaySettings.baselineOnMigrate());
 
-    if (!CollectionUtils.isEmpty(flywayProps.getSchemas())) {
-      flywayConfig.schemas(flywayProps.getSchemas().toArray(String[]::new));
+    if (!CollectionUtils.isEmpty(flywaySettings.schemas())) {
+      flywayConfig.schemas(flywaySettings.schemas().toArray(String[]::new));
     }
-    if (StringUtils.hasText(flywayProps.getTable())) {
-      flywayConfig.table(flywayProps.getTable());
+    if (StringUtils.hasText(flywaySettings.table())) {
+      flywayConfig.table(flywaySettings.table());
     }
-    if (!CollectionUtils.isEmpty(flywayProps.getIgnoreMigrationPatterns())) {
+    if (!CollectionUtils.isEmpty(flywaySettings.ignoreMigrationPatterns())) {
       flywayConfig.ignoreMigrationPatterns(
-          flywayProps.getIgnoreMigrationPatterns().toArray(String[]::new));
+          flywaySettings.ignoreMigrationPatterns().toArray(String[]::new));
     }
 
     flywayConfig.load().migrate();
@@ -146,9 +209,28 @@ public class DesktopFlywayInitializer
   }
 
   private String[] toLocations(List<String> locations) {
-    List<String> effective = CollectionUtils.isEmpty(locations) ? List.of() : locations;
-    List<String> chosen =
-        effective.isEmpty() ? List.of("classpath:/db/migration/sqlite") : effective;
-    return chosen.toArray(String[]::new);
+    if (CollectionUtils.isEmpty(locations)) {
+      throw new IllegalStateException("Desktop Flyway locations must not be empty");
+    }
+    return locations.toArray(String[]::new);
   }
+
+  private boolean hasExplicitCollectionProperty(
+      ConfigurableEnvironment env, String propertyPrefix) {
+    return env.containsProperty(propertyPrefix) || env.containsProperty(propertyPrefix + "[0]");
+  }
+
+  private List<String> sanitizeList(@Nullable List<String> values) {
+    if (CollectionUtils.isEmpty(values)) {
+      return List.of();
+    }
+    return values.stream().filter(StringUtils::hasText).map(String::trim).toList();
+  }
+
+  private record EffectiveFlywaySettings(
+      List<String> locations,
+      List<String> schemas,
+      List<String> ignoreMigrationPatterns,
+      String table,
+      boolean baselineOnMigrate) {}
 }
