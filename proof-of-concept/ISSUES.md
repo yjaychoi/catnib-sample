@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 8 | 🔴 |
-| Medium Priority | 26 | 🟠 |
+| Medium Priority | 25 | 🟠 |
 | Minor (Nitpicks) | 19 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **62** | — |
-| Resolved / Closed | 69 | ✅ |
+| **Total Open** | **61** | — |
+| Resolved / Closed | 70 | ✅ |
 | Total Tracked | 131 | — |
 
 ---
@@ -59,7 +59,7 @@ Issues: _(resolved on 2026-02-11)_ `A27`, `A30`, `A35`, `A36`, `A42`
 
 ### P9. Maintainability + Operational Guardrails
 
-Issues: _(A33/A34/A39 resolved on 2026-02-11)_ `B77`
+Issues: _(A33/A34/A39 resolved on 2026-02-11; B77 resolved on 2026-03-18)_
 
 ### P10. Authorization Enforcement + Error-Surface Hardening
 
@@ -746,39 +746,6 @@ handler:
 
 ---
 
-### B77. **Component Scanning Still Owns Shared and Desktop Module Wiring That Should Be Explicit**
-
-**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/EditorServiceApplication.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/TmServiceApplication.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/config/DesktopEditorAutoConfiguration.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/config/DesktopTmAutoConfiguration.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/config/DesktopRealtimeAutoConfiguration.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/DesktopModule.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/DesktopModuleDescriptorLoader.java`
-
-**Issue:** Runtime wiring still mixes broad package scanning with Spring Boot auto-configuration in
-ways that blur ownership boundaries. The service entry points scan `com.catnib.poc.common` even
-though `common-infrastructure` already publishes `CommonInfrastructureAutoConfiguration` through
-`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. That means the
-same shared module is partly owned by Boot imports and partly owned by broad component scanning,
-including scanned `@AutoConfiguration` classes that were supposed to be registered explicitly. The
-desktop path has a second version of the same problem: each service-local desktop auto-configuration
-declares `@DesktopModule(componentScanBasePackages=...)` metadata and also hard-codes its own
-`@ComponentScan(...)`, but the descriptor loader only validates that metadata and never performs the
-scan itself. The result is descriptor-driven onboarding in name, but duplicated scan ownership in
-practice.
-
-**Impact:** Shared infrastructure registration is less explicit than it looks, and future
-refactors can accidentally pull more `common` beans or auto-config classes into runtimes through
-package scanning instead of through a deliberate Boot registration boundary. The desktop module SPI
-also has two sources of truth for the same wiring decision, so module metadata can drift away from
-the actual beans that get scanned and registered.
-
-**Fix:** Make one mechanism own each boundary:
-1. stop broad-scanning `com.catnib.poc.common` from application entry points and rely on Boot
-   auto-configuration or explicit `@Import` for shared infrastructure,
-2. keep application component scans local to service-owned packages, preferably via marker classes
-   instead of raw package strings,
-3. for desktop modules, either make `@DesktopModule` actually drive component registration through a
-   registrar/import-selector path, or remove `componentScanBasePackages` from the descriptor model
-   and keep explicit `@ComponentScan` as the only source of truth.
-
----
-
 ## 🔧 Minor Issues (Nitpicks)
 
 ### B36. **Canonical Language-Tag Helpers Claim Stable Ordering but Return Unordered Sets**
@@ -1360,6 +1327,28 @@ CommonsRequestLoggingFilter logFilter() {
 
 The following issues are retained for historical context and were moved out of the active queue.
 
+### B77. **Component Scanning Still Owns Shared and Desktop Module Wiring That Should Be Explicit**
+
+**Status:** ✅ Resolved (2026-03-18)
+
+**Resolution (2026-03-18):**
+1. Stopped broad-scanning `com.catnib.poc.common` from runtime application entry points.
+   `editor-service`, `tm-service`, `realtime-hub`, and `desktop-bundle` now scan only their local
+   packages and exclude `@AutoConfiguration` classes from those scans.
+2. Made `CommonInfrastructureAutoConfiguration` the explicit owner of shared
+   `com.catnib.poc.common` component registration by adding a root package marker scan and
+   excluding `@AutoConfiguration` classes from that shared scan.
+3. Reduced the desktop descriptor SPI to honest ownership metadata only:
+   `@DesktopModule` now carries `moduleId` plus optional persistence slices, while service-owned
+   `Desktop*AutoConfiguration` classes remain the single source of truth for explicit component
+   scans.
+4. Converted desktop service auto-configurations and the fixture desktop module to
+   marker-class-based `@ComponentScan` declarations that exclude the standalone `*Application`
+   class and any `@AutoConfiguration` classes.
+5. Added reflection-level guard tests to prove runtime applications no longer own the shared common
+   scan boundary and that `CommonInfrastructureAutoConfiguration` remains the single shared scan
+   owner.
+
 ### B30. **Desktop Bundle Is Hard-Wired to Exactly Two Persistence Contexts and a Fixed Module Set**
 
 **Status:** ✅ Resolved (2026-03-18)
@@ -1371,7 +1360,7 @@ The following issues are retained for historical context and were moved out of t
    `AutoConfiguration.imports` instead of hard-coded central lists.
 2. Moved desktop onboarding ownership into each service module by adding
    `DesktopEditorAutoConfiguration`, `DesktopTmAutoConfiguration`, and
-   `DesktopRealtimeAutoConfiguration`, each with service-local component scan metadata and explicit
+   `DesktopRealtimeAutoConfiguration`, each with explicit service-local component scans and explicit
    persistence-slice declarations where storage is owned.
 3. Replaced the central dual-context wiring with descriptor-driven desktop runtime registration:
    `DesktopPersistenceConfig` now registers datasource/EMF/entity-manager/transaction-manager beans

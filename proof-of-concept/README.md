@@ -187,7 +187,7 @@ flowchart TB
 24. **WebSocket Hub Architecture** — Dedicated `realtime-hub` service terminates WebSocket connections, authorizes subscriptions via gRPC, and fans out Kafka/InMemory events to subscribed clients
 25. **Authorization Error Differentiation** — `AuthzResult` record distinguishes between ALLOWED, DENIED (user lacks access), and ERROR (service unavailable) outcomes; only successful results (ALLOWED/DENIED) are cached
 26. **Active Cache Invalidation** — `ResourcePermissionsChangedEvent` published when permissions change (TM deleted, access revoked); realtime-hub invalidates affected authz cache entries immediately instead of waiting for TTL expiry
-27. **Descriptor-Driven Desktop Module Registration** — Service modules publish desktop metadata through `@DesktopModule` / `@DesktopPersistenceSlice` and `AutoConfiguration.imports`, letting the desktop bundle discover component scans, persistence slices, Flyway defaults, and transaction routing without central hard-coded module lists
+27. **Descriptor-Driven Desktop Module Registration** — Service modules publish desktop metadata through `@DesktopModule` / `@DesktopPersistenceSlice` and `AutoConfiguration.imports`, while service-owned desktop auto-configurations own explicit component scans and the desktop bundle derives persistence slices, Flyway defaults, and transaction routing without central hard-coded module lists
 28. **Sealed WebSocket Messages** — `RealtimeMessage` interface with sealed subtypes provides type-safe WebSocket messaging; Jackson `@JsonTypeInfo` enables discriminated unions in TypeScript
 29. **Desktop Secret Negotiation** — Electron/JVM negotiate shared secret via stdin/stdout protocol; prevents environment variable exposure to local processes
 30. **gRPC Health Indicators** — Custom `HealthIndicator` implementations verify gRPC connectivity in SaaS mode using lightweight authorization checks; exposes service health via `/actuator/health` for Kubernetes readiness probes
@@ -342,7 +342,7 @@ proof-of-concept/
 │   │   ├── src/main/java/com/catnib/poc/editor/
 │   │   │   ├── EditorServiceApplication.java
 │   │   │   ├── config/
-│   │   │   │   └── DesktopEditorAutoConfiguration.java # Desktop module descriptor + scan metadata
+│   │   │   │   └── DesktopEditorAutoConfiguration.java # Desktop module descriptor + explicit service scan
 │   │   │   ├── api/rest/
 │   │   │   │   └── project/
 │   │   │   │       ├── ProjectRestController.java       # Composed annotation
@@ -532,7 +532,7 @@ proof-of-concept/
 │   │   ├── src/main/java/com/catnib/poc/realtime/
 │   │   │   ├── RealtimeHubApplication.java
 │   │   │   ├── config/
-│   │   │   │   └── DesktopRealtimeAutoConfiguration.java # Desktop module descriptor + scan metadata
+│   │   │   │   └── DesktopRealtimeAutoConfiguration.java # Desktop module descriptor + explicit service scan
 │   │   │   ├── security/
 │   │   │   │   ├── WebSocketHandshakeInterceptor.java # JWT/Desktop auth + handshake rate limiting
 │   │   │   │   └── TopicType.java                     # Type-safe topic parsing registry
@@ -576,7 +576,7 @@ proof-of-concept/
 │   │
 │   └── desktop-bundle/               # Combined desktop build
 │       ├── src/main/java/com/catnib/poc/desktop/
-│       │   ├── DesktopBundleApplication.java        # Scans desktop/common; service modules self-register via descriptors
+│       │   ├── DesktopBundleApplication.java        # Scans desktop only; common + service modules arrive via Boot metadata
 │       │   ├── cache/
 │       │   │   └── CaffeineCacheStore.java          # @Conditional(DesktopCondition.class)
 │       │   ├── config/
@@ -843,11 +843,15 @@ Shared library providing cross-cutting concerns.
 > [!IMPORTANT]
 > `CommonInfrastructureAutoConfiguration` defines a manual `ObjectMapper` bean because Spring Boot 4's auto-configuration only supports Jackson 3.x (`JsonMapper`).
 
-Since the codebase uses Jackson 2.x (`com.fasterxml.jackson.databind.ObjectMapper`), we must provide this bean manually. The configuration runs **before** Jackson auto-configuration to ensure the bean is available for component-scanned services.
+Since the codebase uses Jackson 2.x (`com.fasterxml.jackson.databind.ObjectMapper`), we must provide this bean manually. The configuration runs **before** Jackson auto-configuration and also owns the shared `com.catnib.poc.common` component scan, so service entry points can keep their scans local to their own packages.
 
 ```java
 @AutoConfiguration
 @AutoConfigureBefore(JacksonAutoConfiguration.class)
+@ComponentScan(
+    basePackageClasses = CommonPackageMarker.class,
+    excludeFilters =
+        @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class))
 public class CommonInfrastructureAutoConfiguration {
 
   @Bean
@@ -2580,7 +2584,9 @@ Combines editor, TM, and realtime hub services into a single Spring Boot applica
 @SpringBootApplication
 @ComponentScan(
     nameGenerator = ModulePrefixedBeanNameGenerator.class,
-    basePackages = {"com.catnib.poc.desktop", "com.catnib.poc.common"})
+    basePackageClasses = DesktopBundleApplication.class,
+    excludeFilters =
+        @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class))
 public class DesktopBundleApplication { ... }
 ```
 
@@ -2591,8 +2597,6 @@ Service modules register themselves for desktop through service-owned auto-confi
 @Conditional(DesktopCondition.class)
 @DesktopModule(
     moduleId = "tm",
-    componentScanBasePackages = {"com.catnib.poc.tm"},
-    excludedApplicationClasses = {TmServiceApplication.class},
     persistenceSlices = {
       @DesktopPersistenceSlice(
           beanPrefix = "tm",
@@ -2605,14 +2609,19 @@ Service modules register themselves for desktop through service-owned auto-confi
     })
 @ComponentScan(
     nameGenerator = ModulePrefixedBeanNameGenerator.class,
-    basePackages = {"com.catnib.poc.tm"})
+    basePackageClasses = TmServiceApplication.class,
+    excludeFilters = {
+      @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = TmServiceApplication.class),
+      @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class)
+    })
 public class DesktopTmAutoConfiguration { ... }
 ```
 
 `DesktopModuleDescriptorLoader` discovers these descriptors from each module's
 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, validates
 uniqueness and package ownership, and then drives desktop persistence + transaction wiring from
-that metadata.
+that metadata. Component registration itself stays owned by each service-local `Desktop*AutoConfiguration`
+class; the descriptor no longer duplicates scan-package metadata that the runtime does not use.
 
 **Module-Prefixed Bean Names**: The shared `ModulePrefixedBeanNameGenerator` automatically prefixes bean names with their module identifier to prevent collisions when multiple modules define classes with the same name (for example both `editor-service` and `realtime-hub` have `TmGrpcClient`).
 
@@ -2893,7 +2902,9 @@ public interface ReadHandle extends AutoCloseable {
 #### S3BlobStore (SaaS Mode)
 
 **Implementation:** `com.catnib.poc.common.storage.s3.S3BlobStore`  
-**Discovery:** Component scanning finds `S3ClientConfig` (annotated with `@Configuration` + `@ConditionalOnProperty(name = "catnib.storage.enabled", havingValue = "true")`) when scanning `com.catnib.poc.common`
+**Discovery:** `CommonInfrastructureAutoConfiguration` owns the shared `com.catnib.poc.common`
+component scan, which discovers `S3ClientConfig` (annotated with `@Configuration` +
+`@ConditionalOnProperty(name = "catnib.storage.enabled", havingValue = "true")`).
 
 **Features:**
 - AWS SDK v2 (S3Client + S3Presigner)

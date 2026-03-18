@@ -57,18 +57,8 @@ class DesktopModuleDescriptorLoaderTest {
             () ->
                 DesktopModuleDescriptorLoader.validateDescriptors(
                     List.of(
-                        new DesktopModuleDescriptor(
-                            "module-a",
-                            getClass(),
-                            List.of("com.catnib.poc.alpha"),
-                            List.of(),
-                            List.of(sliceA)),
-                        new DesktopModuleDescriptor(
-                            "module-b",
-                            getClass(),
-                            List.of("com.catnib.poc.beta"),
-                            List.of(),
-                            List.of(sliceB)))))
+                        new DesktopModuleDescriptor("module-a", getClass(), List.of(sliceA)),
+                        new DesktopModuleDescriptor("module-b", getClass(), List.of(sliceB)))))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("Duplicate desktop contextId");
   }
@@ -106,18 +96,8 @@ class DesktopModuleDescriptorLoaderTest {
             () ->
                 DesktopModuleDescriptorLoader.validateDescriptors(
                     List.of(
-                        new DesktopModuleDescriptor(
-                            "module-a",
-                            getClass(),
-                            List.of("com.catnib.poc.alpha"),
-                            List.of(),
-                            List.of(sliceA)),
-                        new DesktopModuleDescriptor(
-                            "module-b",
-                            getClass(),
-                            List.of("com.catnib.poc.beta"),
-                            List.of(),
-                            List.of(sliceB)))))
+                        new DesktopModuleDescriptor("module-a", getClass(), List.of(sliceA)),
+                        new DesktopModuleDescriptor("module-b", getClass(), List.of(sliceB)))))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("Overlapping transactional package prefix");
   }

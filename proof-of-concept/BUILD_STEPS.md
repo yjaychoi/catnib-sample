@@ -32,7 +32,7 @@ proof-of-concept/backend/
 
 | Module | Purpose | Key Components |
 |--------|---------|----------------|
-| **common-infrastructure** | Shared library | `CacheStore` (Redis/Caffeine), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceTypes`, `EventTopics` |
+| **common-infrastructure** | Shared library | `CacheStore` (Redis/Caffeine), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceTypes`, `EventTopics`, Boot-owned shared component scan |
 | **contracts** | gRPC + Event definitions | `authorization.proto`, `tm_events.proto`, generated Java stubs |
 | **editor-service** | User-facing service | REST API (Projects), PROJECT authz gRPC server/client, event publishing |
 | **tm-service** | TM engine | REST API (TMs, TUs), gRPC authorization server, protobuf event publishing, FTS/regex search |
@@ -136,6 +136,10 @@ Desktop runtime wiring guardrails:
 - `spring.jpa.open-in-view=false` so DB access stays inside explicit use-case transactions
 - non-mutating repository-backed read use cases are expected to use
   `@Transactional(readOnly = true)`
+- `common-infrastructure` owns shared bean registration through Boot auto-configuration; runtime
+  application classes scan only their own local packages
+- desktop service modules own their explicit component scans through `Desktop*AutoConfiguration`
+  classes discovered from `AutoConfiguration.imports`
 
 | Aspect | Configuration |
 |--------|---------------|
@@ -151,25 +155,28 @@ Desktop runtime wiring guardrails:
 
 **What happens on startup:**
 1. `DesktopDataDirInitializer` ensures `~/.catnib-poc/` exists (`BeanFactoryPostProcessor`)
-2. `DesktopFlywayInitializer` runs Flyway migrations before Spring context (`ApplicationContextInitializer`)
-3. `FlywayJpaDependencyConfig` adds Flyway→EMF dependency ordering (`BeanDefinitionRegistryPostProcessor`)
-4. `SqleanRegexLoader` extracts native sqlean regex extension from classpath
-5. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` and `PlatformTransactionManager` beans
-6. `DesktopTransactionAttributeSourceConfig` routes transactions to correct manager based on package
-7. `FtsFilteringDataSource` wraps TM DataSource to hide FTS tables from Hibernate validator
-8. `ModulePrefixedBeanNameGenerator` registers beans with module-prefixed names to prevent collisions
-9. `DesktopSecurityFilter` initializes in strict mode by default (packaged runtime expects stdin
+2. Spring Boot imports `CommonInfrastructureAutoConfiguration` for shared common beans and imports
+   service-owned desktop auto-configurations from `AutoConfiguration.imports`
+3. Service-owned `Desktop*AutoConfiguration` classes perform explicit module scans with
+   `ModulePrefixedBeanNameGenerator`
+4. `DesktopFlywayInitializer` runs Flyway migrations before Spring context (`ApplicationContextInitializer`)
+5. `FlywayJpaDependencyConfig` adds Flyway→EMF dependency ordering (`BeanDefinitionRegistryPostProcessor`)
+6. `SqleanRegexLoader` extracts native sqlean regex extension from classpath
+7. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` and `PlatformTransactionManager` beans
+8. `DesktopTransactionAttributeSourceConfig` routes transactions to correct manager based on package
+9. `FtsFilteringDataSource` wraps TM DataSource to hide FTS tables from Hibernate validator
+10. `DesktopSecurityFilter` initializes in strict mode by default (packaged runtime expects stdin
    secret negotiation; local-dev permissive mode is explicit)
-10. `InProcessServerNameProvider` generates unique gRPC server names (e.g., `tm-service-a1b2c3d4`, `editor-service-a1b2c3d4`)
-11. TM + editor `InProcessGrpcServerRunner` components start authz gRPC servers with unique names
-12. gRPC clients create in-process channels to the TM/editor server names as needed
-13. `CaffeineCacheStore` initializes in-process cache from `spring.cache.caffeine.spec`
-14. `InMemoryEventBus` provides bounded async pub/sub (caller-runs on saturation) with protobuf messages
-15. `FileSystemBlobStore` initializes blob data at `~/.catnib-poc/blobs/` and metadata sidecars at `~/.catnib-poc/.blobs-metadata/`
-16. `WebSocketConfig` registers STOMP endpoint at `/ws`
-17. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out and delegates
+11. `InProcessServerNameProvider` generates unique gRPC server names (e.g., `tm-service-a1b2c3d4`, `editor-service-a1b2c3d4`)
+12. TM + editor `InProcessGrpcServerRunner` components start authz gRPC servers with unique names
+13. gRPC clients create in-process channels to the TM/editor server names as needed
+14. `CaffeineCacheStore` initializes in-process cache from `spring.cache.caffeine.spec`
+15. `InMemoryEventBus` provides bounded async pub/sub (caller-runs on saturation) with protobuf messages
+16. `FileSystemBlobStore` initializes blob data at `~/.catnib-poc/blobs/` and metadata sidecars at `~/.catnib-poc/.blobs-metadata/`
+17. `WebSocketConfig` registers STOMP endpoint at `/ws`
+18. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out and delegates
     translation-unit delivery to the bounded retry/dead-letter reliability path
-18. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
+19. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
     - project seeds use deterministic IDs and idempotent transaction-wrapped inserts
 
 #### SaaS Mode (PostgreSQL + Kafka, Separate Processes)

@@ -185,15 +185,16 @@ Spring Boot 4's `JacksonAutoConfiguration` only creates beans for **Jackson 3.x*
 
 Since our codebase still relies on Jackson 2.x, relying solely on default auto-configuration leaves us without an `ObjectMapper` bean, causing `UnsatisfiedDependencyException` in services that depend on it (like `RedisCacheStore` and `KafkaEventBus`).
 
-### The Solution: Manual ObjectMapper + Standard Scanning
+### The Solution: Manual ObjectMapper + Boot-Owned Common Scanning
 
 1.  **Manual ObjectMapper Bean**: We explicitly define an `ObjectMapper` bean in `CommonInfrastructureAutoConfiguration`.
     *   **Annotated with**: `@AutoConfigureBefore(JacksonAutoConfiguration.class)` to ensure it exists *before* any consumer tries to use it.
     *   **Why**: This bridges the gap until we migrate to Jackson 3.x.
 
-2.  **Standard Component Scanning**:
-    *   **Service Applications**: Use standard `@ComponentScan` (via `@SpringBootApplication` or explicit) to find beans in their own packages AND `com.catnib.poc.common`.
-    *   **Infrastructure Beans**: `RedisCacheStore`, `KafkaEventBus`, etc., are annotated with `@Service` / `@Component` and `@Conditional`. They are discovered via **component scanning**.
+2.  **Boot-Owned Shared Component Scanning**:
+    *   `CommonInfrastructureAutoConfiguration` owns the shared `com.catnib.poc.common` component scan.
+    *   Service application entry points scan only their own local packages, preserve Spring Boot's `TypeExcludeFilter`, and exclude `@AutoConfiguration` classes.
+    *   Infrastructure beans such as `RedisCacheStore`, `KafkaEventBus`, `SecurityTenantResolver`, and `SecurityAuditorAware` are still regular `@Service` / `@Component` beans; they are just discovered from the shared auto-configuration boundary instead of from every runtime entry point.
 
 ### Correct Pattern for Infrastructure Beans
 
@@ -215,6 +216,10 @@ public class RedisCacheStore {
 ```java
 @AutoConfiguration
 @AutoConfigureBefore(JacksonAutoConfiguration.class) // ✅ Ensures ObjectMapper is ready early
+@ComponentScan(
+    basePackageClasses = CommonPackageMarker.class,
+    excludeFilters =
+        @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class))
 public class CommonInfrastructureAutoConfiguration {
 
   @Bean
@@ -225,9 +230,16 @@ public class CommonInfrastructureAutoConfiguration {
 }
 ```
 
-### Why We Don't Use `@Import` for Service Beans
+### Ownership Rule
 
-We previously tried using `@Import` to load infrastructure beans to control order. This was unnecessary and caused confusion. We rely on **Spring's standard Component Scanning** for all application beans, and **Auto-Configuration** only for the framework-level `ObjectMapper` bridge.
+- Shared `common-infrastructure` beans are owned by `CommonInfrastructureAutoConfiguration`.
+- Runtime application entry points (`editor-service`, `tm-service`, `realtime-hub`, `desktop-bundle`)
+  must not broad-scan `com.catnib.poc.common`.
+- When replacing Spring Boot's default scan with an explicit local `@ComponentScan`, preserve
+  `TypeExcludeFilter` so test fixtures and `@TestConfiguration` classes do not leak into runtime
+  scans.
+- Service-local desktop auto-configurations own their own `@ComponentScan`; descriptor metadata
+  must not duplicate scan-package ownership.
 
 ### `@ConditionalOnMissingBean` on `@Component` Footgun
 
@@ -1205,12 +1217,11 @@ When adding a new backend service to desktop:
    - annotate it with `@AutoConfiguration`
    - gate it with `@Conditional(DesktopCondition.class)`
    - add `@ComponentScan` for the service package using `ModulePrefixedBeanNameGenerator`
-   - exclude the standalone `*Application` class and the desktop auto-config class itself from
-     component scan
+   - use `basePackageClasses = <ServiceApplication>.class` (or another root package marker)
+   - preserve `TypeExcludeFilter` and exclude the standalone `*Application` class plus
+     `@AutoConfiguration` classes from component scan
 2. Annotate that class with `@DesktopModule`.
    - set a unique `moduleId`
-   - set the service package in `componentScanBasePackages`
-   - list the standalone `*Application` class in `excludedApplicationClasses` when one exists
 3. Register the desktop auto-configuration in the service module’s
    `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
 4. If the service owns persistence in desktop, declare one or more explicit
@@ -1229,12 +1240,17 @@ When adding a new backend service to desktop:
 Rules:
 - each backend service keeps its own datasource/EMF/transaction manager in desktop just as it owns
   its schema/storage in SaaS
+- shared `common-infrastructure` beans arrive via Boot auto-configuration, not via broad package
+  scans from runtime application entry points
 - do **not** introduce a shared or catch-all desktop persistence context
 - do **not** widen repository/entity/transactional package ownership so one service can see another
   service's persistence slice implicitly
 - do **not** reintroduce central hard-coded module lists in `DesktopBundleApplication`,
   `DesktopPersistenceConfig`, `DesktopFlywayInitializer`, or architecture tests for normal
   onboarding
+- do **not** add scan-package metadata back onto `@DesktopModule`; the explicit `@ComponentScan`
+  on the service-owned desktop auto-configuration is the single source of truth for component
+  registration
 - do **not** rely on arbitrary package scanning to infer persistence ownership; ownership must be
   declared explicitly in the service descriptor
 - descriptor validation must stay strict: duplicate `moduleId` / `beanPrefix` / `contextId`, or

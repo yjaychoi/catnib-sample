@@ -39,7 +39,10 @@ import org.springframework.web.bind.annotation.RestController;
     webEnvironment = WebEnvironment.RANDOM_PORT,
     properties = {"catnib.test.jdbc-first.enabled=true"})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
-@Import(EditorServiceJdbcFirstRlsHttpTest.JdbcFirstTestConfig.class)
+@Import({
+  EditorServiceJdbcFirstRlsHttpTest.JdbcFirstTestConfig.class,
+  EditorServiceJdbcFirstRlsHttpTest.JdbcFirstController.class
+})
 class EditorServiceJdbcFirstRlsHttpTest extends AbstractEditorPostgresTest {
 
   private static final UUID TENANT_A = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");

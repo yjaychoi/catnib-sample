@@ -1,8 +1,11 @@
 package com.catnib.poc.realtime;
 
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
@@ -14,11 +17,16 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * <p>Note: JPA/Flyway autoconfiguration is disabled in application.yml as this service is stateless
  * (no database).
  *
- * <p>All beans from common-infrastructure are discovered via component scanning.
+ * <p>Shared common-infrastructure beans are loaded via Spring Boot auto-configuration.
  */
 @SpringBootApplication
 @EnableScheduling
-@ComponentScan(basePackages = {"com.catnib.poc.realtime", "com.catnib.poc.common"})
+@ComponentScan(
+    basePackageClasses = RealtimeHubApplication.class,
+    excludeFilters = {
+      @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
+      @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class)
+    })
 public class RealtimeHubApplication {
   public static void main(String[] args) {
     SpringApplication.run(RealtimeHubApplication.class, args);

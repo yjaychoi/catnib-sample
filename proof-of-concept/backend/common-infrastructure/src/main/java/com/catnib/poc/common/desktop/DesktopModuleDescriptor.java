@@ -6,6 +6,4 @@ import java.util.List;
 public record DesktopModuleDescriptor(
     String moduleId,
     Class<?> configurationClass,
-    List<String> componentScanBasePackages,
-    List<Class<?>> excludedApplicationClasses,
     List<DesktopPersistenceSliceDescriptor> persistenceSlices) {}

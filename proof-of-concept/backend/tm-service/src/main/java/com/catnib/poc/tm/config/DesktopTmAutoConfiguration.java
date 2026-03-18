@@ -6,6 +6,7 @@ import com.catnib.poc.common.desktop.DesktopPersistenceSlice;
 import com.catnib.poc.common.desktop.ModulePrefixedBeanNameGenerator;
 import com.catnib.poc.tm.TmServiceApplication;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.FilterType;
@@ -15,8 +16,6 @@ import org.springframework.context.annotation.FilterType;
 @Conditional(DesktopCondition.class)
 @DesktopModule(
     moduleId = "tm",
-    componentScanBasePackages = {"com.catnib.poc.tm"},
-    excludedApplicationClasses = {TmServiceApplication.class},
     persistenceSlices = {
       @DesktopPersistenceSlice(
           beanPrefix = "tm",
@@ -32,9 +31,12 @@ import org.springframework.context.annotation.FilterType;
     })
 @ComponentScan(
     nameGenerator = ModulePrefixedBeanNameGenerator.class,
-    basePackages = {"com.catnib.poc.tm"},
-    excludeFilters =
-        @ComponentScan.Filter(
-            type = FilterType.ASSIGNABLE_TYPE,
-            classes = {TmServiceApplication.class, DesktopTmAutoConfiguration.class}))
+    basePackageClasses = TmServiceApplication.class,
+    excludeFilters = {
+      @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
+      @ComponentScan.Filter(
+          type = FilterType.ASSIGNABLE_TYPE,
+          classes = TmServiceApplication.class),
+      @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class)
+    })
 public class DesktopTmAutoConfiguration {}

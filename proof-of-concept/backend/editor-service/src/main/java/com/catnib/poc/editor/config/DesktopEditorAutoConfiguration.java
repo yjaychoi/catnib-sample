@@ -6,6 +6,7 @@ import com.catnib.poc.common.desktop.DesktopPersistenceSlice;
 import com.catnib.poc.common.desktop.ModulePrefixedBeanNameGenerator;
 import com.catnib.poc.editor.EditorServiceApplication;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.FilterType;
@@ -15,8 +16,6 @@ import org.springframework.context.annotation.FilterType;
 @Conditional(DesktopCondition.class)
 @DesktopModule(
     moduleId = "editor",
-    componentScanBasePackages = {"com.catnib.poc.editor"},
-    excludedApplicationClasses = {EditorServiceApplication.class},
     persistenceSlices = {
       @DesktopPersistenceSlice(
           beanPrefix = "editor",
@@ -30,9 +29,12 @@ import org.springframework.context.annotation.FilterType;
     })
 @ComponentScan(
     nameGenerator = ModulePrefixedBeanNameGenerator.class,
-    basePackages = {"com.catnib.poc.editor"},
-    excludeFilters =
-        @ComponentScan.Filter(
-            type = FilterType.ASSIGNABLE_TYPE,
-            classes = {EditorServiceApplication.class, DesktopEditorAutoConfiguration.class}))
+    basePackageClasses = EditorServiceApplication.class,
+    excludeFilters = {
+      @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
+      @ComponentScan.Filter(
+          type = FilterType.ASSIGNABLE_TYPE,
+          classes = EditorServiceApplication.class),
+      @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class)
+    })
 public class DesktopEditorAutoConfiguration {}

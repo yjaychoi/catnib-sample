@@ -44,15 +44,7 @@ public final class DesktopModuleDescriptorLoader {
     for (DesktopPersistenceSlice slice : desktopModule.persistenceSlices()) {
       slices.add(toSliceDescriptor(moduleId, slice, configurationClass));
     }
-    return new DesktopModuleDescriptor(
-        moduleId,
-        configurationClass,
-        immutableOrdered(
-            desktopModule.componentScanBasePackages(),
-            "componentScanBasePackages",
-            configurationClass),
-        List.of(desktopModule.excludedApplicationClasses()),
-        List.copyOf(slices));
+    return new DesktopModuleDescriptor(moduleId, configurationClass, List.copyOf(slices));
   }
 
   private static DesktopPersistenceSliceDescriptor toSliceDescriptor(

@@ -136,6 +136,10 @@ All tasks are defined in `.vscode/tasks.json`.
 
 The simplest setup for local development with a single JVM.
 
+Shared `common-infrastructure` beans are loaded through Boot auto-configuration, while each
+service-owned `Desktop*AutoConfiguration` class performs its own explicit component scan when the
+desktop bundle imports it from `AutoConfiguration.imports`.
+
 #### Option A: Single Backend + Vite (Recommended)
 
 1. **Start the desktop bundle:**
@@ -150,6 +154,8 @@ The simplest setup for local development with a single JVM.
    - Production runtime guardrails remain enabled in config:
      - `spring.main.allow-bean-definition-overriding=false`
      - `spring.jpa.open-in-view=false`
+   - `DesktopBundleApplication` scans only desktop-bundle classes; shared common beans and
+     service modules arrive through Boot metadata rather than broad package scanning
 
 2. **Start the frontend:**
    - Run task: `PoC: Vite (desktop-renderer)` (`Cmd+Shift+P` → "Tasks: Run Task")

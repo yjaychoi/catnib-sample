@@ -3,13 +3,16 @@ package com.catnib.poc.desktop;
 import com.catnib.poc.common.desktop.ModulePrefixedBeanNameGenerator;
 import com.catnib.poc.desktop.config.DesktopFlywayInitializer;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration;
 import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceInitializationAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 
 /**
  * Combined application for desktop deployment.
@@ -18,13 +21,13 @@ import org.springframework.context.annotation.ComponentScan;
  * distribution. Uses SQLite databases, in-memory event bus, and in-process gRPC to avoid external
  * dependencies.
  *
- * <p>Component scanning covers desktop-bundle and shared common infrastructure only. Service
- * modules register themselves through descriptor-driven desktop auto-configurations discovered from
- * Spring Boot auto-configuration metadata. Uses {@link ModulePrefixedBeanNameGenerator} to
- * automatically prefix bean names with their module name, preventing conflicts when multiple
- * modules define classes with the same name. The default single-datasource/JPA auto-configuration
- * path is excluded because desktop persistence is fully owned by descriptor-driven slice
- * registration.
+ * <p>Component scanning covers desktop-bundle classes only. Shared common infrastructure and
+ * service modules register through Spring Boot auto-configuration metadata, with service-owned
+ * desktop auto-configurations performing their own explicit component scans. Uses {@link
+ * ModulePrefixedBeanNameGenerator} to automatically prefix bean names with their module name,
+ * preventing conflicts when multiple modules define classes with the same name. The default
+ * single-datasource/JPA auto-configuration path is excluded because desktop persistence is fully
+ * owned by descriptor-driven slice registration.
  *
  * @see DesktopFlywayInitializer for multi-database Flyway setup
  * @see ModulePrefixedBeanNameGenerator for bean naming strategy
@@ -39,7 +42,11 @@ import org.springframework.context.annotation.ComponentScan;
     })
 @ComponentScan(
     nameGenerator = ModulePrefixedBeanNameGenerator.class,
-    basePackages = {"com.catnib.poc.desktop", "com.catnib.poc.common"})
+    basePackageClasses = DesktopBundleApplication.class,
+    excludeFilters = {
+      @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
+      @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class)
+    })
 public class DesktopBundleApplication {
 
   public static void main(String[] args) {

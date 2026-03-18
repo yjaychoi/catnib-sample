@@ -1,13 +1,17 @@
 package com.catnib.poc.common.config;
 
+import com.catnib.poc.common.CommonPackageMarker;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 
 /**
@@ -19,11 +23,17 @@ import org.springframework.context.annotation.Import;
  * this project uses Jackson 2.x (com.fasterxml.jackson.databind.ObjectMapper). We must provide
  * ObjectMapper manually until we upgrade to Jackson 3.
  *
- * <p>Infrastructure beans (KafkaEventBus, RedisCacheStore) and utility beans
- * (SecurityTenantResolver, SecurityAuditorAware) are discovered via component scanning.
+ * <p>Owns shared common-infrastructure component scanning so runtime application entry points do
+ * not need to scan {@code com.catnib.poc.common} directly.
  */
 @AutoConfiguration
 @AutoConfigureBefore(JacksonAutoConfiguration.class)
+@ComponentScan(
+    basePackageClasses = CommonPackageMarker.class,
+    excludeFilters = {
+      @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
+      @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class)
+    })
 @Import(RlsDataSourceHealthAutoConfiguration.class)
 public class CommonInfrastructureAutoConfiguration {
 
