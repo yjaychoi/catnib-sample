@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-03-18
+**Last Updated:** 2026-03-20
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -9,13 +9,13 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 8 | 🔴 |
-| Medium Priority | 25 | 🟠 |
-| Minor (Nitpicks) | 19 | 🟢 |
+| High Priority | 9 | 🔴 |
+| Medium Priority | 48 | 🟠 |
+| Minor (Nitpicks) | 23 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **61** | — |
+| **Total Open** | **89** | — |
 | Resolved / Closed | 70 | ✅ |
-| Total Tracked | 131 | — |
+| Total Tracked | 159 | — |
 
 ---
 
@@ -77,6 +77,70 @@ Issues: _(resolved on 2026-03-09)_ `B13`
 
 Issues: _(resolved on 2026-03-09)_ `B14`
 
+### P14. Blob Transfer Descriptor Contract
+
+Issues: `B29`, `B70`, `B76`
+
+### P15. Desktop Blob Surface + Storage Correctness
+
+Issues: `B19`, `B37`, `B39`, `B43`, `B75`, `B91`, `B93`, `B100`
+
+### P16. Security Boundary Hardening
+
+Issues: `B32`, `B52`, `B71`, `B88`, `B95`, `B96`, `B102`, `B106`
+
+### P17. Realtime Auth + Routing Hardening
+
+Issues: `B38`, `B49`, `B98`, `B101`, `B108`
+
+### P18. Realtime Event / Resource Contract Expansion
+
+Issues: `B20`, `B21`, `B31`, `B50`, `B72`, `B73`, `B83`
+
+### P19. Realtime Delivery Durability Follow-up
+
+Issues: `B59`, `B80`
+
+### P20. Cache Backend Parity + Hardening
+
+Issues: `B35`, `B60`, `B67`, `B79`, `B56`, `B26`
+
+### P21. Rate-Limit Policy + Fallback Lifecycle
+
+Issues: `B40`, `B44`, `B66`, `B45`
+
+### P22. Desktop Secret + Data-Root Runtime Hardening
+
+Issues: `B18`, `B68`, `B85`, `B90`, `B97`
+
+### P23. Desktop SQLite / Bootstrap Internals
+
+Issues: `B25`, `B46`, `B47`, `B53`, `B57`, `B78`, `B103`
+
+### P24. Runtime Config / Serialization Hygiene
+
+Issues: `B58`, `B65`, `B81`, `B82`
+
+### P25. Seed Data + Domain Invariants
+
+Issues: `B41`, `B42`, `B54`, `B87`, `B36`
+
+### P26. TM Query Boundary + Search Semantics
+
+Issues: `B61`, `B63`, `B84`, `B99`, `B104`, `B105`
+
+### P27. API / Schema Contract Cleanup
+
+Issues: `B22`, `B62`, `B64`, `B92`, `B55`
+
+### P28. Build / Packaging Guardrails
+
+Issues: `B23`, `B69`, `B89`
+
+### P29. Test Harness Realism + Flake Reduction
+
+Issues: `B86`, `B94`
+
 ---
 
 ## 🔴 High-Priority Issues
@@ -96,22 +160,52 @@ app-level transfer API that the frontend actually needs. The current `/api/blobs
 therefore misleading, and `tm-service` storage enablement also looks broader than its actual owned
 blob use cases.
 
+**Decision (Required Direction):** Keep the backend `BlobStore` abstraction, but replace the
+frontend-facing blob contract with an explicit transfer-descriptor API. This is the required
+implementation direction for CAT blob workflows. SaaS must keep direct-to-S3 behavior by returning
+real S3 transfer instructions, while desktop must stop pretending to be S3 and instead return its
+honest local transfer descriptor equivalent (for example `url`, required headers, expiry, allowed
+method, and capability flags such as multipart support).
+
 **Impact:** CAT document import/export and artifact retrieval cannot share one honest blob workflow
 across desktop and SaaS. The current codebase simultaneously implies capabilities that do not exist
 in SaaS and hides the actual missing piece: a documented service-owned control plane for minting
 transfer instructions. This also risks frontend code being built against the wrong abstraction
-boundary (`/api/blobs` bytes surface vs app-issued transfer descriptors/presigns).
+boundary (`/api/blobs` bytes surface vs app-issued transfer descriptors/presigns). This is not an
+optional cleanup item: desktop blob handling must be overhauled to fit this descriptor-based
+contract before CAT import/export and artifact retrieval can claim honest cross-deployment support.
 
-**Fix:** Choose and document one of:
-1. **Recommended:** keep `BlobStore` internal and add an explicit app-level transfer-control API.
-   SaaS should return real S3 presign data, while desktop should return its local transfer
-   equivalent via the same high-level contract (for example upload/download/multipart descriptors
-   rather than pretending both modes expose identical raw URLs).
-2. If no production blob workflow is ready yet, remove the misleading `/api/blobs` routing and
-   disable `storage.enabled` in services that do not currently own a real blob use case.
-3. Only if the product intentionally accepts hard runtime divergence, abandon the shared blob
-   workflow for desktop and treat desktop file I/O as a separate mode-specific contract instead of
-   silently implying SaaS parity.
+**Fix:** Implement the chosen contract explicitly:
+1. Keep `BlobStore` backend-internal.
+2. Add a service-owned transfer-control API that returns transfer descriptors instead of exposing
+   raw `URL` as the whole frontend contract.
+3. In SaaS, return real S3 presign/multipart transfer data through that descriptor API.
+4. In desktop, return `url` plus required headers, expiry semantics, and capability flags instead
+   of pretending desktop localhost URLs are S3-equivalent presigned URLs.
+5. Update OpenAPI, docs, and frontend integration/tests to treat transfer descriptors, not raw
+   presigned URLs, as the supported cross-deployment contract.
+6. Remove or de-emphasize any misleading `/api/blobs` routing/documentation that still implies a
+   desktop-style raw byte surface is the target SaaS design.
+7. Document the expected frontend implementation pattern as part of this fix, not as a follow-up:
+   React/Electron feature code must call one centralized descriptor-driven storage client rather
+   than branching on desktop vs SaaS behavior throughout the UI.
+8. The frontend storage client must request transfer descriptors from backend control-plane APIs and
+   execute transfers by descriptor `kind` and capability flags, not by deployment-mode checks such
+   as `isDesktop` or `isSaas`.
+9. The expected frontend client shape is:
+   - feature hooks/components call a service API to mint a transfer descriptor,
+   - feature hooks/components hand that descriptor to one storage client abstraction,
+   - the storage client owns direct-upload/direct-download execution, multipart orchestration when
+     advertised, progress/cancellation/retry behavior, and normalized error handling.
+10. Robust cross-deployment behavior must look like this:
+    - SaaS: descriptor drives direct-to-S3 single-part transfers and multipart upload flows when
+      advertised by the backend,
+    - desktop: descriptor drives transfers against backend-owned filesystem endpoints using the
+      returned HTTP method, URL, headers, and capability flags, while the renderer remains unaware
+      of the filesystem itself.
+11. The project documentation updated by this fix must state these expectations explicitly in
+    `README.md`, frontend integration guidance, and any workflow/build docs that describe blob
+    transfers, so future frontend work does not reintroduce scattered deployment-specific logic.
 
 ---
 
@@ -252,23 +346,67 @@ integration tests run with `catnib.desktop.auth.mode=PERMISSIVE`, and they drive
 test-local base URL using only `url.getPath()` rather than using the returned URL contract
 verbatim.
 
+**Decision (Required Direction):** B29's transfer-descriptor decision is binding here. Desktop
+must not try to preserve the fiction that its localhost blob URLs are SaaS-style presigned URLs.
+The desktop implementation must be overhauled so the frontend consumes an explicit transfer
+descriptor contract. That descriptor must be able to carry `url`, required headers, expiry,
+allowed method, and capability flags, because desktop needs to express header-dependent local
+transfers honestly while SaaS keeps direct-to-S3 presign behavior.
+
 **Impact:** A shared CAT frontend/blob client still cannot treat desktop and SaaS blob transfers as
 one true presigned-URL workflow. Strict packaged desktop behavior differs materially from what the
 tests and local-dev flow validate. This leaves the frontend with an unstable abstraction boundary:
 either it must learn hidden desktop-only behavior (separate header injection, no TTL, no multipart),
-or the current "presigned URL" naming has to be treated as inaccurate.
+or the current "presigned URL" naming has to be treated as inaccurate. The target state is now
+explicit: the raw-URL-only contract is inaccurate and must be replaced, not preserved.
 
-**Fix:** Choose and enforce one contract:
-1. **Preferred alongside B29 option 1:** stop exposing raw `URL` as the whole frontend contract and
-   return an explicit transfer descriptor instead (for example `url`, required headers, expiry,
-   HTTP method, and capability flags such as multipart support). That lets SaaS return real S3
-   presign semantics while desktop honestly returns its local transfer equivalent.
-2. If the system wants to preserve the "presigned URL" term literally, make desktop URLs genuinely
-   self-authenticating and time-bounded, then add strict-mode integration coverage that uses the
-   returned URL exactly as a client would.
-3. If desktop is intentionally allowed to diverge, document and implement desktop file I/O as an
-   explicit separate contract rather than continuing to present header-dependent localhost URLs as
-   though they were SaaS-equivalent presigned URLs.
+**Fix:** Align the desktop path with the required descriptor contract:
+1. Stop exposing raw `URL` as the full frontend contract for desktop blob transfers.
+2. Return explicit transfer descriptors that include `url`, required headers, expiry/method
+   semantics, and capability flags such as multipart support.
+3. Keep desktop strict-mode behavior under test by exercising the returned descriptor exactly as a
+   real client would, rather than bypassing it with `url.getPath()` or permissive-mode shortcuts.
+4. Update naming/documentation so desktop localhost transfer URLs are no longer described as
+   SaaS-equivalent presigned URLs.
+5. Document the expected frontend pattern here as well: React components and hooks must not learn
+   desktop-specific blob behavior directly. They should receive one descriptor and pass it to the
+   centralized storage client, which owns desktop-vs-SaaS execution differences internally.
+6. Desktop descriptors must be sufficient for robust offline Electron execution:
+   - `url` and HTTP method for the local backend transfer endpoint,
+   - required headers/auth material or equivalent declared transfer requirements,
+   - expiry/TTL semantics, even if they differ from SaaS enforcement,
+   - capability flags that make unsupported features such as multipart explicit.
+7. Desktop frontend execution must remain filesystem-agnostic. The renderer should never perform
+   direct filesystem blob I/O or special-case "local file mode" uploads/downloads for the shared
+   CAT artifact path; it should still perform HTTP transfers through the descriptor-driven client.
+8. If Electron keeps session-level header injection as a runtime hardening detail, that must remain
+   an internal transport optimization, not the documented frontend contract. The descriptor-driven
+   client shape must stay the project’s explicit design contract.
+9. Desktop strict-mode tests and docs must validate and describe the same expected client pattern:
+   execute the returned descriptor as-is, do not bypass it with path-only shortcuts, and do not
+   normalize scattered `isDesktop` conditionals as acceptable feature-level architecture.
+
+---
+
+### B95. **Public OpenAPI Requests Are Elevated into System Context Instead of Failing Closed on Accidental Data Access**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/OpenApiSystemContextFilter.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java`
+
+**Issue:** The security chains register `OpenApiSystemContextFilter` for public Swagger/OpenAPI
+paths and wrap those requests in `PrincipalContext.withSystemContext(...)`. That means the docs
+surface does not just avoid auth; it actively upgrades unauthenticated requests into a privileged
+system principal if any downstream code path touches tenant-aware infrastructure.
+
+**Impact:** A future springdoc customizer, controller regression, or accidental database access on
+`/v3/api-docs` or `/swagger-ui/**` would succeed under system context instead of failing fast. That
+turns a public documentation endpoint into a latent privilege-escalation boundary and masks exactly
+the kind of accidental runtime coupling the OpenAPI guard is supposed to expose.
+
+**Fix:** Keep OpenAPI public, but stop solving missing-tenant problems with privileged elevation:
+1. remove the system-context wrapper from public docs requests,
+2. make accidental DB/authz access fail closed or run under a non-privileged synthetic context,
+3. preserve the invariant with tests that prove docs generation remains detached from tenant-owned
+   runtime state.
 
 ---
 
@@ -612,6 +750,29 @@ reserve string interpolation for fixed SQL keywords only.
 
 ---
 
+### B92. **Audit Timestamp Migrations Still Drift from the `BaseEntity` Contract**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/BaseEntity.java`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V1__create_projects.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V4__add_update_fields.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V1__create_projects.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V3__add_update_fields.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V1__create_translation_memories.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V2__create_translation_units.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V6__add_update_fields.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V1__create_translation_memories.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V2__create_translation_units.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V6__add_update_fields.sql`
+
+**Issue:** `BaseEntity` declares `created_at` and `updated_at` as non-null `Instant` fields, but
+the editor/TM migrations still create `created_at` as nullable `TIMESTAMP` columns and later add
+`updated_at` without `NOT NULL`. PostgreSQL also mixes `created_at TIMESTAMP` with
+`updated_at TIMESTAMP WITH TIME ZONE` inside the same aggregates. The schema can therefore store
+audit states and timestamp semantics that the JPA model says should never exist.
+
+**Impact:** Manual repairs, backfills, or partial legacy data can persist null or zone-ambiguous
+audit fields that bypass the application model until runtime. That weakens audit guarantees, makes
+cross-database behavior less predictable, and leaves Hibernate validation short of the actual
+domain contract.
+
+**Fix:** Align the migrations with the entity model:
+1. backfill any legacy null audit values,
+2. make `created_at` and `updated_at` `NOT NULL` everywhere,
+3. standardize both audit timestamps on one representation per platform instead of mixing nullable
+   plain timestamps and zoned timestamps.
+
+---
+
 ### B65. **Runtime Modules Still Hard-Code `spring.profiles.active` in Baseline `application.yml`**
 
 **Location:** `proof-of-concept/backend/editor-service/src/main/resources/application.yml`, `proof-of-concept/backend/tm-service/src/main/resources/application.yml`, `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`, `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`, `.vscode/launch.json`, `.vscode/tasks.json`, `.vscode/settings.json`
@@ -746,7 +907,528 @@ handler:
 
 ---
 
+### B78. **Tenant-Aware DB Health Wiring Mirrors Spring Boot Internals Instead of Composing a Small Wrapper**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java`
+
+**Issue:** The custom RLS-aware datasource health auto-configuration copies a large slice of Spring
+Boot’s datasource-health assembly logic instead of decorating a smaller public seam. It reaches
+into Boot implementation details such as
+`SimpleAutowireCandidateResolver.resolveAutowireCandidates(...)`,
+`CompositeDataSourcePoolMetadataProvider`, and a locally reimplemented routing health contributor
+just to run checks inside `PrincipalContext.withSystemContext(...)`.
+
+**Impact:** The code is tightly coupled to Spring Boot’s current health auto-configuration shape.
+Boot upgrades can break DB health behavior or contributor wiring even when the actual requirement
+has not changed. This is overcomplicated for what should be a narrow context-wrapping concern.
+
+**Fix:** Replace the mirrored auto-configuration with a smaller composition point:
+1. decorate or wrap the container-managed datasource health indicator/contributor,
+2. keep the tenant/system-context behavior in one narrow adapter,
+3. stop depending on Boot-internal contributor assembly details where a public health seam exists.
+
+### B79. **RedisCacheStore Rebuilds Its Own StringRedisTemplate Instead of Using a Container-Managed Bean**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+
+**Issue:** `RedisCacheStore` constructs `new StringRedisTemplate(connectionFactory)` and calls
+`afterPropertiesSet()` inside the service instead of injecting a Spring-managed template/operations
+bean. That bypasses normal container customization, bean post-processing, shared observation, and
+any future template-level serializers or connection policies applied elsewhere in the runtime.
+
+**Impact:** Cache Redis behavior can drift from the rest of the application’s Redis stack even
+though both are supposed to share one infrastructure boundary. Future Redis customization has to
+remember that this service owns a private template instance outside the normal bean graph.
+
+**Fix:** Inject a container-managed `StringRedisTemplate` (or a narrower Redis operations
+abstraction) instead of constructing one manually inside `RedisCacheStore`.
+
+### B80. **Realtime Fan-Out Retry Uses a Hard-Coded Private Scheduler Instead of Managed Task Infrastructure**
+
+**Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java`
+
+**Issue:** The fan-out retry service allocates its own `ScheduledThreadPoolExecutor(2)` with manual
+thread naming and shutdown logic inside the component. That creates a hidden concurrency boundary
+outside Spring’s normal task-executor/task-scheduler lifecycle and configuration model.
+
+**Impact:** Retry throughput, shutdown behavior, and operational tuning are trapped in one-off code
+instead of shared runtime infrastructure. As realtime responsibilities grow, this becomes another
+silent thread pool that has to be rediscovered, tuned, and observed separately.
+
+**Fix:** Move retry scheduling onto a managed `TaskScheduler` / `ScheduledExecutorService` bean
+with property-backed sizing and let Spring own lifecycle, instrumentation, and shutdown behavior.
+
+### B83. **gRPC Ingress Topology Is Hard-Coded to the Current TM/Editor Pair Instead of Being Additive**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcIngressChannelFactory.java`, `proof-of-concept/backend/editor-service/src/main/resources/application.yml`, `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`, `.vscode/launch.json`, `.vscode/tasks.json`, `proof-of-concept/traefik/local-dev.yml`
+
+**Issue:** The shared gRPC client path still assumes exactly two upstreams and exactly two ingress
+ports. `GrpcIngressChannelFactory` hard-codes `50052`/`50053` as the only legal local ingress
+targets, treats `50051`/`50054` as the only direct-service ports, and even hard-codes TM/editor
+property names in its validation error text. The committed runtime defaults and local tooling are
+aligned to the same two-upstream topology (`localhost` + `PLAINTEXT` + editor/TM ports), so
+adding any third gRPC upstream is not an additive configuration exercise; it requires coordinated
+edits across shared Java code, service YAML, Traefik config, and VS Code tasks/launches.
+
+**Impact:** The backend can support a new gRPC upstream only by editing central shared code and
+multiple dev-topology files first. That keeps the transport layer coupled to the current TM/editor
+shape and makes future service growth, alternate ingress ports, or non-local dev topologies more
+invasive than they need to be.
+
+**Fix:** Make upstream routing declarative instead of hard-coded:
+1. derive allowed ingress targets from typed configuration/registration instead of fixed port sets
+   in `GrpcIngressChannelFactory`,
+2. remove TM/editor-specific property-name assumptions from shared validation,
+3. treat local-dev host/port/transport defaults as tooling or environment overrides rather than
+   baked-in runtime topology.
+
+---
+
+### B84. **Top-Level Project and TM Name Search Still Treat `%` and `_` as SQL Wildcards**
+
+**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
+
+**Issue:** The top-level list filters for projects and translation memories still build raw JPA
+`LIKE` patterns as `"%" + search.toLowerCase(...) + "%"`. Unlike the hardened TU substring paths,
+they do not escape `%`, `_`, or `\\`, so user input is interpreted as SQL wildcard syntax instead
+of literal text.
+
+**Impact:** Search semantics are inconsistent across the product. Users cannot reliably search for
+literal `%` or `_` in project/TM names, and operator-like input behaves differently depending on
+which list endpoint is queried. That is both a correctness bug and an unnecessary API surprise.
+
+**Fix:** Apply the same literal-search discipline used on the TU paths:
+1. escape SQL wildcard characters before building the JPA `LIKE` predicate,
+2. keep the escape contract consistent across editor and TM name-list endpoints,
+3. add regression coverage for literal `%`, `_`, and `\\` search terms.
+
+---
+
+### B85. **Desktop Runtime Still Hard-Codes `~/.catnib-poc` in Multiple Independent Places**
+
+**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopDataDirInitializer.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemStorageProperties.java`, `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`, `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
+
+**Issue:** The desktop data root is still derived independently in multiple codepaths and config
+files: base-dir creation, default SQLite URLs, filesystem blob defaults, and dead-letter paths all
+spell out `~/.catnib-poc` separately. The desktop runtime therefore has no single canonical
+`data-dir` setting that every storage/persistence path derives from.
+
+**Impact:** Relocating desktop data for sandboxed packaging, portable installs, or alternate local
+layouts is not one configuration change. It is easy to move one path (for example blobs or one
+SQLite context) while leaving others behind, creating split runtime state across multiple roots.
+
+**Fix:** Introduce one canonical desktop data-root contract and derive all child paths from it:
+1. add a shared property such as `catnib.desktop.data-dir`,
+2. have DB defaults, blob roots, metadata roots, and dead-letter paths resolve from that single
+   source,
+3. make `DesktopDataDirInitializer` create the configured root instead of a separately hard-coded
+   home-directory path.
+
+---
+
+### B86. **Shared Test Fixtures Override Production EventBus and Authz Beans Unconditionally**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java`, `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/config/SaasProfileConditionsTest.java`, `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/config/SaasProfileConditionsTest.java`
+
+**Issue:** `TestSecurityConfig` says its no-op `EventBus` and always-allow authorization check only
+load when no real bean exists, but both beans are unconditional `@Primary` definitions. Any
+`@BaseSpringBootTest` that enables `catnib.test.enabled=true` silently replaces the real Kafka
+event bus and real gRPC authorization functions with test doubles before the application context is
+fully exercised.
+
+**Impact:** Large parts of the integration suite are green without proving that production SaaS
+wiring actually boots or behaves correctly. Kafka publication paths, gRPC health indicators,
+authorization client failures, and other startup/runtime regressions can be masked by the shared
+fixture instead of being caught where the code claims they are covered.
+
+**Fix:** Make these test doubles opt-in instead of ambient:
+1. stop publishing unconditional `@Primary` replacements from the shared base fixture,
+2. use `@ConditionalOnMissingBean` or class-local overrides only where a specific test really needs
+   a fake,
+3. keep the default integration path as close to production wiring as possible so context failures
+   are observable.
+
+---
+
+### B87. **Core Project and TM Aggregates Still Rely on Transport DTO Validation for Invariants**
+
+**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/Project.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitVariant.java`
+
+**Issue:** The aggregate constructors and mutators mostly assign fields directly and trust REST DTO
+validation to reject blank names, blank source segments, empty/invalid language collections, and
+other illegal states. That means any internal caller such as seeders, tests, future gRPC handlers,
+batch jobs, or admin tooling can construct and persist domain objects that violate the same rules
+the API claims are mandatory.
+
+**Impact:** Domain correctness depends on one entry surface instead of the model itself. The codebase
+gets an anemic domain model, internal write paths are free to bypass invariants, and persistence
+can accumulate rows that downstream logic assumes are impossible.
+
+**Fix:** Move invariant enforcement into the aggregates/value objects themselves:
+1. validate mandatory strings and collection cardinality in constructors/mutators,
+2. keep canonicalization and uniqueness rules close to the domain state they protect,
+3. treat DTO validation as early client feedback rather than the only integrity boundary.
+
+---
+
+### B88. **Global `IllegalArgumentException` Mapping Still Leaks Internal Throw Sites as Public 400s**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
+
+**Issue:** The global controller advice catches every `IllegalArgumentException` and turns it into a
+public `BAD_REQUEST` response with the raw exception message. Many internal helpers use
+`IllegalArgumentException` for programming errors, invariant failures, and configuration/path
+problems, so this handler still turns arbitrary internal wording into part of the public API
+surface and can misclassify server defects as client mistakes.
+
+**Impact:** Error semantics become unstable and transport-dependent. Clients can receive a 400 for
+what is really a server-side bug, and response wording now depends on incidental exception text from
+deep utility code instead of the explicit public exception contract.
+
+**Fix:** Narrow the public 400 path to explicit, typed client-facing exceptions:
+1. remove the blanket `IllegalArgumentException` handler or make it fail closed,
+2. wrap known client-caused argument errors in dedicated public exceptions at the boundary,
+3. keep incidental internal `IllegalArgumentException` cases on the generic 500 path.
+
+---
+
+### B90. **Desktop Data and Blob Directories Depend on Ambient Umask Instead of Explicit Hardening**
+
+**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopDataDirInitializer.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+
+**Issue:** Desktop startup and storage paths create `~/.catnib-poc`, SQLite parent directories,
+blob roots, and metadata roots with plain `Files.createDirectories(...)` and no explicit permission
+hardening. The same overall runtime already goes out of its way to write dead-letter files with
+owner-only permissions, so the broader desktop data surface is left to ambient OS umask behavior.
+
+**Impact:** On permissive local environments, translation data, blob contents, metadata sidecars,
+and SQLite databases can become readable by other OS users even though the runtime otherwise treats
+desktop state as private application data.
+
+**Fix:** Apply an explicit owner-only policy where the platform supports it:
+1. set restrictive directory/file permissions for desktop data roots, blobs, metadata, and DB
+   parents,
+2. log or fail clearly when that hardening cannot be enforced,
+3. keep the policy consistent with the existing dead-letter sink protections.
+
+---
+
+### B91. **Desktop BlobStore Returns Incompatible ETags from `get()` and `head()`**
+
+**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+
+**Issue:** `get()` builds `BlobMetadata` with `readMetadata(..., true)`, which emits a fast
+size/mtime ETag, while `head()` and `putIfMatch()` use the full content hash path
+(`readMetadata(..., false)` / `computeEtag(...)`). The same blob therefore has two different ETag
+values depending on which BlobStore method the caller uses.
+
+**Impact:** Internal callers cannot safely round-trip metadata from a `ReadHandle` into conditional
+updates or cache validation because the validator they read is not the validator the write path
+expects. This also makes the desktop BlobStore contract internally inconsistent even before HTTP
+adapters are involved.
+
+**Fix:** Choose one canonical desktop ETag strategy:
+1. use the same algorithm for `get()`, `head()`, and conditional write checks, or
+2. expose weak/strong validators as distinct fields instead of overloading one `etag` contract,
+3. add contract tests that assert cross-method ETag consistency.
+
+---
+
+### B93. **Desktop Blob URLs Still Splice Raw Blob Keys Into HTTP Paths Without URI Encoding**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobKey.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
+
+**Issue:** `BlobKey` only rejects traversal-oriented input (`..`, leading slash, backslash), so
+valid opaque keys can still contain reserved URI characters such as spaces, `#`, `?`, and `%`.
+The desktop blob store then builds transfer URLs with
+`URI.create("http://localhost:" + port + "/blobs/" + key.value())`, which treats those characters
+as URI syntax instead of opaque key data: some keys throw during URL creation, some get truncated
+into query/fragment components, and percent sequences are reinterpreted. Current integration
+coverage only exercises path-safe keys, so the contract break stays hidden.
+
+**Impact:** Desktop blob transfers work only for a narrow subset of keys and diverge from the
+object-key semantics the shared storage abstraction implies. User-derived filenames or richer key
+schemes can fail during URL generation or resolve to the wrong HTTP target before the blob layer is
+even reached.
+
+**Fix:** Define a real URI-safe key transport contract:
+1. percent-encode blob key path segments when minting desktop URLs,
+2. make the controller decode that representation consistently instead of relying on raw
+   `requestURI` substring behavior,
+3. add integration coverage for keys containing spaces, `#`, `?`, `%`, and pre-encoded escape
+   sequences.
+
+---
+
+### B96. **OpenAPI Guard Coverage Is Not Factored as Shared Contract Tests Plus Thin Per-Service Smoke Tests**
+
+**Location:** `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/OpenApiIntegrationTest.java`, `proof-of-concept/backend/tm-service/src/test/java`, `proof-of-concept/backend/realtime-hub/src/test/java`, `proof-of-concept/backend/desktop-bundle/src/test/java`
+
+**Issue:** The repository treats OpenAPI/Swagger accessibility as a cross-cutting contract, but the
+current coverage is neither centralized nor complete. The only concrete guard test lives in
+`editor-service`, while `tm-service`, `realtime-hub`, and `desktop-bundle` have no equivalent
+runtime-level smoke test. At the same time, this is not a case where every service needs a large
+copy-pasted duplicate test class: most assertions are shared behavior that belongs in
+`common-infrastructure` test fixtures, while each runnable application only needs a thin wrapper
+that proves its own Spring Boot context still honors the contract.
+
+**Impact:** A docs-path regression in TM, realtime, or desktop can ship silently even though the
+project treats OpenAPI stability as an architectural contract. The current layout is also a
+maintainability smell: shared behavior is tested in one service instead of being reusable, while
+other services are left uncovered. This is especially risky because the shared security stack
+already injects system context for docs requests, so missing coverage can hide privileged accidental
+behavior until runtime.
+
+**Fix:** Split the coverage at the right boundary:
+1. move the common OpenAPI guard assertions into reusable `common-infrastructure` test fixtures,
+2. add thin module-local smoke tests for `tm-service`, `realtime-hub`, and `desktop-bundle` that
+   boot their own application contexts and invoke the shared assertions,
+3. keep only service-specific expectations in the module-local tests so behavior stays uniform
+   without copy-pasting full integration suites.
+
+---
+
+### B97. **Desktop Secret Negotiation Owns Unmanaged Concurrency Outside Spring Lifecycle**
+
+**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
+
+**Issue:** `DesktopSecretNegotiator` creates and manages its own daemon stdin reader thread plus a
+private scheduled executor instead of using container-managed task infrastructure. That leaves this
+runtime control plane outside the app’s normal lifecycle, configuration, and observability seams.
+
+**Impact:** Desktop startup/shutdown behavior now depends on hidden concurrency owned directly by one
+component. That makes the secret-negotiation path harder to tune, harder to test under failure, and
+easier to drift from the rest of the application’s managed executor/scheduler conventions.
+
+**Fix:** Move secret-negotiation concurrency onto managed infrastructure:
+1. inject a lifecycle-managed scheduler/executor bean,
+2. make stdin-reading and timeout behavior explicit runtime wiring instead of ad-hoc threads,
+3. keep shutdown, instrumentation, and future tuning aligned with the rest of the desktop runtime.
+
+---
+
+### B98. **Invalid WebSocket Auth Attempts Bypass the Distributed Handshake and CONNECT Limiters**
+
+**Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java`
+
+**Issue:** The distributed WebSocket rate-limit buckets are only consumed after successful
+authentication. In the handshake path, malformed `Authorization` headers, invalid JWTs, invalid
+JWT cookies, and JWTs missing required claims are rejected before either the per-user
+`ws-handshake` bucket or the fallback `ws-handshake-ip` bucket is charged. In the auth-pending
+STOMP `CONNECT` path, malformed/invalid bearer tokens are likewise rejected before the
+`ws-connect` bucket is consumed.
+
+**Impact:** Attackers can spray invalid tokens and force repeated JWT parsing/error handling
+without hitting the application-level distributed throttles. The system falls back to whatever
+coarse edge throttling Traefik provides, which is explicitly per-instance and weaker than the
+project’s in-app rate-limit contract.
+
+**Fix:** Charge failed authentication attempts against explicit handshake/connect auth-failure
+buckets, or consume the existing fallback buckets before returning unauthorized/STOMP ERROR.
+Successful authenticated traffic can still use the current per-user buckets.
+
+---
+
+### B99. **TranslationUnit Variants Are Globally EAGER-Loaded**
+
+**Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/DeleteTranslationUnits.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
+
+**Issue:** `TranslationUnit.variants` is mapped as `@ElementCollection(fetch = FetchType.EAGER)`.
+That means every JPA load of a translation unit pulls the full variant set immediately, including
+write-side scoping and delete paths that only need the entity identity plus a few scalar fields.
+
+**Impact:** Bulk update/delete and any future lightweight translation-unit reads pay unnecessary
+query and hydration cost. This is a classic JPA over-fetching footgun baked into the aggregate
+mapping instead of being chosen explicitly by the specific read paths that need variant data.
+
+**Fix:** Make the collection lazy by default and fetch/project variants only on the read paths that
+actually need them.
+
+---
+
+### B100. **Desktop `putIfAbsent()` Fallback Can Overwrite Existing Blobs When Hardlinks Are Unsupported**
+
+**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+
+**Issue:** The desktop `putIfAbsent()` path tries to use `Files.createLink(...)` for atomic
+create-if-absent semantics, but its fallback for `UnsupportedOperationException` is a
+check-then-move sequence:
+`if (Files.exists(target)) ... Files.move(..., REPLACE_EXISTING)`. If another writer creates the
+target between those two steps, the fallback move replaces the now-existing blob instead of
+failing with `BlobAlreadyExistsException`.
+
+**Impact:** On filesystems where hardlinks are unavailable or unsupported, `putIfAbsent()` no
+longer honors its advertised contract under concurrent writes. Existing desktop blob content can be
+silently overwritten by a race in the fallback path.
+
+**Fix:** Replace the fallback with a genuinely atomic create-if-absent strategy that fails on an
+existing target instead of using `REPLACE_EXISTING` after a separate existence check.
+
+---
+
+### B102. **REST Authentication Errors Still Echo Raw OAuth2/JWT Validator Descriptions**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorResponseWriter.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/RequiredJwtClaimsValidator.java`
+
+**Issue:** `AuthErrorResponseWriter.resolveAuthenticationError(...)` forwards
+`OAuth2Error.description` directly into the public 401 payload. The missing-claims branch is
+currently fed by project-defined validator messages, but the generic `AUTH_INVALID_TOKEN` path also
+surfaces descriptions coming from Spring Security / Nimbus default validators.
+
+**Impact:** Invalid-token payloads become framework-version-dependent and can expose internal
+validation details such as expiry wording, parser diagnostics, or provider-specific decoder text.
+Frontend handling becomes brittle because the 401 message surface is no longer limited to the
+project’s own error vocabulary for non-project-defined validation failures.
+
+**Fix:** Keep the current error codes, but map authentication failures to a small sanitized message
+set. Preserve deliberate public wording for stable cases such as missing required claims, and log
+raw validator descriptions server-side only.
+
+---
+
+### B103. **EMF Build-Phase ThreadLocal Tracking Is Not Exception-Safe**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java`
+
+**Issue:** `EmfBuildPhaseConfig` calls `SecurityTenantResolver.enterEmfBuild(...)` from
+`postProcessBeforeInitialization(...)`, but it only calls `exitEmfBuild(...)` from
+`postProcessAfterInitialization(...)`. If an `AbstractEntityManagerFactoryBean` fails during
+initialization, the after-initialization hook never runs, so the bootstrap thread can retain
+stale EMF-build markers in `EMF_BUILDS_IN_PROGRESS` / `EMF_DDL_AUTO`.
+
+**Impact:** A failed EMF bootstrap or repeated context startup in tests can leave
+`SecurityTenantResolver` believing validation mode is still active on that bootstrap thread. That
+can make subsequent tenant resolution on the same thread return `TenantIds.UNKNOWN` outside the
+intended schema-validation window and makes bootstrap failures harder to reason about.
+
+**Fix:** Make EMF build tracking cleanup run on both success and failure paths. Use a lifecycle
+hook that guarantees `exitEmfBuild(...)` even when initialization aborts, and add regression
+coverage for a failed EMF bootstrap.
+
+---
+
+### B104. **TM Translation-Unit Read Boundary Is Still Framed as a Domain Repository but Is Actually REST-Coupled Read-Model Infrastructure**
+
+**Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepository.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/TranslationUnitSummary.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
+
+**Issue:** The problem is broader than one import in `TranslationUnitRepository`. The current
+translation-unit list/search seam is shaped end-to-end around REST DTOs while still being named and
+packaged like a domain repository:
+
+- `TranslationUnitRepository` imports `ListTranslationUnitsQuery`,
+  `SearchMatchIndicesQuery`, and `TranslationUnitSummary` directly from the API DTO layer.
+- Those DTOs are not neutral query contracts. They carry OpenAPI annotations, validation rules,
+  REST defaults/clamping, target normalization, and current API wording.
+- `SearchMatchIndicesQuery` even depends on the nested `TranslationUnitSortField` enum declared
+  inside `ListTranslationUnitsQuery`, so the API request types are coupled to each other before the
+  repository layer is reached.
+- Both PostgreSQL and SQLite native query implementations materialize `TranslationUnitSummary`
+  directly, so the optimized persistence/query path is frozen to the current REST response shape.
+- The only current production callers are still the REST list/search use cases, which means the
+  code works today, but the boundary is dishonest: it behaves like a transport-shaped read-model
+  seam while presenting itself as a domain repository.
+
+**Impact:** This is not an immediate runtime defect, but it creates the wrong dependency direction
+and encourages boundary bloat:
+
+1. API contract changes now force repository-signature changes.
+2. Future non-REST callers (gRPC, jobs, internal workflows, alternate UI surfaces) inherit HTTP DTO
+   coupling even when they only need a neutral query API.
+3. Richer TM read models such as ranked leverage results, provenance, or alternate list/search
+   projections will push more transport-specific shape into a type that should stay entity-focused.
+4. The current package naming becomes misleading: `TranslationUnitRepository` reads like a domain
+   repository, but part of its contract is really application/read-model infrastructure.
+5. The longer this continues, the more tests, mocks, and native-query code get organized around the
+   wrong seam, which raises the cost of later cleanup.
+
+**Fix:** Take the middle-ground refactor, not full CQRS and not status quo:
+
+1. Keep `TranslationUnitRepository` centered on entity persistence, specifications, and scoped
+   write-support methods.
+2. Move `listByTm(...)` and `matchIndicesByTm(...)` onto an application-owned read/query port.
+3. Replace REST DTO types at that port with neutral criteria/read-model types (for example list
+   criteria, match criteria, list item, and a shared sort enum).
+4. Pull shared sort/search constants out of REST DTO nesting so request DTOs do not depend on each
+   other for core query semantics.
+5. Let controllers/use cases translate between API DTOs and the neutral query types.
+6. Keep native SQL implementations behind the read/query port and map to API DTOs only at the
+   application/API boundary.
+7. Split or rename the current query-oriented repository tests so write-repository coverage and
+   read-query-port coverage reflect the real ownership boundary.
+8. Do **not** overcorrect into a fully separate CQRS projection stack yet unless a second consumer
+   or materially richer read model actually appears.
+
+---
+
+### B105. **Regex Error Mapping Uses Broad Message Heuristics and Can Misclassify DB Faults as 400s**
+
+**Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+
+**Issue:** Both native TU repositories decide whether to throw `InvalidRegexException` by scanning
+`DataAccessException` text for broad substrings such as `pattern`, `regexp`, `regular expression`,
+or `PCRE`. That is not a reliable boundary between client regex mistakes and unrelated database
+failures.
+
+**Impact:** Non-regex JDBC/SQL failures can be misreported as `INVALID_REGEX` client errors if the
+driver/provider message happens to contain one of those generic tokens. That hides operational
+faults behind the wrong HTTP status and makes regex error handling sensitive to vendor wording.
+
+**Fix:** Key regex-failure detection off a narrower, explicit signal: vendor-specific SQL state,
+known function/driver exception types, or another controlled parser boundary. Keep unrelated DB
+failures on the server-error path, and add regression tests for overlapping non-regex failures.
+
+---
+
+### B106. **Translation Memory Delete Use Case Exists Without Any Final Authorization Guard**
+
+**Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/DeleteTranslationMemory.java`
+
+**Issue:** `DeleteTranslationMemory.execute(...)` verifies existence, deletes bindings, deletes the
+TM, and publishes tenant-wide invalidation, but it never calls
+`CheckResourceAccess.requireTranslationMemoryWriteAccess(..., ResourceAction.DELETE)`.
+
+**Impact:** The repository already contains a delete path that would become an unguarded privileged
+mutation the moment a REST, gRPC, or job entry point wires it. There is also no integration
+coverage locking in the intended security contract for TM deletion.
+
+**Fix:** Inject `CheckResourceAccess`, require explicit `DELETE` authorization before mutation, and
+add use-case/controller coverage before exposing the delete path through any entry point.
+
+---
+
 ## 🔧 Minor Issues (Nitpicks)
+
+### B101. **Realtime Authz Cache Drops Denial Reasons on Cache Hits**
+
+**Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
+
+**Issue:** The realtime authorization cache stores only a boolean allow/deny flag. When a cached
+negative result is read back, it becomes `AuthzResult.deny("Cached denial")` instead of preserving
+the original sanitized denial reason returned by the owning service.
+
+**Impact:** The same denied subscription can yield different client-visible error messages depending
+on cache state, and operators lose the original authorization context in cached-denial logs.
+
+**Fix:** Cache structured authorization results, or at least cache the sanitized denial reason
+alongside the boolean allow/deny decision.
+
+---
+
+### B108. **Duplicate WebSocket Rejection Still Leaks the Active Session ID**
+
+**Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java`
+
+**Issue:** On duplicate `CONNECT`, the interceptor returns
+`"Active session id is " + existing.sessionId()` when lease metadata is available.
+
+**Impact:** Client-visible STOMP errors expose an internal server session identifier and make the
+duplicate-connection contract depend on ephemeral runtime state instead of one stable message. The
+session ID belongs in logs/diagnostics, not in the user-facing protocol surface.
+
+**Fix:** Always return a generic duplicate-connection error to the client and keep any session-ID
+detail in server-side logs only.
+
+---
 
 ### B36. **Canonical Language-Tag Helpers Claim Stable Ordering but Return Unordered Sets**
 
@@ -883,24 +1565,6 @@ strings and trust lockfiles" policy.
 
 ---
 
-### B24. **Architecture Guardrail Tests Omit Realtime-Hub and Any Future Modules**
-
-**Location:** `desktop-bundle/.../ModuleDependencyRulesTest.java`, `desktop-bundle/.../RestScopeAnnotationRulesTest.java`
-
-**Issue:** Key ArchUnit coverage is wired to a fixed set of module anchors. `ModuleDependencyRulesTest`
-does not import `realtime-hub` at all, and `RestScopeAnnotationRulesTest` only imports
-`editor-service` and `tm-service`. Any new module, or any unwanted dependency introduced from
-realtime-hub, can bypass these guardrails silently until someone remembers to extend the anchor
-list.
-
-**Impact:** The safety net that is supposed to protect module boundaries and scope-annotation
-coverage will not automatically protect future backend growth.
-
-**Fix:** Centralize architecture-test imports so all production modules are always included, or make
-the rules import from the whole multi-module output rather than hard-coded anchor subsets.
-
----
-
 ### B25. **Desktop Regex Search Does Not Fail Clearly on Unsupported Linux Runtime**
 
 **Location:** `desktop-bundle/.../SqleanRegexLoader.java`, `desktop-bundle/src/main/resources/native/sqlean/*`, `tm-service/.../SqliteTranslationUnitRepository.java`
@@ -937,23 +1601,6 @@ effect when this custom parser is actually dropping them on the floor.
 
 **Fix:** Parse specs through Caffeine's native parser or stop accepting the generic spec string and
 bind only the explicitly supported options as typed configuration properties.
-
----
-
-### B27. **Desktop Flyway Initializer Silently Skips Partially Configured Contexts**
-
-**Location:** `desktop-bundle/.../DesktopFlywayInitializer.java`
-
-**Issue:** `DesktopFlywayInitializer` returns early when either map is empty and silently ignores
-any `catnib.flyway.contexts.*` entry that has no matching `catnib.datasource.contexts.*` entry.
-That means a typo or half-finished config for a new persistence context does not fail fast during
-startup; the initializer just omits the migration run.
-
-**Impact:** Adding a new desktop persistence context can degrade into a late runtime failure instead
-of an immediate configuration error, making startup behavior harder to debug.
-
-**Fix:** Validate that every configured Flyway context has a matching datasource context (and vice
-versa) and fail startup with a clear configuration error when the sets do not match.
 
 ---
 
@@ -1088,6 +1735,86 @@ shared realtime contract keeps a looser schema than necessary right before broad
 
 **Fix:** Promote both fields to `google.protobuf.Timestamp` and keep ISO-8601 rendering at API/view
 edges rather than in the protobuf schema itself.
+
+---
+
+### B81. **Core Infrastructure Still Throws Raw RuntimeException on Production Failure Paths**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java`
+
+**Issue:** Production code still throws plain `RuntimeException` for protobuf serialization failure
+(`KafkaEventBus.publish(...)`) and SQLean extraction failure (`SqleanRegexLoader`). These are core
+infrastructure paths that otherwise already use richer exception vocabularies elsewhere in the
+codebase.
+
+**Impact:** Callers, tests, and logs lose typed failure semantics right at important infrastructure
+boundaries. That pushes error handling back toward blanket catch-all behavior and message-based
+diagnosis instead of explicit failure classes.
+
+**Fix:** Replace raw `RuntimeException` with domain-specific exception types so infrastructure
+failures stay typed and consistent with the rest of the codebase’s exception contracts.
+
+---
+
+### B82. **Runtime Auto-Configuration Exclusions Are Still Stored as YAML Class-Name Strings**
+
+**Location:** `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`, `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
+
+**Issue:** Both runtimes disable Spring Boot auto-configurations through raw FQCN strings under
+`spring.autoconfigure.exclude`. The codebase already treats Boot package relocations as an
+important footgun, yet these exclusions are still string-only configuration instead of typed class
+references. `DesktopBundleApplication` already uses class-based exclusions for part of the same
+bootstrap story, so the current setup is also internally inconsistent.
+
+**Impact:** Boot upgrades, package moves, or simple typos can silently re-enable unwanted
+auto-configuration or fail only at runtime. This keeps a critical bootstrap boundary outside
+compile-time safety exactly where the project has already been bitten by Boot 4 relocation churn.
+
+**Fix:** Prefer class-based exclusion wiring (`@SpringBootApplication(exclude = ...)` or equivalent
+typed bootstrap config) where possible, or add a startup guard that validates every configured
+exclude class name actually resolves in the current Boot version.
+
+---
+
+### B89. **Kafka Integration Coverage Runs Against a Different Broker Line Than the Documented Runtime**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`, `proof-of-concept/docker-compose.yml`, `proof-of-concept/README.md`, `proof-of-concept/BUILD_STEPS.md`
+
+**Issue:** The Kafka integration test suite uses `confluentinc/cp-kafka:7.4.0`, while the local dev
+stack and build docs standardize on `apache/kafka:4.1.1`. That means the only automated broker
+coverage is running against a different distribution/version family than the one the repo tells
+developers to boot and debug.
+
+**Impact:** Broker-specific regressions can slip past CI and then fail only in local or packaged
+runtime environments. When Kafka behavior diverges, developers also have to debug two different
+broker stacks instead of reproducing failures in the same environment the tests exercised.
+
+**Fix:** Align the automated and documented broker targets:
+1. run integration tests against the same Kafka distribution/version the repo supports locally, or
+2. declare and test an explicit compatibility matrix if multiple broker lines are intentionally
+   supported.
+
+---
+
+### B94. **Several Backend Tests Still Depend on Wall-Clock Sleeps for Correctness**
+
+**Location:** `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`, `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`, `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresJpaAuditTest.java`, `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketLeaseTtlRefreshIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteJpaAuditTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
+
+**Issue:** Several backend tests still use fixed `Thread.sleep(...)` delays as part of their
+assertion contract or setup invariants: waiting for TTL expiry, Redis replication, lease expiry,
+timestamp changes, or deterministic sort ordering. Those tests assume scheduler fairness, timer
+precision, and machine speed instead of synchronizing on observable state transitions.
+
+**Impact:** CI flakiness and unnecessarily slow suites. Slow runners, GC pauses, or timer
+granularity differences can make these tests fail intermittently even when the product behavior is
+correct.
+
+**Fix:** Replace assertion-critical sleep timing with deterministic coordination where feasible:
+1. poll explicit conditions for Redis replication/async visibility instead of waiting fixed
+   intervals,
+2. use injectable clocks or coarser invariant assertions for audit/TTL behavior,
+3. stop manufacturing deterministic ordering via sleeps when stable fixtures or explicit sort keys
+   would express the intent more reliably.
 
 ---
 
