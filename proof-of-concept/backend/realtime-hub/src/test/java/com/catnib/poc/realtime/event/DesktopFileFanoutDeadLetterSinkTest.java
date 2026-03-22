@@ -3,9 +3,13 @@ package com.catnib.poc.realtime.event;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
-import com.catnib.poc.contracts.events.TranslationUnitFanoutDeadLetterEvent;
+import com.catnib.poc.common.authz.ResourceType;
+import com.catnib.poc.contracts.events.RealtimeEnvelope;
+import com.catnib.poc.contracts.events.RealtimeEventType;
+import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
+import com.catnib.poc.contracts.events.TranslationUnitCreatedRealtimePayload;
 import com.google.protobuf.util.JsonFormat;
+import com.google.protobuf.util.Timestamps;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -28,8 +32,10 @@ class DesktopFileFanoutDeadLetterSinkTest {
 
     List<String> lines = Files.readAllLines(path);
     assertThat(lines).hasSize(2);
-    assertThat(parse(lines.get(0)).getOriginalEvent().getTmId()).isEqualTo("tm-1");
-    assertThat(parse(lines.get(1)).getOriginalEvent().getTmId()).isEqualTo("tm-2");
+    assertThat(parse(lines.get(0)).getEnvelope().getTranslationUnitCreated().getTmId())
+        .isEqualTo("tm-1");
+    assertThat(parse(lines.get(1)).getEnvelope().getTranslationUnitCreated().getTmId())
+        .isEqualTo("tm-2");
   }
 
   @Test
@@ -44,8 +50,10 @@ class DesktopFileFanoutDeadLetterSinkTest {
 
     List<String> lines = Files.readAllLines(path);
     assertThat(lines).hasSize(2);
-    assertThat(parse(lines.get(0)).getOriginalEvent().getTmId()).isEqualTo("tm-2");
-    assertThat(parse(lines.get(1)).getOriginalEvent().getTmId()).isEqualTo("tm-3");
+    assertThat(parse(lines.get(0)).getEnvelope().getTranslationUnitCreated().getTmId())
+        .isEqualTo("tm-2");
+    assertThat(parse(lines.get(1)).getEnvelope().getTranslationUnitCreated().getTmId())
+        .isEqualTo("tm-3");
   }
 
   @Test
@@ -73,31 +81,36 @@ class DesktopFileFanoutDeadLetterSinkTest {
     return properties;
   }
 
-  private TranslationUnitFanoutDeadLetterEvent deadLetterEvent(
+  private RealtimeFanoutDeadLetterEvent deadLetterEvent(
       String tmId, String tuId, String sourceSeg) {
-    TranslationUnitCreatedEvent originalEvent =
-        TranslationUnitCreatedEvent.newBuilder()
-            .setTmId(tmId)
-            .setTuId(tuId)
-            .setSourceLang("en")
-            .setSourceSeg(sourceSeg)
-            .setTenantId("tenant-1")
+    RealtimeEnvelope envelope =
+        RealtimeEnvelope.newBuilder()
+            .setTimestamp(Timestamps.fromMillis(1_741_478_400_000L))
+            .setResourceType(ResourceType.TRANSLATION_MEMORY.toProto())
+            .setResourceId(tmId)
+            .setEventType(RealtimeEventType.TRANSLATION_UNIT_CREATED)
+            .setTranslationUnitCreated(
+                TranslationUnitCreatedRealtimePayload.newBuilder()
+                    .setTmId(tmId)
+                    .setTuId(tuId)
+                    .setSourceLang("en")
+                    .setSourceSeg(sourceSeg)
+                    .build())
             .build();
-    return TranslationUnitFanoutDeadLetterEvent.newBuilder()
-        .setOriginalEvent(originalEvent)
+    return RealtimeFanoutDeadLetterEvent.newBuilder()
+        .setEnvelope(envelope)
         .setDestination("/topic/tm/" + tmId)
         .setAttemptCount(3)
         .setFailureClassification("SEND_FAILURE")
         .setFailureMessage("synthetic failure")
-        .setFirstFailureAt("2026-03-09T00:00:00Z")
-        .setLastFailureAt("2026-03-09T00:00:01Z")
+        .setFirstFailureAt(Timestamps.fromMillis(1_741_478_400_000L))
+        .setLastFailureAt(Timestamps.fromMillis(1_741_478_401_000L))
         .setHubInstanceId("hub-test")
         .build();
   }
 
-  private TranslationUnitFanoutDeadLetterEvent parse(String json) throws Exception {
-    TranslationUnitFanoutDeadLetterEvent.Builder builder =
-        TranslationUnitFanoutDeadLetterEvent.newBuilder();
+  private RealtimeFanoutDeadLetterEvent parse(String json) throws Exception {
+    RealtimeFanoutDeadLetterEvent.Builder builder = RealtimeFanoutDeadLetterEvent.newBuilder();
     JsonFormat.parser().merge(json, builder);
     return builder.build();
   }

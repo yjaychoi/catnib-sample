@@ -1,22 +1,22 @@
 package com.catnib.poc.realtime.security;
 
-import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.authz.ResourceType;
 
 /** Category metadata for registry-owned realtime routes. */
 public enum TopicType {
   /** Translation Memory topics: /topic/tm/{tmId} */
-  TRANSLATION_MEMORY("tm", ResourceTypes.TRANSLATION_MEMORY),
+  TRANSLATION_MEMORY("tm", ResourceType.TRANSLATION_MEMORY),
 
   /** Project topics: /topic/project/{projectId} */
-  PROJECT("project", ResourceTypes.PROJECT),
+  PROJECT("project", ResourceType.PROJECT),
 
   /** Document topics: /topic/document/{documentId} */
-  DOCUMENT("document", ResourceTypes.DOCUMENT);
+  DOCUMENT("document", ResourceType.DOCUMENT);
 
   private final String pathPrefix;
-  private final String resourceType;
+  private final ResourceType resourceType;
 
-  TopicType(String pathPrefix, String resourceType) {
+  TopicType(String pathPrefix, ResourceType resourceType) {
     this.pathPrefix = pathPrefix;
     this.resourceType = resourceType;
   }
@@ -26,8 +26,8 @@ public enum TopicType {
     return pathPrefix;
   }
 
-  /** The resource type for authorization checks (from {@link ResourceTypes}). */
-  public String resourceType() {
+  /** The canonical resource type for authorization checks. */
+  public ResourceType resourceType() {
     return resourceType;
   }
 }

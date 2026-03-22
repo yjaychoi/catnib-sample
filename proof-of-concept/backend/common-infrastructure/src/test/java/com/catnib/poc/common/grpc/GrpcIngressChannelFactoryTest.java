@@ -3,6 +3,7 @@ package com.catnib.poc.common.grpc;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.grpc.ManagedChannel;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -16,7 +17,9 @@ class GrpcIngressChannelFactoryTest {
   void allowsLocalIngressPlaintext() {
     ManagedChannel channel =
         factory.createChannel(
-            "tm-service", "localhost", 50052, GrpcTransportMode.PLAINTEXT, interceptor);
+            "tm-service",
+            resolved("tm", "localhost", 50052, GrpcTransportMode.PLAINTEXT, 50052, 50051),
+            interceptor);
     channel.shutdownNow();
   }
 
@@ -25,7 +28,9 @@ class GrpcIngressChannelFactoryTest {
     assertThatThrownBy(
             () ->
                 factory.createChannel(
-                    "tm-service", "localhost", 50051, GrpcTransportMode.PLAINTEXT, interceptor))
+                    "tm-service",
+                    resolved("tm", "localhost", 50051, GrpcTransportMode.PLAINTEXT, 50052, 50051),
+                    interceptor))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("direct service runtime port");
   }
@@ -35,7 +40,10 @@ class GrpcIngressChannelFactoryTest {
     assertThatThrownBy(
             () ->
                 factory.createChannel(
-                    "editor-service", "localhost", 60000, GrpcTransportMode.PLAINTEXT, interceptor))
+                    "editor-service",
+                    resolved(
+                        "editor", "localhost", 60000, GrpcTransportMode.PLAINTEXT, 50053, 50054),
+                    interceptor))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("supported ingress endpoint");
   }
@@ -46,9 +54,13 @@ class GrpcIngressChannelFactoryTest {
             () ->
                 factory.createChannel(
                     "tm-service",
-                    "grpc.internal.example",
-                    443,
-                    GrpcTransportMode.PLAINTEXT,
+                    resolved(
+                        "tm",
+                        "grpc.internal.example",
+                        443,
+                        GrpcTransportMode.PLAINTEXT,
+                        50052,
+                        50051),
                     interceptor))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("must use TLS");
@@ -58,7 +70,30 @@ class GrpcIngressChannelFactoryTest {
   void allowsTlsForNonLocalTarget() {
     ManagedChannel channel =
         factory.createChannel(
-            "tm-service", "grpc.internal.example", 443, GrpcTransportMode.TLS, interceptor);
+            "tm-service",
+            resolved("tm", "grpc.internal.example", 443, GrpcTransportMode.TLS, 50052, 50051),
+            interceptor);
     channel.shutdownNow();
+  }
+
+  @Test
+  void allowsConfiguredThirdUpstreamWithoutEditingFactoryLogic() {
+    ManagedChannel channel =
+        factory.createChannel(
+            "document-service",
+            resolved("document", "localhost", 50060, GrpcTransportMode.PLAINTEXT, 50060, 50061),
+            interceptor);
+    channel.shutdownNow();
+  }
+
+  private static GrpcUpstreamRegistryProperties.ResolvedUpstream resolved(
+      String upstreamKey,
+      String host,
+      int port,
+      GrpcTransportMode transportMode,
+      int ingressPort,
+      int directServicePort) {
+    return new GrpcUpstreamRegistryProperties.ResolvedUpstream(
+        upstreamKey, host, port, transportMode, Set.of(ingressPort), Set.of(directServicePort));
   }
 }

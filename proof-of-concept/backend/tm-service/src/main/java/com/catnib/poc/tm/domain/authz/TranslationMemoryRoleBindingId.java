@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.domain.authz;
 
+import com.catnib.poc.common.authz.ResourceType;
 import java.io.Serializable;
 import java.util.Objects;
 import java.util.UUID;
@@ -8,7 +9,7 @@ import java.util.UUID;
 public final class TranslationMemoryRoleBindingId implements Serializable {
 
   private UUID tenantId;
-  private String resourceType;
+  private ResourceType resourceType;
   private UUID resourceId;
   private UUID userId;
 
@@ -16,7 +17,7 @@ public final class TranslationMemoryRoleBindingId implements Serializable {
   public TranslationMemoryRoleBindingId() {}
 
   public TranslationMemoryRoleBindingId(
-      UUID tenantId, String resourceType, UUID resourceId, UUID userId) {
+      UUID tenantId, ResourceType resourceType, UUID resourceId, UUID userId) {
     this.tenantId = tenantId;
     this.resourceType = resourceType;
     this.resourceId = resourceId;
@@ -32,7 +33,7 @@ public final class TranslationMemoryRoleBindingId implements Serializable {
       return false;
     }
     return Objects.equals(tenantId, that.tenantId)
-        && Objects.equals(resourceType, that.resourceType)
+        && resourceType == that.resourceType
         && Objects.equals(resourceId, that.resourceId)
         && Objects.equals(userId, that.userId);
   }

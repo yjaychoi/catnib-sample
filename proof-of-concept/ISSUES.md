@@ -9,12 +9,12 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 3 | 🔴 |
-| Medium Priority | 34 | 🟠 |
-| Minor (Nitpicks) | 19 | 🟢 |
+| High Priority | 1 | 🔴 |
+| Medium Priority | 32 | 🟠 |
+| Minor (Nitpicks) | 16 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **65** | — |
-| Resolved / Closed | 94 | ✅ |
+| **Total Open** | **58** | — |
+| Resolved / Closed | 101 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -96,7 +96,7 @@ Issues: _(resolved on 2026-03-22)_ `B38`, `B49`, `B98`, `B101`, `B108`
 
 ### P18. Realtime Event / Resource Contract Expansion
 
-Issues: `B20`, `B21`, `B31`, `B50`, `B72`, `B73`, `B83`
+Issues: _(resolved on 2026-03-22)_ `B20`, `B21`, `B31`, `B50`, `B72`, `B73`, `B83`
 
 ### P19. Realtime Delivery Durability Follow-up
 
@@ -306,6 +306,13 @@ land.
 
 **Location:** `proof-of-concept/backend/contracts/src/main/proto/realtime_events.proto`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/dto/RealtimeMessage.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/dto/TranslationUnitCreatedMessage.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/FanoutDeadLetterSink.java`
 
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Introduced shared `RealtimeEnvelope` / `RealtimeEventType`
+protobuf contracts, replaced the runtime websocket model with `RealtimeMessage` envelope +
+`RealtimePayload` families, added explicit project/document payload types, and generalized the
+dead-letter contract to `RealtimeFanoutDeadLetterEvent`.
+
 **Issue:** The shared contract layer only models translation-unit fan-out and its TM-specific
 dead-letter record. There is no resource-agnostic realtime envelope, no shared document/editor
 event family, and no contract for workbench pane refreshes or related invalidation.
@@ -344,9 +351,17 @@ connected clients stale with no synchronous failure signal to the publisher path
 
 **Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/authz/CheckResourceAccess.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/authz/ProjectRoleBindingId.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/authz/ProjectRoleBindingRecord.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V10__create_resource_role_bindings.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V6__create_resource_role_bindings.sql`
 
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Added an internal editor `Document` authz slice, widened editor
+`resource_role_bindings` allowlists to `PROJECT` + `DOCUMENT`, renamed the project-specific binding
+record/id types to editor-neutral names, and updated editor authz logic/tests so `DOCUMENT` is a
+first-class editor-owned resource.
+
 **Issue:** The editor authorization layer is still structurally project-only. Both PostgreSQL and
 SQLite migrations enforce `CHECK (resource_type IN ('PROJECT'))`, the JPA binding record/id types
-are named around projects, `ProjectSpecifications.readableBy(...)` hard-codes `ResourceTypes.PROJECT`,
+are named around projects, `ProjectSpecifications.readableBy(...)` hard-codes the `PROJECT`
+resource type,
 and `CheckResourceAccess` still treats `DOCUMENT` as an explicit deny branch instead of another
 editor-owned resource path.
 
@@ -431,10 +446,17 @@ explicit: the raw-URL-only contract is inaccurate and must be replaced, not pres
 
 ### B31. **Authorization Resource Type Is Still a Raw String Contract**
 
-**Location:** `proof-of-concept/backend/contracts/src/main/proto/authorization.proto`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/ResourceTypes.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
+**Location:** `proof-of-concept/backend/contracts/src/main/proto/authorization.proto`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceType.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Added shared proto enum `catnib.types.v1.ResourceType`, introduced
+runtime enum `com.catnib.poc.common.authz.ResourceType`, migrated authz/invalidation/realtime
+paths to exhaustive enum-backed switching, and removed the interim string-constant shim after
+downstream callers moved to the enum contract.
 
 **Issue:** The gRPC auth contract uses `string resource_type` instead of a protobuf enum. Resource
-registration therefore stays stringly typed all the way through `ResourceTypes`, topic parsing, and
+registration therefore stays stringly typed through raw `resource_type` values, topic parsing, and
 service-side switch statements.
 
 **Impact:** Adding CAT resource types such as documents, steps, or future segment-scoped resources
@@ -960,6 +982,13 @@ with property-backed sizing and let Spring own lifecycle, instrumentation, and s
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcIngressChannelFactory.java`, `proof-of-concept/backend/editor-service/src/main/resources/application.yml`, `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`, `.vscode/launch.json`, `.vscode/tasks.json`, `proof-of-concept/traefik/local-dev.yml`
 
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Added canonical `GrpcUpstreamRegistryProperties`, moved ingress
+validation onto declarative per-upstream metadata, retained legacy TM/editor aliases for one
+transition cycle, and switched committed runtime/local-dev config to the registry-backed
+`catnib.grpc.upstreams.<upstream>.*` model.
+
 **Issue:** The shared gRPC client path still assumes exactly two upstreams and exactly two ingress
 ports. `GrpcIngressChannelFactory` hard-codes `50052`/`50053` as the only legal local ingress
 targets, treats `50051`/`50054` as the only direct-service ports, and even hard-codes TM/editor
@@ -1452,6 +1481,13 @@ or wrapper origins.
 
 **Location:** `realtime-hub/.../TopicType.java`, `realtime-hub/.../CheckResourceAccess.java`, `editor-service/.../CheckResourceAccess.java`, `tm-service/.../CheckResourceAccess.java`
 
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** `DOCUMENT` subscriptions now route through editor-service
+authorization. Realtime resolves `DOCUMENT` to the editor gRPC client, editor-service implements a
+minimal internal document authz slice, and TM remains explicit deny for non-owned document
+resources.
+
 **Issue:** The realtime layer documents and parses `/topic/document/{documentId}`, but both the
 realtime authorization path and the upstream service authorization switches explicitly deny
 `DOCUMENT` with `"Document authorization not yet implemented"`.
@@ -1468,6 +1504,12 @@ already do.
 ### B21. **Realtime Delivery Is Hard-Wired to Translation Memory Creation Events**
 
 **Location:** `realtime-hub/.../EventBusSubscriber.java`, `realtime-hub/.../TranslationUnitFanoutDeliveryService.java`, `realtime-hub/.../TranslationUnitCreatedMessage.java`
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Realtime delivery now emits a generic `RealtimeMessage` envelope with
+typed payloads. Translation-unit-created fan-out still publishes to `/topic/tm/{tmId}`, but it is
+mapped into the resource-oriented envelope contract instead of a TM-specific flat DTO.
 
 **Issue:** The websocket fan-out pipeline is built around one event type only:
 `TranslationUnitCreatedEvent` is converted to `TranslationUnitCreatedMessage` and broadcast to
@@ -1677,6 +1719,12 @@ than silently rewriting the request.
 ### B72. **Realtime Dead-Letter Protobuf Still Uses Raw Strings for Timestamps**
 
 **Location:** `proof-of-concept/backend/contracts/src/main/proto/realtime_events.proto`
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Replaced the old TM-specific dead-letter event with
+`RealtimeFanoutDeadLetterEvent` and promoted failure timestamps to typed
+`google.protobuf.Timestamp` fields.
 
 **Issue:** `TranslationUnitFanoutDeadLetterEvent.first_failure_at` and `last_failure_at` are plain
 `string` fields instead of typed `google.protobuf.Timestamp` values.

@@ -1,5 +1,6 @@
 package com.catnib.poc.realtime.event;
 
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.event.TenantAwareEventHandler;
 import com.catnib.poc.common.event.TenantScopedEventHandler;
@@ -66,20 +67,22 @@ public class EventBusSubscriber {
 
   @TenantScopedEventHandler
   private void handlePermissionsChangedWithContext(ResourcePermissionsChangedEvent event) {
+    ResourceType resourceType =
+        ResourceType.resolve(event.getResourceTypeEnum(), event.getResourceType());
     log.info(
         "Received permission change event for {}/{} (Tenant: {})",
-        event.getResourceType(),
+        resourceType.wireValue(),
         event.getResourceId(),
         event.getTenantId());
 
     if (event.getAffectedUserIdsList().isEmpty()) {
       checkResourceAccess.invalidateAuthzCacheForTenantResource(
-          event.getTenantId(), event.getResourceType(), event.getResourceId());
+          event.getTenantId(), resourceType, event.getResourceId());
     } else {
       // Invalidate specific users
       for (String userId : event.getAffectedUserIdsList()) {
         checkResourceAccess.invalidateAuthzCache(
-            event.getTenantId(), userId, event.getResourceType(), event.getResourceId());
+            event.getTenantId(), userId, resourceType, event.getResourceId());
       }
     }
   }

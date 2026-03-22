@@ -2,8 +2,11 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
-import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
+import com.catnib.poc.realtime.dto.RealtimeEventType;
+import com.catnib.poc.realtime.dto.RealtimeMessage;
+import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand;
@@ -147,20 +150,20 @@ class RealtimeEventFlowIntegrationTest {
   void endToEndEventFlow() throws Exception {
     // Setup: Subscribe to TM topic
     String tmId = testTm.getId().toString();
-    BlockingQueue<TranslationUnitCreatedMessage> receivedMessages = new LinkedBlockingQueue<>();
+    BlockingQueue<RealtimeMessage> receivedMessages = new LinkedBlockingQueue<>();
 
     subscribeAndAwait(
         "/topic/tm/" + tmId,
         new StompFrameHandler() {
           @Override
           public Type getPayloadType(StompHeaders headers) {
-            return TranslationUnitCreatedMessage.class;
+            return RealtimeMessage.class;
           }
 
           @Override
           public void handleFrame(StompHeaders headers, @Nullable Object payload) {
             if (payload != null) {
-              receivedMessages.add((TranslationUnitCreatedMessage) payload);
+              receivedMessages.add((RealtimeMessage) payload);
             }
           }
         });
@@ -175,19 +178,24 @@ class RealtimeEventFlowIntegrationTest {
     createTranslationUnits.execute(testTm.getId(), command);
 
     // Assert: Receive the event via WebSocket
-    TranslationUnitCreatedMessage message = receivedMessages.poll(5, TimeUnit.SECONDS);
+    RealtimeMessage message = receivedMessages.poll(5, TimeUnit.SECONDS);
     assertThat(message).isNotNull();
-    assertThat(message.tmId()).isEqualTo(tmId);
-    assertThat(message.sourceLang()).isEqualTo("en");
-    assertThat(message.sourceSeg()).isEqualTo("Hello, world!");
+    assertThat(message.type()).isEqualTo(RealtimeEventType.TRANSLATION_UNIT_CREATED);
+    assertThat(message.resourceType()).isEqualTo(ResourceType.TRANSLATION_MEMORY);
+    assertThat(message.resourceId()).isEqualTo(tmId);
+    assertThat(message.payload()).isInstanceOf(TranslationUnitCreatedPayload.class);
+    TranslationUnitCreatedPayload payload = (TranslationUnitCreatedPayload) message.payload();
+    assertThat(payload.tmId()).isEqualTo(tmId);
+    assertThat(payload.sourceLang()).isEqualTo("en");
+    assertThat(payload.sourceSeg()).isEqualTo("Hello, world!");
   }
 
   @Test
   @DisplayName("Multiple subscriptions receive same event")
   void multipleSubscriptionsReceiveEvent() throws Exception {
     String tmId = testTm.getId().toString();
-    BlockingQueue<TranslationUnitCreatedMessage> subscriber1 = new LinkedBlockingQueue<>();
-    BlockingQueue<TranslationUnitCreatedMessage> subscriber2 = new LinkedBlockingQueue<>();
+    BlockingQueue<RealtimeMessage> subscriber1 = new LinkedBlockingQueue<>();
+    BlockingQueue<RealtimeMessage> subscriber2 = new LinkedBlockingQueue<>();
 
     // Two subscriptions to same topic
     subscribeAndAwait(
@@ -195,13 +203,13 @@ class RealtimeEventFlowIntegrationTest {
         new StompFrameHandler() {
           @Override
           public Type getPayloadType(StompHeaders headers) {
-            return TranslationUnitCreatedMessage.class;
+            return RealtimeMessage.class;
           }
 
           @Override
           public void handleFrame(StompHeaders headers, @Nullable Object payload) {
             if (payload != null) {
-              subscriber1.add((TranslationUnitCreatedMessage) payload);
+              subscriber1.add((RealtimeMessage) payload);
             }
           }
         });
@@ -211,13 +219,13 @@ class RealtimeEventFlowIntegrationTest {
         new StompFrameHandler() {
           @Override
           public Type getPayloadType(StompHeaders headers) {
-            return TranslationUnitCreatedMessage.class;
+            return RealtimeMessage.class;
           }
 
           @Override
           public void handleFrame(StompHeaders headers, @Nullable Object payload) {
             if (payload != null) {
-              subscriber2.add((TranslationUnitCreatedMessage) payload);
+              subscriber2.add((RealtimeMessage) payload);
             }
           }
         });
@@ -230,12 +238,13 @@ class RealtimeEventFlowIntegrationTest {
     createTranslationUnits.execute(testTm.getId(), command);
 
     // Both subscribers should receive the event
-    TranslationUnitCreatedMessage msg1 = subscriber1.poll(5, TimeUnit.SECONDS);
-    TranslationUnitCreatedMessage msg2 = subscriber2.poll(5, TimeUnit.SECONDS);
+    RealtimeMessage msg1 = subscriber1.poll(5, TimeUnit.SECONDS);
+    RealtimeMessage msg2 = subscriber2.poll(5, TimeUnit.SECONDS);
 
     assertThat(msg1).isNotNull();
     assertThat(msg2).isNotNull();
-    assertThat(msg1.tmId()).isEqualTo(msg2.tmId());
+    assertThat(msg1.type()).isEqualTo(RealtimeEventType.TRANSLATION_UNIT_CREATED);
+    assertThat(msg1.resourceId()).isEqualTo(msg2.resourceId());
   }
 
   private void subscribeAndAwait(String destination, StompFrameHandler handler) throws Exception {

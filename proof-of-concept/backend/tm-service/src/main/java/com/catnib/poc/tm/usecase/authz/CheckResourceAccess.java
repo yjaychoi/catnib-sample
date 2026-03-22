@@ -5,9 +5,9 @@ import com.catnib.poc.common.authz.AuthorityBypassPolicy;
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.authz.ResourceAuthorizer;
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBinding;
 import com.catnib.poc.common.authz.RoleBindingQuery;
-import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -60,15 +60,13 @@ public class CheckResourceAccess {
         "Authorization check: user={} tenant={} type={} id={}",
         query.userId(),
         query.tenantId(),
-        query.resourceType(),
+        query.resourceType().wireValue(),
         query.resourceId());
 
     AccessDecision decision =
         switch (query.resourceType()) {
-          case ResourceTypes.TRANSLATION_MEMORY -> checkTranslationMemoryAccess(query);
-          case ResourceTypes.DOCUMENT ->
-              AccessDecision.deny("Document authorization not yet implemented");
-          default -> AccessDecision.deny("Unknown resource type: " + query.resourceType());
+          case TRANSLATION_MEMORY -> checkTranslationMemoryAccess(query);
+          case DOCUMENT, PROJECT -> AccessDecision.deny("TM service does not own this resource");
         };
     return decision.allowed()
         ? ResourceAccessInfo.allowed()
@@ -172,7 +170,7 @@ public class CheckResourceAccess {
     return roleBindingStore
         .find(
             new RoleBindingQuery(
-                tm.getTenantId(), ResourceTypes.TRANSLATION_MEMORY, tm.getId(), userId))
+                tm.getTenantId(), ResourceType.TRANSLATION_MEMORY, tm.getId(), userId))
         .map(RoleBinding::role)
         .orElse(null);
   }

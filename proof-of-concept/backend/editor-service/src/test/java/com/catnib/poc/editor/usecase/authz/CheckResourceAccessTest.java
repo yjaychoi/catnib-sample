@@ -10,10 +10,12 @@ import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.authz.ResourceAuthorizer;
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBinding;
 import com.catnib.poc.common.authz.RoleBindingQuery;
 import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.security.DefaultPrincipalContext;
+import com.catnib.poc.editor.domain.document.DocumentRepository;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.time.Instant;
@@ -37,10 +39,12 @@ class CheckResourceAccessTest {
   private static final UUID TENANT_ID = TenantIds.DEFAULT_TENANT;
 
   private final ProjectRepository projectRepository = mock(ProjectRepository.class);
+  private final DocumentRepository documentRepository = mock(DocumentRepository.class);
   private final EditorRoleBindingStore roleBindingStore = mock(EditorRoleBindingStore.class);
   private final CheckResourceAccess checkResourceAccess =
       new CheckResourceAccess(
           projectRepository,
+          documentRepository,
           roleBindingStore,
           new ResourceAuthorizer(),
           new DefaultPrincipalContext());
@@ -81,7 +85,7 @@ class CheckResourceAccessTest {
             java.util.Optional.of(
                 new RoleBinding(
                     TENANT_ID,
-                    "PROJECT",
+                    ResourceType.PROJECT,
                     project.getId(),
                     NON_OWNER_USER_ID,
                     ResourceRole.VIEWER)));

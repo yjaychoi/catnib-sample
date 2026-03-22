@@ -41,9 +41,9 @@ public abstract class AbstractEditorPostgresTest {
     // registry.add("spring.datasource.hikari.connection-init-sql", ...);
 
     // Disable gRPC client for generic integration tests
-    registry.add("catnib.grpc.tm.host", () -> "localhost");
-    registry.add("catnib.grpc.tm.port", () -> 50052);
-    registry.add("catnib.grpc.tm.transport-mode", () -> "PLAINTEXT");
+    registry.add("catnib.grpc.upstreams.tm.host", () -> "localhost");
+    registry.add("catnib.grpc.upstreams.tm.port", () -> 50052);
+    registry.add("catnib.grpc.upstreams.tm.transport-mode", () -> "PLAINTEXT");
     // Bind editor gRPC server to random ephemeral port for parallel-safe tests
     registry.add("catnib.grpc.server-port", () -> 0);
     // Disable Kafka for integration tests (uses TestSecurityConfig's no-op EventBus)

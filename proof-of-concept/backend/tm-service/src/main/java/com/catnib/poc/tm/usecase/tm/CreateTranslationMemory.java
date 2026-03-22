@@ -1,8 +1,8 @@
 package com.catnib.poc.tm.usecase.tm;
 
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.event.TransactionalEventPublisher;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
@@ -46,13 +46,14 @@ public class CreateTranslationMemory {
                 command.name(), command.canonicalSourceLang(), command.canonicalTargetLangs()));
     roleBindingStore.upsert(
         new RoleBindingMutation(
-            tenantId, ResourceTypes.TRANSLATION_MEMORY, tm.getId(), userId, ResourceRole.OWNER));
+            tenantId, ResourceType.TRANSLATION_MEMORY, tm.getId(), userId, ResourceRole.OWNER));
     transactionalEventPublisher.publishAfterCommit(
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tenantId.toString())
-            .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
+            .setResourceType(ResourceType.TRANSLATION_MEMORY.wireValue())
             .setResourceId(tm.getId().toString())
             .addAllAffectedUserIds(List.of(userId.toString()))
+            .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())
             .setReason("Role bindings changed")
             .build());
     return TranslationMemorySummary.from(tm);

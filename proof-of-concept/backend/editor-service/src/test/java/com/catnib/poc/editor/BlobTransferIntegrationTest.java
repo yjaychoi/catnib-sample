@@ -11,9 +11,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBindingMutation;
 import com.catnib.poc.common.cache.CacheStore;
-import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.transfer.BlobTransferAuthRequirement;
 import com.catnib.poc.common.storage.transfer.BlobTransferCapabilities;
@@ -426,7 +426,7 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
     roleBindingStore.upsert(
         new RoleBindingMutation(
             UUID.fromString(TENANT_ID),
-            ResourceTypes.PROJECT,
+            ResourceType.PROJECT,
             projectId,
             UUID.fromString(userId),
             role));

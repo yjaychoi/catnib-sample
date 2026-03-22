@@ -10,10 +10,50 @@ import "./App.css";
 // Detect mode: Desktop (VITE_API_URL set) vs SaaS (no VITE_API_URL)
 const isDesktopMode = !!import.meta.env.VITE_API_URL;
 
+type TranslationUnitVariant = {
+  targetLang: string;
+  targetSeg: string;
+};
+
+type TranslationUnitCreatedPayload = {
+  payloadType: "TRANSLATION_UNIT_CREATED";
+  tmId: string;
+  tuId: string;
+  sourceLang: string;
+  sourceSeg: string;
+  variants: TranslationUnitVariant[];
+};
+
+type ProjectRealtimePayload = {
+  payloadType: "PROJECT_UPDATED";
+  projectId: string;
+  name: string;
+};
+
+type DocumentRealtimePayload = {
+  payloadType: "DOCUMENT_UPDATED";
+  documentId: string;
+  projectId: string;
+  name: string;
+};
+
+type RealtimePayload =
+  | TranslationUnitCreatedPayload
+  | ProjectRealtimePayload
+  | DocumentRealtimePayload;
+
+type RealtimeEvent = {
+  type: "TRANSLATION_UNIT_CREATED" | "PROJECT_UPDATED" | "DOCUMENT_UPDATED";
+  timestamp: string;
+  resourceType: "TRANSLATION_MEMORY" | "PROJECT" | "DOCUMENT";
+  resourceId: string;
+  payload: RealtimePayload;
+};
+
 function App() {
   const [stompClient, setStompClient] = useState<Client | null>(null);
   const [connected, setConnected] = useState(false);
-  const [events, setEvents] = useState<any[]>([]);
+  const [events, setEvents] = useState<RealtimeEvent[]>([]);
   const [subscribedTmId, setSubscribedTmId] = useState<string | null>(null);
   const subscriptionRef = useRef<any>(null);
 
@@ -79,9 +119,9 @@ function App() {
     // Subscribe to TM events (matches backend topic pattern: /topic/tm/{tmId})
     // This triggers gRPC ResourceAccessRequest to tm-service for authorization
     const subscription = stompClient.subscribe(`/topic/tm/${tmId}`, (message) => {
-      const event = JSON.parse(message.body);
+      const event = JSON.parse(message.body) as RealtimeEvent;
       console.log("Received event:", event);
-      setEvents((prev) => [{ timestamp: new Date().toISOString(), ...event }, ...prev]);
+      setEvents((prev) => [event, ...prev]);
     });
 
     subscriptionRef.current = subscription;
@@ -204,7 +244,7 @@ function App() {
           <h2>Event Flow Test</h2>
           <p>
             This tests: TM Service → Event Bus → Realtime Hub (
-            {isDesktopMode ? "InMemory" : "Kafka"} + gRPC auth) → STOMP → Frontend
+            {isDesktopMode ? "InMemory" : "Kafka"} + gRPC auth) → STOMP envelope → Frontend
           </p>
           <button onClick={createTestUnits} disabled={createUnits.isPending}>
             {createUnits.isPending ? "Creating..." : "Create Test Translation Unit"}

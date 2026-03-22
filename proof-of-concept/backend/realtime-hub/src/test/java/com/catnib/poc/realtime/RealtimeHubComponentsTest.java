@@ -6,10 +6,13 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
-import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
+import com.catnib.poc.realtime.dto.RealtimeEventType;
+import com.catnib.poc.realtime.dto.RealtimeMessage;
+import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;
 import com.catnib.poc.realtime.security.RealtimeRouteRegistry;
 import com.catnib.poc.realtime.security.TopicType;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
@@ -42,22 +45,29 @@ class RealtimeHubComponentsTest {
   }
 
   @Test
-  void translationUnitCreatedMessageCreation() {
+  void realtimeEnvelopeCreation() {
     var message =
-        new TranslationUnitCreatedMessage(
+        new RealtimeMessage(
+            RealtimeEventType.TRANSLATION_UNIT_CREATED,
             Instant.now(),
+            ResourceType.TRANSLATION_MEMORY,
             "tm-123",
-            "tu-456",
-            "en",
-            "Hello world",
-            List.of(new TranslationUnitCreatedMessage.Variant("de", "Hallo Welt")));
+            new TranslationUnitCreatedPayload(
+                "tm-123",
+                "tu-456",
+                "en",
+                "Hello world",
+                List.of(new TranslationUnitCreatedPayload.Variant("de", "Hallo Welt"))));
 
-    assertThat(message.tmId()).isEqualTo("tm-123");
-    assertThat(message.tuId()).isEqualTo("tu-456");
-    assertThat(message.sourceLang()).isEqualTo("en");
-    assertThat(message.sourceSeg()).isEqualTo("Hello world");
-    assertThat(message.variants()).hasSize(1);
-    assertThat(message.variants().get(0).targetLang()).isEqualTo("de");
+    assertThat(message.resourceType()).isEqualTo(ResourceType.TRANSLATION_MEMORY);
+    assertThat(message.resourceId()).isEqualTo("tm-123");
+    TranslationUnitCreatedPayload payload = (TranslationUnitCreatedPayload) message.payload();
+    assertThat(payload.tmId()).isEqualTo("tm-123");
+    assertThat(payload.tuId()).isEqualTo("tu-456");
+    assertThat(payload.sourceLang()).isEqualTo("en");
+    assertThat(payload.sourceSeg()).isEqualTo("Hello world");
+    assertThat(payload.variants()).hasSize(1);
+    assertThat(payload.variants().get(0).targetLang()).isEqualTo("de");
   }
 
   @Test

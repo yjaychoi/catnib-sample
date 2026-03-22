@@ -51,8 +51,10 @@ All launch configurations are in `.vscode/launch.json`.
 SaaS Java launch configs must use the namespaced keys:
 
 - server bind: `-Dcatnib.grpc.server-port=...`
-- TM upstream: `-Dcatnib.grpc.tm.host=... -Dcatnib.grpc.tm.port=... -Dcatnib.grpc.tm.transport-mode=...`
-- editor upstream: `-Dcatnib.grpc.editor.host=... -Dcatnib.grpc.editor.port=... -Dcatnib.grpc.editor.transport-mode=...`
+- TM upstream:
+  `-Dcatnib.grpc.upstreams.tm.host=... -Dcatnib.grpc.upstreams.tm.port=... -Dcatnib.grpc.upstreams.tm.transport-mode=...`
+- editor upstream:
+  `-Dcatnib.grpc.upstreams.editor.host=... -Dcatnib.grpc.upstreams.editor.port=... -Dcatnib.grpc.upstreams.editor.transport-mode=...`
 
 Legacy launch keys are obsolete and should not be reintroduced:
 
@@ -264,8 +266,8 @@ Browser SUBSCRIBE /topic/project/123 → Traefik:8888 → Realtime Hub:8082 → 
 ```
 
 **Ingress transport mode note:** Launch configs pin local SaaS gRPC clients to
-`catnib.grpc.tm.transport-mode=PLAINTEXT` /
-`catnib.grpc.editor.transport-mode=PLAINTEXT` for Traefik h2c
+`catnib.grpc.upstreams.tm.transport-mode=PLAINTEXT` /
+`catnib.grpc.upstreams.editor.transport-mode=PLAINTEXT` for Traefik h2c
 entrypoints. Non-local ingress targets must be configured with `transport-mode=TLS`.
 
 #### Or Use Compound Configuration

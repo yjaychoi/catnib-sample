@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package catnib.authz.v1;
 
+import "resource_types.proto";
+
 option java_multiple_files = true;
 option java_package = "com.catnib.poc.contracts.authz";
 
@@ -21,6 +23,7 @@ message ResourceAccessRequest {
   string user_id = 2;
   
   // Type of resource being accessed: "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  // Legacy compatibility field retained for one transition cycle.
   string resource_type = 3;
   
   // UUID of the specific resource
@@ -28,6 +31,9 @@ message ResourceAccessRequest {
 
   // Requested action on the resource.
   ResourceAction action = 5;
+
+  // Canonical enum-backed resource type.
+  catnib.types.v1.ResourceType resource_type_enum = 6;
 }
 
 message AccessResponse {

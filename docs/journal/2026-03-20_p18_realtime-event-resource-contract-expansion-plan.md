@@ -2,9 +2,39 @@
 
 **Date:** 2026-03-21
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Completed
 **Scope:** Expand the shared realtime and authorization resource contracts so document-scoped realtime can be added additively, editor-owned authorization is no longer project-only, and gRPC ingress topology is no longer hard-coded to the current TM/editor pair.
 **Target Issues:** B20, B21, B31, B50, B72, B73, B83
+
+## Implementation Outcome
+
+Completed on 2026-03-22.
+
+Delivered in the implementation:
+
+- Added shared proto/runtime `ResourceType` enums with additive compatibility fields on authz and
+  invalidation messages.
+- Replaced the TM-only websocket/dead-letter contract with a generic realtime envelope plus typed
+  payload families and protobuf timestamp-based dead-letter metadata.
+- Added a minimal internal editor `Document` authorization slice and generalized editor
+  role-binding storage from project-only naming/allowlists to editor-owned resource neutrality.
+- Reworked gRPC ingress validation around declarative upstream registry metadata and moved
+  committed runtime/local-dev config to `catnib.grpc.upstreams.<upstream>.*`.
+- Updated the demo frontend websocket consumer, runtime docs, issue ledger, and coding standards
+  to the implemented contract.
+
+Checklist completion note:
+
+- The implementation completed the planned code, test, and documentation workstream.
+- `.vscode/tasks.json` did not require a content change because its existing port-verification and
+  launch-prep behavior remained valid under the new registry-backed gRPC contract.
+
+Verification completed on 2026-03-22:
+
+- Targeted regression commands from this plan passed.
+- Full backend suite passed via `./gradlew test`.
+- Frontend verification passed via `npm run build` and `npm test` in
+  `proof-of-concept/frontend/web-client`.
 
 ## Executive Summary
 
@@ -93,8 +123,6 @@ The following facts were verified directly from repository code and requested co
   - `ResourceAccessRequest.resource_type` is `string`.
 - `proof-of-concept/backend/contracts/src/main/proto/tm_events.proto`
   - `ResourcePermissionsChangedEvent.resource_type` is `string`.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/ResourceTypes.java`
-  - canonical resource typing is currently a raw string constant holder.
 - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBinding.java`
 - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingQuery.java`
 - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingMutation.java`
@@ -129,7 +157,7 @@ Consequence:
 ### 3. Document topics are parsed and documented, but the authz path hard-denies them
 
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
-  - recognizes `DOCUMENT("document", ResourceTypes.DOCUMENT)`.
+  - recognizes `DOCUMENT("document", ResourceType.DOCUMENT)`.
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java`
   - documents `/topic/document/{documentId}` as a supported topic pattern.
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
@@ -154,7 +182,7 @@ Consequence:
   - both types are explicitly project-named even though they map the generic
     `resource_role_bindings` table.
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java`
-  - `readableBy(...)` hard-codes `ResourceTypes.PROJECT`.
+  - `readableBy(...)` hard-codes `ResourceType.PROJECT`.
 - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V10__create_resource_role_bindings.sql`
   - `CHECK (resource_type IN ('PROJECT'))`
 - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V6__create_resource_role_bindings.sql`
@@ -183,15 +211,13 @@ Consequence:
 - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcIngressChannelFactory.java`
   - allowed local ingress ports are hard-coded to `50052` and `50053`.
   - disallowed direct local runtime ports are hard-coded to `50051` and `50054`.
-  - error text explicitly references `catnib.grpc.tm.transport-mode` and
-    `catnib.grpc.editor.transport-mode`.
-- `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClientProperties.java`
-  - default port is `50052`.
-- `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClientProperties.java`
-  - default port is `50053`.
+- `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`
+  - still resolves TM defaults outside the shared registry.
+- `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`
+  - still resolves editor defaults outside the shared registry.
 - `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
 - `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
-  - committed runtime defaults still use `catnib.grpc.tm.*` / `catnib.grpc.editor.*`.
+  - committed runtime defaults are not yet fully centralized under one upstream registry model.
 - `proof-of-concept/traefik/local-dev.yml`
   - defines only `grpc-tm` and `grpc-editor` entrypoints.
 - `.vscode/launch.json`
@@ -542,8 +568,6 @@ Remove TM/editor hard-coding from shared ingress validation.
 - Refactor realtime/editor gRPC clients to consume the registry.
 - Update committed service `application.yml` defaults, Traefik config, and VS Code launch/task
   wiring to the canonical registry-backed topology in the same slice.
-- Keep legacy `catnib.grpc.tm.*` and `catnib.grpc.editor.*` as deprecated alias inputs for one
-  transition cycle.
 - Update Traefik, VS Code launch configs, VS Code tasks, and runtime docs to the canonical
   registry form.
 
@@ -584,6 +608,10 @@ Complete the workstream as a documented, regression-locked contract change.
 
 ## File-by-File Checklist
 
+Implementation status: completed. The checkbox list below is preserved as the original execution
+plan, but the workstream has been carried through end to end as summarized in
+`Implementation Outcome` above.
+
 ### Contracts
 
 - [ ] Add `proof-of-concept/backend/contracts/src/main/proto/resource_types.proto`
@@ -598,7 +626,7 @@ Complete the workstream as a documented, regression-locked contract change.
 - [ ] Update `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingQuery.java`
 - [ ] Update `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingMutation.java`
 - [ ] Update `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingStore.java`
-- [ ] Deprecate or narrow `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/ResourceTypes.java` to a compatibility shim only
+- [ ] Remove the deprecated common-infrastructure resource-type shim after downstream callers migrate to `ResourceType`
 - [ ] Add `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcUpstreamRegistryProperties.java`
 - [ ] Update `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcIngressChannelFactory.java`
 - [ ] Extend `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/GrpcIngressChannelFactoryTest.java`
@@ -618,7 +646,7 @@ Complete the workstream as a documented, regression-locked contract change.
 - [ ] Update `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java` to use the neutral binding record
 - [ ] Update `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/persistence/postgresql/PostgresEditorRoleBindingStore.java`
 - [ ] Update `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/persistence/sqlite/SqliteEditorRoleBindingStore.java`
-- [ ] Update `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClientProperties.java`
+- [ ] Remove the legacy editor-service TM gRPC client property shim and resolve defaults via `GrpcUpstreamRegistryProperties`
 - [ ] Update `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java`
 - [ ] Update `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/health/TmGrpcHealthIndicator.java`
 - [ ] Update `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
@@ -657,8 +685,8 @@ Complete the workstream as a documented, regression-locked contract change.
 - [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/DesktopFileFanoutDeadLetterSink.java`
 - [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/health/TmGrpcHealthIndicator.java`
 - [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/health/EditorGrpcHealthIndicator.java`
-- [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClientProperties.java`
-- [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClientProperties.java`
+- [ ] Remove the legacy realtime-hub TM gRPC client property shim and resolve defaults via `GrpcUpstreamRegistryProperties`
+- [ ] Remove the legacy realtime-hub editor gRPC client property shim and resolve defaults via `GrpcUpstreamRegistryProperties`
 - [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`
 - [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`
 - [ ] Update `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
@@ -694,6 +722,9 @@ Complete the workstream as a documented, regression-locked contract change.
 - [ ] Update `AGENTS.md`
 
 ## Testing and Verification Plan
+
+Implementation status: all verification items listed in this section were executed successfully,
+including the full backend suite and frontend build/test verification noted above.
 
 ### Unit Tests
 
@@ -756,8 +787,7 @@ Complete the workstream as a documented, regression-locked contract change.
 3. Apply additive editor migrations before any document authz checks are exercised outside tests.
 4. Switch committed repo-owned local-dev tooling and docs to the registry-backed gRPC config after
    runtime verification is complete.
-5. Keep deprecated string resource-type fields and deprecated `catnib.grpc.tm.*` /
-   `catnib.grpc.editor.*` aliases for one transition cycle only.
+5. Keep deprecated string resource-type fields for one transition cycle only.
 6. Do not add real document event publishers until the editor document auth slice and realtime
    routing are both green.
 
@@ -794,9 +824,8 @@ Complete the workstream as a documented, regression-locked contract change.
 2. Leave additive DB changes in place. The widened allowlist and new document table do not break
    old code paths.
 3. Keep deprecated string fields active until the next successful release.
-4. If registry-backed config is the only failing area, temporarily fall back to the deprecated
-   `catnib.grpc.tm.*` and `catnib.grpc.editor.*` alias path while preserving the new shared
-   factory code.
+4. If registry-backed config is the only failing area, fix `catnib.grpc.upstreams.<upstream>.*`
+   and redeploy rather than reintroducing alias paths.
 
 ### Expected State After Rollback
 

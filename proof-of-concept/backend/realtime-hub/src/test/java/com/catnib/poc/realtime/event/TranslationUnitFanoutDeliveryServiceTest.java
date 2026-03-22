@@ -10,9 +10,9 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
-import com.catnib.poc.contracts.events.TranslationUnitFanoutDeadLetterEvent;
-import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
+import com.catnib.poc.realtime.dto.RealtimeMessage;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Duration;
@@ -60,7 +60,7 @@ class TranslationUnitFanoutDeliveryServiceTest {
               return null;
             })
         .when(messagingTemplate)
-        .convertAndSend(anyString(), isA(TranslationUnitCreatedMessage.class));
+        .convertAndSend(anyString(), isA(RealtimeMessage.class));
 
     service =
         new TranslationUnitFanoutDeliveryService(
@@ -81,7 +81,7 @@ class TranslationUnitFanoutDeliveryServiceTest {
     CountDownLatch deadLetterLatch = new CountDownLatch(1);
     doThrow(new MessagingException("persistent send failure"))
         .when(messagingTemplate)
-        .convertAndSend(anyString(), isA(TranslationUnitCreatedMessage.class));
+        .convertAndSend(anyString(), isA(RealtimeMessage.class));
     doAnswer(
             invocation -> {
               deadLetterLatch.countDown();
@@ -97,11 +97,13 @@ class TranslationUnitFanoutDeliveryServiceTest {
     service.deliver(event("tm-2", "tu-2", "persistent"));
 
     assertThat(deadLetterLatch.await(2, TimeUnit.SECONDS)).isTrue();
-    ArgumentCaptor<TranslationUnitFanoutDeadLetterEvent> captor =
-        ArgumentCaptor.forClass(TranslationUnitFanoutDeadLetterEvent.class);
+    ArgumentCaptor<RealtimeFanoutDeadLetterEvent> captor =
+        ArgumentCaptor.forClass(RealtimeFanoutDeadLetterEvent.class);
     verify(deadLetterSink).publish(captor.capture());
     assertThat(captor.getValue().getAttemptCount()).isEqualTo(3);
     assertThat(captor.getValue().getFailureClassification()).isEqualTo("SEND_FAILURE");
+    assertThat(captor.getValue().getEnvelope().getTranslationUnitCreated().getTmId())
+        .isEqualTo("tm-2");
     assertThat(counter("catnib.realtime.fanout.attempts")).isEqualTo(3d);
     assertThat(counter("catnib.realtime.fanout.retries")).isEqualTo(2d);
     assertThat(counter("catnib.realtime.fanout.dead-letter-published")).isEqualTo(1d);
@@ -112,7 +114,7 @@ class TranslationUnitFanoutDeliveryServiceTest {
     CountDownLatch deadLetterLatch = new CountDownLatch(1);
     doThrow(new MessageConversionException("conversion failed"))
         .when(messagingTemplate)
-        .convertAndSend(anyString(), isA(TranslationUnitCreatedMessage.class));
+        .convertAndSend(anyString(), isA(RealtimeMessage.class));
     doAnswer(
             invocation -> {
               deadLetterLatch.countDown();
@@ -128,8 +130,8 @@ class TranslationUnitFanoutDeliveryServiceTest {
     service.deliver(event("tm-3", "tu-3", "non-retryable"));
 
     assertThat(deadLetterLatch.await(1, TimeUnit.SECONDS)).isTrue();
-    ArgumentCaptor<TranslationUnitFanoutDeadLetterEvent> captor =
-        ArgumentCaptor.forClass(TranslationUnitFanoutDeadLetterEvent.class);
+    ArgumentCaptor<RealtimeFanoutDeadLetterEvent> captor =
+        ArgumentCaptor.forClass(RealtimeFanoutDeadLetterEvent.class);
     verify(deadLetterSink).publish(captor.capture());
     assertThat(captor.getValue().getAttemptCount()).isEqualTo(1);
     assertThat(captor.getValue().getFailureClassification()).isEqualTo("MESSAGE_CONVERSION");
@@ -140,7 +142,7 @@ class TranslationUnitFanoutDeliveryServiceTest {
   void incrementsDeadLetterFailureMetricWhenSinkWriteFails() throws Exception {
     doThrow(new MessagingException("persistent send failure"))
         .when(messagingTemplate)
-        .convertAndSend(anyString(), isA(TranslationUnitCreatedMessage.class));
+        .convertAndSend(anyString(), isA(RealtimeMessage.class));
     doThrow(new IOException("disk full")).when(deadLetterSink).publish(any());
 
     TranslationUnitFanoutProperties properties = retryingProperties();
@@ -160,7 +162,7 @@ class TranslationUnitFanoutDeliveryServiceTest {
     CountDownLatch deadLetterLatch = new CountDownLatch(1);
     doThrow(new MessagingException("retryable send failure"))
         .when(messagingTemplate)
-        .convertAndSend(anyString(), isA(TranslationUnitCreatedMessage.class));
+        .convertAndSend(anyString(), isA(RealtimeMessage.class));
     doAnswer(
             invocation -> {
               deadLetterLatch.countDown();
@@ -178,8 +180,8 @@ class TranslationUnitFanoutDeliveryServiceTest {
     service.deliver(event("tm-5", "tu-5", "capacity"));
 
     assertThat(deadLetterLatch.await(1, TimeUnit.SECONDS)).isTrue();
-    ArgumentCaptor<TranslationUnitFanoutDeadLetterEvent> captor =
-        ArgumentCaptor.forClass(TranslationUnitFanoutDeadLetterEvent.class);
+    ArgumentCaptor<RealtimeFanoutDeadLetterEvent> captor =
+        ArgumentCaptor.forClass(RealtimeFanoutDeadLetterEvent.class);
     verify(deadLetterSink).publish(captor.capture());
     assertThat(captor.getValue().getAttemptCount()).isEqualTo(1);
     assertThat(captor.getValue().getFailureClassification()).isEqualTo("CAPACITY_EXHAUSTED");

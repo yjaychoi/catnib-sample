@@ -16,5 +16,5 @@ public interface RoleBindingStore {
   void delete(RoleBindingQuery query);
 
   /** Deletes all bindings for the specified resource tuple. */
-  void deleteByResource(UUID tenantId, String resourceType, UUID resourceId);
+  void deleteByResource(UUID tenantId, ResourceType resourceType, UUID resourceId);
 }

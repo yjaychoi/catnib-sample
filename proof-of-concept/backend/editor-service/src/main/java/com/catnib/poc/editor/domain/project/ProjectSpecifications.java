@@ -2,9 +2,9 @@ package com.catnib.poc.editor.domain.project;
 
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RolePermissionMatrix;
-import com.catnib.poc.common.event.ResourceTypes;
-import com.catnib.poc.editor.domain.authz.ProjectRoleBindingRecord;
+import com.catnib.poc.editor.domain.authz.EditorResourceRoleBindingRecord;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -43,11 +43,11 @@ public final class ProjectSpecifications {
     return (root, query, cb) -> {
       var ownerPredicate = cb.equal(root.get("createdByUserId"), userId);
       var bindingSubquery = query.subquery(UUID.class);
-      var bindingRoot = bindingSubquery.from(ProjectRoleBindingRecord.class);
+      var bindingRoot = bindingSubquery.from(EditorResourceRoleBindingRecord.class);
       bindingSubquery.select(bindingRoot.get("resourceId"));
       bindingSubquery.where(
           cb.equal(bindingRoot.get("tenantId"), root.get("tenantId")),
-          cb.equal(bindingRoot.get("resourceType"), ResourceTypes.PROJECT),
+          cb.equal(bindingRoot.get("resourceType"), ResourceType.PROJECT),
           cb.equal(bindingRoot.get("resourceId"), root.get("id")),
           cb.equal(bindingRoot.get("userId"), userId),
           bindingRoot.get("role").in(READABLE_ROLES));

@@ -5,10 +5,12 @@ import com.catnib.poc.common.authz.AuthorityBypassPolicy;
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.authz.ResourceAuthorizer;
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBinding;
 import com.catnib.poc.common.authz.RoleBindingQuery;
-import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.security.PrincipalContext;
+import com.catnib.poc.editor.domain.document.Document;
+import com.catnib.poc.editor.domain.document.DocumentRepository;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.authz.ResourceAccessInfo;
@@ -33,16 +35,19 @@ public class CheckResourceAccess {
   private static final Logger log = LoggerFactory.getLogger(CheckResourceAccess.class);
 
   private final ProjectRepository projectRepository;
+  private final DocumentRepository documentRepository;
   private final EditorRoleBindingStore roleBindingStore;
   private final ResourceAuthorizer resourceAuthorizer;
   private final PrincipalContext principalContext;
 
   public CheckResourceAccess(
       ProjectRepository projectRepository,
+      DocumentRepository documentRepository,
       EditorRoleBindingStore roleBindingStore,
       ResourceAuthorizer resourceAuthorizer,
       PrincipalContext principalContext) {
     this.projectRepository = projectRepository;
+    this.documentRepository = documentRepository;
     this.roleBindingStore = roleBindingStore;
     this.resourceAuthorizer = resourceAuthorizer;
     this.principalContext = principalContext;
@@ -51,10 +56,10 @@ public class CheckResourceAccess {
   public ResourceAccessInfo execute(ResourceAccessQuery query) {
     AccessDecision decision =
         switch (query.resourceType()) {
-          case ResourceTypes.PROJECT -> checkProjectAccess(query);
-          case ResourceTypes.DOCUMENT ->
-              AccessDecision.deny("Document authorization not yet implemented");
-          default -> AccessDecision.deny("Unknown resource type: " + query.resourceType());
+          case PROJECT -> checkProjectAccess(query);
+          case DOCUMENT -> checkDocumentAccess(query);
+          case TRANSLATION_MEMORY ->
+              AccessDecision.deny("Editor service does not own this resource");
         };
     return decision.allowed()
         ? ResourceAccessInfo.allowed()
@@ -132,7 +137,48 @@ public class CheckResourceAccess {
     return roleBindingStore
         .find(
             new RoleBindingQuery(
-                project.getTenantId(), ResourceTypes.PROJECT, project.getId(), userId))
+                project.getTenantId(), ResourceType.PROJECT, project.getId(), userId))
+        .map(RoleBinding::role)
+        .orElse(null);
+  }
+
+  private AccessDecision checkDocumentAccess(ResourceAccessQuery query) {
+    if (query.action() == null) {
+      return AccessDecision.deny("Missing resource action");
+    }
+
+    @Nullable UUID userId = parseUuid(query.userId(), "user");
+    if (userId == null) {
+      return AccessDecision.deny("Invalid user ID format");
+    }
+
+    @Nullable UUID documentId = parseUuid(query.resourceId(), "resource");
+    if (documentId == null) {
+      return AccessDecision.deny("Invalid resource ID format");
+    }
+
+    @Nullable Document document = documentRepository.findById(documentId).orElse(null);
+    if (document == null) {
+      return AccessDecision.deny("Resource not found or access denied");
+    }
+
+    return decideDocumentAccess(document, userId, query.action());
+  }
+
+  private AccessDecision decideDocumentAccess(
+      Document document, UUID userId, ResourceAction action) {
+    @Nullable Authentication authentication =
+        SecurityContextHolder.getContext().getAuthentication();
+    @Nullable ResourceRole roleBinding = resolveRoleBinding(document, userId);
+    return resourceAuthorizer.decide(
+        authentication, userId, action, document.getCreatedByUserId(), roleBinding);
+  }
+
+  private @Nullable ResourceRole resolveRoleBinding(Document document, UUID userId) {
+    return roleBindingStore
+        .find(
+            new RoleBindingQuery(
+                document.getTenantId(), ResourceType.DOCUMENT, document.getId(), userId))
         .map(RoleBinding::role)
         .orElse(null);
   }

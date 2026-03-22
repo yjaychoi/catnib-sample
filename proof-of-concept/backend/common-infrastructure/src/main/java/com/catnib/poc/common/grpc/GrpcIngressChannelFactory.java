@@ -20,35 +20,30 @@ public class GrpcIngressChannelFactory {
   private static final Logger log = LoggerFactory.getLogger(GrpcIngressChannelFactory.class);
   private static final Set<String> LOCAL_HOSTS =
       Set.of("localhost", "127.0.0.1", "::1", "host.docker.internal");
-  private static final Set<Integer> LOCAL_INGRESS_PORTS = Set.of(50052, 50053);
-  private static final Set<Integer> LOCAL_DIRECT_SERVICE_PORTS = Set.of(50051, 50054);
 
   /**
    * Creates a network gRPC channel after validating target routing and transport policy.
    *
    * @param upstreamName descriptive upstream name for diagnostics
-   * @param host target host
-   * @param port target port
-   * @param transportMode ingress transport mode
+   * @param upstream resolved upstream target and policy metadata
    * @param tenantInterceptor interceptor that propagates tenant/user/authority metadata
    * @return configured managed channel
    */
   public ManagedChannel createChannel(
       String upstreamName,
-      String host,
-      int port,
-      GrpcTransportMode transportMode,
+      GrpcUpstreamRegistryProperties.ResolvedUpstream upstream,
       TenantPropagatingClientInterceptor tenantInterceptor) {
-    String normalizedHost = normalizeHost(host);
-    validateTarget(upstreamName, normalizedHost, port, transportMode);
+    String normalizedHost = normalizeHost(upstream.host());
+    validateTarget(upstreamName, upstream, normalizedHost);
     log.info(
         "Creating ingress gRPC channel to {} via {}:{} (transport={})",
         upstreamName,
         normalizedHost,
-        port,
-        transportMode);
-    ManagedChannelBuilder<?> builder = ManagedChannelBuilder.forAddress(normalizedHost, port);
-    if (transportMode == GrpcTransportMode.PLAINTEXT) {
+        upstream.port(),
+        upstream.transportMode());
+    ManagedChannelBuilder<?> builder =
+        ManagedChannelBuilder.forAddress(normalizedHost, upstream.port());
+    if (upstream.transportMode() == GrpcTransportMode.PLAINTEXT) {
       builder.usePlaintext();
     } else {
       builder.useTransportSecurity();
@@ -57,36 +52,42 @@ public class GrpcIngressChannelFactory {
   }
 
   private void validateTarget(
-      String upstreamName, String host, int port, GrpcTransportMode transportMode) {
+      String upstreamName, GrpcUpstreamRegistryProperties.ResolvedUpstream upstream, String host) {
     if (host.isBlank()) {
       throw new IllegalStateException(upstreamName + " gRPC host must not be blank");
     }
-    if (port <= 0 || port > 65_535) {
+    if (upstream.port() <= 0 || upstream.port() > 65_535) {
       throw new IllegalStateException(upstreamName + " gRPC port must be between 1 and 65535");
     }
 
     boolean localTarget = LOCAL_HOSTS.contains(host);
-    if (localTarget && LOCAL_DIRECT_SERVICE_PORTS.contains(port)) {
+    if (localTarget && upstream.localDirectServicePorts().contains(upstream.port())) {
       throw new IllegalStateException(
           upstreamName
               + " gRPC target points to direct service runtime port "
-              + port
-              + ". Use ingress ports 50052/50053 instead.");
+              + upstream.port()
+              + ". Use ingress ports "
+              + upstream.localIngressPorts()
+              + " instead.");
     }
-    if (localTarget && !LOCAL_INGRESS_PORTS.contains(port)) {
+    if (localTarget && !upstream.localIngressPorts().contains(upstream.port())) {
       throw new IllegalStateException(
           upstreamName
               + " gRPC local target "
               + host
               + ":"
-              + port
-              + " is not a supported ingress endpoint (50052/50053).");
+              + upstream.port()
+              + " is not a supported ingress endpoint "
+              + upstream.localIngressPorts()
+              + ".");
     }
-    if (!localTarget && transportMode == GrpcTransportMode.PLAINTEXT) {
+    if (!localTarget && upstream.transportMode() == GrpcTransportMode.PLAINTEXT) {
       throw new IllegalStateException(
           upstreamName
               + " gRPC non-local target must use TLS transport mode. Configure "
-              + "catnib.grpc.tm.transport-mode or catnib.grpc.editor.transport-mode to TLS.");
+              + "catnib.grpc.upstreams."
+              + upstream.upstreamKey()
+              + ".transport-mode to TLS.");
     }
   }
 

@@ -2,7 +2,7 @@ package com.catnib.poc.realtime.event;
 
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.contracts.events.TranslationUnitFanoutDeadLetterEvent;
+import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
 
@@ -18,7 +18,7 @@ public class EventBusFanoutDeadLetterSink implements FanoutDeadLetterSink {
   }
 
   @Override
-  public void publish(TranslationUnitFanoutDeadLetterEvent event) {
+  public void publish(RealtimeFanoutDeadLetterEvent event) {
     eventBus.publish(event);
   }
 }

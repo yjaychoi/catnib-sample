@@ -1,7 +1,7 @@
 package com.catnib.poc.realtime.event;
 
 import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.contracts.events.TranslationUnitFanoutDeadLetterEvent;
+import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
 import com.google.protobuf.util.JsonFormat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -43,7 +43,7 @@ public class DesktopFileFanoutDeadLetterSink implements FanoutDeadLetterSink {
   }
 
   @Override
-  public synchronized void publish(TranslationUnitFanoutDeadLetterEvent event) throws Exception {
+  public synchronized void publish(RealtimeFanoutDeadLetterEvent event) throws Exception {
     Path parent = deadLetterPath.toAbsolutePath().getParent();
     if (parent != null) {
       Files.createDirectories(parent);

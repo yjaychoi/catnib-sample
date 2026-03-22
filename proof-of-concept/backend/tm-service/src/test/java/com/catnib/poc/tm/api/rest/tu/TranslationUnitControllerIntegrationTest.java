@@ -3,8 +3,8 @@ package com.catnib.poc.tm.api.rest.tu;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -846,7 +846,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     roleBindingStore.upsert(
         new RoleBindingMutation(
             UUID.fromString(TENANT_ID),
-            ResourceTypes.TRANSLATION_MEMORY,
+            ResourceType.TRANSLATION_MEMORY,
             tmId,
             UUID.fromString(userId),
             role));

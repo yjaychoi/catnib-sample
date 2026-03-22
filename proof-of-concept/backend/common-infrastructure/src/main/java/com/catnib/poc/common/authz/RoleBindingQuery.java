@@ -10,4 +10,5 @@ import java.util.UUID;
  * @param resourceId resource identifier
  * @param userId user identifier
  */
-public record RoleBindingQuery(UUID tenantId, String resourceType, UUID resourceId, UUID userId) {}
+public record RoleBindingQuery(
+    UUID tenantId, ResourceType resourceType, UUID resourceId, UUID userId) {}

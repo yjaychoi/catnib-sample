@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package catnib.types.v1;
+
+option java_multiple_files = true;
+option java_package = "com.catnib.poc.contracts.types";
+
+// Canonical resource types shared across authz, invalidation, and realtime contracts.
+enum ResourceType {
+  RESOURCE_TYPE_UNSPECIFIED = 0;
+  TRANSLATION_MEMORY = 1;
+  PROJECT = 2;
+  DOCUMENT = 3;
+}

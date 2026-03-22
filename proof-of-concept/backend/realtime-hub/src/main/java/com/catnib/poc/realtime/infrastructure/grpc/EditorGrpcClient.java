@@ -3,6 +3,7 @@ package com.catnib.poc.realtime.infrastructure.grpc;
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.grpc.GrpcIngressChannelFactory;
 import com.catnib.poc.common.grpc.GrpcProperties;
+import com.catnib.poc.common.grpc.GrpcUpstreamRegistryProperties;
 import com.catnib.poc.common.grpc.InProcessServerNameProvider;
 import com.catnib.poc.common.grpc.TenantPropagatingClientInterceptor;
 import com.catnib.poc.contracts.authz.AccessResponse;
@@ -26,7 +27,7 @@ import org.springframework.core.env.Environment;
 
 /** gRPC client configuration for communicating with editor authorization APIs. */
 @Configuration
-@EnableConfigurationProperties({GrpcProperties.class, EditorGrpcClientProperties.class})
+@EnableConfigurationProperties({GrpcProperties.class, GrpcUpstreamRegistryProperties.class})
 public class EditorGrpcClient {
 
   private static final Logger log = LoggerFactory.getLogger(EditorGrpcClient.class);
@@ -37,7 +38,7 @@ public class EditorGrpcClient {
   public EditorGrpcClient(
       Environment environment,
       GrpcProperties properties,
-      EditorGrpcClientProperties clientProperties,
+      GrpcUpstreamRegistryProperties upstreamRegistryProperties,
       InProcessServerNameProvider nameProvider,
       @Qualifier("grpcExecutor") ObjectProvider<Executor> grpcExecutorProvider,
       TenantPropagatingClientInterceptor tenantInterceptor,
@@ -50,7 +51,7 @@ public class EditorGrpcClient {
             grpcExecutorProvider,
             tenantInterceptor,
             ingressChannelFactory,
-            clientProperties);
+            upstreamRegistryProperties);
   }
 
   private ManagedChannel createChannel(
@@ -59,7 +60,7 @@ public class EditorGrpcClient {
       ObjectProvider<Executor> grpcExecutorProvider,
       TenantPropagatingClientInterceptor tenantInterceptor,
       GrpcIngressChannelFactory ingressChannelFactory,
-      EditorGrpcClientProperties clientProperties) {
+      GrpcUpstreamRegistryProperties upstreamRegistryProperties) {
     if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
       Executor grpcExecutor = grpcExecutorProvider.getIfAvailable();
       if (grpcExecutor == null) {
@@ -74,9 +75,7 @@ public class EditorGrpcClient {
 
     return ingressChannelFactory.createChannel(
         "editor-service",
-        clientProperties.getHost(),
-        clientProperties.getPort(),
-        clientProperties.getTransportMode(),
+        upstreamRegistryProperties.resolve("editor", 50053, 50054),
         tenantInterceptor);
   }
 

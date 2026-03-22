@@ -2,7 +2,7 @@ package com.catnib.poc.realtime.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.authz.ResourceType;
 import org.junit.jupiter.api.Test;
 
 /** Unit tests for {@link TopicType} metadata. */
@@ -11,9 +11,9 @@ class TopicTypeTest {
   @Test
   void topicType_resourceTypeMappings_areCorrect() {
     assertThat(TopicType.TRANSLATION_MEMORY.resourceType())
-        .isEqualTo(ResourceTypes.TRANSLATION_MEMORY);
-    assertThat(TopicType.PROJECT.resourceType()).isEqualTo(ResourceTypes.PROJECT);
-    assertThat(TopicType.DOCUMENT.resourceType()).isEqualTo(ResourceTypes.DOCUMENT);
+        .isEqualTo(ResourceType.TRANSLATION_MEMORY);
+    assertThat(TopicType.PROJECT.resourceType()).isEqualTo(ResourceType.PROJECT);
+    assertThat(TopicType.DOCUMENT.resourceType()).isEqualTo(ResourceType.DOCUMENT);
   }
 
   @Test

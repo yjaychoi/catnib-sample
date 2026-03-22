@@ -1,6 +1,7 @@
 package com.catnib.poc.editor.api.grpc.authz;
 
 import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.grpc.GrpcAuthorizationRequestError;
 import com.catnib.poc.common.grpc.GrpcAuthorizationRequestException;
 import com.catnib.poc.common.grpc.GrpcAuthorizationStatusDescriptions;
@@ -49,7 +50,7 @@ public class AuthorizationGrpcHandler
           new ResourceAccessQuery(
               request.getUserId(),
               request.getTenantId(),
-              request.getResourceType(),
+              ResourceType.resolve(request.getResourceTypeEnum(), request.getResourceType()),
               request.getResourceId(),
               toDomainAction(request.getAction()));
 

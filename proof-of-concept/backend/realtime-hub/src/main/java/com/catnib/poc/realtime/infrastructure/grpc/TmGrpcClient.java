@@ -3,6 +3,7 @@ package com.catnib.poc.realtime.infrastructure.grpc;
 import com.catnib.poc.common.ProfileNames;
 import com.catnib.poc.common.grpc.GrpcIngressChannelFactory;
 import com.catnib.poc.common.grpc.GrpcProperties;
+import com.catnib.poc.common.grpc.GrpcUpstreamRegistryProperties;
 import com.catnib.poc.common.grpc.InProcessServerNameProvider;
 import com.catnib.poc.common.grpc.TenantPropagatingClientInterceptor;
 import com.catnib.poc.contracts.authz.AccessResponse;
@@ -30,7 +31,7 @@ import org.springframework.core.env.Environment;
  * <p>Desktop profile uses in-process transport; SaaS profile routes through ingress endpoints.
  */
 @Configuration
-@EnableConfigurationProperties({GrpcProperties.class, TmGrpcClientProperties.class})
+@EnableConfigurationProperties({GrpcProperties.class, GrpcUpstreamRegistryProperties.class})
 public class TmGrpcClient {
 
   private static final Logger log = LoggerFactory.getLogger(TmGrpcClient.class);
@@ -41,7 +42,7 @@ public class TmGrpcClient {
   public TmGrpcClient(
       Environment environment,
       GrpcProperties properties,
-      TmGrpcClientProperties clientProperties,
+      GrpcUpstreamRegistryProperties upstreamRegistryProperties,
       InProcessServerNameProvider nameProvider,
       @Qualifier("grpcExecutor") ObjectProvider<Executor> grpcExecutorProvider,
       TenantPropagatingClientInterceptor tenantInterceptor,
@@ -54,7 +55,7 @@ public class TmGrpcClient {
             grpcExecutorProvider,
             tenantInterceptor,
             ingressChannelFactory,
-            clientProperties);
+            upstreamRegistryProperties);
   }
 
   private ManagedChannel createChannel(
@@ -63,7 +64,7 @@ public class TmGrpcClient {
       ObjectProvider<Executor> grpcExecutorProvider,
       TenantPropagatingClientInterceptor tenantInterceptor,
       GrpcIngressChannelFactory ingressChannelFactory,
-      TmGrpcClientProperties clientProperties) {
+      GrpcUpstreamRegistryProperties upstreamRegistryProperties) {
     if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
       Executor grpcExecutor = grpcExecutorProvider.getIfAvailable();
       if (grpcExecutor == null) {
@@ -77,11 +78,7 @@ public class TmGrpcClient {
     }
 
     return ingressChannelFactory.createChannel(
-        "tm-service",
-        clientProperties.getHost(),
-        clientProperties.getPort(),
-        clientProperties.getTransportMode(),
-        tenantInterceptor);
+        "tm-service", upstreamRegistryProperties.resolve("tm", 50052, 50051), tenantInterceptor);
   }
 
   /**

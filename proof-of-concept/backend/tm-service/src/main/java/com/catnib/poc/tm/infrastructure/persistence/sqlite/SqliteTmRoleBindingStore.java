@@ -2,6 +2,7 @@ package com.catnib.poc.tm.infrastructure.persistence.sqlite;
 
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBinding;
 import com.catnib.poc.common.authz.RoleBindingMutation;
 import com.catnib.poc.common.authz.RoleBindingQuery;
@@ -45,12 +46,12 @@ public class SqliteTmRoleBindingStore implements TmRoleBindingStore {
             (rs, rowNum) ->
                 new RoleBinding(
                     uuid(rs.getObject("tenant_id")),
-                    rs.getString("resource_type"),
+                    ResourceType.fromWireValue(rs.getString("resource_type")),
                     uuid(rs.getObject("resource_id")),
                     uuid(rs.getObject("user_id")),
                     ResourceRole.valueOf(rs.getString("role"))),
             query.tenantId(),
-            query.resourceType(),
+            query.resourceType().wireValue(),
             query.resourceId(),
             query.userId())
         .stream()
@@ -67,7 +68,7 @@ public class SqliteTmRoleBindingStore implements TmRoleBindingStore {
         DO UPDATE SET role = excluded.role
         """,
         mutation.tenantId(),
-        mutation.resourceType(),
+        mutation.resourceType().wireValue(),
         mutation.resourceId(),
         mutation.userId(),
         mutation.role().name());
@@ -84,13 +85,13 @@ public class SqliteTmRoleBindingStore implements TmRoleBindingStore {
           AND user_id = ?
         """,
         query.tenantId(),
-        query.resourceType(),
+        query.resourceType().wireValue(),
         query.resourceId(),
         query.userId());
   }
 
   @Override
-  public void deleteByResource(UUID tenantId, String resourceType, UUID resourceId) {
+  public void deleteByResource(UUID tenantId, ResourceType resourceType, UUID resourceId) {
     jdbc.update(
         """
         DELETE FROM resource_role_bindings
@@ -99,7 +100,7 @@ public class SqliteTmRoleBindingStore implements TmRoleBindingStore {
           AND resource_id = ?
         """,
         tenantId,
-        resourceType,
+        resourceType.wireValue(),
         resourceId);
   }
 

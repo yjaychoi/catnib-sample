@@ -86,14 +86,19 @@ catnib:
   grpc:
     deadline-default: 5s
     shutdown-timeout: 5s
-    tm:
-      host: localhost
-      port: 50052
-      transport-mode: PLAINTEXT
-    editor:
-      host: localhost
-      port: 50053
-      transport-mode: PLAINTEXT
+    upstreams:
+      tm:
+        host: localhost
+        port: 50052
+        transport-mode: PLAINTEXT
+        local-ingress-ports: [50052]
+        local-direct-service-ports: [50051]
+      editor:
+        host: localhost
+        port: 50053
+        transport-mode: PLAINTEXT
+        local-ingress-ports: [50053]
+        local-direct-service-ports: [50054]
   storage:
     enabled: false
   cache:

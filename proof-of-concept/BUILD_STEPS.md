@@ -32,7 +32,7 @@ proof-of-concept/backend/
 
 | Module | Purpose | Key Components |
 |--------|---------|----------------|
-| **common-infrastructure** | Shared library | `CacheStore` (Redis/Caffeine), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceTypes`, `EventTopics`, Boot-owned shared component scan |
+| **common-infrastructure** | Shared library | `CacheStore` (Redis/Caffeine), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceType`, `EventTopics`, Boot-owned shared component scan |
 | **contracts** | gRPC + Event definitions | `authorization.proto`, `tm_events.proto`, generated Java stubs |
 | **editor-service** | User-facing service | REST API (Projects), PROJECT authz gRPC server/client, event publishing |
 | **tm-service** | TM engine | REST API (TMs, TUs), gRPC authorization server, protobuf event publishing, FTS/regex search |
@@ -210,7 +210,8 @@ cd proof-of-concept/backend
 SaaS gRPC routing in local dev:
 - `localhost:50052` (Traefik `grpc-tm`) -> TM authz upstream `localhost:50051`
 - `localhost:50053` (Traefik `grpc-editor`) -> editor authz upstream `localhost:50054`
-- Realtime Hub uses both routes (`catnib.grpc.tm.*` and `catnib.grpc.editor.*`) based on
+- Realtime Hub uses both routes (`catnib.grpc.upstreams.tm.*` and
+  `catnib.grpc.upstreams.editor.*`) based on
   resource type.
 
 **SaaS mode configuration:**
@@ -219,10 +220,11 @@ SaaS gRPC routing in local dev:
 - Kafka for event bus (topics are derived from event type, e.g. `catnib.events.translation-unit-created`)
 - Network gRPC transport (TCP)
 - gRPC server bind key: `catnib.grpc.server-port` (`50051` TM, `50054` editor)
-- Outbound authz clients use typed ingress settings:
-  - `catnib.grpc.tm.host` / `catnib.grpc.tm.port` / `catnib.grpc.tm.transport-mode`
-  - `catnib.grpc.editor.host` / `catnib.grpc.editor.port` /
-    `catnib.grpc.editor.transport-mode`
+- Outbound authz clients use the canonical upstream registry:
+  - `catnib.grpc.upstreams.tm.host` / `port` / `transport-mode`
+  - `catnib.grpc.upstreams.editor.host` / `port` / `transport-mode`
+  - optional per-upstream validation metadata:
+    `local-ingress-ports`, `local-direct-service-ports`
   - local Traefik dev uses `transport-mode=PLAINTEXT`; non-local targets must use `TLS`
 - Kafka EventBus fan-out uses per-instance group IDs:
   - override with `catnib.eventbus.kafka.instance-id=<stable-id>` when running multiple local

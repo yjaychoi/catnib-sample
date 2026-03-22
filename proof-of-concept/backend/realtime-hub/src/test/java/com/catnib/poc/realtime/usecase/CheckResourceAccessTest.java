@@ -8,9 +8,9 @@ import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.cache.CacheStore;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
-import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.security.DefaultPrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
@@ -63,7 +63,7 @@ class CheckResourceAccessTest {
         checkResourceAccess.canAccessResource(
             TENANT_ID,
             USER_ID,
-            ResourceTypes.TRANSLATION_MEMORY,
+            ResourceType.TRANSLATION_MEMORY,
             RESOURCE_ID,
             ResourceAction.SUBSCRIBE,
             List.of(Authorities.SCOPE_READ));
@@ -83,7 +83,7 @@ class CheckResourceAccessTest {
         checkResourceAccess.canAccessResource(
             TENANT_ID,
             USER_ID,
-            ResourceTypes.PROJECT,
+            ResourceType.PROJECT,
             RESOURCE_ID,
             ResourceAction.SUBSCRIBE,
             List.of(Authorities.SCOPE_READ));
@@ -94,20 +94,23 @@ class CheckResourceAccessTest {
   }
 
   @Test
-  void shouldDenyDocumentResources() {
+  void shouldUseEditorClientForDocumentResources() {
+    when(editorAuthorizationCheck.apply(any()))
+        .thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
+    when(cacheStore.getIfPresent(any(), any(TypeReference.class))).thenReturn(Optional.empty());
+
     AuthzResult result =
         checkResourceAccess.canAccessResource(
             TENANT_ID,
             USER_ID,
-            ResourceTypes.DOCUMENT,
+            ResourceType.DOCUMENT,
             RESOURCE_ID,
             ResourceAction.SUBSCRIBE,
             List.of(Authorities.SCOPE_READ));
 
-    assertThat(result.allowed()).isFalse();
-    assertThat(result.type()).isEqualTo(AuthzResult.ResultType.DENIED);
+    assertThat(result.allowed()).isTrue();
     verify(tmAuthorizationCheck, never()).apply(any());
-    verify(editorAuthorizationCheck, never()).apply(any());
+    verify(editorAuthorizationCheck).apply(any());
   }
 
   @Test
@@ -120,7 +123,7 @@ class CheckResourceAccessTest {
         checkResourceAccess.canAccessResource(
             TENANT_ID,
             USER_ID,
-            ResourceTypes.TRANSLATION_MEMORY,
+            ResourceType.TRANSLATION_MEMORY,
             RESOURCE_ID,
             ResourceAction.SUBSCRIBE,
             List.of(Authorities.SCOPE_READ));
@@ -139,7 +142,7 @@ class CheckResourceAccessTest {
     checkResourceAccess.canAccessResource(
         TENANT_ID,
         USER_ID,
-        ResourceTypes.TRANSLATION_MEMORY,
+        ResourceType.TRANSLATION_MEMORY,
         RESOURCE_ID,
         ResourceAction.SUBSCRIBE,
         List.of(Authorities.SCOPE_READ));
@@ -156,7 +159,7 @@ class CheckResourceAccessTest {
         checkResourceAccess.canAccessResource(
             TENANT_ID,
             USER_ID,
-            ResourceTypes.TRANSLATION_MEMORY,
+            ResourceType.TRANSLATION_MEMORY,
             RESOURCE_ID,
             ResourceAction.SUBSCRIBE,
             List.of(Authorities.SCOPE_READ));
@@ -175,7 +178,7 @@ class CheckResourceAccessTest {
         checkResourceAccess.canAccessResource(
             TENANT_ID,
             USER_ID,
-            ResourceTypes.TRANSLATION_MEMORY,
+            ResourceType.TRANSLATION_MEMORY,
             RESOURCE_ID,
             ResourceAction.SUBSCRIBE,
             List.of(Authorities.SCOPE_READ));
@@ -195,7 +198,7 @@ class CheckResourceAccessTest {
     checkResourceAccess.canAccessResource(
         TENANT_ID,
         USER_ID,
-        ResourceTypes.TRANSLATION_MEMORY,
+        ResourceType.TRANSLATION_MEMORY,
         RESOURCE_ID,
         ResourceAction.SUBSCRIBE,
         List.of(Authorities.SCOPE_READ));
@@ -211,7 +214,7 @@ class CheckResourceAccessTest {
             "authz:v2:"
                 + TENANT_ID
                 + ":"
-                + ResourceTypes.TRANSLATION_MEMORY
+                + ResourceType.TRANSLATION_MEMORY.wireValue()
                 + ":"
                 + RESOURCE_ID
                 + ":"
@@ -230,7 +233,7 @@ class CheckResourceAccessTest {
     checkResourceAccess.canAccessResource(
         TENANT_ID,
         USER_ID,
-        ResourceTypes.TRANSLATION_MEMORY,
+        ResourceType.TRANSLATION_MEMORY,
         RESOURCE_ID,
         ResourceAction.SUBSCRIBE,
         List.of(Authorities.SCOPE_READ));
@@ -242,7 +245,7 @@ class CheckResourceAccessTest {
   @Test
   void invalidateAuthzCache_shouldInvalidateAllActionVariantsForSpecificUser() {
     checkResourceAccess.invalidateAuthzCache(
-        TENANT_ID, USER_ID, ResourceTypes.TRANSLATION_MEMORY, RESOURCE_ID);
+        TENANT_ID, USER_ID, ResourceType.TRANSLATION_MEMORY, RESOURCE_ID);
 
     for (ResourceAction action : ResourceAction.values()) {
       verify(cacheStore)
@@ -250,7 +253,7 @@ class CheckResourceAccessTest {
               "authz:v2:"
                   + TENANT_ID
                   + ":"
-                  + ResourceTypes.TRANSLATION_MEMORY
+                  + ResourceType.TRANSLATION_MEMORY.wireValue()
                   + ":"
                   + RESOURCE_ID
                   + ":"
@@ -263,14 +266,14 @@ class CheckResourceAccessTest {
   @Test
   void invalidateAuthzCacheForTenantResource_shouldUseVersionedTenantResourcePrefix() {
     checkResourceAccess.invalidateAuthzCacheForTenantResource(
-        TENANT_ID, ResourceTypes.TRANSLATION_MEMORY, RESOURCE_ID);
+        TENANT_ID, ResourceType.TRANSLATION_MEMORY, RESOURCE_ID);
 
     verify(cacheStore)
         .invalidateByPrefix(
             "authz:v2:"
                 + TENANT_ID
                 + ":"
-                + ResourceTypes.TRANSLATION_MEMORY
+                + ResourceType.TRANSLATION_MEMORY.wireValue()
                 + ":"
                 + RESOURCE_ID
                 + ":");
@@ -293,7 +296,7 @@ class CheckResourceAccessTest {
         noCache.canAccessResource(
             TENANT_ID,
             USER_ID,
-            ResourceTypes.TRANSLATION_MEMORY,
+            ResourceType.TRANSLATION_MEMORY,
             RESOURCE_ID,
             ResourceAction.SUBSCRIBE,
             List.of(Authorities.SCOPE_READ));

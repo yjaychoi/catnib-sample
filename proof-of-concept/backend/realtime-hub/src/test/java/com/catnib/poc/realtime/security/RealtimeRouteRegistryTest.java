@@ -3,7 +3,7 @@ package com.catnib.poc.realtime.security;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.authz.ResourceType;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -27,7 +27,7 @@ class RealtimeRouteRegistryTest {
     assertThat(tmRoute).isPresent();
     assertThat(tmRoute.get().routeKey()).isEqualTo("topic-type:TRANSLATION_MEMORY");
     assertThat(tmRoute.get().topicType()).isEqualTo(TopicType.TRANSLATION_MEMORY);
-    assertThat(tmRoute.get().resourceType()).isEqualTo(ResourceTypes.TRANSLATION_MEMORY);
+    assertThat(tmRoute.get().resourceType()).isEqualTo(ResourceType.TRANSLATION_MEMORY);
     assertThat(tmRoute.get().resourceAction()).isEqualTo(ResourceAction.SUBSCRIBE);
 
     assertThat(projectRoute).isPresent();
@@ -55,7 +55,7 @@ class RealtimeRouteRegistryTest {
                     StompCommand.SUBSCRIBE,
                     "topic-type:PROJECT_DOCUMENT",
                     TopicType.DOCUMENT,
-                    ResourceTypes.DOCUMENT,
+                    ResourceType.DOCUMENT,
                     "documentId",
                     ResourceAction.SUBSCRIBE,
                     RealtimeRouteRegistry.literal("topic"),
@@ -83,7 +83,7 @@ class RealtimeRouteRegistryTest {
                     StompCommand.SEND,
                     "send-route:WORKBENCH",
                     null,
-                    ResourceTypes.PROJECT,
+                    ResourceType.PROJECT,
                     "paneId",
                     ResourceAction.WRITE,
                     RealtimeRouteRegistry.literal("app"),

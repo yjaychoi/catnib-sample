@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
@@ -149,7 +149,7 @@ class AuthorizationChannelInterceptorTest {
                       StompCommand.SEND,
                       "send-route:PROJECT_COMMAND",
                       null,
-                      ResourceTypes.PROJECT,
+                      ResourceType.PROJECT,
                       "projectId",
                       ResourceAction.WRITE,
                       RealtimeRouteRegistry.literal("app"),
@@ -169,7 +169,7 @@ class AuthorizationChannelInterceptorTest {
       when(checkResourceAccess.canAccessResource(
               eq(TENANT_ID),
               eq(USER_ID),
-              eq(ResourceTypes.PROJECT),
+              eq(ResourceType.PROJECT),
               eq(projectId),
               eq(ResourceAction.WRITE),
               anyList()))
@@ -188,7 +188,7 @@ class AuthorizationChannelInterceptorTest {
           .canAccessResource(
               eq(TENANT_ID),
               eq(USER_ID),
-              eq(ResourceTypes.PROJECT),
+              eq(ResourceType.PROJECT),
               eq(projectId),
               eq(ResourceAction.WRITE),
               anyList());
@@ -329,7 +329,7 @@ class AuthorizationChannelInterceptorTest {
       when(checkResourceAccess.canAccessResource(
               eq(TENANT_ID),
               eq(USER_ID),
-              eq("TRANSLATION_MEMORY"),
+              eq(ResourceType.TRANSLATION_MEMORY),
               eq(tmId),
               eq(ResourceAction.SUBSCRIBE),
               anyList()))
@@ -354,7 +354,7 @@ class AuthorizationChannelInterceptorTest {
       when(checkResourceAccess.canAccessResource(
               eq(TENANT_ID),
               eq(USER_ID),
-              anyString(),
+              any(),
               anyString(),
               eq(ResourceAction.SUBSCRIBE),
               anyList()))
@@ -383,7 +383,7 @@ class AuthorizationChannelInterceptorTest {
       when(checkResourceAccess.canAccessResource(
               eq(TENANT_ID),
               eq(USER_ID),
-              anyString(),
+              any(),
               anyString(),
               eq(ResourceAction.SUBSCRIBE),
               anyList()))
@@ -413,7 +413,7 @@ class AuthorizationChannelInterceptorTest {
       when(checkResourceAccess.canAccessResource(
               eq(TENANT_ID),
               eq(USER_ID),
-              eq("PROJECT"),
+              eq(ResourceType.PROJECT),
               eq(projectId),
               eq(ResourceAction.SUBSCRIBE),
               anyList()))

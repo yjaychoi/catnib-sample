@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.event.TenantAwareEventHandler;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
@@ -67,7 +68,7 @@ class AuthorizationCacheInvalidationTest {
   void shouldInvalidateCacheForSpecificUsers() {
     // Given
     String tenantId = "tenant-1";
-    String resourceType = "TM";
+    ResourceType resourceType = ResourceType.TRANSLATION_MEMORY;
     String resourceId = "tm-1";
     String userId1 = "user-1";
     String userId2 = "user-2";
@@ -75,10 +76,11 @@ class AuthorizationCacheInvalidationTest {
     ResourcePermissionsChangedEvent event =
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tenantId)
-            .setResourceType(resourceType)
+            .setResourceType(resourceType.wireValue())
             .setResourceId(resourceId)
             .addAffectedUserIds(userId1)
             .addAffectedUserIds(userId2)
+            .setResourceTypeEnum(resourceType.toProto())
             .setReason("Access revoked")
             .build();
 
@@ -101,14 +103,15 @@ class AuthorizationCacheInvalidationTest {
   @SuppressWarnings("unchecked")
   void shouldInvalidateCacheForEntireTenantWhenAffectedUserListEmpty() {
     String tenantId = "tenant-1";
-    String resourceType = "TM";
+    ResourceType resourceType = ResourceType.TRANSLATION_MEMORY;
     String resourceId = "tm-1";
 
     ResourcePermissionsChangedEvent event =
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tenantId)
-            .setResourceType(resourceType)
+            .setResourceType(resourceType.wireValue())
             .setResourceId(resourceId)
+            .setResourceTypeEnum(resourceType.toProto())
             .setReason("TM deleted")
             .build();
 

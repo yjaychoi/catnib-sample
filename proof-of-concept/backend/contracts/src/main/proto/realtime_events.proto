@@ -1,16 +1,65 @@
 syntax = "proto3";
 package catnib.events.v1;
 
+import "google/protobuf/timestamp.proto";
+import "resource_types.proto";
 import "tm_events.proto";
 
 option java_multiple_files = true;
 option java_package = "com.catnib.poc.contracts.events";
 
+// Resource-oriented realtime event envelope published to websocket clients and reused for
+// dead-letter capture.
+message RealtimeEnvelope {
+  google.protobuf.Timestamp timestamp = 1;
+  catnib.types.v1.ResourceType resource_type = 2;
+  string resource_id = 3;
+  RealtimeEventType event_type = 4;
+
+  oneof payload {
+    TranslationUnitCreatedRealtimePayload translation_unit_created = 10;
+    ProjectRealtimePayload project = 11;
+    DocumentRealtimePayload document = 12;
+  }
+}
+
+enum RealtimeEventType {
+  REALTIME_EVENT_TYPE_UNSPECIFIED = 0;
+  TRANSLATION_UNIT_CREATED = 1;
+  PROJECT_UPDATED = 2;
+  DOCUMENT_UPDATED = 3;
+}
+
+message TranslationUnitCreatedRealtimePayload {
+  string tm_id = 1;
+  string tu_id = 2;
+  string source_lang = 3;
+  string source_seg = 4;
+  repeated Variant variants = 5;
+
+  message Variant {
+    string target_lang = 1;
+    string target_seg = 2;
+  }
+}
+
+// Reserved for future editor-owned project realtime events.
+message ProjectRealtimePayload {
+  string project_id = 1;
+  string change_summary = 2;
+}
+
+// Reserved for future editor-owned document realtime events.
+message DocumentRealtimePayload {
+  string document_id = 1;
+  string change_summary = 2;
+}
+
 // Event published when realtime fan-out exhausts retries or fails terminally.
-// Published to topic: catnib.events.translation-unit-fanout-dead-letter
-message TranslationUnitFanoutDeadLetterEvent {
-  // Original domain event that failed fan-out delivery.
-  TranslationUnitCreatedEvent original_event = 1;
+// Published to topic: catnib.events.realtime-fanout-dead-letter
+message RealtimeFanoutDeadLetterEvent {
+  // Original realtime envelope that failed fan-out delivery.
+  RealtimeEnvelope envelope = 1;
 
   // STOMP destination that fan-out attempted to publish to.
   string destination = 2;
@@ -24,11 +73,11 @@ message TranslationUnitFanoutDeadLetterEvent {
   // Sanitized terminal failure message for replay triage.
   string failure_message = 5;
 
-  // ISO-8601 timestamp of the first failed delivery attempt.
-  string first_failure_at = 6;
+  // Timestamp of the first failed delivery attempt.
+  google.protobuf.Timestamp first_failure_at = 6;
 
-  // ISO-8601 timestamp of the terminal failed delivery attempt.
-  string last_failure_at = 7;
+  // Timestamp of the terminal failed delivery attempt.
+  google.protobuf.Timestamp last_failure_at = 7;
 
   // Hub instance identifier that routed this dead-letter event.
   string hub_instance_id = 8;

@@ -1,8 +1,14 @@
 package com.catnib.poc.realtime.event;
 
+import com.catnib.poc.common.authz.ResourceType;
+import com.catnib.poc.contracts.events.RealtimeEnvelope;
+import com.catnib.poc.contracts.events.RealtimeEventType;
+import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
-import com.catnib.poc.contracts.events.TranslationUnitFanoutDeadLetterEvent;
-import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
+import com.catnib.poc.contracts.events.TranslationUnitCreatedRealtimePayload;
+import com.catnib.poc.realtime.dto.RealtimeMessage;
+import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;
+import com.google.protobuf.util.Timestamps;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
@@ -288,15 +294,15 @@ public class TranslationUnitFanoutDeliveryService {
       return;
     }
 
-    TranslationUnitFanoutDeadLetterEvent deadLetterEvent =
-        TranslationUnitFanoutDeadLetterEvent.newBuilder()
-            .setOriginalEvent(event)
+    RealtimeFanoutDeadLetterEvent deadLetterEvent =
+        RealtimeFanoutDeadLetterEvent.newBuilder()
+            .setEnvelope(toRealtimeEnvelope(event))
             .setDestination(destination)
             .setAttemptCount(attemptCount)
             .setFailureClassification(classification.name())
             .setFailureMessage(failureMessage)
-            .setFirstFailureAt(firstFailureAt.toString())
-            .setLastFailureAt(lastFailureAt.toString())
+            .setFirstFailureAt(Timestamps.fromMillis(firstFailureAt.toEpochMilli()))
+            .setLastFailureAt(Timestamps.fromMillis(lastFailureAt.toEpochMilli()))
             .setHubInstanceId(hubInstanceId)
             .build();
     try {
@@ -324,17 +330,23 @@ public class TranslationUnitFanoutDeliveryService {
     }
   }
 
-  private TranslationUnitCreatedMessage mapMessage(TranslationUnitCreatedEvent event) {
-    return new TranslationUnitCreatedMessage(
+  private RealtimeMessage mapMessage(TranslationUnitCreatedEvent event) {
+    return new RealtimeMessage(
+        com.catnib.poc.realtime.dto.RealtimeEventType.TRANSLATION_UNIT_CREATED,
         Instant.now(),
+        ResourceType.TRANSLATION_MEMORY,
         event.getTmId(),
-        event.getTuId(),
-        event.getSourceLang(),
-        event.getSourceSeg(),
-        event.getVariantsList().stream()
-            .map(
-                v -> new TranslationUnitCreatedMessage.Variant(v.getTargetLang(), v.getTargetSeg()))
-            .toList());
+        new TranslationUnitCreatedPayload(
+            event.getTmId(),
+            event.getTuId(),
+            event.getSourceLang(),
+            event.getSourceSeg(),
+            event.getVariantsList().stream()
+                .map(
+                    v ->
+                        new TranslationUnitCreatedPayload.Variant(
+                            v.getTargetLang(), v.getTargetSeg()))
+                .toList()));
   }
 
   private String destinationFor(TranslationUnitCreatedEvent event) {
@@ -379,9 +391,7 @@ public class TranslationUnitFanoutDeliveryService {
   }
 
   private record TranslationUnitFanoutDelivery(
-      TranslationUnitCreatedEvent event,
-      String destination,
-      TranslationUnitCreatedMessage message) {}
+      TranslationUnitCreatedEvent event, String destination, RealtimeMessage message) {}
 
   private record DurationWithMillis(long millis) {}
 
@@ -401,5 +411,30 @@ public class TranslationUnitFanoutDeliveryService {
     boolean retryable() {
       return retryable;
     }
+  }
+
+  private RealtimeEnvelope toRealtimeEnvelope(TranslationUnitCreatedEvent event) {
+    return RealtimeEnvelope.newBuilder()
+        .setTimestamp(Timestamps.fromMillis(Instant.now().toEpochMilli()))
+        .setResourceType(ResourceType.TRANSLATION_MEMORY.toProto())
+        .setResourceId(event.getTmId())
+        .setEventType(RealtimeEventType.TRANSLATION_UNIT_CREATED)
+        .setTranslationUnitCreated(
+            TranslationUnitCreatedRealtimePayload.newBuilder()
+                .setTmId(event.getTmId())
+                .setTuId(event.getTuId())
+                .setSourceLang(event.getSourceLang())
+                .setSourceSeg(event.getSourceSeg())
+                .addAllVariants(
+                    event.getVariantsList().stream()
+                        .map(
+                            variant ->
+                                TranslationUnitCreatedRealtimePayload.Variant.newBuilder()
+                                    .setTargetLang(variant.getTargetLang())
+                                    .setTargetSeg(variant.getTargetSeg())
+                                    .build())
+                        .toList())
+                .build())
+        .build();
   }
 }

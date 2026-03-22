@@ -12,4 +12,4 @@ import java.util.UUID;
  * @param role bound role
  */
 public record RoleBindingMutation(
-    UUID tenantId, String resourceType, UUID resourceId, UUID userId, ResourceRole role) {}
+    UUID tenantId, ResourceType resourceType, UUID resourceId, UUID userId, ResourceRole role) {}

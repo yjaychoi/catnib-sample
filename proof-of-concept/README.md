@@ -188,7 +188,7 @@ flowchart TB
 25. **Authorization Error Differentiation** — `AuthzResult` record distinguishes between ALLOWED, DENIED (user lacks access), and ERROR (service unavailable) outcomes; only successful results (ALLOWED/DENIED) are cached
 26. **Active Cache Invalidation** — `ResourcePermissionsChangedEvent` published when permissions change (TM deleted, access revoked); realtime-hub invalidates affected authz cache entries immediately instead of waiting for TTL expiry
 27. **Descriptor-Driven Desktop Module Registration** — Service modules publish desktop metadata through `@DesktopModule` / `@DesktopPersistenceSlice` and `AutoConfiguration.imports`, while service-owned desktop auto-configurations own explicit component scans and the desktop bundle derives persistence slices, Flyway defaults, and transaction routing without central hard-coded module lists
-28. **Sealed WebSocket Messages** — `RealtimeMessage` interface with sealed subtypes provides type-safe WebSocket messaging; Jackson `@JsonTypeInfo` enables discriminated unions in TypeScript
+28. **Envelope-Based WebSocket Messages** — `RealtimeMessage` carries a generic resource/event envelope with typed `RealtimePayload` families, so TM/project/document traffic stays additive while remaining TypeScript-friendly
 29. **Desktop Secret Negotiation** — Electron/JVM negotiate shared secret via stdin/stdout protocol; prevents environment variable exposure to local processes
 30. **gRPC Health Indicators** — Custom `HealthIndicator` implementations verify gRPC connectivity in SaaS mode using lightweight authorization checks; exposes service health via `/actuator/health` for Kubernetes readiness probes
 31. **WebSocket Connection Leases** — `WebSocketConnectionRegistry` enforces one active session per `(tenantId, userId)` with atomic lease acquire/refresh/release, active-session guards, and server-side duplicate close
@@ -202,7 +202,7 @@ flowchart TB
 39. **Explicit API Scope Gates** — `ApiScopePolicy`/`ApiScopeGate` + `@RequireReadScope`/`@RequireWriteScope`/`@RequireAdminScope` provide coarse entry gating, separate from final resource authorization
 40. **Canonical Authority Mapping** — `AuthorityMappings` maps JWT `scope`/`scp` claims to allowlisted `Authorities.SCOPE_*` values and strips unknown/non-canonical authorities
 41. **Fail-Closed gRPC Authority Propagation** — `TenantPropagatingClientInterceptor` and `TenantContextServerInterceptor` require `x-tenant-id`, `x-user-id`, and repeated `x-authority` metadata for all internal authz calls
-42. **Owner-Routed Realtime Authorization** — Realtime routes authz checks by resource ownership (`TRANSLATION_MEMORY -> tm-service`, `PROJECT -> editor-service`, `DOCUMENT -> deny (deferred)`)
+42. **Owner-Routed Realtime Authorization** — Realtime routes authz checks by resource ownership (`TRANSLATION_MEMORY -> tm-service`, `PROJECT -> editor-service`, `DOCUMENT -> editor-service`)
 43. **Authz Request/Context Binding Validation** — `AuthorizationRequestValidationInterceptor` rejects caller/subject mismatches and `RESOURCE_ACTION_UNSPECIFIED` before use-case execution
 
 ---
@@ -226,6 +226,7 @@ proof-of-concept/
 │   │   │   ├── Authorities.java                     # Canonical SCOPE_* authority constants
 │   │   │   ├── authz/
 │   │   │   │   ├── ResourceAction.java              # Shared authz action vocabulary
+│   │   │   │   ├── ResourceType.java                # Shared authz resource type vocabulary
 │   │   │   │   ├── AccessDecision.java              # Shared allow/deny decision shape
 │   │   │   │   └── AuthorityBypassPolicy.java       # Global bypass rules (admin/system)
 │   │   │   ├── cache/
@@ -257,7 +258,6 @@ proof-of-concept/
 │   │   │   ├── event/
 │   │   │   │   ├── EventBus.java                    # Interface (protobuf Message generic)
 │   │   │   │   ├── EventTopics.java                 # Topic derivation from class names
-│   │   │   │   ├── ResourceTypes.java               # Authorization resource type constants
 │   │   │   │   ├── KafkaEventBus.java               # @Conditional(SaasCondition.class)
 │   │   │   │   ├── KafkaEventBusProperties.java     # Kafka EventBus instance identity config
 │   │   │   │   └── TransactionalEventPublisher.java # Shared after-commit event publisher
@@ -564,8 +564,8 @@ proof-of-concept/
 │   │   │   ├── infrastructure/event/
 │   │   │   │   └── WebSocketSessionEventListener.java # owner-checked lease release on disconnect
 │   │   │   ├── dto/
-│   │   │   │   ├── RealtimeMessage.java               # Sealed interface for WS messages
-│   │   │   │   └── TranslationUnitCreatedMessage.java # Sealed subtype
+│   │   │   │   ├── RealtimeMessage.java               # Generic WS envelope
+│   │   │   │   └── RealtimePayload.java               # Typed payload families
 │   │   │   └── usecase/
 │   │   │       ├── CachedAuthzDecision.java          # Structured cached authz decision (`authz:v2:`)
 │   │   │       ├── CheckResourceAccess.java           # Cached authz checks (typed cache reads + prefix invalidation)
@@ -931,7 +931,7 @@ sequence. Do not skip steps.
 **Primary files by layer (reference map):**
 
 - Shared contracts/policies:
-  - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/ResourceTypes.java`
+  - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceType.java`
   - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/*`
   - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/Require*Scope.java`
 - Owning service authz path:
@@ -952,7 +952,7 @@ sequence. Do not skip steps.
 
 1. **Define ownership and resource type**
    - Choose one owning service for authorization (TM/editor/new service).
-   - Add a `ResourceTypes` constant for the entity.
+   - Add a canonical `ResourceType` enum value for the entity.
    - Decide topic path and owner routing matrix entry:
      - example: `/topic/my-entity/{id}` -> `MY_ENTITY` -> owning service authz client
 
@@ -1064,7 +1064,7 @@ Realtime fan-out durability contract:
   `enabled`, `max-attempts`, `initial-backoff`, `max-backoff`, `multiplier`, `dlq-enabled`,
   `max-inflight-retries`, and desktop dead-letter file bounds.
 - Terminal sink behavior is profile-specific:
-  - `saas`: publish `TranslationUnitFanoutDeadLetterEvent` to
+  - `saas`: publish `RealtimeFanoutDeadLetterEvent` to
     `catnib.events.translation-unit-fanout-dead-letter`
   - `desktop`: append bounded JSONL records at
     `${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl`
@@ -1098,13 +1098,16 @@ message ResourcePermissionsChangedEvent {
   string resource_id = 3;         // UUID of affected resource
   repeated string affected_user_ids = 4;  // Empty = all users in tenant
   string reason = 5;              // Audit trail (e.g., "Resource deleted")
+  catnib.types.v1.ResourceType resource_type_enum = 6; // Canonical typed resource contract
 }
 
 // realtime_events.proto
-message TranslationUnitFanoutDeadLetterEvent {
-  TranslationUnitCreatedEvent original_event = 1;
+message RealtimeFanoutDeadLetterEvent {
+  RealtimeEnvelope envelope = 1;
   string destination = 2;
   int32 attempt_count = 3;
+  google.protobuf.Timestamp first_failure_at = 6;
+  google.protobuf.Timestamp last_failure_at = 7;
 }
 ```
 
@@ -2029,13 +2032,13 @@ public class TmGrpcClient {
 
 Channels are profile-aware:
 - desktop: in-process (`InProcessServerNameProvider`)
-- saas: network ingress (`catnib.grpc.tm.host` / `catnib.grpc.tm.port` +
-  `catnib.grpc.tm.transport-mode`, default local ingress `localhost:50052` + `PLAINTEXT`)
+- saas: network ingress (`catnib.grpc.upstreams.<upstream>.*`, default local ingress
+  `localhost:50052` / `localhost:50053` + `PLAINTEXT`)
 
 gRPC config namespace layout:
 - server bind: `catnib.grpc.server-port`
-- TM upstream: `catnib.grpc.tm.*`
-- editor upstream: `catnib.grpc.editor.*`
+- canonical upstream registry: `catnib.grpc.upstreams.<upstream>.host`, `port`,
+  `transport-mode`, `local-ingress-ports`, `local-direct-service-ports`
 - top-level `tm.grpc.*` / `editor.grpc.*` keys are deprecated and must not be reintroduced
 
 Ingress routing validation (`GrpcIngressChannelFactory`):
@@ -2046,12 +2049,12 @@ Ingress routing validation (`GrpcIngressChannelFactory`):
 - network channels are centralized through this factory; service modules must not call
   `ManagedChannelBuilder.forAddress(...)` directly
 
-`catnib.grpc.tm.transport-mode` / `catnib.grpc.editor.transport-mode` semantics:
+`catnib.grpc.upstreams.<upstream>.transport-mode` semantics:
 - `PLAINTEXT`: uses h2c (`usePlaintext()`), allowed only for local ingress endpoints in dev
 - `TLS`: uses `useTransportSecurity()` with JVM trust-store validation at ingress boundary
 - per-service cert/key wiring is intentionally out of scope (TLS terminates at ingress/mesh)
 - if Traefik/ingress is later configured for TLS on these gRPC entrypoints, all calling services
-  must switch their corresponding `catnib.grpc.<upstream>.transport-mode` to `TLS`
+  must switch their corresponding `catnib.grpc.upstreams.<upstream>.transport-mode` to `TLS`
 
 #### Service Mesh Transition (Multi-Cloud)
 
@@ -2087,12 +2090,13 @@ Important caveat:
 ```java
 Project project = repository.save(CreateProjectCommand.from(command));
 roleBindingStore.upsert(new RoleBindingMutation(
-    tenantId, ResourceTypes.PROJECT, project.getId(), userId, ResourceRole.OWNER));
+    tenantId, ResourceType.PROJECT, project.getId(), userId, ResourceRole.OWNER));
 transactionalEventPublisher.publishAfterCommit(ResourcePermissionsChangedEvent.newBuilder()
     .setTenantId(tenantId.toString())
-    .setResourceType(ResourceTypes.PROJECT)
+    .setResourceType(ResourceType.PROJECT.wireValue())
     .setResourceId(project.getId().toString())
     .addAllAffectedUserIds(List.of(userId.toString()))
+    .setResourceTypeEnum(ResourceType.PROJECT.toProto())
     .setReason("Role bindings changed")
     .build());
 ```
@@ -2430,25 +2434,20 @@ WebSocket Clients (subscribed to /topic/tm/{tmId} or /topic/project/{projectId})
 
 #### WebSocket Message Types
 
-All client messages use sealed `RealtimeMessage` subtypes:
+All client messages now use a generic realtime envelope plus a typed payload family:
 
 ```java
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = TranslationUnitCreatedMessage.class, name = "TRANSLATION_UNIT_CREATED")
-})
-public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
-    Instant timestamp();
-}
-
-public record TranslationUnitCreatedMessage(
+public record RealtimeMessage(
+    RealtimeEventType type,
     Instant timestamp,
-    String tmId,
-    String tuId,
-    String sourceLang,
-    String sourceSeg,
-    List<Variant> variants
-) implements RealtimeMessage {}
+    ResourceType resourceType,
+    String resourceId,
+    RealtimePayload payload
+) {}
+
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "payloadType")
+public sealed interface RealtimePayload
+    permits TranslationUnitCreatedPayload, ProjectRealtimePayload, DocumentRealtimePayload {}
 ```
 
 #### Subscription Authorization
@@ -2464,7 +2463,7 @@ When a client sends a STOMP `SUBSCRIBE` frame:
 6. `CheckResourceAccess` resolves the owning authz client:
    - `TRANSLATION_MEMORY` -> `tmAuthorizationCheck` (tm-service)
    - `PROJECT` -> `editorAuthorizationCheck` (editor-service)
-   - `DOCUMENT` -> explicit deny (ownership model deferred)
+   - `DOCUMENT` -> `editorAuthorizationCheck` (editor-service)
 7. Realtime calls the selected gRPC authz service with context metadata:
    - `x-tenant-id`
    - `x-user-id`
@@ -3508,10 +3507,10 @@ curl http://localhost:8085/api/projects
 |-------------|-------------|--------|
 | `/topic/tm/{tmId}` | Translation Memory events | `TRANSLATION_UNIT_CREATED`, `TRANSLATION_UNIT_UPDATED`, `TRANSLATION_UNIT_DELETED` (future) |
 | `/topic/project/{projectId}` | Project-scoped events | Project lifecycle and collaboration events (incremental rollout) |
-| `/topic/document/{docId}` | Document events (future) | Currently fail-closed (authorization denied until document ownership model is implemented) |
+| `/topic/document/{docId}` | Document events | Authorization routes through editor-service; publisher rollout remains incremental |
 
 **Authorization:**
-- Subscriptions route to the owning authz service: `TRANSLATION_MEMORY -> tm-service`, `PROJECT -> editor-service`, `DOCUMENT -> deny (out-of-scope)`
+- Subscriptions route to the owning authz service: `TRANSLATION_MEMORY -> tm-service`, `PROJECT -> editor-service`, `DOCUMENT -> editor-service`
 - Protected-route matching is registry-owned (`RealtimeRouteRegistry`); `TopicType` is metadata only
 - Session authorities are required; SUBSCRIBE uses read-capable scope gate, SEND uses write-capable scope gate
 - Realtime forwards canonical authorities to gRPC as repeated `x-authority` metadata (along with `x-tenant-id`, `x-user-id`)
@@ -3556,13 +3555,18 @@ curl http://localhost:8085/api/projects
 {
   "type": "TRANSLATION_UNIT_CREATED",
   "timestamp": "2026-01-13T12:34:56Z",
-  "tmId": "abc-123",
-  "tuId": "def-456",
-  "sourceLang": "en",
-  "sourceSeg": "Hello world",
-  "variants": [
-    {"targetLang": "ja", "targetSeg": "こんにちは世界"}
-  ]
+  "resourceType": "TRANSLATION_MEMORY",
+  "resourceId": "abc-123",
+  "payload": {
+    "payloadType": "TRANSLATION_UNIT_CREATED",
+    "tmId": "abc-123",
+    "tuId": "def-456",
+    "sourceLang": "en",
+    "sourceSeg": "Hello world",
+    "variants": [
+      {"targetLang": "ja", "targetSeg": "こんにちは世界"}
+    ]
+  }
 }
 ```
 

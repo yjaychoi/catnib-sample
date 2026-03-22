@@ -3,7 +3,7 @@ package com.catnib.poc.realtime.infrastructure.health;
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
@@ -40,9 +40,10 @@ public class EditorGrpcHealthIndicator implements HealthIndicator {
                 ResourceAccessRequest.newBuilder()
                     .setTenantId(TenantIds.SYSTEM.toString())
                     .setUserId(UserIds.SYSTEM.toString())
-                    .setResourceType(ResourceTypes.PROJECT)
+                    .setResourceType(ResourceType.PROJECT.wireValue())
                     .setResourceId("00000000-0000-0000-0000-000000000000")
                     .setAction(ResourceAction.SUBSCRIBE)
+                    .setResourceTypeEnum(ResourceType.PROJECT.toProto())
                     .build();
             @SuppressWarnings("unused")
             var response = authzCheck.apply(request);

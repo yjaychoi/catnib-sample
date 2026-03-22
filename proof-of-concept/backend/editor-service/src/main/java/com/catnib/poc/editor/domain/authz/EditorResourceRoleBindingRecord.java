@@ -1,6 +1,7 @@
 package com.catnib.poc.editor.domain.authz;
 
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -13,16 +14,17 @@ import java.util.UUID;
 /** JPA view of editor-owned {@code resource_role_bindings} rows for authorization predicates. */
 @Entity
 @Table(name = "resource_role_bindings")
-@IdClass(ProjectRoleBindingId.class)
-public class ProjectRoleBindingRecord {
+@IdClass(EditorResourceRoleBindingId.class)
+public class EditorResourceRoleBindingRecord {
 
   @Id
   @Column(name = "tenant_id", nullable = false)
   private UUID tenantId;
 
   @Id
+  @Enumerated(EnumType.STRING)
   @Column(name = "resource_type", nullable = false)
-  private String resourceType;
+  private ResourceType resourceType;
 
   @Id
   @Column(name = "resource_id", nullable = false)
@@ -37,5 +39,5 @@ public class ProjectRoleBindingRecord {
   private ResourceRole role;
 
   @SuppressWarnings("NullAway.Init")
-  protected ProjectRoleBindingRecord() {}
+  protected EditorResourceRoleBindingRecord() {}
 }

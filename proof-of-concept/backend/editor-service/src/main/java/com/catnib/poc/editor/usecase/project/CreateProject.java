@@ -1,8 +1,8 @@
 package com.catnib.poc.editor.usecase.project;
 
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.event.TransactionalEventPublisher;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
@@ -43,13 +43,14 @@ public class CreateProject {
     Project project = repository.save(CreateProjectCommand.from(command));
     roleBindingStore.upsert(
         new RoleBindingMutation(
-            tenantId, ResourceTypes.PROJECT, project.getId(), userId, ResourceRole.OWNER));
+            tenantId, ResourceType.PROJECT, project.getId(), userId, ResourceRole.OWNER));
     transactionalEventPublisher.publishAfterCommit(
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tenantId.toString())
-            .setResourceType(ResourceTypes.PROJECT)
+            .setResourceType(ResourceType.PROJECT.wireValue())
             .setResourceId(project.getId().toString())
             .addAllAffectedUserIds(List.of(userId.toString()))
+            .setResourceTypeEnum(ResourceType.PROJECT.toProto())
             .setReason("Role bindings changed")
             .build());
     return ProjectSummary.from(project);

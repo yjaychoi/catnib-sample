@@ -60,10 +60,13 @@ catnib:
     server-port: 50054
     deadline-default: 5s
     shutdown-timeout: 5s
-    tm:
-      host: localhost
-      port: 50052
-      transport-mode: PLAINTEXT
+    upstreams:
+      tm:
+        host: localhost
+        port: 50052
+        transport-mode: PLAINTEXT
+        local-ingress-ports: [50052]
+        local-direct-service-ports: [50051]
   storage:
     enabled: true
     transfer:

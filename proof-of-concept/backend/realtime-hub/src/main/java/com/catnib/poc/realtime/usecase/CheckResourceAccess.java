@@ -1,9 +1,9 @@
 package com.catnib.poc.realtime.usecase;
 
 import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.cache.CacheStore;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
-import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
@@ -73,7 +73,7 @@ public class CheckResourceAccess {
    *
    * @param tenantId the tenant ID
    * @param userId the user ID
-   * @param resourceType the type of resource (e.g., "TRANSLATION_MEMORY", "DOCUMENT")
+   * @param resourceType the type of resource
    * @param resourceId the resource ID
    * @param action the action being authorized
    * @return authorization result indicating allowed, denied, or error
@@ -81,17 +81,13 @@ public class CheckResourceAccess {
   public AuthzResult canAccessResource(
       String tenantId,
       String userId,
-      String resourceType,
+      ResourceType resourceType,
       String resourceId,
       ResourceAction action,
       List<String> authorityNames) {
-    if (ResourceTypes.DOCUMENT.equals(resourceType)) {
-      return AuthzResult.deny("Document authorization not yet implemented");
-    }
-
     Function<ResourceAccessRequest, AccessResponse> authzClient = resolveAuthzClient(resourceType);
     if (authzClient == null) {
-      return AuthzResult.deny("Unknown resource type: " + resourceType);
+      return AuthzResult.deny("Unknown resource type: " + resourceType.wireValue());
     }
 
     String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId, action);
@@ -143,7 +139,7 @@ public class CheckResourceAccess {
    * @param resourceId the resource ID
    */
   public void invalidateAuthzCache(
-      String tenantId, String userId, String resourceType, String resourceId) {
+      String tenantId, String userId, ResourceType resourceType, String resourceId) {
     if (authzCacheStore != null) {
       for (ResourceAction action : ResourceAction.values()) {
         String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId, action);
@@ -160,7 +156,7 @@ public class CheckResourceAccess {
    * @param resourceId the resource ID
    */
   public void invalidateAuthzCacheForTenantResource(
-      String tenantId, String resourceType, String resourceId) {
+      String tenantId, ResourceType resourceType, String resourceId) {
     if (authzCacheStore != null) {
       authzCacheStore.invalidateByPrefix(
           buildTenantResourcePrefix(tenantId, resourceType, resourceId));
@@ -171,7 +167,7 @@ public class CheckResourceAccess {
       Function<ResourceAccessRequest, AccessResponse> authorizationCheck,
       String tenantId,
       String userId,
-      String resourceType,
+      ResourceType resourceType,
       String resourceId,
       ResourceAction action) {
     try {
@@ -179,9 +175,10 @@ public class CheckResourceAccess {
           ResourceAccessRequest.newBuilder()
               .setUserId(userId)
               .setTenantId(tenantId)
-              .setResourceType(resourceType)
+              .setResourceType(resourceType.wireValue())
               .setResourceId(resourceId)
               .setAction(toProtoAction(action))
+              .setResourceTypeEnum(resourceType.toProto())
               .build();
 
       AccessResponse response = authorizationCheck.apply(request);
@@ -205,7 +202,7 @@ public class CheckResourceAccess {
           };
       log.error(
           "gRPC error during authorization check for {}/{}: {} (code={})",
-          resourceType,
+          resourceType.wireValue(),
           resourceId,
           errorMsg,
           e.getStatus().getCode());
@@ -214,7 +211,7 @@ public class CheckResourceAccess {
     } catch (Exception e) {
       log.error(
           "Unexpected error during authorization check for {}/{}: {}",
-          resourceType,
+          resourceType.wireValue(),
           resourceId,
           e.getMessage());
       return AuthzResult.error("Authorization service error: " + e.getMessage());
@@ -222,10 +219,10 @@ public class CheckResourceAccess {
   }
 
   private @Nullable Function<ResourceAccessRequest, AccessResponse> resolveAuthzClient(
-      String resourceType) {
+      ResourceType resourceType) {
     return switch (resourceType) {
-      case ResourceTypes.TRANSLATION_MEMORY -> tmAuthorizationCheck;
-      case ResourceTypes.PROJECT -> editorAuthorizationCheck;
+      case TRANSLATION_MEMORY -> tmAuthorizationCheck;
+      case PROJECT, DOCUMENT -> editorAuthorizationCheck;
       default -> null;
     };
   }
@@ -243,13 +240,13 @@ public class CheckResourceAccess {
   private String buildCacheKey(
       String tenantId,
       String userId,
-      String resourceType,
+      ResourceType resourceType,
       String resourceId,
       ResourceAction action) {
     return CACHE_KEY_PREFIX
         + tenantId
         + ":"
-        + resourceType
+        + resourceType.wireValue()
         + ":"
         + resourceId
         + ":"
@@ -259,7 +256,7 @@ public class CheckResourceAccess {
   }
 
   private String buildTenantResourcePrefix(
-      String tenantId, String resourceType, String resourceId) {
-    return CACHE_KEY_PREFIX + tenantId + ":" + resourceType + ":" + resourceId + ":";
+      String tenantId, ResourceType resourceType, String resourceId) {
+    return CACHE_KEY_PREFIX + tenantId + ":" + resourceType.wireValue() + ":" + resourceId + ":";
   }
 }

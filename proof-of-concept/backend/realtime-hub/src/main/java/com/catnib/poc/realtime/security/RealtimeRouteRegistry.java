@@ -1,7 +1,7 @@
 package com.catnib.poc.realtime.security;
 
 import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.authz.ResourceType;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,7 +66,7 @@ public class RealtimeRouteRegistry {
       StompCommand command,
       String routeKey,
       @Nullable TopicType topicType,
-      String resourceType,
+      ResourceType resourceType,
       String resourceIdVariable,
       ResourceAction resourceAction,
       RouteSegment... segments) {
@@ -98,7 +98,7 @@ public class RealtimeRouteRegistry {
             StompCommand.SUBSCRIBE,
             "topic-type:" + TopicType.TRANSLATION_MEMORY.name(),
             TopicType.TRANSLATION_MEMORY,
-            ResourceTypes.TRANSLATION_MEMORY,
+            ResourceType.TRANSLATION_MEMORY,
             "tmId",
             ResourceAction.SUBSCRIBE,
             literal("topic"),
@@ -108,7 +108,7 @@ public class RealtimeRouteRegistry {
             StompCommand.SUBSCRIBE,
             "topic-type:" + TopicType.PROJECT.name(),
             TopicType.PROJECT,
-            ResourceTypes.PROJECT,
+            ResourceType.PROJECT,
             "projectId",
             ResourceAction.SUBSCRIBE,
             literal("topic"),
@@ -118,7 +118,7 @@ public class RealtimeRouteRegistry {
             StompCommand.SUBSCRIBE,
             "topic-type:" + TopicType.DOCUMENT.name(),
             TopicType.DOCUMENT,
-            ResourceTypes.DOCUMENT,
+            ResourceType.DOCUMENT,
             "documentId",
             ResourceAction.SUBSCRIBE,
             literal("topic"),
@@ -141,7 +141,7 @@ public class RealtimeRouteRegistry {
   public record RealtimeRouteMatch(
       String routeKey,
       @Nullable TopicType topicType,
-      String resourceType,
+      ResourceType resourceType,
       String resourceId,
       ResourceAction resourceAction) {}
 
@@ -149,7 +149,7 @@ public class RealtimeRouteRegistry {
       StompCommand command,
       String routeKey,
       @Nullable TopicType topicType,
-      String resourceType,
+      ResourceType resourceType,
       String resourceIdVariable,
       ResourceAction resourceAction,
       List<RouteSegment> segments) {

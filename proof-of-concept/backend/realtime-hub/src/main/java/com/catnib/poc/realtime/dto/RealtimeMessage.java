@@ -1,24 +1,20 @@
 package com.catnib.poc.realtime.dto;
 
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.catnib.poc.common.authz.ResourceType;
 import java.time.Instant;
 
 /**
- * Sealed interface for all WebSocket message types.
+ * Generic websocket envelope for realtime resource events.
  *
- * <p>Provides type-safe messaging over STOMP WebSockets to React frontend. Each subtype represents
- * a specific event type with strongly-typed fields.
- *
- * <p>Jackson polymorphism via {@code @type} property enables frontend to discriminate message
- * types.
+ * @param type canonical event type
+ * @param timestamp event timestamp
+ * @param resourceType owning resource type for routing/authz
+ * @param resourceId owning resource identifier
+ * @param payload typed event payload
  */
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-@JsonSubTypes({
-  @JsonSubTypes.Type(value = TranslationUnitCreatedMessage.class, name = "TRANSLATION_UNIT_CREATED")
-})
-public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
-
-  /** Timestamp when the event occurred. */
-  Instant timestamp();
-}
+public record RealtimeMessage(
+    RealtimeEventType type,
+    Instant timestamp,
+    ResourceType resourceType,
+    String resourceId,
+    RealtimePayload payload) {}

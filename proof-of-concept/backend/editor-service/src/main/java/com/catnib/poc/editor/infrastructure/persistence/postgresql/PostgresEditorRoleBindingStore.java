@@ -2,6 +2,7 @@ package com.catnib.poc.editor.infrastructure.persistence.postgresql;
 
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBinding;
 import com.catnib.poc.common.authz.RoleBindingMutation;
 import com.catnib.poc.common.authz.RoleBindingQuery;
@@ -42,12 +43,12 @@ public class PostgresEditorRoleBindingStore implements EditorRoleBindingStore {
             (rs, rowNum) ->
                 new RoleBinding(
                     uuid(rs.getObject("tenant_id")),
-                    rs.getString("resource_type"),
+                    ResourceType.fromWireValue(rs.getString("resource_type")),
                     uuid(rs.getObject("resource_id")),
                     uuid(rs.getObject("user_id")),
                     ResourceRole.valueOf(rs.getString("role"))),
             query.tenantId(),
-            query.resourceType(),
+            query.resourceType().wireValue(),
             query.resourceId(),
             query.userId())
         .stream()
@@ -64,7 +65,7 @@ public class PostgresEditorRoleBindingStore implements EditorRoleBindingStore {
         DO UPDATE SET role = EXCLUDED.role
         """,
         mutation.tenantId(),
-        mutation.resourceType(),
+        mutation.resourceType().wireValue(),
         mutation.resourceId(),
         mutation.userId(),
         mutation.role().name());
@@ -81,13 +82,13 @@ public class PostgresEditorRoleBindingStore implements EditorRoleBindingStore {
           AND user_id = ?
         """,
         query.tenantId(),
-        query.resourceType(),
+        query.resourceType().wireValue(),
         query.resourceId(),
         query.userId());
   }
 
   @Override
-  public void deleteByResource(UUID tenantId, String resourceType, UUID resourceId) {
+  public void deleteByResource(UUID tenantId, ResourceType resourceType, UUID resourceId) {
     jdbc.update(
         """
         DELETE FROM resource_role_bindings
@@ -96,7 +97,7 @@ public class PostgresEditorRoleBindingStore implements EditorRoleBindingStore {
           AND resource_id = ?
         """,
         tenantId,
-        resourceType,
+        resourceType.wireValue(),
         resourceId);
   }
 

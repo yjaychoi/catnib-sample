@@ -3,8 +3,8 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
@@ -197,7 +197,7 @@ class ProjectAuthorizationIntegrationTest extends AbstractEditorPostgresTest {
     roleBindingStore.upsert(
         new RoleBindingMutation(
             UUID.fromString(TENANT_ID),
-            ResourceTypes.PROJECT,
+            ResourceType.PROJECT,
             projectId,
             UUID.fromString(userId),
             role));

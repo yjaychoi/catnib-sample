@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.event.TransactionalEventPublisher;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -47,7 +48,9 @@ class DeleteTranslationMemoryTest {
     inOrder
         .verify(checkResourceAccess)
         .requireTranslationMemoryWriteAccess(tm, ResourceAction.DELETE);
-    inOrder.verify(roleBindingStore).deleteByResource(tenantId, "TRANSLATION_MEMORY", tmId);
+    inOrder
+        .verify(roleBindingStore)
+        .deleteByResource(tenantId, ResourceType.TRANSLATION_MEMORY, tmId);
     inOrder.verify(repository).delete(tm);
     inOrder
         .verify(transactionalEventPublisher)

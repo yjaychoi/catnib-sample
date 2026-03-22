@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.domain.authz;
 
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -21,8 +22,9 @@ public class TranslationMemoryRoleBindingRecord {
   private UUID tenantId;
 
   @Id
+  @Enumerated(EnumType.STRING)
   @Column(name = "resource_type", nullable = false)
-  private String resourceType;
+  private ResourceType resourceType;
 
   @Id
   @Column(name = "resource_id", nullable = false)

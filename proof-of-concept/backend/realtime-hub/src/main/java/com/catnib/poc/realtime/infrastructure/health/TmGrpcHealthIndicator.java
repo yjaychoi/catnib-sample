@@ -3,7 +3,7 @@ package com.catnib.poc.realtime.infrastructure.health;
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
@@ -44,9 +44,10 @@ public class TmGrpcHealthIndicator implements HealthIndicator {
                 ResourceAccessRequest.newBuilder()
                     .setTenantId(TenantIds.SYSTEM.toString())
                     .setUserId(UserIds.SYSTEM.toString())
-                    .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
+                    .setResourceType(ResourceType.TRANSLATION_MEMORY.wireValue())
                     .setResourceId("00000000-0000-0000-0000-000000000000")
                     .setAction(ResourceAction.SUBSCRIBE)
+                    .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())
                     .build();
 
             @SuppressWarnings("unused")

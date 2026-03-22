@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.usecase.tm;
 
 import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.event.ResourceTypes;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.event.TransactionalEventPublisher;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
@@ -51,16 +51,17 @@ public class DeleteTranslationMemory {
     checkResourceAccess.requireTranslationMemoryWriteAccess(tm, ResourceAction.DELETE);
 
     // 2. Delete role bindings and TM in the same transaction.
-    roleBindingStore.deleteByResource(tm.getTenantId(), ResourceTypes.TRANSLATION_MEMORY, tmId);
+    roleBindingStore.deleteByResource(tm.getTenantId(), ResourceType.TRANSLATION_MEMORY, tmId);
     repository.delete(tm);
 
     // 3. Publish cache invalidation event after commit.
     transactionalEventPublisher.publishAfterCommit(
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tm.getTenantId().toString())
-            .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
+            .setResourceType(ResourceType.TRANSLATION_MEMORY.wireValue())
             .setResourceId(tmId.toString())
             .addAllAffectedUserIds(List.of()) // Empty list implies ALL users in tenant
+            .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())
             .setReason("Resource deleted")
             .build());
   }

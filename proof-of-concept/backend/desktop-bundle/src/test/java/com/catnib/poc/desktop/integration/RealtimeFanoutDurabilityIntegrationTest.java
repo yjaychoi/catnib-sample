@@ -10,7 +10,8 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
-import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
+import com.catnib.poc.realtime.dto.RealtimeMessage;
+import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;
 import com.catnib.poc.realtime.event.TranslationUnitFanoutProperties;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -153,7 +154,7 @@ class RealtimeFanoutDurabilityIntegrationTest {
       "Desktop fan-out retries a transient send failure and still reaches WebSocket clients")
   void retriesTransientFailureThenPublishesToWebSocket() throws Exception {
     String destination = "/topic/tm/" + testTm.getId();
-    BlockingQueue<TranslationUnitCreatedMessage> receivedMessages = new LinkedBlockingQueue<>();
+    BlockingQueue<RealtimeMessage> receivedMessages = new LinkedBlockingQueue<>();
     AtomicInteger attempts = new AtomicInteger();
 
     subscribeAndAwait(
@@ -161,13 +162,13 @@ class RealtimeFanoutDurabilityIntegrationTest {
         new StompFrameHandler() {
           @Override
           public Type getPayloadType(StompHeaders headers) {
-            return TranslationUnitCreatedMessage.class;
+            return RealtimeMessage.class;
           }
 
           @Override
           public void handleFrame(StompHeaders headers, @Nullable Object payload) {
             if (payload != null) {
-              receivedMessages.add((TranslationUnitCreatedMessage) payload);
+              receivedMessages.add((RealtimeMessage) payload);
             }
           }
         });
@@ -180,16 +181,18 @@ class RealtimeFanoutDurabilityIntegrationTest {
               return invocation.callRealMethod();
             })
         .when(messagingTemplate)
-        .convertAndSend(eq(destination), isA(TranslationUnitCreatedMessage.class));
+        .convertAndSend(eq(destination), isA(RealtimeMessage.class));
 
     createTranslationUnits.execute(testTm.getId(), command("retry-success"));
 
-    TranslationUnitCreatedMessage message = receivedMessages.poll(5, TimeUnit.SECONDS);
+    RealtimeMessage message = receivedMessages.poll(5, TimeUnit.SECONDS);
     assertThat(message).isNotNull();
-    assertThat(message.tmId()).isEqualTo(testTm.getId().toString());
-    assertThat(message.sourceSeg()).isEqualTo("retry-success");
+    assertThat(message.payload()).isInstanceOf(TranslationUnitCreatedPayload.class);
+    TranslationUnitCreatedPayload payload = (TranslationUnitCreatedPayload) message.payload();
+    assertThat(payload.tmId()).isEqualTo(testTm.getId().toString());
+    assertThat(payload.sourceSeg()).isEqualTo("retry-success");
     verify(messagingTemplate, timeout(5_000).times(2))
-        .convertAndSend(eq(destination), isA(TranslationUnitCreatedMessage.class));
+        .convertAndSend(eq(destination), isA(RealtimeMessage.class));
     assertThat(Files.exists(fanoutProperties.getDesktopDeadLetterPath())).isFalse();
   }
 
@@ -199,7 +202,7 @@ class RealtimeFanoutDurabilityIntegrationTest {
     String destination = "/topic/tm/" + testTm.getId();
     doThrow(new MessagingException("synthetic persistent failure"))
         .when(messagingTemplate)
-        .convertAndSend(eq(destination), isA(TranslationUnitCreatedMessage.class));
+        .convertAndSend(eq(destination), isA(RealtimeMessage.class));
 
     createTranslationUnits.execute(testTm.getId(), command("dead-letter-seg"));
 
@@ -207,11 +210,11 @@ class RealtimeFanoutDurabilityIntegrationTest {
     assertThat(record.path("destination").asText()).isEqualTo(destination);
     assertThat(record.path("attemptCount").asInt()).isEqualTo(2);
     assertThat(record.path("failureClassification").asText()).isEqualTo("SEND_FAILURE");
-    assertThat(record.path("originalEvent").path("sourceSeg").asText())
+    assertThat(record.path("envelope").path("translationUnitCreated").path("sourceSeg").asText())
         .isEqualTo("dead-letter-seg");
     assertThat(record.path("hubInstanceId").asText()).isNotBlank();
     verify(messagingTemplate, timeout(5_000).times(2))
-        .convertAndSend(eq(destination), isA(TranslationUnitCreatedMessage.class));
+        .convertAndSend(eq(destination), isA(RealtimeMessage.class));
   }
 
   private void subscribeAndAwait(String destination, StompFrameHandler handler) throws Exception {

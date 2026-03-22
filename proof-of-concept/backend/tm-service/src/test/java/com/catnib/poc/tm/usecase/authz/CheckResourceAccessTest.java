@@ -11,6 +11,7 @@ import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.authz.ResourceAuthorizer;
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBinding;
 import com.catnib.poc.common.authz.RoleBindingQuery;
 import com.catnib.poc.common.rls.TenantContext;
@@ -94,7 +95,7 @@ class CheckResourceAccessTest {
             java.util.Optional.of(
                 new RoleBinding(
                     TENANT_ID,
-                    "TRANSLATION_MEMORY",
+                    ResourceType.TRANSLATION_MEMORY,
                     tm.getId(),
                     NON_OWNER_USER_ID,
                     ResourceRole.VIEWER)));
@@ -125,7 +126,7 @@ class CheckResourceAccessTest {
             java.util.Optional.of(
                 new RoleBinding(
                     TENANT_ID,
-                    "TRANSLATION_MEMORY",
+                    ResourceType.TRANSLATION_MEMORY,
                     tm.getId(),
                     NON_OWNER_USER_ID,
                     ResourceRole.EDITOR)));

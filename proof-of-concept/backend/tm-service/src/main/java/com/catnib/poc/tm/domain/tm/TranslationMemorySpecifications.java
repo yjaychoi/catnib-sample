@@ -2,8 +2,8 @@ package com.catnib.poc.tm.domain.tm;
 
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.authz.ResourceRole;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RolePermissionMatrix;
-import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.tm.domain.authz.TranslationMemoryRoleBindingRecord;
 import java.util.Locale;
 import java.util.Set;
@@ -47,7 +47,7 @@ public final class TranslationMemorySpecifications {
       bindingSubquery.select(bindingRoot.get("resourceId"));
       bindingSubquery.where(
           cb.equal(bindingRoot.get("tenantId"), root.get("tenantId")),
-          cb.equal(bindingRoot.get("resourceType"), ResourceTypes.TRANSLATION_MEMORY),
+          cb.equal(bindingRoot.get("resourceType"), ResourceType.TRANSLATION_MEMORY),
           cb.equal(bindingRoot.get("resourceId"), root.get("id")),
           cb.equal(bindingRoot.get("userId"), userId),
           bindingRoot.get("role").in(READABLE_ROLES));

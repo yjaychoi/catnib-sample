@@ -1,6 +1,8 @@
 syntax = "proto3";
 package catnib.events.v1;
 
+import "resource_types.proto";
+
 option java_multiple_files = true;
 option java_package = "com.catnib.poc.contracts.events";
 
@@ -39,6 +41,7 @@ message ResourcePermissionsChangedEvent {
   string tenant_id = 1;
 
   // Type of resource: "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  // Legacy compatibility field retained for one transition cycle.
   string resource_type = 2;
 
   // UUID of the affected resource
@@ -49,4 +52,7 @@ message ResourcePermissionsChangedEvent {
 
   // Reason for change (for auditing/logging)
   string reason = 5;
+
+  // Canonical enum-backed resource type.
+  catnib.types.v1.ResourceType resource_type_enum = 6;
 }

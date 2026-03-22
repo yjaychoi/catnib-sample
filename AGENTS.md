@@ -479,7 +479,7 @@ updates. This section is mandatory; treating it as optional will cause auth/rout
 ### Primary Files To Touch (Reference Map)
 
 - Shared resource/auth contracts:
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/ResourceTypes.java`
+  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceType.java`
   - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/*`
   - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/Require*Scope.java`
 - Owning service authz:
@@ -501,7 +501,7 @@ updates. This section is mandatory; treating it as optional will cause auth/rout
 ### Step 1: Declare Resource Ownership (MANDATORY)
 
 1. Choose one owning service for final authorization decisions.
-2. Add the `ResourceTypes` constant in `common-infrastructure`.
+2. Add the canonical `ResourceType` enum value in `common-infrastructure`.
 3. Decide topic and route mapping (for example `/topic/my-entity/{id}` -> `MY_ENTITY` -> owner service).
 4. If resource type is not yet implemented in authz, fail explicitly (do not allow implicit fallthrough).
 
@@ -1983,6 +1983,7 @@ message ResourcePermissionsChangedEvent {
   string resource_id = 3;
   repeated string affected_user_ids = 4;  // Empty = all users in tenant
   string reason = 5;            // For auditing/logging
+  catnib.types.v1.ResourceType resource_type_enum = 6; // Canonical typed resource contract
 }
 ```
 
@@ -2027,7 +2028,7 @@ public void subscribeToEvents() {
   `enabled`, `max-attempts`, `initial-backoff`, `max-backoff`, `multiplier`, `dlq-enabled`,
   `max-inflight-retries`, and desktop dead-letter file caps/path.
 - Terminal sink contract is profile-specific:
-  - SaaS: publish `TranslationUnitFanoutDeadLetterEvent` (`realtime_events.proto`) back onto
+  - SaaS: publish `RealtimeFanoutDeadLetterEvent` (`realtime_events.proto`) back onto
     EventBus/Kafka.
   - Desktop: append bounded JSONL records to
     `${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl` with owner-only permissions when
@@ -2069,7 +2070,7 @@ public void subscribeToEvents() {
 |-----------|----------------|
 | **Domain Services** (editor, tm) | Publish protobuf events to EventBus; implement authorization gRPC handlers |
 | **Realtime Hub** | WebSocket endpoint, STOMP broker, EventBus → WebSocket conversion, gRPC authz client, lease ownership enforcement, WS rate limiting |
-| **Clients** (React, Electron) | Subscribe to STOMP topics, receive sealed `RealtimeMessage` subtypes |
+| **Clients** (React, Electron) | Subscribe to STOMP topics, receive `RealtimeMessage` envelopes with typed `RealtimePayload` bodies |
 
 ### Subscription Authorization Flow
 
@@ -2254,7 +2255,8 @@ When permissions change (e.g., TM deleted, user removed), the domain service mus
 
 ```java
 ResourcePermissionsChangedEvent event = ResourcePermissionsChangedEvent.newBuilder()
-    .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
+    .setResourceType(ResourceType.TRANSLATION_MEMORY.wireValue())
+    .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())
     .setResourceId(tmId.toString())
     .addAllAffectedUserIds(List.of()) // Empty = all users in tenant
     .setReason("Resource deleted")
@@ -2373,12 +2375,15 @@ desktop launch as stdin-protocol end-to-end validation.
 TranslationUnitCreatedEvent  // Protobuf Message
 ```
 
-**WebSocket uses sealed types** (Jackson JSON, TypeScript-friendly):
+**WebSocket uses envelope + payload types** (Jackson JSON, TypeScript-friendly):
 ```java
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
-    Instant timestamp();
-}
+public record RealtimeMessage(
+    RealtimeEventType type,
+    Instant timestamp,
+    ResourceType resourceType,
+    String resourceId,
+    RealtimePayload payload
+) {}
 ```
 
 **Why two type systems?** Protobuf in browser requires large JS libraries; sealed types provide compile-time exhaustiveness; `EventBusSubscriber` bridges the two (thin mapping layer).
@@ -2395,11 +2400,12 @@ public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
      client-visible messages), not inline `SimpMessagingTemplate` sends in the raw callback
    - Tenant-scoped data access: annotate handler with `@TenantScopedEventHandler` and register via
      `tenantAwareHandler.wrapWithSystemUser(...)`
-4. Create sealed WebSocket message: `public record MyEventMessage(...) implements RealtimeMessage {}`
-5. Add to `@JsonSubTypes` on `RealtimeMessage` interface
+4. Add or extend the realtime envelope payload family (for example
+   `public record MyEventPayload(...) implements RealtimePayload {}`)
+5. Register the payload in `RealtimePayload` polymorphic metadata
 
 **Resource Types:**
-1. Add constant to `ResourceTypes.java`
+1. Add enum value to `ResourceType.java`
 2. Add enum value to `TopicType` (realtime-hub)
 3. Add or update `RealtimeRouteRegistry` route definitions/tests for protected destinations
 4. Implement authz handler in owning service (gRPC)
@@ -2410,11 +2416,12 @@ public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
 For any newly introduced entity that emits client-visible realtime updates, all items below are
 required in the same change set:
 
-1. Add `ResourceTypes` constant.
+1. Add the canonical `ResourceType` enum value.
 2. Add/verify `TopicType` metadata plus `RealtimeRouteRegistry` route definitions/tests.
 3. Wire owning-service authz path (gRPC handler + realtime client routing via
    `CheckResourceAccess.resolveAuthzClient(...)` with explicit qualifier-safe client beans).
-4. Define/emit realtime fan-out message contract (`RealtimeMessage` subtype + mapper).
+4. Define or extend the realtime envelope/payload contract (`RealtimeMessage` + `RealtimePayload`
+   mapper).
 5. Publish `ResourcePermissionsChangedEvent` for permission mutations and resource delete cleanup.
 6. Ensure action-aware cache key + invalidation paths are covered by tests.
    Current realtime prefix is `authz:v2:`.
@@ -2487,7 +2494,8 @@ public class TmGrpcHealthIndicator implements HealthIndicator {
             ResourceAccessRequest request = ResourceAccessRequest.newBuilder()
                 .setTenantId(TenantIds.SYSTEM.toString())
                 .setUserId(UserIds.DEFAULT_USER.toString())
-                .setResourceType(ResourceTypes.TRANSLATION_MEMORY)
+                .setResourceType(ResourceType.TRANSLATION_MEMORY.wireValue())
+                .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())
                 .setResourceId("00000000-0000-0000-0000-000000000000")
                 .setAction(catnib.authz.v1.ResourceAction.SUBSCRIBE)
                 .build();
@@ -2556,14 +2564,18 @@ public class NewServiceGrpcClient {  // Must end with "GrpcClient"
 1. Network channels must be created through `GrpcIngressChannelFactory` (do not call
    `ManagedChannelBuilder.forAddress(...)` in service modules).
 2. Client endpoint config must be typed via `@ConfigurationProperties`
-   (`catnib.grpc.<service>.*`), not scalar `@Value`.
-   - Standard upstream keys are `catnib.grpc.tm.*` and `catnib.grpc.editor.*`.
+   (`catnib.grpc.upstreams.<upstream>.*`), not scalar `@Value`.
+   - Standard upstream keys are `catnib.grpc.upstreams.tm.*` and
+     `catnib.grpc.upstreams.editor.*`.
+   - Per-upstream validation metadata belongs under the same block
+     (`local-ingress-ports`, `local-direct-service-ports`).
    - Do **not** introduce top-level `tm.grpc.*` or `editor.grpc.*` blocks.
 3. Every network client must define explicit `transport-mode`:
    - `PLAINTEXT` is local-ingress-only (`localhost`/`host.docker.internal` via Traefik in dev)
    - non-local targets must use `TLS`
    - if any ingress endpoint (including future local Traefik gRPC entrypoints) is configured for
-     TLS, callers of that endpoint must set `catnib.grpc.<upstream>.transport-mode=TLS`
+     TLS, callers of that endpoint must set
+     `catnib.grpc.upstreams.<upstream>.transport-mode=TLS`
    - `TLS` maps to gRPC `useTransportSecurity()` and JVM trust-store validation at the ingress
      boundary; do **not** add per-service key/cert wiring in application modules
 4. No parameter-level `@Autowired(required=false)` in production gRPC clients; use constructor
