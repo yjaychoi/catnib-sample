@@ -222,18 +222,19 @@ Consequence:
   must cover authz DTOs, gRPC adapters, health probes, and invalidation publishers or the repo
   will keep constructing raw-string `resource_type` payloads on canonical runtime paths.
 
-### 8. The registry-owned route model from P17 does not exist in the current repo yet
+### 8. P17's registry-owned route model is now the active realtime routing seam
 
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java`
-  - does not exist in the current codebase.
-- Current routing is still anchored to `TopicType.parse(...)` inside
-  `AuthorizationChannelInterceptor.resolveSubscribeRoute(...)`.
+  - exists in the current codebase and owns protected-route matching.
+- `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
+  - is now metadata only and no longer owns destination parsing.
+- Current protected routing is already registry-owned, and P18 must extend that seam rather than
+  reintroducing `TopicType.parse(...)` or direct interceptor-owned parsing.
 
 Consequence:
 
-- P18 must remain explicitly sequential behind P17. Until P17 lands, any P18 implementation would
-  otherwise have to choose between a future registry-owned seam and the current parser-owned seam,
-  which risks reintroducing the exact routing ownership regression P17 is meant to remove.
+- P18 remains sequentially downstream of P17, but the dependency is now satisfied. The realtime
+  routing portion of P18 must be implemented directly against `RealtimeRouteRegistry`.
 
 ### 9. Existing tests lock in the current behavior
 
@@ -310,16 +311,13 @@ After P18 is complete, the repository should have the following properties.
   introduced.
 - Document authorization semantics in P18 are document-row owner plus document-specific role
   binding only. There is no implicit inheritance from project role bindings in this workstream.
-- P18 is sequentially downstream of P17. If P17 lands first, P18 must update the registry-owned
-  routing path and route metadata without reintroducing `TopicType.parse(...)` or direct
-  interceptor-owned destination parsing.
-- Because `RealtimeRouteRegistry.java` does not exist in the current repo, P18 implementation is
-  blocked on P17 landing first; do not start the realtime routing portion of P18 against the
-  parser-owned current code.
+- P18 is sequentially downstream of P17. The registry-owned routing path is already live, so P18
+  must update route metadata and route-registry tests without reintroducing `TopicType.parse(...)`
+  or direct interceptor-owned destination parsing.
 - The inbound subscribe grammar remains flat `/topic/{kind}/{uuid}`. Richer route parsing is
   explicitly deferred to `B49`.
-- Realtime authz cache keys stay action-aware and tuple-scoped. The invalidation contract does not
-  change.
+- Realtime authz cache keys stay action-aware and tuple-scoped. P18 must preserve the landed
+  `authz:v2:` cache prefix and invalidation contract.
 - PostgreSQL tenant-owned tables still require RLS + FORCE RLS. SQLite must preserve equivalent
   path-scope safety at the application layer.
 - Existing translation-unit-created websocket fan-out must remain behaviorally compatible after the
@@ -513,8 +511,8 @@ Remove TM-only realtime delivery and document hard-deny behavior.
   event.
 - Update `EventBusSubscriber` to route through the envelope abstraction.
 - Update realtime `CheckResourceAccess` so `DOCUMENT` uses editor authz rather than explicit deny.
-- If P17 has already landed, update the registry-owned route metadata/tests rather than restoring
-  parser-owned routing in `TopicType` or `AuthorizationChannelInterceptor`.
+- Update the registry-owned route metadata/tests rather than restoring parser-owned routing in
+  `TopicType` or `AuthorizationChannelInterceptor`.
 - Keep inbound subscribe parsing flat, but make outbound routing resource-oriented rather than
   TM-ID-specific.
 
@@ -646,7 +644,7 @@ Complete the workstream as a documented, regression-locked contract change.
 ### Realtime Hub
 
 - [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java` to use enum-backed resource metadata
-- [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java` so enum-backed resource metadata flows through the P17 registry-owned route model once that file exists after P17 lands
+- [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java` so enum-backed resource metadata flows through the already-landed P17 registry-owned route model
 - [ ] Update `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java` only as needed for enum routing through the registry-owned path. Topic grammar remains flat.
 - [ ] Replace `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/dto/RealtimeMessage.java` with an envelope-based DTO shape
 - [ ] Replace `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/dto/TranslationUnitCreatedMessage.java` with a payload DTO inside the envelope model

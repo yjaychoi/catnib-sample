@@ -29,7 +29,7 @@ Highest-impact constraints:
 - Redis/backend limiter failures remain fail-open for availability,
 - the public `429 RATE_LIMIT_EXCEEDED` contract stays unchanged.
 
-The implementation is intentionally narrow. It fixes P21 only and does not absorb adjacent websocket auth-failure throttling (`B98`), SEND-path protection (`B38`), Traefik edge redesign, or unrelated cache parity work. If P17 has already landed, P21 must preserve and type-check the additional websocket scopes introduced there (`ws-send`, `ws-handshake-auth-failure`, `ws-connect-auth-failure`) without redefining their control-plane behavior.
+The implementation is intentionally narrow. It fixes P21 only and does not absorb adjacent websocket auth-failure throttling (`B98`), SEND-path protection (`B38`), Traefik edge redesign, or unrelated cache parity work. Because P17 has already landed, P21 must preserve and type-check the additional websocket scopes introduced there (`ws-send`, `ws-handshake-auth-failure`, `ws-connect-auth-failure`) without redefining their control-plane behavior.
 
 ## Context and Problem Statement
 
@@ -175,10 +175,10 @@ Additional architectural constraints:
 15. [WebSocketHandshakeInterceptorTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java) and [AuthorizationChannelInterceptorTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptorTest.java) already protect websocket limiter behavior such as `topic-type:UNKNOWN` fallback route-keying. Those tests are part of P21's regression surface, not optional collateral.
 16. Only [RealtimeHubApplication.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java) currently enables scheduling. [EditorServiceApplication.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/EditorServiceApplication.java), [TmServiceApplication.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/TmServiceApplication.java), and [DesktopBundleApplication.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java) do not.
 17. Explicit committed `catnib.ratelimit.*` values currently live in [realtime-hub application.yml](../../proof-of-concept/backend/realtime-hub/src/main/resources/application.yml); other runtimes rely on `RateLimitProperties` defaults. Config-audit scope is therefore narrower than the whole repo, but still mandatory before stricter validation lands.
-18. Repository-wide search confirms the current branch has no `ws-send`,
-    `ws-handshake-auth-failure`, or `ws-connect-auth-failure` scope ids/constants in production
-    code or tests yet. P21 therefore must treat those scopes as downstream compatibility only if
-    P17 lands first, not as current-state files that already exist today.
+18. Repository-wide search confirms the current branch already includes `ws-send`,
+    `ws-handshake-auth-failure`, and `ws-connect-auth-failure` scope ids/constants in production
+    code and tests because P17 has landed. P21 must therefore treat those scopes as part of the
+    current typed-scope migration surface, not as hypothetical downstream compatibility.
 19. [UserRateLimitInterceptorTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/UserRateLimitInterceptorTest.java),
     [RateLimitPropertiesValidationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RateLimitPropertiesValidationTest.java),
     and
@@ -198,7 +198,7 @@ After P21:
 - the preferred canonical REST route-key form is `HTTP_METHOD + ":" + bestMatchingPattern`.
 - if the best-matching pattern is unavailable unexpectedly, the implementation uses a deterministic fallback such as `HTTP_METHOD + ":" + ControllerClass#methodName`, never raw request path text.
 - internal rate-limit scopes become typed and exhaustive, eliminating runtime fallback to `api`.
-- if P17 has already landed, the typed scope model preserves the full websocket scope set:
+- the typed scope model preserves the full websocket scope set introduced by P17:
   `ws-handshake`, `ws-handshake-ip`, `ws-connect`, `ws-subscribe`, `ws-send`,
   `ws-handshake-auth-failure`, and `ws-connect-auth-failure`.
 - bucket properties are strictly positive and validated at bind/startup time.
@@ -323,7 +323,7 @@ Planned changes:
 1. Add a typed internal scope model in `com.catnib.poc.common.ratelimit`.
 2. Keep the existing external scope ids as the stable serialized/configured values:
    - always: `api`, `ws-handshake`, `ws-handshake-ip`, `ws-connect`, `ws-subscribe`
-   - if P17 has already landed: `ws-send`, `ws-handshake-auth-failure`, `ws-connect-auth-failure`
+   - current P17-added scopes: `ws-send`, `ws-handshake-auth-failure`, `ws-connect-auth-failure`
 3. Refactor `RateLimitProperties.bucketForScope(...)` to resolve exhaustively against the typed scope model instead of raw strings.
 4. Add validation to `RateLimitProperties` and nested `Bucket` so `refill-per-second > 0` and `burst > 0`.
 5. Fail context startup on invalid bucket config rather than manufacturing a fallback TTL and returning `UNBOUNDED`.
@@ -522,7 +522,7 @@ Additional integration requirement:
 - use a real MVC/runtime test to prove handler-template-based keying rather than relying only on mocked servlet request assertions
 - use websocket unit tests as explicit regression gates for unchanged websocket limiter semantics:
   `ws-handshake`, `ws-handshake-ip`, `ws-connect`, and `ws-subscribe`, plus
-  `ws-send`, `ws-handshake-auth-failure`, and `ws-connect-auth-failure` if P17 has already landed
+  `ws-send`, `ws-handshake-auth-failure`, and `ws-connect-auth-failure`
 
 ### Regression Tests
 
