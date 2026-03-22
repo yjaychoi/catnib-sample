@@ -488,6 +488,7 @@ updates. This section is mandatory; treating it as optional will cause auth/rout
   - `proof-of-concept/backend/<owner-service>/src/main/java/.../infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
   - `proof-of-concept/backend/<owner-service>/src/main/java/.../infrastructure/grpc/{GrpcServerRunner,InProcessGrpcServerRunner}.java`
 - Realtime routing:
+  - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java`
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`
@@ -542,14 +543,14 @@ updates. This section is mandatory; treating it as optional will cause auth/rout
 
 ### Step 6: Realtime Route Selection (MANDATORY)
 
-1. Add `TopicType` enum/parser entry + tests.
+1. Add `TopicType` metadata entry plus a `RealtimeRouteRegistry` route definition and tests.
 2. Extend realtime route selection (`CheckResourceAccess.resolveAuthzClient(...)`) for new resource type.
 3. Add owner-service gRPC client bean/qualifier + health indicator if upstream is new to realtime.
 4. Realtime must forward caller authorities from session; do not synthesize fallback authorities.
 
 ### Step 7: Cache + Invalidation Safety (MANDATORY)
 
-1. Keep action-aware cache key: `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`.
+1. Keep action-aware cache key: `authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`.
 2. User-specific invalidation must clear all actions for that resource tuple.
 3. Tenant-wide invalidation must use prefix invalidation for that tuple.
 
@@ -2077,12 +2078,14 @@ When a client subscribes to `/topic/tm/{tmId}`:
 1. `AuthorizationChannelInterceptor` intercepts `STOMP SUBSCRIBE` frame
 2. Validate session context and read-capable scope (`ApiScopePolicy.hasReadScope(...)`)
 3. Enforce active-session lease ownership for `(tenantId, userId, sessionId)`
-4. Resolve subscribe limiter route key by topic type (`topic-type:<TYPE>`) with fallback
-   `topic-type:UNKNOWN`
+4. Resolve subscribe limiter route key through `RealtimeRouteRegistry.routeKeyOrUnknown(...)`
+   with fallback `topic-type:UNKNOWN`
 5. Consume `ws-subscribe` limiter tokens before destination validation/authz checks
    - Missing/invalid/unknown destinations must still consume fallback key and can be throttled
-6. Parse destination via `TopicType.parse()` and reject unknown/invalid topic patterns
-   - **Validation**: Resource ID MUST be a valid UUID. Invalid UUIDs (e.g. `abc-123`) are rejected.
+6. Match destination via `RealtimeRouteRegistry`
+   - `TopicType` is metadata only and no longer owns destination parsing
+   - Unregistered or invalid destinations must fail closed with generic invalid-destination
+     messaging
 7. Call `CheckResourceAccess` use case (cached for 5 minutes unless invalidated)
 8. Use case calls owning service via gRPC: `CanAccessResource(tenant, user, type, id, action)`
 9. Owning service checks `repository.existsById()` with `@TenantId` filtering
@@ -2125,6 +2128,15 @@ Lease-store invariants:
 Server-side close capability is provided by `WebSocketSessionHandleRegistry`, populated via
 `TrackingWebSocketHandlerDecoratorFactory` in `WebSocketConfig`.
 
+### Protected SEND Contract
+
+- Protected `SEND` traffic must use the same route-registry and final-authz pipeline as
+  `SUBSCRIBE`; scope checks alone are not sufficient.
+- `SEND` requires a registered route definition, low-cardinality `send-route:*` limiter keys, final
+  `CheckResourceAccess` authorization, and lease refresh only after successful authorization.
+- No production business `SEND` routes are currently registered. Unregistered `SEND` destinations
+  must fail closed with generic invalid-destination messaging.
+
 > [!CAUTION]
 > Do **not** move primary lease enforcement back to `SessionConnectedEvent`. CONNECT is the
 > authoritative path because it consistently has resolved session identity and supports hard reject.
@@ -2155,18 +2167,27 @@ Rate limiting is enforced in-app via `DistributedRateLimiter` and is **always en
 
 - `ws-handshake` (identity known at handshake)
 - `ws-handshake-ip` (auth-pending fallback keyed by client IP)
+- `ws-handshake-auth-failure` (invalid handshake auth attempts keyed by client IP)
 - `ws-connect`
+- `ws-connect-auth-failure` (invalid auth-pending CONNECT attempts keyed by handshake client IP)
 - `ws-subscribe`
+- `ws-send`
 
 Keying invariants:
 
 - `ws-subscribe` per-user buckets must use low-cardinality route keys by topic type
   (`topic-type:TRANSLATION_MEMORY`, `topic-type:PROJECT`, etc.), never raw destination IDs.
+- `ws-send` per-user buckets must use low-cardinality registered route keys (`send-route:*`), never
+  raw destination IDs.
 - `ws-subscribe` rate limiting must execute before destination validation/authz checks so invalid
   payloads cannot bypass throttling.
+- `ws-send` rate limiting must execute before destination validation/authz checks so unregistered
+  routes cannot bypass throttling.
 - Missing destinations must not bypass throttling; rate-limit first, then validate/reject.
 - Missing/invalid/unknown subscribe destinations must still consume a low-cardinality fallback
   bucket (`topic-type:UNKNOWN`) before rejection.
+- Missing/invalid/unknown send destinations must still consume a low-cardinality fallback bucket
+  (`send-route:UNKNOWN`) before rejection.
 
 `catnib.websocket.trust-forwarded-for` must default to `false`; enable it only when realtime-hub
 is strictly behind a trusted proxy chain.
@@ -2246,9 +2267,9 @@ The Realtime Hub subscribes to this event and invalidates the corresponding `Aut
 Authorization cache conventions:
 
 - Cache key format is action-aware and tenant/resource-first:
-  - `authz:{tenantId}:{resourceType}:{resourceId}:{action}:{userId}`
+  - `authz:v2:{tenantId}:{resourceType}:{resourceId}:{action}:{userId}`
 - Empty `affected_user_ids` means tenant-wide invalidation for that resource:
-  - invalidate by prefix `authz:{tenantId}:{resourceType}:{resourceId}:`
+  - invalidate by prefix `authz:v2:{tenantId}:{resourceType}:{resourceId}:`
 - Specific-user invalidation must clear **all action variants** for that user/resource tuple.
 - `CacheStore` implementations must support prefix invalidation (`invalidateByPrefix`):
   - Redis: SCAN + batched UNLINK with safety cap
@@ -2380,8 +2401,9 @@ public sealed interface RealtimeMessage permits TranslationUnitCreatedMessage {
 **Resource Types:**
 1. Add constant to `ResourceTypes.java`
 2. Add enum value to `TopicType` (realtime-hub)
-3. Implement authz handler in owning service (gRPC)
-4. Update subscription pattern (e.g., `/topic/document/{id}`)
+3. Add or update `RealtimeRouteRegistry` route definitions/tests for protected destinations
+4. Implement authz handler in owning service (gRPC)
+5. Update subscription pattern (e.g., `/topic/document/{id}`)
 
 ### New Entity With Client Notifications (MUST-CHECKLIST)
 
@@ -2389,12 +2411,13 @@ For any newly introduced entity that emits client-visible realtime updates, all 
 required in the same change set:
 
 1. Add `ResourceTypes` constant.
-2. Add/verify `TopicType` parser entry + tests.
+2. Add/verify `TopicType` metadata plus `RealtimeRouteRegistry` route definitions/tests.
 3. Wire owning-service authz path (gRPC handler + realtime client routing via
    `CheckResourceAccess.resolveAuthzClient(...)` with explicit qualifier-safe client beans).
 4. Define/emit realtime fan-out message contract (`RealtimeMessage` subtype + mapper).
 5. Publish `ResourcePermissionsChangedEvent` for permission mutations and resource delete cleanup.
 6. Ensure action-aware cache key + invalidation paths are covered by tests.
+   Current realtime prefix is `authz:v2:`.
 7. Ensure REST handlers for the entity declare explicit scope annotations
    (`@RequireReadScope` / `@RequireWriteScope` / `@RequireAdminScope`) and pass ArchUnit checks.
 8. Update documentation (`README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`) for topic and

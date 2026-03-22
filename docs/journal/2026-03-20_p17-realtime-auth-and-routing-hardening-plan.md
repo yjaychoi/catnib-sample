@@ -1,14 +1,30 @@
 # Implementation Plan: Realtime Auth + Routing Hardening (P17)
 
 **Date:** 2026-03-21  
+**Completed:** 2026-03-22  
 **Type:** Implementation Plan  
-**Status:** Ready for Approval  
+**Status:** Implemented and Verified  
 **Scope:** Harden realtime-hub websocket authentication, routing, and authorization-cache behavior without introducing new business-level realtime feature routes.  
 **Target Issues:** B38, B49, B98, B101, B108
 
 ## Executive Summary
 
 P17 closes five related security and correctness gaps in the realtime control plane. The current runtime still treats `SEND` as effectively scope-only, routes subscriptions through a flat UUID-only parser, lets invalid auth attempts bypass distributed rate-limit buckets, drops denial reasons on cached authz hits, and leaks active session IDs in duplicate-connect errors. The chosen implementation replaces flat destination parsing with a registry-owned route model, makes `SEND` fail closed unless a route is explicitly registered, adds dedicated auth-failure limiter buckets for handshake and auth-pending `CONNECT`, stores structured cached authorization denials, and standardizes duplicate-session client messaging. The highest-risk area is regression of existing TM and project subscription behavior; mitigation is to preserve current destination shapes unchanged, keep document authorization explicit deny, and add both unit and desktop websocket integration coverage before rollout.
+
+## Implementation Outcome (2026-03-22)
+
+P17 was implemented as planned.
+
+1. Added `RealtimeRouteRegistry` and moved realtime destination matching out of `TopicType`.
+2. Made `SEND` use the protected-route path, fail closed on missing context, and reject all current unregistered destinations.
+3. Added `ws-send`, `ws-handshake-auth-failure`, and `ws-connect-auth-failure` limiter scopes plus runtime defaults.
+4. Persisted handshake client IP for later auth-pending `CONNECT` failure throttling.
+5. Added typed cached authz decisions under the versioned prefix `authz:v2:` so cached denials preserve the original sanitized reason.
+6. Standardized duplicate `CONNECT` client messaging to `Connection limit exceeded. An active session already exists.` while keeping existing-session metadata in server-side diagnostics.
+7. Added new route-registry, handshake, interceptor, cache, Redis cache, and desktop websocket integration coverage.
+8. Re-ran the focused verification commands and the full backend suite; `./gradlew test` completed successfully on 2026-03-22.
+
+`Validated Current State` below is retained as the pre-implementation baseline that drove the change set.
 
 ## Context and Problem Statement
 
@@ -262,41 +278,41 @@ Update docs so the explicit project contract becomes:
 
 ### Common Infrastructure
 
-- [ ] [RateLimitScopes.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitScopes.java): add `WS_SEND`, `WS_HANDSHAKE_AUTH_FAILURE`, and `WS_CONNECT_AUTH_FAILURE`.
-- [ ] [RateLimitProperties.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java): add new bucket properties, getters/setters, defaults, and exhaustive scope mapping for the new scopes.
-- [ ] [RedisDistributedRateLimiterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiterTest.java): add scope coverage for the new websocket buckets.
-- [ ] [InMemoryDistributedRateLimiterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiterTest.java): add scope coverage for the new websocket buckets.
+- [x] [RateLimitScopes.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitScopes.java): add `WS_SEND`, `WS_HANDSHAKE_AUTH_FAILURE`, and `WS_CONNECT_AUTH_FAILURE`.
+- [x] [RateLimitProperties.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java): add new bucket properties, getters/setters, defaults, and exhaustive scope mapping for the new scopes.
+- [x] [RedisDistributedRateLimiterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiterTest.java): add scope coverage for the new websocket buckets.
+- [x] [InMemoryDistributedRateLimiterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiterTest.java): add scope coverage for the new websocket buckets.
 
 ### Realtime Runtime
 
-- [ ] [TopicType.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java): keep category metadata only; remove parsing responsibility.
-- [ ] [RealtimeRouteRegistry.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java): new registry with route definitions, segment validation, and typed route matches.
-- [ ] [WebSocketHandshakeInterceptor.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java): add `CLIENT_IP_ATTR`, handshake auth-failure throttling, and explicit fallback limiter usage before unauthorized rejections.
-- [ ] [AuthorizationChannelInterceptor.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java): inject route registry, unify protected-route handling for `SUBSCRIBE`/`SEND`, add `ws-send` throttling, add auth-pending `CONNECT` auth-failure throttling, and remove session-ID leakage from duplicate messages.
-- [ ] [CachedAuthzDecision.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CachedAuthzDecision.java): new structured cached decision record.
-- [ ] [CheckResourceAccess.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java): widen the cache field away from `CacheStore<Boolean>`, switch to structured cached decisions, use `authz:v2:`, preserve denial reasons on cache hits, keep errors uncached, and use typed cache reads for Redis-safe deserialization.
-- [ ] [application.yml](../../proof-of-concept/backend/realtime-hub/src/main/resources/application.yml): add new limiter bucket defaults and update comments if present.
+- [x] [TopicType.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java): keep category metadata only; remove parsing responsibility.
+- [x] [RealtimeRouteRegistry.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java): new registry with route definitions, segment validation, and typed route matches.
+- [x] [WebSocketHandshakeInterceptor.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java): add `CLIENT_IP_ATTR`, handshake auth-failure throttling, and explicit fallback limiter usage before unauthorized rejections.
+- [x] [AuthorizationChannelInterceptor.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java): inject route registry, unify protected-route handling for `SUBSCRIBE`/`SEND`, add `ws-send` throttling, add auth-pending `CONNECT` auth-failure throttling, and remove session-ID leakage from duplicate messages.
+- [x] [CachedAuthzDecision.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CachedAuthzDecision.java): new structured cached decision record.
+- [x] [CheckResourceAccess.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java): widen the cache field away from `CacheStore<Boolean>`, switch to structured cached decisions, use `authz:v2:`, preserve denial reasons on cache hits, keep errors uncached, and use typed cache reads for Redis-safe deserialization.
+- [x] [application.yml](../../proof-of-concept/backend/realtime-hub/src/main/resources/application.yml): add new limiter bucket defaults and update comments if present.
 
 ### Tests
 
-- [ ] [AuthorizationChannelInterceptorTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptorTest.java): replace the current `/app/ping` pass-through expectation with `SEND` fail-closed coverage, cover `SEND` limiter keys, auth-pending `CONNECT` auth-failure bucket charging, and prove duplicate-session errors stay generic even when existing-session metadata is present.
-- [ ] [WebSocketHandshakeInterceptorTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java): cover invalid auth rejections charging `ws-handshake-auth-failure`, the auth-pending no-token path still charging `ws-handshake-ip`, and persistence of `CLIENT_IP_ATTR` for later `CONNECT` auth-failure limiting.
-- [ ] [TopicTypeTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/TopicTypeTest.java): either reduce to enum metadata assertions only or replace with a new registry-focused suite.
-- [ ] [RealtimeRouteRegistryTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/RealtimeRouteRegistryTest.java): new route-matching coverage for current subscribe routes, unknown routes, nested templates, and non-UUID-capable definitions.
-- [ ] [CheckResourceAccessTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/usecase/CheckResourceAccessTest.java): add structured cached-denial coverage, `authz:v2:` key assertions, and test the typed cache-read path rather than the untyped boolean lookup path.
-- [ ] [AuthorizationCacheInvalidationTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/AuthorizationCacheInvalidationTest.java): keep invalidation semantics green under the versioned cache prefix.
-- [ ] [WebSocketDuplicateConnectionIntegrationTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketDuplicateConnectionIntegrationTest.java): keep Redis-backed duplicate lease metadata coverage green so internal diagnostics remain available even though the STOMP error becomes generic.
-- [ ] [RedisCacheStoreIntegrationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java): extend the existing `TypeReference` deserialization suite with a typed record round-trip assertion proving structured realtime authz decisions deserialize correctly through the shared cache backend.
-- [ ] [RealtimeSendAuthorizationIntegrationTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeSendAuthorizationIntegrationTest.java): new desktop STOMP integration test proving invalid `SEND` destinations fail closed and duplicate connect errors stay generic.
+- [x] [AuthorizationChannelInterceptorTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptorTest.java): replace the current `/app/ping` pass-through expectation with `SEND` fail-closed coverage, cover `SEND` limiter keys, auth-pending `CONNECT` auth-failure bucket charging, and prove duplicate-session errors stay generic even when existing-session metadata is present.
+- [x] [WebSocketHandshakeInterceptorTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java): cover invalid auth rejections charging `ws-handshake-auth-failure`, the auth-pending no-token path still charging `ws-handshake-ip`, and persistence of `CLIENT_IP_ATTR` for later `CONNECT` auth-failure limiting.
+- [x] [TopicTypeTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/TopicTypeTest.java): either reduce to enum metadata assertions only or replace with a new registry-focused suite.
+- [x] [RealtimeRouteRegistryTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/RealtimeRouteRegistryTest.java): new route-matching coverage for current subscribe routes, unknown routes, nested templates, and non-UUID-capable definitions.
+- [x] [CheckResourceAccessTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/usecase/CheckResourceAccessTest.java): add structured cached-denial coverage, `authz:v2:` key assertions, and test the typed cache-read path rather than the untyped boolean lookup path.
+- [x] [AuthorizationCacheInvalidationTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/AuthorizationCacheInvalidationTest.java): keep invalidation semantics green under the versioned cache prefix.
+- [x] [WebSocketDuplicateConnectionIntegrationTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketDuplicateConnectionIntegrationTest.java): keep Redis-backed duplicate lease metadata coverage green so internal diagnostics remain available even though the STOMP error becomes generic.
+- [x] [RedisCacheStoreIntegrationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java): extend the existing `TypeReference` deserialization suite with a typed record round-trip assertion proving structured realtime authz decisions deserialize correctly through the shared cache backend.
+- [x] [RealtimeSendAuthorizationIntegrationTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeSendAuthorizationIntegrationTest.java): new desktop STOMP integration test proving invalid `SEND` destinations fail closed and duplicate connect errors stay generic.
 
 ### Documentation
 
-- [ ] [AGENTS.md](../../AGENTS.md): update websocket/realtime conventions to require registry-owned routing and `SEND` fail-closed behavior.
-- [ ] [README.md](../../proof-of-concept/README.md): update realtime routing, limiter-bucket, and duplicate-session messaging docs.
-- [ ] [BUILD_STEPS.md](../../proof-of-concept/BUILD_STEPS.md): update websocket manual verification examples and limiter expectations.
-- [ ] [VSCODE_DEBUGGING.md](../../proof-of-concept/VSCODE_DEBUGGING.md): update realtime debugging flow to reflect route registry and `SEND` rejection behavior.
-- [ ] [ISSUES.md](../../proof-of-concept/ISSUES.md): mark P17 issues resolved only after implementation and verification land.
-- [ ] [2026-03-20_p17-realtime-auth-and-routing-hardening-plan.md](2026-03-20_p17-realtime-auth-and-routing-hardening-plan.md): keep this plan document updated with validated current-state findings before implementation starts.
+- [x] [AGENTS.md](../../AGENTS.md): update websocket/realtime conventions to require registry-owned routing and `SEND` fail-closed behavior.
+- [x] [README.md](../../proof-of-concept/README.md): update realtime routing, limiter-bucket, and duplicate-session messaging docs.
+- [x] [BUILD_STEPS.md](../../proof-of-concept/BUILD_STEPS.md): update websocket manual verification examples and limiter expectations.
+- [x] [VSCODE_DEBUGGING.md](../../proof-of-concept/VSCODE_DEBUGGING.md): update realtime debugging flow to reflect route registry and `SEND` rejection behavior.
+- [x] [ISSUES.md](../../proof-of-concept/ISSUES.md): mark P17 issues resolved only after implementation and verification land.
+- [x] [2026-03-20_p17-realtime-auth-and-routing-hardening-plan.md](2026-03-20_p17-realtime-auth-and-routing-hardening-plan.md): update this plan document with implementation results and final verification outcomes.
 
 ## Testing and Verification Plan
 
@@ -360,17 +376,35 @@ Use both desktop and SaaS manual flows after implementation:
 ```bash
 cd proof-of-concept/backend
 
+./gradlew :common-infrastructure:testClasses :realtime-hub:testClasses :desktop-bundle:testClasses
+
 ./gradlew :common-infrastructure:test \
   --tests "com.catnib.poc.common.ratelimit.RedisDistributedRateLimiterTest" \
   --tests "com.catnib.poc.common.ratelimit.InMemoryDistributedRateLimiterTest" \
-  --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
-./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.*"
-./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.usecase.CheckResourceAccessTest"
-./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.AuthorizationCacheInvalidationTest"
-./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.WebSocketDuplicateConnectionIntegrationTest"
-./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"
-./gradlew :desktop-bundle:test --tests "RealtimeSendAuthorizationIntegrationTest"
+  --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest" \
+  :realtime-hub:test \
+  --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest" \
+  --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest" \
+  --tests "com.catnib.poc.realtime.security.RealtimeRouteRegistryTest" \
+  --tests "com.catnib.poc.realtime.security.TopicTypeTest" \
+  --tests "com.catnib.poc.realtime.usecase.CheckResourceAccessTest" \
+  --tests "com.catnib.poc.realtime.event.AuthorizationCacheInvalidationTest" \
+  --tests "com.catnib.poc.realtime.WebSocketDuplicateConnectionIntegrationTest" \
+  :desktop-bundle:test \
+  --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest" \
+  --tests "com.catnib.poc.desktop.integration.RealtimeSendAuthorizationIntegrationTest"
+
+./gradlew test
 ```
+
+**Verification Result (2026-03-22):**
+
+- Focused compile/test-class checks passed.
+- Focused realtime/common/desktop verification passed.
+- Full backend suite passed via `./gradlew test` (`BUILD SUCCESSFUL`).
+- The new desktop STOMP integration test proves fail-closed behavior end to end, but the Spring
+  STOMP client did not reliably surface the exact ERROR-frame text for invalid `SEND`. Exact
+  invalid-destination and duplicate-message wording is locked by the unit suites.
 
 ## Rollout Plan
 

@@ -75,4 +75,70 @@ class InMemoryDistributedRateLimiterTest {
     assertThat(first.allowed()).isTrue();
     assertThat(second.allowed()).isFalse();
   }
+
+  @Test
+  void newRealtimeScopesUseIndependentBuckets() {
+    RateLimitProperties.Bucket sendBucket = new RateLimitProperties.Bucket();
+    sendBucket.setRefillPerSecond(1);
+    sendBucket.setBurst(1);
+    RateLimitProperties.Bucket handshakeFailureBucket = new RateLimitProperties.Bucket();
+    handshakeFailureBucket.setRefillPerSecond(1);
+    handshakeFailureBucket.setBurst(1);
+    RateLimitProperties.Bucket connectFailureBucket = new RateLimitProperties.Bucket();
+    connectFailureBucket.setRefillPerSecond(1);
+    connectFailureBucket.setBurst(1);
+
+    RateLimitProperties properties = new RateLimitProperties();
+    properties.setWebsocketSend(sendBucket);
+    properties.setWebsocketHandshakeAuthFailure(handshakeFailureBucket);
+    properties.setWebsocketConnectAuthFailure(connectFailureBucket);
+    limiter = new InMemoryDistributedRateLimiter(properties);
+
+    RateLimitDecision sendAllowed =
+        limiter.tryConsume(
+            RateLimitKey.forUser(
+                RateLimitScopes.WS_SEND, "tenant-1", "user-1", "send-route:PROJECT_COMMAND"),
+            1);
+    RateLimitDecision handshakeFailureAllowed =
+        limiter.tryConsume(
+            RateLimitKey.forFallback(
+                RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE, "203.0.113.10", "/ws"),
+            1);
+    RateLimitDecision connectFailureAllowed =
+        limiter.tryConsume(
+            RateLimitKey.forFallback(
+                RateLimitScopes.WS_CONNECT_AUTH_FAILURE, "203.0.113.10", "connect-auth"),
+            1);
+
+    assertThat(sendAllowed.allowed()).isTrue();
+    assertThat(handshakeFailureAllowed.allowed()).isTrue();
+    assertThat(connectFailureAllowed.allowed()).isTrue();
+    assertThat(
+            limiter
+                .tryConsume(
+                    RateLimitKey.forUser(
+                        RateLimitScopes.WS_SEND,
+                        "tenant-1",
+                        "user-1",
+                        "send-route:PROJECT_COMMAND"),
+                    1)
+                .allowed())
+        .isFalse();
+    assertThat(
+            limiter
+                .tryConsume(
+                    RateLimitKey.forFallback(
+                        RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE, "203.0.113.10", "/ws"),
+                    1)
+                .allowed())
+        .isFalse();
+    assertThat(
+            limiter
+                .tryConsume(
+                    RateLimitKey.forFallback(
+                        RateLimitScopes.WS_CONNECT_AUTH_FAILURE, "203.0.113.10", "connect-auth"),
+                    1)
+                .allowed())
+        .isFalse();
+  }
 }

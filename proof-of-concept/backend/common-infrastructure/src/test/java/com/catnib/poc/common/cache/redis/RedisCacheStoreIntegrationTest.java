@@ -560,6 +560,8 @@ class RedisCacheStoreIntegrationTest {
   @DisplayName("Critical: Type-Safe Deserialization")
   class TypeSafeDeserializationTests {
 
+    private record CachedDecision(boolean allowed, String reason) {}
+
     @Test
     @DisplayName("getIfPresent with TypeReference correctly deserializes Map<String, String>")
     void getIfPresent_withTypeReference_deserializesMapCorrectly() {
@@ -654,6 +656,20 @@ class RedisCacheStoreIntegrationTest {
               List.of(), new com.fasterxml.jackson.core.type.TypeReference<String>() {});
 
       assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("getIfPresent with TypeReference correctly deserializes record-shaped values")
+    void getIfPresent_withTypeReference_deserializesRecordCorrectly() {
+      CachedDecision original = new CachedDecision(false, "Owner access required");
+      store.put("typed-record", original, CacheWriteOptions.DEFAULT);
+
+      var result =
+          store.getIfPresent(
+              "typed-record",
+              new com.fasterxml.jackson.core.type.TypeReference<CachedDecision>() {});
+
+      assertThat(result).contains(original);
     }
   }
 

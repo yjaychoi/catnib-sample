@@ -9,12 +9,12 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 5 | 🔴 |
-| Medium Priority | 35 | 🟠 |
-| Minor (Nitpicks) | 21 | 🟢 |
+| High Priority | 3 | 🔴 |
+| Medium Priority | 34 | 🟠 |
+| Minor (Nitpicks) | 19 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **70** | — |
-| Resolved / Closed | 89 | ✅ |
+| **Total Open** | **65** | — |
+| Resolved / Closed | 94 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -92,7 +92,7 @@ Issues: _(resolved on 2026-03-22)_ `B32`, `B52`, `B71`, `B88`, `B95`, `B96`, `B1
 
 ### P17. Realtime Auth + Routing Hardening
 
-Issues: `B38`, `B49`, `B98`, `B101`, `B108`
+Issues: _(resolved on 2026-03-22)_ `B38`, `B49`, `B98`, `B101`, `B108`
 
 ### P18. Realtime Event / Resource Contract Expansion
 
@@ -221,6 +221,15 @@ contract before CAT import/export and artifact retrieval can claim honest cross-
 
 **Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`
 
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Replaced the old lease-only `SEND` handling with the same protected
+route pipeline used by `SUBSCRIBE`, backed by `RealtimeRouteRegistry`. `SEND` now fails closed on
+missing session context, consumes the dedicated `ws-send` limiter bucket, rejects unregistered
+destinations with a generic invalid-destination error, and only refreshes the lease after
+successful authorization. P17 intentionally registers no production business `SEND` routes, so
+current `/app/...` destinations are rejected by design.
+
 **Issue:** `handleSend(...)` only checks coarse write scope and active-session ownership. If
 session attributes, tenant ID, user ID, or session ID are missing, it returns the original message
 unchanged. Even on the happy path it never parses the SEND destination into a resource tuple, never
@@ -269,6 +278,14 @@ path.
 ### B49. **Realtime Topic Routing Is Locked to Flat `/topic/{kind}/{uuid}` Shapes**
 
 **Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Introduced `RealtimeRouteRegistry` as the owner of protected-route
+matching, low-cardinality route keys, and route-local segment validation. `TopicType` is now
+metadata only. Current subscribe destinations remain wire-compatible (`/topic/tm/{uuid}`,
+`/topic/project/{uuid}`, `/topic/document/{uuid}`), while the registry API is future-ready for
+nested and non-UUID definitions without reopening the control-plane design.
 
 **Issue:** The realtime parser only accepts one hard-coded path prefix plus one UUID path segment.
 Nested paths, composite scopes, non-UUID identifiers, and any richer routing scheme are rejected up
@@ -1156,6 +1173,14 @@ easier to drift from the rest of the application’s managed executor/scheduler 
 
 **Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java`
 
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Added explicit failure scopes `ws-handshake-auth-failure` and
+`ws-connect-auth-failure`, persisted handshake client IP into the session, and charged those
+buckets before unauthorized handshake/CONNECT rejections. The existing no-token SaaS auth-pending
+handshake path still uses `ws-handshake-ip`, while successful authenticated traffic continues to
+use the normal per-user buckets.
+
 **Issue:** The distributed WebSocket rate-limit buckets are only consumed after successful
 authentication. In the handshake path, malformed `Authorization` headers, invalid JWTs, invalid
 JWT cookies, and JWTs missing required claims are rejected before either the per-user
@@ -1316,6 +1341,14 @@ failures on the server-error path, and add regression tests for overlapping non-
 
 **Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
 
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Replaced the boolean-only realtime authz cache value with
+`CachedAuthzDecision`, switched the cache prefix to `authz:v2:`, and moved reads onto the typed
+`TypeReference` cache API so Redis-backed structured values deserialize safely. Cached denials now
+return the original sanitized reason instead of `"Cached denial"`, while `ERROR` results remain
+uncached.
+
 **Issue:** The realtime authorization cache stores only a boolean allow/deny flag. When a cached
 negative result is read back, it becomes `AuthzResult.deny("Cached denial")` instead of preserving
 the original sanitized denial reason returned by the owning service.
@@ -1331,6 +1364,13 @@ alongside the boolean allow/deny decision.
 ### B108. **Duplicate WebSocket Rejection Still Leaks the Active Session ID**
 
 **Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java`
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Duplicate `CONNECT` rejections now always return the generic client
+message `Connection limit exceeded. An active session already exists.` Existing-session metadata is
+still retained for warn-level server diagnostics and Redis-backed lease integration coverage, but it
+is no longer exposed through STOMP error payloads.
 
 **Issue:** On duplicate `CONNECT`, the interceptor returns
 `"Active session id is " + existing.sessionId()` when lease metadata is available.

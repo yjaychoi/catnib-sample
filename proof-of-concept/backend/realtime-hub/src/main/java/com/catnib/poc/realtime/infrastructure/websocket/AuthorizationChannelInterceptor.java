@@ -1,7 +1,6 @@
 package com.catnib.poc.realtime.infrastructure.websocket;
 
 import com.catnib.poc.common.authz.ApiScopePolicy;
-import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
@@ -12,13 +11,14 @@ import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireResult;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.ConnectionInfo;
 import com.catnib.poc.realtime.infrastructure.session.WebSocketSessionHandleRegistry;
-import com.catnib.poc.realtime.security.TopicType;
+import com.catnib.poc.realtime.security.RealtimeRouteRegistry;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
 import com.catnib.poc.realtime.usecase.AuthzResult;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -42,17 +42,8 @@ import org.springframework.web.socket.CloseStatus;
 /**
  * Intercepts STOMP CONNECT and SUBSCRIBE commands to authorize resource access.
  *
- * <p>Topic patterns supported (via {@link TopicType}):
- *
- * <ul>
- *   <li>{@code /topic/tm/{tmId}} - Translation Memory events
- *   <li>{@code /topic/project/{projectId}} - Project events
- *   <li>{@code /topic/document/{documentId}} - Document events
- * </ul>
- *
  * <p>CONNECT is used to complete authentication when the handshake was auth-pending (browser-safe
- * auth). SUBSCRIBE calls the tm-service AuthorizationService via gRPC to verify the user has access
- * to the requested resource.
+ * auth). Protected routes are registry-owned and fail closed unless explicitly registered.
  */
 @Component
 public class AuthorizationChannelInterceptor implements ChannelInterceptor {
@@ -64,6 +55,7 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
   private final WebSocketConnectionRegistry connectionRegistry;
   private final WebSocketSessionHandleRegistry sessionHandleRegistry;
   private final DistributedRateLimiter distributedRateLimiter;
+  private final RealtimeRouteRegistry routeRegistry;
   private final @Nullable JwtDecoder jwtDecoder;
 
   @Autowired
@@ -72,12 +64,14 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       WebSocketConnectionRegistry connectionRegistry,
       WebSocketSessionHandleRegistry sessionHandleRegistry,
       DistributedRateLimiter distributedRateLimiter,
+      RealtimeRouteRegistry routeRegistry,
       ObjectProvider<JwtDecoder> jwtDecoderProvider) {
     this(
         checkResourceAccess,
         connectionRegistry,
         sessionHandleRegistry,
         distributedRateLimiter,
+        routeRegistry,
         jwtDecoderProvider.getIfAvailable());
   }
 
@@ -86,11 +80,13 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       WebSocketConnectionRegistry connectionRegistry,
       WebSocketSessionHandleRegistry sessionHandleRegistry,
       DistributedRateLimiter distributedRateLimiter,
+      RealtimeRouteRegistry routeRegistry,
       @Nullable JwtDecoder jwtDecoder) {
     this.checkResourceAccess = checkResourceAccess;
     this.connectionRegistry = connectionRegistry;
     this.sessionHandleRegistry = sessionHandleRegistry;
     this.distributedRateLimiter = distributedRateLimiter;
+    this.routeRegistry = routeRegistry;
     this.jwtDecoder = jwtDecoder;
   }
 
@@ -107,27 +103,28 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       return handleConnect(accessor, message);
     }
 
-    if (accessor.getCommand() == StompCommand.SEND) {
-      return handleSend(accessor, message);
-    }
-
-    if (accessor.getCommand() != StompCommand.SUBSCRIBE) {
+    if (accessor.getCommand() != StompCommand.SUBSCRIBE
+        && accessor.getCommand() != StompCommand.SEND) {
       return message;
     }
 
-    @Nullable String destination = accessor.getDestination();
+    return handleProtectedRoute(accessor, message);
+  }
 
-    // Extract session attributes (set during handshake)
+  private @Nullable Message<?> handleProtectedRoute(
+      StompHeaderAccessor accessor, Message<?> message) {
+    StompCommand command = Objects.requireNonNull(accessor.getCommand());
+    @Nullable String destination = accessor.getDestination();
     Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
     if (sessionAttributes == null) {
-      log.warn("No session attributes for SUBSCRIBE to {}", destination);
+      log.warn("No session attributes for {} to {}", command, destination);
       return createErrorMessage(accessor.getSessionId(), "Missing session attributes", destination);
     }
 
     boolean authPending =
         Boolean.TRUE.equals(sessionAttributes.get(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR));
     if (authPending) {
-      log.warn("SUBSCRIBE attempted before authentication (authPending) for {}", destination);
+      log.warn("{} attempted before authentication (authPending) for {}", command, destination);
       return createErrorMessage(
           accessor.getSessionId(), "CONNECT with Authorization required", destination);
     }
@@ -137,7 +134,7 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     List<String> authorities = sessionAuthorities(sessionAttributes);
 
     if (userId == null || tenantId == null) {
-      log.warn("Missing user/tenant in session for SUBSCRIBE to {}", destination);
+      log.warn("Missing user/tenant in session for {} to {}", command, destination);
       return createErrorMessage(
           accessor.getSessionId(), "Unauthenticated WebSocket session", destination);
     }
@@ -145,13 +142,17 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       return createErrorMessage(
           accessor.getSessionId(), "Missing authorities in session", destination);
     }
-    if (!ApiScopePolicy.hasReadScope(authorities)) {
+    if (command == StompCommand.SUBSCRIBE && !ApiScopePolicy.hasReadScope(authorities)) {
       return createErrorMessage(
           accessor.getSessionId(), "Missing required read scope for subscription", destination);
     }
+    if (command == StompCommand.SEND && !ApiScopePolicy.hasWriteScope(authorities)) {
+      return createErrorMessage(
+          accessor.getSessionId(), "Missing required write scope for send operation", destination);
+    }
     @Nullable String sessionId = accessor.getSessionId();
     if (sessionId == null) {
-      log.warn("Missing sessionId for SUBSCRIBE to {}", destination);
+      log.warn("Missing sessionId for {} to {}", command, destination);
       return createErrorMessage(null, "Missing session id", destination);
     }
 
@@ -161,39 +162,39 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       return createErrorMessage(sessionId, "Session is not active for this user", destination);
     }
 
-    SubscribeRoute subscribeRoute = resolveSubscribeRoute(destination);
-    RateLimitDecision subscribeDecision =
+    String routeKey = routeRegistry.routeKeyOrUnknown(command, destination);
+    String rateLimitScope =
+        command == StompCommand.SEND ? RateLimitScopes.WS_SEND : RateLimitScopes.WS_SUBSCRIBE;
+    RateLimitDecision decision =
         distributedRateLimiter.tryConsume(
-            RateLimitKey.forUser(
-                RateLimitScopes.WS_SUBSCRIBE, tenantId, userId, subscribeRoute.routeKey()),
-            1);
-    if (!subscribeDecision.allowed()) {
-      return createErrorMessage(sessionId, toRateLimitErrorMessage(subscribeDecision), destination);
+            RateLimitKey.forUser(rateLimitScope, tenantId, userId, routeKey), 1);
+    if (!decision.allowed()) {
+      return createErrorMessage(sessionId, toRateLimitErrorMessage(decision), destination);
     }
 
-    if (destination == null) {
-      log.warn("SUBSCRIBE without destination");
-      return createErrorMessage(sessionId, "Missing destination", null);
-    }
-    if (subscribeRoute.topicInfo() == null) {
-      // Unknown topic pattern - reject for security
-      log.warn("Rejected SUBSCRIBE to unknown topic pattern: {}", destination);
+    Optional<RealtimeRouteRegistry.RealtimeRouteMatch> routeMatch =
+        routeRegistry.match(command, destination);
+    if (routeMatch.isEmpty()) {
+      log.warn("Rejected {} to invalid destination: {}", command, destination);
       return createErrorMessage(accessor.getSessionId(), "Invalid destination", destination);
     }
 
-    String resourceType = subscribeRoute.topicInfo().type().resourceType();
-    String resourceId = subscribeRoute.topicInfo().resourceId();
+    RealtimeRouteRegistry.RealtimeRouteMatch protectedRoute = routeMatch.get();
 
-    // Check authorization via gRPC
     AuthzResult result =
         checkResourceAccess.canAccessResource(
-            tenantId, userId, resourceType, resourceId, ResourceAction.SUBSCRIBE, authorities);
+            tenantId,
+            userId,
+            protectedRoute.resourceType(),
+            protectedRoute.resourceId(),
+            protectedRoute.resourceAction(),
+            authorities);
 
     if (!result.allowed()) {
       if (result.isError()) {
-        // Service error - send ERROR frame with retry suggestion
         log.error(
-            "Authorization service error for SUBSCRIBE to {} by user {} tenant {}: {}",
+            "Authorization service error for {} to {} by user {} tenant {}: {}",
+            command,
             destination,
             userId,
             tenantId,
@@ -201,9 +202,9 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
         return createErrorMessage(
             sessionId, "Service temporarily unavailable. Please try again later.", destination);
       } else {
-        // Authorization denied - send ERROR frame
         log.warn(
-            "Unauthorized SUBSCRIBE to {} by user {} tenant {}: {}",
+            "Unauthorized {} to {} by user {} tenant {}: {}",
+            command,
             destination,
             userId,
             tenantId,
@@ -217,54 +218,7 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       return createErrorMessage(sessionId, "Session lease is no longer active", destination);
     }
 
-    log.debug("Authorized SUBSCRIBE to {} by user {}", destination, userId);
-    return message;
-  }
-
-  private @Nullable Message<?> handleSend(StompHeaderAccessor accessor, Message<?> message) {
-    Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
-    if (sessionAttributes == null) {
-      return message;
-    }
-
-    boolean authPending =
-        Boolean.TRUE.equals(sessionAttributes.get(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR));
-    if (authPending) {
-      return createErrorMessage(
-          accessor.getSessionId(), "CONNECT with Authorization required", null);
-    }
-
-    String tenantId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.TENANT_ID_ATTR);
-    String userId = (String) sessionAttributes.get(WebSocketHandshakeInterceptor.USER_ID_ATTR);
-    List<String> authorities = sessionAuthorities(sessionAttributes);
-    String sessionId = accessor.getSessionId();
-    if (!StringUtils.hasText(tenantId)
-        || !StringUtils.hasText(userId)
-        || !StringUtils.hasText(sessionId)) {
-      return message;
-    }
-    if (authorities.isEmpty()) {
-      return createErrorMessage(
-          sessionId, "Missing authorities in session", accessor.getDestination());
-    }
-    if (!ApiScopePolicy.hasWriteScope(authorities)) {
-      return createErrorMessage(
-          sessionId, "Missing required write scope for send operation", accessor.getDestination());
-    }
-
-    if (connectionRegistry.isActiveSessionEnforced()
-        && !isActiveSessionOwner(tenantId, userId, sessionId)) {
-      closeSession(sessionId);
-      return createErrorMessage(
-          sessionId, "Session is not active for this user", accessor.getDestination());
-    }
-
-    if (!connectionRegistry.refreshLease(tenantId, userId, sessionId)) {
-      closeSession(sessionId);
-      return createErrorMessage(
-          sessionId, "Session lease is no longer active", accessor.getDestination());
-    }
-
+    log.debug("Authorized {} to {} by user {}", command, destination, userId);
     return message;
   }
 
@@ -281,19 +235,22 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       return registerConnectionLease(accessor, sessionAttributes, message);
     }
 
+    String clientIp = clientIpForConnectAuthFailure(sessionAttributes);
     String authHeader = accessor.getFirstNativeHeader(HttpHeaders.AUTHORIZATION);
     if (!StringUtils.hasText(authHeader)) {
       log.warn("CONNECT missing Authorization header");
-      return createErrorMessage(accessor.getSessionId(), "Missing Authorization header", null);
+      return rejectConnectAuthFailure(
+          accessor.getSessionId(), clientIp, "Missing Authorization header");
     }
     if (!authHeader.startsWith(BEARER_PREFIX)) {
       log.warn("CONNECT Authorization header not Bearer");
-      return createErrorMessage(accessor.getSessionId(), "Invalid Authorization header", null);
+      return rejectConnectAuthFailure(
+          accessor.getSessionId(), clientIp, "Invalid Authorization header");
     }
     if (jwtDecoder == null) {
       log.warn("CONNECT received Authorization header but JwtDecoder is not configured");
-      return createErrorMessage(
-          accessor.getSessionId(), "Authentication service unavailable", null);
+      return rejectConnectAuthFailure(
+          accessor.getSessionId(), clientIp, "Authentication service unavailable");
     }
 
     String token = authHeader.substring(BEARER_PREFIX.length());
@@ -304,7 +261,8 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       List<String> authorities = AuthorityMappings.fromJwtClaims(jwt);
       if (!StringUtils.hasText(tenantId) || !StringUtils.hasText(userId) || authorities.isEmpty()) {
         log.warn("CONNECT JWT missing required claims");
-        return createErrorMessage(accessor.getSessionId(), "JWT missing required claims", null);
+        return rejectConnectAuthFailure(
+            accessor.getSessionId(), clientIp, "JWT missing required claims");
       }
 
       sessionAttributes.put(WebSocketHandshakeInterceptor.TENANT_ID_ATTR, tenantId);
@@ -315,7 +273,7 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
       return registerConnectionLease(accessor, sessionAttributes, message);
     } catch (Exception e) {
       log.warn("CONNECT JWT validation failed: {}", e.getMessage());
-      return createErrorMessage(accessor.getSessionId(), "Invalid JWT", null);
+      return rejectConnectAuthFailure(accessor.getSessionId(), clientIp, "Invalid JWT");
     }
   }
 
@@ -345,11 +303,23 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
             .ALREADY_EXISTS) {
       closeSession(sessionId);
       ConnectionInfo existing = acquireResult.existingConnection();
-      String messageText =
-          existing == null
-              ? "Connection limit exceeded. An active session already exists."
-              : "Connection limit exceeded. Active session id is " + existing.sessionId() + ".";
-      return createErrorMessage(sessionId, messageText, null);
+      if (existing == null) {
+        log.warn(
+            "Duplicate CONNECT rejected for tenant={} user={} session={}",
+            tenantId,
+            userId,
+            sessionId);
+      } else {
+        log.warn(
+            "Duplicate CONNECT rejected for tenant={} user={} session={} existingSession={} existingInstance={}",
+            tenantId,
+            userId,
+            sessionId,
+            existing.sessionId(),
+            existing.instanceId());
+      }
+      return createErrorMessage(
+          sessionId, "Connection limit exceeded. An active session already exists.", null);
     }
 
     return message;
@@ -414,14 +384,21 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     return List.of();
   }
 
-  private SubscribeRoute resolveSubscribeRoute(@Nullable String destination) {
-    Optional<TopicType.TopicInfo> topicInfo = TopicType.parse(destination);
-    if (topicInfo.isPresent()) {
-      String routeKey = "topic-type:" + topicInfo.get().type().name();
-      return new SubscribeRoute(routeKey, topicInfo.get());
+  private @Nullable Message<?> rejectConnectAuthFailure(
+      @Nullable String sessionId, String clientIp, String errorMessage) {
+    RateLimitDecision decision =
+        distributedRateLimiter.tryConsume(
+            RateLimitKey.forFallback(
+                RateLimitScopes.WS_CONNECT_AUTH_FAILURE, clientIp, "connect-auth"),
+            1);
+    if (!decision.allowed()) {
+      return createErrorMessage(sessionId, toRateLimitErrorMessage(decision), null);
     }
-    return new SubscribeRoute("topic-type:UNKNOWN", null);
+    return createErrorMessage(sessionId, errorMessage, null);
   }
 
-  private record SubscribeRoute(String routeKey, TopicType.@Nullable TopicInfo topicInfo) {}
+  private String clientIpForConnectAuthFailure(Map<String, Object> sessionAttributes) {
+    Object rawClientIp = sessionAttributes.get(WebSocketHandshakeInterceptor.CLIENT_IP_ATTR);
+    return rawClientIp instanceof String clientIp && !clientIp.isBlank() ? clientIp : "unknown";
+  }
 }

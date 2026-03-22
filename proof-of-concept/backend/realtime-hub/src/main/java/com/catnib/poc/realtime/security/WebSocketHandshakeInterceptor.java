@@ -53,6 +53,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
   public static final String TENANT_ID_ATTR = "tenantId";
   public static final String AUTHORITIES_ATTR = "authorities";
   public static final String AUTH_PENDING_ATTR = "authPending";
+  public static final String CLIENT_IP_ATTR = "clientIp";
 
   private static final String DESKTOP_AUTH_HEADER = "X-Catnib-Desktop-Auth";
   private static final String BEARER_PREFIX = "Bearer ";
@@ -101,26 +102,27 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
       Map<String, Object> attributes) {
     HttpHeaders headers = request.getHeaders();
     String clientIp = extractClientIp(request, headers);
+    attributes.put(CLIENT_IP_ATTR, clientIp);
 
     // SaaS mode: Extract real JWT claims from Authorization header
     String auth = headers.getFirst(HttpHeaders.AUTHORIZATION);
     if (StringUtils.hasText(auth)) {
       if (!auth.startsWith(BEARER_PREFIX)) {
         log.warn("Invalid Authorization header format for WebSocket handshake");
-        return rejectUnauthorized(response);
+        return rejectUnauthorizedWithThrottle(response, clientIp);
       }
       if (jwtDecoder == null) {
         log.warn("JWT Authorization header present but no JwtDecoder configured");
-        return rejectUnauthorized(response);
+        return rejectUnauthorizedWithThrottle(response, clientIp);
       }
 
       try {
         String token = auth.substring(BEARER_PREFIX.length());
-        return authenticateJwt(token, attributes, response);
+        return authenticateJwt(token, clientIp, attributes, response);
 
       } catch (Exception e) {
         log.warn("Failed to validate JWT for WebSocket handshake: {}", e.getMessage());
-        return rejectUnauthorized(response);
+        return rejectUnauthorizedWithThrottle(response, clientIp);
       }
     }
 
@@ -129,13 +131,13 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
     if (cookieToken != null) {
       if (jwtDecoder == null) {
         log.warn("JWT cookie present but no JwtDecoder configured");
-        return rejectUnauthorized(response);
+        return rejectUnauthorizedWithThrottle(response, clientIp);
       }
       try {
-        return authenticateJwt(cookieToken, attributes, response);
+        return authenticateJwt(cookieToken, clientIp, attributes, response);
       } catch (Exception e) {
         log.warn("Failed to validate JWT cookie for WebSocket handshake: {}", e.getMessage());
-        return rejectUnauthorized(response);
+        return rejectUnauthorizedWithThrottle(response, clientIp);
       }
     }
 
@@ -146,11 +148,11 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
       if (desktopAuth != null) {
         if (expectedSecret != null && !expectedSecret.equals(desktopAuth)) {
           log.warn("Invalid desktop auth secret");
-          return rejectUnauthorized(response);
+          return rejectUnauthorizedWithThrottle(response, clientIp);
         }
         if (expectedSecret == null && !desktopSecurityFilter.isPermissiveMode()) {
           log.warn("Desktop WebSocket rejected before secret negotiation completed");
-          return rejectUnauthorized(response);
+          return rejectUnauthorizedWithThrottle(response, clientIp);
         }
         return authenticateDesktop(attributes, response, "desktop secret");
       }
@@ -175,7 +177,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
     // No valid auth - reject handshake
     log.warn("WebSocket handshake rejected: no valid authentication");
-    return rejectUnauthorized(response);
+    return rejectUnauthorizedWithThrottle(response, clientIp);
   }
 
   @Override
@@ -188,10 +190,10 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
   }
 
   private boolean authenticateJwt(
-      String token, Map<String, Object> attributes, ServerHttpResponse response) {
+      String token, String clientIp, Map<String, Object> attributes, ServerHttpResponse response) {
     if (jwtDecoder == null) {
       log.warn("JWT token provided but no JwtDecoder configured");
-      return rejectUnauthorized(response);
+      return rejectUnauthorizedWithThrottle(response, clientIp);
     }
 
     Jwt jwt = jwtDecoder.decode(token);
@@ -202,7 +204,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
     if (tenantId == null || userId == null || authorities.isEmpty()) {
       log.warn("JWT missing required claims (tenant_id, user_id)");
-      return rejectUnauthorized(response);
+      return rejectUnauthorizedWithThrottle(response, clientIp);
     }
 
     RateLimitDecision decision =
@@ -256,6 +258,17 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
   private boolean rejectUnauthorized(ServerHttpResponse response) {
     response.setStatusCode(HttpStatus.UNAUTHORIZED);
     return false;
+  }
+
+  private boolean rejectUnauthorizedWithThrottle(ServerHttpResponse response, String clientIp) {
+    RateLimitDecision decision =
+        distributedRateLimiter.tryConsume(
+            RateLimitKey.forFallback(RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE, clientIp, "/ws"),
+            1);
+    if (!decision.allowed()) {
+      return rejectRateLimited(response, decision);
+    }
+    return rejectUnauthorized(response);
   }
 
   private boolean rejectRateLimited(ServerHttpResponse response, RateLimitDecision decision) {

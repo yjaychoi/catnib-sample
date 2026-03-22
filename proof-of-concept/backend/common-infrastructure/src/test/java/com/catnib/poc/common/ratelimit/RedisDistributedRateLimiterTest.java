@@ -126,6 +126,26 @@ class RedisDistributedRateLimiterTest {
   }
 
   @Test
+  void newRealtimeScopesUseIndependentBuckets() {
+    RateLimitKey sendKey =
+        RateLimitKey.forUser(
+            RateLimitScopes.WS_SEND, "tenant-a", "user-a", "send-route:PROJECT_COMMAND");
+    RateLimitKey handshakeFailureKey =
+        RateLimitKey.forFallback(RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE, "203.0.113.10", "/ws");
+    RateLimitKey connectFailureKey =
+        RateLimitKey.forFallback(
+            RateLimitScopes.WS_CONNECT_AUTH_FAILURE, "203.0.113.10", "connect-auth");
+
+    assertThat(limiter.tryConsume(sendKey, 1).allowed()).isTrue();
+    assertThat(limiter.tryConsume(handshakeFailureKey, 1).allowed()).isTrue();
+    assertThat(limiter.tryConsume(connectFailureKey, 1).allowed()).isTrue();
+
+    assertThat(limiter.tryConsume(sendKey, 1).allowed()).isFalse();
+    assertThat(limiter.tryConsume(handshakeFailureKey, 1).allowed()).isFalse();
+    assertThat(limiter.tryConsume(connectFailureKey, 1).allowed()).isFalse();
+  }
+
+  @Test
   void constructorDoesNotRequireImmediateRedisSocketConnect() {
     LettuceConnectionFactory unreachableFactory = new LettuceConnectionFactory("127.0.0.1", 6399);
     unreachableFactory.afterPropertiesSet();
@@ -188,10 +208,25 @@ class RedisDistributedRateLimiterTest {
     connect.setBurst(2);
     properties.setWebsocketConnect(connect);
 
+    RateLimitProperties.Bucket handshakeAuthFailure = new RateLimitProperties.Bucket();
+    handshakeAuthFailure.setRefillPerSecond(1);
+    handshakeAuthFailure.setBurst(1);
+    properties.setWebsocketHandshakeAuthFailure(handshakeAuthFailure);
+
+    RateLimitProperties.Bucket connectAuthFailure = new RateLimitProperties.Bucket();
+    connectAuthFailure.setRefillPerSecond(1);
+    connectAuthFailure.setBurst(1);
+    properties.setWebsocketConnectAuthFailure(connectAuthFailure);
+
     RateLimitProperties.Bucket subscribe = new RateLimitProperties.Bucket();
     subscribe.setRefillPerSecond(3);
     subscribe.setBurst(3);
     properties.setWebsocketSubscribe(subscribe);
+
+    RateLimitProperties.Bucket send = new RateLimitProperties.Bucket();
+    send.setRefillPerSecond(1);
+    send.setBurst(1);
+    properties.setWebsocketSend(send);
 
     return properties;
   }

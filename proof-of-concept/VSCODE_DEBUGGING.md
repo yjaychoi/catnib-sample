@@ -352,7 +352,10 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
    - Store in WebSocket session attributes for later use by `AuthorizationChannelInterceptor`
 4. If no token is available at handshake, the session is marked auth-pending and
    `AuthorizationChannelInterceptor` authenticates on STOMP CONNECT using `Authorization` header.
-5. Verify: Invalid JWT or missing claims → handshake rejected or CONNECT returns a STOMP ERROR
+5. Verify:
+   - invalid JWT or missing claims → handshake rejected or CONNECT returns a STOMP ERROR
+   - handshake failures charge `ws-handshake-auth-failure`
+   - invalid auth-pending CONNECT attempts charge `ws-connect-auth-failure`
 
 **REST auth boundary note:** Protected SaaS REST endpoints remain bearer-token-only at the service
 boundary. The cookie/session path described here is for WebSocket handshake + CONNECT flows, not
@@ -456,8 +459,9 @@ for direct REST authentication.
    client.onConnect = () => client.subscribe('/topic/tm/abc-123', msg => console.log(msg));
    client.activate();
    ```
-4. Observe handshake → CONNECT → SUBSCRIBE → authorization check → subscription established
-> **Note:** The Realtime Hub enforces a strict limit of 1 connection per user. If you open a second connection with the same user ID (e.g. in a second tab), the new connection will be rejected with a STOMP ERROR frame.
+4. Observe handshake → CONNECT → `RealtimeRouteRegistry.match(...)` → SUBSCRIBE authorization check → subscription established
+5. Try `SEND` to `/app/ping` and verify it fails closed with a generic invalid-destination STOMP error because no business `SEND` routes are registered.
+> **Note:** The Realtime Hub enforces a strict limit of 1 connection per user. If you open a second connection with the same user ID (e.g. in a second tab), the new connection will be rejected with the generic message `Connection limit exceeded. An active session already exists.`
 
 **Security Context Resolution:**
 1. Set breakpoints in `SecurityTenantResolver.resolveCurrentTenantIdentifier()` and `SecurityAuditorAware.getCurrentAuditor()`

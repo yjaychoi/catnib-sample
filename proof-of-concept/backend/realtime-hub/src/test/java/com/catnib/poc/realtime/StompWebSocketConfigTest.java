@@ -15,6 +15,7 @@ import com.catnib.poc.realtime.infrastructure.session.TrackingWebSocketHandlerDe
 import com.catnib.poc.realtime.infrastructure.session.WebSocketSessionHandleRegistry;
 import com.catnib.poc.realtime.infrastructure.websocket.AuthorizationChannelInterceptor;
 import com.catnib.poc.realtime.infrastructure.websocket.WebSocketConfig;
+import com.catnib.poc.realtime.security.RealtimeRouteRegistry;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import org.junit.jupiter.api.Test;
@@ -44,7 +45,12 @@ class StompWebSocketConfigTest {
     DistributedRateLimiter rateLimiter = mock(DistributedRateLimiter.class);
     AuthorizationChannelInterceptor interceptor =
         new AuthorizationChannelInterceptor(
-            mockUseCase, connectionRegistry, sessionRegistry, rateLimiter, (JwtDecoder) null);
+            mockUseCase,
+            connectionRegistry,
+            sessionRegistry,
+            rateLimiter,
+            new RealtimeRouteRegistry(),
+            (JwtDecoder) null);
     assertThat(interceptor).isNotNull();
   }
 

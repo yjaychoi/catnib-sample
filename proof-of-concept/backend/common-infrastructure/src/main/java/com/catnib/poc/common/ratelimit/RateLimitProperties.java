@@ -10,8 +10,11 @@ public class RateLimitProperties {
   private Bucket api = new Bucket(100, 50);
   private Bucket websocketHandshake = new Bucket(10, 5);
   private Bucket websocketHandshakeIp = new Bucket(10, 5);
+  private Bucket websocketHandshakeAuthFailure = new Bucket(10, 5);
   private Bucket websocketConnect = new Bucket(10, 5);
+  private Bucket websocketConnectAuthFailure = new Bucket(10, 5);
   private Bucket websocketSubscribe = new Bucket(30, 20);
+  private Bucket websocketSend = new Bucket(30, 20);
 
   public Bucket getApi() {
     return api;
@@ -45,6 +48,22 @@ public class RateLimitProperties {
     this.websocketConnect = websocketConnect;
   }
 
+  public Bucket getWebsocketHandshakeAuthFailure() {
+    return websocketHandshakeAuthFailure;
+  }
+
+  public void setWebsocketHandshakeAuthFailure(Bucket websocketHandshakeAuthFailure) {
+    this.websocketHandshakeAuthFailure = websocketHandshakeAuthFailure;
+  }
+
+  public Bucket getWebsocketConnectAuthFailure() {
+    return websocketConnectAuthFailure;
+  }
+
+  public void setWebsocketConnectAuthFailure(Bucket websocketConnectAuthFailure) {
+    this.websocketConnectAuthFailure = websocketConnectAuthFailure;
+  }
+
   public Bucket getWebsocketSubscribe() {
     return websocketSubscribe;
   }
@@ -53,13 +72,24 @@ public class RateLimitProperties {
     this.websocketSubscribe = websocketSubscribe;
   }
 
+  public Bucket getWebsocketSend() {
+    return websocketSend;
+  }
+
+  public void setWebsocketSend(Bucket websocketSend) {
+    this.websocketSend = websocketSend;
+  }
+
   public Bucket bucketForScope(String scope) {
     return switch (scope) {
       case RateLimitScopes.API -> api;
       case RateLimitScopes.WS_HANDSHAKE -> websocketHandshake;
       case RateLimitScopes.WS_HANDSHAKE_IP -> websocketHandshakeIp;
+      case RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE -> websocketHandshakeAuthFailure;
       case RateLimitScopes.WS_CONNECT -> websocketConnect;
+      case RateLimitScopes.WS_CONNECT_AUTH_FAILURE -> websocketConnectAuthFailure;
       case RateLimitScopes.WS_SUBSCRIBE -> websocketSubscribe;
+      case RateLimitScopes.WS_SEND -> websocketSend;
       default -> api;
     };
   }

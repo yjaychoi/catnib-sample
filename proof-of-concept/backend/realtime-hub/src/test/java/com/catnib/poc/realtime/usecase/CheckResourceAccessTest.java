@@ -2,7 +2,6 @@ package com.catnib.poc.realtime.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +14,7 @@ import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.security.DefaultPrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.fasterxml.jackson.core.type.TypeReference;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.util.List;
@@ -34,7 +34,7 @@ class CheckResourceAccessTest {
 
   @Mock private Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck;
   @Mock private Function<ResourceAccessRequest, AccessResponse> editorAuthorizationCheck;
-  @Mock private CacheStore<Boolean> cacheStore;
+  @Mock private CacheStore<Object> cacheStore;
 
   private CheckResourceAccess checkResourceAccess;
 
@@ -57,7 +57,7 @@ class CheckResourceAccessTest {
   void shouldUseTmClientForTranslationMemoryResources() {
     when(tmAuthorizationCheck.apply(any()))
         .thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
-    when(cacheStore.getIfPresent(any())).thenReturn(Optional.empty());
+    when(cacheStore.getIfPresent(any(), any(TypeReference.class))).thenReturn(Optional.empty());
 
     AuthzResult result =
         checkResourceAccess.canAccessResource(
@@ -77,7 +77,7 @@ class CheckResourceAccessTest {
   void shouldUseEditorClientForProjectResources() {
     when(editorAuthorizationCheck.apply(any()))
         .thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
-    when(cacheStore.getIfPresent(any())).thenReturn(Optional.empty());
+    when(cacheStore.getIfPresent(any(), any(TypeReference.class))).thenReturn(Optional.empty());
 
     AuthzResult result =
         checkResourceAccess.canAccessResource(
@@ -114,7 +114,7 @@ class CheckResourceAccessTest {
   void shouldReturnErrorWhenGrpcUnavailable() {
     when(tmAuthorizationCheck.apply(any()))
         .thenThrow(new StatusRuntimeException(Status.UNAVAILABLE.withDescription("Service down")));
-    when(cacheStore.getIfPresent(any())).thenReturn(Optional.empty());
+    when(cacheStore.getIfPresent(any(), any(TypeReference.class))).thenReturn(Optional.empty());
 
     AuthzResult result =
         checkResourceAccess.canAccessResource(
@@ -134,7 +134,7 @@ class CheckResourceAccessTest {
   void shouldNotCacheErrorResults() {
     when(tmAuthorizationCheck.apply(any()))
         .thenThrow(new StatusRuntimeException(Status.UNAVAILABLE));
-    when(cacheStore.getIfPresent(any())).thenReturn(Optional.empty());
+    when(cacheStore.getIfPresent(any(), any(TypeReference.class))).thenReturn(Optional.empty());
 
     checkResourceAccess.canAccessResource(
         TENANT_ID,
@@ -149,7 +149,8 @@ class CheckResourceAccessTest {
 
   @Test
   void shouldReturnCachedAllowedResult() {
-    when(cacheStore.getIfPresent(any())).thenReturn(Optional.of(true));
+    when(cacheStore.getIfPresent(any(), any(TypeReference.class)))
+        .thenReturn(Optional.of(new CachedAuthzDecision(true, "")));
 
     AuthzResult result =
         checkResourceAccess.canAccessResource(
@@ -166,8 +167,28 @@ class CheckResourceAccessTest {
   }
 
   @Test
-  void shouldUseActionAwareCacheKey() {
-    when(cacheStore.getIfPresent(any())).thenReturn(Optional.empty());
+  void shouldReturnCachedDeniedReason() {
+    when(cacheStore.getIfPresent(any(), any(TypeReference.class)))
+        .thenReturn(Optional.of(new CachedAuthzDecision(false, "Owner access required")));
+
+    AuthzResult result =
+        checkResourceAccess.canAccessResource(
+            TENANT_ID,
+            USER_ID,
+            ResourceTypes.TRANSLATION_MEMORY,
+            RESOURCE_ID,
+            ResourceAction.SUBSCRIBE,
+            List.of(Authorities.SCOPE_READ));
+
+    assertThat(result.allowed()).isFalse();
+    assertThat(result.type()).isEqualTo(AuthzResult.ResultType.DENIED);
+    assertThat(result.reason()).isEqualTo("Owner access required");
+    verify(tmAuthorizationCheck, never()).apply(any());
+  }
+
+  @Test
+  void shouldUseVersionedActionAwareCacheKeyAndStructuredDecision() {
+    when(cacheStore.getIfPresent(any(), any(TypeReference.class))).thenReturn(Optional.empty());
     when(tmAuthorizationCheck.apply(any()))
         .thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
 
@@ -180,14 +201,14 @@ class CheckResourceAccessTest {
         List.of(Authorities.SCOPE_READ));
 
     ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
-    ArgumentCaptor<Boolean> valueCaptor = ArgumentCaptor.forClass(Boolean.class);
+    ArgumentCaptor<Object> valueCaptor = ArgumentCaptor.forClass(Object.class);
     ArgumentCaptor<CacheWriteOptions> optionsCaptor =
         ArgumentCaptor.forClass(CacheWriteOptions.class);
 
     verify(cacheStore).put(keyCaptor.capture(), valueCaptor.capture(), optionsCaptor.capture());
     assertThat(keyCaptor.getValue())
         .isEqualTo(
-            "authz:"
+            "authz:v2:"
                 + TENANT_ID
                 + ":"
                 + ResourceTypes.TRANSLATION_MEMORY
@@ -197,8 +218,25 @@ class CheckResourceAccessTest {
                 + ResourceAction.SUBSCRIBE.name()
                 + ":"
                 + USER_ID);
-    assertThat(valueCaptor.getValue()).isTrue();
+    assertThat(valueCaptor.getValue()).isEqualTo(new CachedAuthzDecision(true, ""));
     assertThat(optionsCaptor.getValue().ttl()).isNotNull();
+  }
+
+  @Test
+  void shouldUseTypedCacheReadPath() {
+    when(cacheStore.getIfPresent(any(), any(TypeReference.class)))
+        .thenReturn(Optional.of(new CachedAuthzDecision(true, "")));
+
+    checkResourceAccess.canAccessResource(
+        TENANT_ID,
+        USER_ID,
+        ResourceTypes.TRANSLATION_MEMORY,
+        RESOURCE_ID,
+        ResourceAction.SUBSCRIBE,
+        List.of(Authorities.SCOPE_READ));
+
+    verify(cacheStore).getIfPresent(any(), any(TypeReference.class));
+    verify(cacheStore, never()).getIfPresent(any());
   }
 
   @Test
@@ -209,35 +247,33 @@ class CheckResourceAccessTest {
     for (ResourceAction action : ResourceAction.values()) {
       verify(cacheStore)
           .invalidate(
-              eq(
-                  "authz:"
-                      + TENANT_ID
-                      + ":"
-                      + ResourceTypes.TRANSLATION_MEMORY
-                      + ":"
-                      + RESOURCE_ID
-                      + ":"
-                      + action.name()
-                      + ":"
-                      + USER_ID));
+              "authz:v2:"
+                  + TENANT_ID
+                  + ":"
+                  + ResourceTypes.TRANSLATION_MEMORY
+                  + ":"
+                  + RESOURCE_ID
+                  + ":"
+                  + action.name()
+                  + ":"
+                  + USER_ID);
     }
   }
 
   @Test
-  void invalidateAuthzCacheForTenantResource_shouldUseTenantResourcePrefix() {
+  void invalidateAuthzCacheForTenantResource_shouldUseVersionedTenantResourcePrefix() {
     checkResourceAccess.invalidateAuthzCacheForTenantResource(
         TENANT_ID, ResourceTypes.TRANSLATION_MEMORY, RESOURCE_ID);
 
     verify(cacheStore)
         .invalidateByPrefix(
-            eq(
-                "authz:"
-                    + TENANT_ID
-                    + ":"
-                    + ResourceTypes.TRANSLATION_MEMORY
-                    + ":"
-                    + RESOURCE_ID
-                    + ":"));
+            "authz:v2:"
+                + TENANT_ID
+                + ":"
+                + ResourceTypes.TRANSLATION_MEMORY
+                + ":"
+                + RESOURCE_ID
+                + ":");
   }
 
   @SuppressWarnings("NullAway")

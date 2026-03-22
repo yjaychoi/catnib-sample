@@ -54,10 +54,19 @@ catnib:
     websocket-handshake-ip:
       refill-per-second: 10
       burst: 5
+    websocket-handshake-auth-failure:
+      refill-per-second: 10
+      burst: 5
     websocket-connect:
       refill-per-second: 10
       burst: 5
+    websocket-connect-auth-failure:
+      refill-per-second: 10
+      burst: 5
     websocket-subscribe:
+      refill-per-second: 30
+      burst: 20
+    websocket-send:
       refill-per-second: 30
       burst: 20
   authz:

@@ -822,6 +822,10 @@ wscat -c ws://localhost:8888/realtime/ws
 
 # Send CONNECT frame, then SUBSCRIBE frame
 # See realtime events when TranslationUnits are created
+# Invalid protected SENDs are now fail-closed because no business SEND routes are registered:
+#   destination `/app/ping` -> generic "Invalid destination" STOMP error
+# Duplicate CONNECTs now return the generic message
+#   "Connection limit exceeded. An active session already exists."
 ```
 
 **Desktop Secret Negotiation Runbook:**
@@ -1086,6 +1090,9 @@ Check routing configuration:
 - WebSocket via Traefik: `ws://localhost:8888/realtime/ws`
 - WebSocket direct to hub: `ws://localhost:8082/ws` (requires auth cookie or CONNECT `Authorization`)
 - Protected SaaS REST remains bearer-token-only; cookie-only REST requests should stay `401`.
+- Realtime protected-route matching is registry-owned. There are currently no business `SEND`
+  routes, so `/app/...` destinations are expected to fail closed with a generic invalid-destination
+  STOMP error.
 - Allowed origins are configured via `catnib.websocket.allowed-origin-patterns` (wildcard disabled by default)
 - Temporary local override: `catnib.websocket.allow-all-origins=true`
 - Check Traefik logs for WebSocket upgrade handling

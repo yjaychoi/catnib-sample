@@ -10,6 +10,7 @@ import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedMessage;
+import com.catnib.poc.realtime.security.RealtimeRouteRegistry;
 import com.catnib.poc.realtime.security.TopicType;
 import com.catnib.poc.realtime.security.WebSocketHandshakeInterceptor;
 import java.time.Instant;
@@ -60,22 +61,42 @@ class RealtimeHubComponentsTest {
   }
 
   @Test
-  void topicTypeParsesValidTopics() {
-    var tmTopic = TopicType.parse("/topic/tm/00000000-0000-0000-0000-000000000001");
+  void routeRegistryMatchesValidTopics() {
+    RealtimeRouteRegistry routeRegistry = new RealtimeRouteRegistry();
+
+    var tmTopic =
+        routeRegistry.match(
+            org.springframework.messaging.simp.stomp.StompCommand.SUBSCRIBE,
+            "/topic/tm/00000000-0000-0000-0000-000000000001");
     assertThat(tmTopic).isPresent();
-    assertThat(tmTopic.get().type()).isEqualTo(TopicType.TRANSLATION_MEMORY);
+    assertThat(tmTopic.get().topicType()).isEqualTo(TopicType.TRANSLATION_MEMORY);
     assertThat(tmTopic.get().resourceId()).isEqualTo("00000000-0000-0000-0000-000000000001");
 
-    var docTopic = TopicType.parse("/topic/document/00000000-0000-0000-0000-000000000002");
+    var docTopic =
+        routeRegistry.match(
+            org.springframework.messaging.simp.stomp.StompCommand.SUBSCRIBE,
+            "/topic/document/00000000-0000-0000-0000-000000000002");
     assertThat(docTopic).isPresent();
-    assertThat(docTopic.get().type()).isEqualTo(TopicType.DOCUMENT);
+    assertThat(docTopic.get().topicType()).isEqualTo(TopicType.DOCUMENT);
     assertThat(docTopic.get().resourceId()).isEqualTo("00000000-0000-0000-0000-000000000002");
   }
 
   @Test
-  void topicTypeReturnsEmptyForInvalidTopics() {
-    assertThat(TopicType.parse("/unknown/path")).isEmpty();
-    assertThat(TopicType.parse("/topic/invalid/123")).isEmpty();
-    assertThat(TopicType.parse("/topic/tm/")).isEmpty(); // Empty resource ID
+  void routeRegistryReturnsEmptyForInvalidTopics() {
+    RealtimeRouteRegistry routeRegistry = new RealtimeRouteRegistry();
+
+    assertThat(
+            routeRegistry.match(
+                org.springframework.messaging.simp.stomp.StompCommand.SUBSCRIBE, "/unknown/path"))
+        .isEmpty();
+    assertThat(
+            routeRegistry.match(
+                org.springframework.messaging.simp.stomp.StompCommand.SUBSCRIBE,
+                "/topic/invalid/123"))
+        .isEmpty();
+    assertThat(
+            routeRegistry.match(
+                org.springframework.messaging.simp.stomp.StompCommand.SUBSCRIBE, "/topic/tm/"))
+        .isEmpty();
   }
 }

@@ -7,6 +7,7 @@ import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -28,11 +29,13 @@ import org.springframework.stereotype.Service;
 public class CheckResourceAccess {
 
   private static final Logger log = LoggerFactory.getLogger(CheckResourceAccess.class);
-  private static final String CACHE_KEY_PREFIX = "authz:";
+  private static final String CACHE_KEY_PREFIX = "authz:v2:";
+  private static final TypeReference<CachedAuthzDecision> CACHED_AUTHZ_DECISION_TYPE =
+      new TypeReference<>() {};
 
   private final Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck;
   private final Function<ResourceAccessRequest, AccessResponse> editorAuthorizationCheck;
-  private final @Nullable CacheStore<Boolean> authzCacheStore;
+  private final @Nullable CacheStore<Object> authzCacheStore;
   private final PrincipalContext principalContext;
   private final int authzCacheTtlSeconds;
 
@@ -48,7 +51,7 @@ public class CheckResourceAccess {
           Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck,
       @Qualifier("editorAuthorizationCheck")
           Function<ResourceAccessRequest, AccessResponse> editorAuthorizationCheck,
-      @Nullable CacheStore<Boolean> authzCacheStore,
+      @Nullable CacheStore<Object> authzCacheStore,
       PrincipalContext principalContext,
       @Value("${catnib.authz.cache-ttl-seconds:300}") int authzCacheTtlSeconds) {
     this.tmAuthorizationCheck = tmAuthorizationCheck;
@@ -95,11 +98,11 @@ public class CheckResourceAccess {
 
     // Check cache first
     if (authzCacheStore != null) {
-      var cached = authzCacheStore.getIfPresent(cacheKey);
+      var cached = authzCacheStore.getIfPresent(cacheKey, CACHED_AUTHZ_DECISION_TYPE);
       if (cached.isPresent()) {
         log.debug("Authorization cache hit for {}", cacheKey);
-        Boolean allowed = cached.get();
-        return allowed ? AuthzResult.allow() : AuthzResult.deny("Cached denial");
+        CachedAuthzDecision decision = cached.get();
+        return decision.allowed() ? AuthzResult.allow() : AuthzResult.deny(decision.reason());
       }
     }
 
@@ -124,7 +127,7 @@ public class CheckResourceAccess {
     if (authzCacheStore != null && !result.isError()) {
       authzCacheStore.put(
           cacheKey,
-          result.allowed(),
+          CachedAuthzDecision.from(result),
           CacheWriteOptions.withTtl(Duration.ofSeconds(authzCacheTtlSeconds)));
     }
 

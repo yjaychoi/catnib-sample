@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.Authorities;
 import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.event.ResourceTypes;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
@@ -56,6 +57,7 @@ class AuthorizationChannelInterceptorTest {
   private DistributedRateLimiter rateLimiter;
   private MessageChannel channel;
   private JwtDecoder jwtDecoder;
+  private RealtimeRouteRegistry routeRegistry;
 
   @BeforeEach
   void setUp() {
@@ -65,6 +67,7 @@ class AuthorizationChannelInterceptorTest {
     rateLimiter = mock(DistributedRateLimiter.class);
     channel = mock(MessageChannel.class);
     jwtDecoder = mock(JwtDecoder.class);
+    routeRegistry = new RealtimeRouteRegistry();
 
     interceptor =
         new AuthorizationChannelInterceptor(
@@ -72,6 +75,7 @@ class AuthorizationChannelInterceptorTest {
             connectionRegistry,
             sessionHandleRegistry,
             rateLimiter,
+            routeRegistry,
             jwtDecoder);
 
     when(rateLimiter.tryConsume(any(), eq(1))).thenReturn(RateLimitDecision.allow(100));
@@ -96,10 +100,9 @@ class AuthorizationChannelInterceptorTest {
     }
 
     @Test
-    void sendRefreshesLeaseForActiveOwnerSession() {
+    void sendUnknownDestination_failsClosedAndIsRateLimitedBeforeValidation() {
       Map<String, Object> sessionAttrs = authenticatedSession();
       when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
-      when(connectionRegistry.refreshLease(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
 
       StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
       accessor.setSessionId(SESSION_ID);
@@ -109,8 +112,90 @@ class AuthorizationChannelInterceptorTest {
 
       Message<?> result = interceptor.preSend(message, channel);
 
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("Invalid destination");
+
+      ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
+      verify(rateLimiter).tryConsume(keyCaptor.capture(), eq(1));
+      assertThat(keyCaptor.getValue().scope()).isEqualTo("ws-send");
+      assertThat(keyCaptor.getValue().routeKey()).isEqualTo("send-route:UNKNOWN");
+    }
+
+    @Test
+    void sendMissingSessionIdentity_failsClosed() {
+      Map<String, Object> sessionAttrs = new HashMap<>();
+
+      StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+      accessor.setSessionId(SESSION_ID);
+      accessor.setSessionAttributes(sessionAttrs);
+      accessor.setDestination("/app/ping");
+      Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+      Message<?> result = interceptor.preSend(message, channel);
+
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("Unauthenticated WebSocket session");
+    }
+
+    @Test
+    void sendMatchedRoute_callsAuthorizationWithWriteAction() {
+      String projectId = "33333333-3333-3333-3333-333333333333";
+      routeRegistry =
+          new RealtimeRouteRegistry(
+              List.of(
+                  RealtimeRouteRegistry.route(
+                      StompCommand.SEND,
+                      "send-route:PROJECT_COMMAND",
+                      null,
+                      ResourceTypes.PROJECT,
+                      "projectId",
+                      ResourceAction.WRITE,
+                      RealtimeRouteRegistry.literal("app"),
+                      RealtimeRouteRegistry.literal("projects"),
+                      RealtimeRouteRegistry.uuidVariable("projectId"),
+                      RealtimeRouteRegistry.literal("rename"))));
+      interceptor =
+          new AuthorizationChannelInterceptor(
+              checkResourceAccess,
+              connectionRegistry,
+              sessionHandleRegistry,
+              rateLimiter,
+              routeRegistry,
+              jwtDecoder);
+      when(connectionRegistry.isActiveSession(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
+      when(connectionRegistry.refreshLease(TENANT_ID, USER_ID, SESSION_ID)).thenReturn(true);
+      when(checkResourceAccess.canAccessResource(
+              eq(TENANT_ID),
+              eq(USER_ID),
+              eq(ResourceTypes.PROJECT),
+              eq(projectId),
+              eq(ResourceAction.WRITE),
+              anyList()))
+          .thenReturn(AuthzResult.allow());
+
+      StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+      accessor.setSessionId(SESSION_ID);
+      accessor.setSessionAttributes(authenticatedSession());
+      accessor.setDestination("/app/projects/" + projectId + "/rename");
+      Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+      Message<?> result = interceptor.preSend(message, channel);
+
       assertThat(result).isSameAs(message);
-      verify(connectionRegistry).refreshLease(TENANT_ID, USER_ID, SESSION_ID);
+      verify(checkResourceAccess)
+          .canAccessResource(
+              eq(TENANT_ID),
+              eq(USER_ID),
+              eq(ResourceTypes.PROJECT),
+              eq(projectId),
+              eq(ResourceAction.WRITE),
+              anyList());
+      ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
+      verify(rateLimiter).tryConsume(keyCaptor.capture(), eq(1));
+      assertThat(keyCaptor.getValue().scope()).isEqualTo("ws-send");
+      assertThat(keyCaptor.getValue().routeKey()).isEqualTo("send-route:PROJECT_COMMAND");
     }
 
     @Test
@@ -169,7 +254,9 @@ class AuthorizationChannelInterceptorTest {
 
       StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
       assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
-      assertThat(resultAccessor.getMessage()).contains("Connection limit exceeded");
+      assertThat(resultAccessor.getMessage())
+          .isEqualTo("Connection limit exceeded. An active session already exists.");
+      assertThat(resultAccessor.getMessage()).doesNotContain("existing-session");
       verify(sessionHandleRegistry).closeSession(SESSION_ID, CloseStatus.POLICY_VIOLATION);
     }
 
@@ -360,6 +447,29 @@ class AuthorizationChannelInterceptorTest {
       StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
       assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
       assertThat(resultAccessor.getMessage()).contains("CONNECT with Authorization required");
+    }
+
+    @Test
+    void connectAuthPendingMissingAuthorization_consumesAuthFailureBucket() {
+      Map<String, Object> sessionAttrs = new HashMap<>();
+      sessionAttrs.put(WebSocketHandshakeInterceptor.AUTH_PENDING_ATTR, true);
+      sessionAttrs.put(WebSocketHandshakeInterceptor.CLIENT_IP_ATTR, "203.0.113.9");
+
+      StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+      accessor.setSessionId(SESSION_ID);
+      accessor.setSessionAttributes(sessionAttrs);
+      Message<?> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+      Message<?> result = interceptor.preSend(message, channel);
+
+      StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(Objects.requireNonNull(result));
+      assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.ERROR);
+      assertThat(resultAccessor.getMessage()).contains("Missing Authorization header");
+
+      ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
+      verify(rateLimiter).tryConsume(keyCaptor.capture(), eq(1));
+      assertThat(keyCaptor.getValue().scope()).isEqualTo("ws-connect-auth-failure");
+      assertThat(keyCaptor.getValue().fallbackIdentity()).isEqualTo("203.0.113.9");
     }
 
     @Test

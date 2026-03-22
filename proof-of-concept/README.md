@@ -32,10 +32,10 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **Orval code generation works** — Type-safe React Query clients generated from OpenAPI specs
 - ✅ **Offset-based pagination works** — Position-aware pagination with total count for virtualized table frameworks
 - ✅ **Blob transfer contract works** — editor-service issues project-scoped transfer descriptors, SaaS executes directly against S3, and desktop executes through hidden local transport endpoints
-- ✅ **WebSocket realtime communication works** — STOMP protocol with gRPC-based authorization for subscriptions
+- ✅ **WebSocket realtime communication works** — STOMP protocol with registry-owned protected routes, fail-closed `SEND`, and gRPC-based authorization
 - ✅ **Traefik API gateway works** — Path-based routing without service prefixes, preserving OpenAPI/client parity
 - ✅ **Security-context-driven multi-tenancy works** — Tenant/user extracted from authentication, eliminating manual ThreadLocal management
-- ✅ **Rate Limiting** — Two-layer limits: Traefik per-IP edge guardrails plus application-level per-user distributed limits (REST + WebSocket handshake/connect/subscribe)
+- ✅ **Rate Limiting** — Two-layer limits: Traefik per-IP edge guardrails plus application-level per-user distributed limits (REST + WebSocket handshake/connect/subscribe/send + auth-failure buckets)
 - ✅ **Robust Connection Management** — Atomic tenant+user WebSocket leases, duplicate-session hard rejection, and lease TTL refresh
 
 ### Production Roadmap
@@ -184,7 +184,7 @@ flowchart TB
 21. **Database-Side Regex Validation** — Invalid regex patterns are caught at the database layer and returned as HTTP 400 with `INVALID_REGEX` error code via `InvalidRegexException`
 22. **Descriptor-Driven Blob Transfers** — `BlobStore` stays backend-internal, while project-scoped `blob-transfers` APIs issue runtime-specific descriptors for SaaS S3 execution and desktop local transport execution
 23. **Singleton Container Pattern** — Testcontainers PostgreSQL containers are started once static and shared across test classes (via `SharedPostgresContainer`) for faster integration tests
-24. **WebSocket Hub Architecture** — Dedicated `realtime-hub` service terminates WebSocket connections, authorizes subscriptions via gRPC, and fans out Kafka/InMemory events to subscribed clients
+24. **WebSocket Hub Architecture** — Dedicated `realtime-hub` service terminates WebSocket connections, authorizes protected routes via a registry-owned gRPC path, and fans out Kafka/InMemory events to subscribed clients
 25. **Authorization Error Differentiation** — `AuthzResult` record distinguishes between ALLOWED, DENIED (user lacks access), and ERROR (service unavailable) outcomes; only successful results (ALLOWED/DENIED) are cached
 26. **Active Cache Invalidation** — `ResourcePermissionsChangedEvent` published when permissions change (TM deleted, access revoked); realtime-hub invalidates affected authz cache entries immediately instead of waiting for TTL expiry
 27. **Descriptor-Driven Desktop Module Registration** — Service modules publish desktop metadata through `@DesktopModule` / `@DesktopPersistenceSlice` and `AutoConfiguration.imports`, while service-owned desktop auto-configurations own explicit component scans and the desktop bundle derives persistence slices, Flyway defaults, and transaction routing without central hard-coded module lists
@@ -195,7 +195,7 @@ flowchart TB
 32. **Two-Layer Rate Limiting** — Traefik applies coarse per-IP edge throttling, while services enforce identity-based distributed limits through `DistributedRateLimiter` for REST and WebSocket flows
 33. **Shared Authorization Seams** — `common-infrastructure` defines reusable authorization primitives (`ResourceAction`, `AccessDecision`, `AuthorityBypassPolicy`) so services share one decision vocabulary
 34. **Strict TM-Scoped TU Mutations** — TranslationUnit update/delete require both TM path scoping (`{tmId}`) and app-layer authorization; any missing/out-of-scope ID fails the whole request with 404
-35. **Action-Aware Authz Cache Keys** — Realtime authorization cache keys include action (`authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`) to support precise prefix invalidation
+35. **Action-Aware Authz Cache Keys** — Realtime authorization cache keys include action (`authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`) to support precise prefix invalidation and typed cached decisions
 36. **Sanitized Runtime Error Responses** — REST runtime 500 responses always use a generic message; app-layer `AccessDeniedException` maps to stable `403` + `AUTH_FORBIDDEN`
 37. **Service-Owned Generic Role Bindings** — Each resource-owning service persists authorization bindings in a single `resource_role_bindings` table (service-local ownership, not global/shared)
 38. **Shared Resource Authorization Engine** — `ResourceAuthorizer` + `RolePermissionMatrix` enforce one canonical decision order: global bypass -> owner -> role binding -> deny
@@ -533,8 +533,9 @@ proof-of-concept/
 │   │   │   ├── config/
 │   │   │   │   └── DesktopRealtimeAutoConfiguration.java # Desktop module descriptor + explicit service scan
 │   │   │   ├── security/
-│   │   │   │   ├── WebSocketHandshakeInterceptor.java # JWT/Desktop auth + handshake rate limiting
-│   │   │   │   └── TopicType.java                     # Type-safe topic parsing registry
+│   │   │   │   ├── RealtimeRouteRegistry.java        # Registry-owned protected route matching
+│   │   │   │   ├── WebSocketHandshakeInterceptor.java # JWT/Desktop auth + handshake failure throttling
+│   │   │   │   └── TopicType.java                     # Topic metadata for route definitions
 │   │   │   ├── infrastructure/connection/
 │   │   │   │   ├── ConnectionLeaseStore.java          # Atomic lease abstraction
 │   │   │   │   ├── RedisConnectionLeaseStore.java     # Redis lease impl (SaaS, @Primary)
@@ -566,7 +567,8 @@ proof-of-concept/
 │   │   │   │   ├── RealtimeMessage.java               # Sealed interface for WS messages
 │   │   │   │   └── TranslationUnitCreatedMessage.java # Sealed subtype
 │   │   │   └── usecase/
-│   │   │       ├── CheckResourceAccess.java           # Cached authz checks (action-aware keys + prefix invalidation)
+│   │   │       ├── CachedAuthzDecision.java          # Structured cached authz decision (`authz:v2:`)
+│   │   │       ├── CheckResourceAccess.java           # Cached authz checks (typed cache reads + prefix invalidation)
 │   │   │       └── AuthzResult.java                   # Authorization result (ALLOWED/DENIED/ERROR)
 │   │   └── src/main/resources/
 │   │       ├── META-INF/spring/
@@ -683,9 +685,11 @@ these critical files and seams:
 - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`
   and `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/health/EditorGrpcHealthIndicator.java`
   (owner-routed authz to editor-service for PROJECT topics)
-- `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
-  and `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
-  (typed topic parsing + owner-routed authz dispatch)
+- `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java`
+  and `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
+  (registry-owned protected routing + topic metadata)
+- `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
+  (owner-routed authz dispatch + `authz:v2:` cache)
 - `backend/<service>/src/main/java/.../config/Desktop*AutoConfiguration.java`
   and `backend/<service>/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`
   (service-owned desktop module registration)
@@ -936,6 +940,7 @@ sequence. Do not skip steps.
   - `backend/<owner-service>/src/main/java/.../infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
   - `backend/<owner-service>/src/main/java/.../infrastructure/grpc/{GrpcServerRunner,InProcessGrpcServerRunner}.java`
 - Realtime routing path:
+  - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java`
   - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
   - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
   - `backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java`
@@ -978,13 +983,13 @@ sequence. Do not skip steps.
      - `AuthorizationRequestValidationInterceptor`
 
 6. **Wire realtime dual-client routing**
-   - Add `TopicType` enum/parser entry and tests.
+   - Add `TopicType` metadata plus `RealtimeRouteRegistry` route definitions and tests.
    - Extend realtime `CheckResourceAccess.resolveAuthzClient(...)` for new `resource_type`.
    - Add gRPC client bean + qualifier + health indicator for the owning service if needed.
    - Realtime must pass session authorities downstream (no synthesized fallback authorities).
 
 7. **Preserve cache/invalidation invariants**
-   - Keep action-aware cache key: `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`.
+   - Keep action-aware cache key: `authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`.
    - User-specific invalidation must clear all actions for that resource/user tuple.
    - Tenant-wide invalidation must use prefix invalidation for the tuple.
 
@@ -1108,7 +1113,7 @@ message TranslationUnitFanoutDeadLetterEvent {
 **Cache Invalidation Events**: When permissions change (TM deletion, access revocation), services publish `ResourcePermissionsChangedEvent` to trigger immediate cache invalidation in realtime-hub, ensuring authorization decisions stay fresh.
 
 Authorization cache key conventions in realtime-hub:
-- Key format: `authz:{tenantId}:{resourceType}:{resourceId}:{action}:{userId}`
+- Key format: `authz:v2:{tenantId}:{resourceType}:{resourceId}:{action}:{userId}`
 - `affected_user_ids = []` means invalidate all users/actions for that tenant/resource tuple
 - Specific-user invalidation clears all `ResourceAction` variants for that user/resource tuple
 
@@ -1904,18 +1909,27 @@ token buckets.
 - `api` (REST `UserRateLimitFilter`, after authentication)
 - `ws-handshake` (identity known)
 - `ws-handshake-ip` (auth-pending fallback)
+- `ws-handshake-auth-failure` (invalid handshake auth attempts keyed by client IP)
 - `ws-connect`
+- `ws-connect-auth-failure` (invalid auth-pending CONNECT attempts keyed by handshake client IP)
 - `ws-subscribe`
+- `ws-send`
 
 **Keying contract**
 
 - REST per-user API limiting uses low-cardinality route keys (`HTTP method` only), not raw URI IDs.
 - WebSocket subscribe limiting uses low-cardinality route keys by topic type
   (`topic-type:TRANSLATION_MEMORY`, `topic-type:PROJECT`, etc.), not raw destination IDs.
+- WebSocket send limiting uses low-cardinality registered route keys (`send-route:*`), not raw
+  destination IDs.
 - WebSocket subscribe limiter is consumed before destination validation/authz checks so malformed or
   unknown destinations cannot bypass throttling.
+- WebSocket send limiter is consumed before destination validation/authz checks so unregistered
+  destinations cannot bypass throttling.
 - Missing/invalid/unknown subscribe destinations still consume the fallback
   `topic-type:UNKNOWN` bucket before rejection.
+- Missing/invalid/unknown send destinations still consume the fallback `send-route:UNKNOWN` bucket
+  before rejection.
 
 **Config example**
 
@@ -1931,10 +1945,19 @@ catnib:
     websocket-handshake-ip:
       refill-per-second: 10
       burst: 5
+    websocket-handshake-auth-failure:
+      refill-per-second: 10
+      burst: 5
     websocket-connect:
       refill-per-second: 10
       burst: 5
+    websocket-connect-auth-failure:
+      refill-per-second: 10
+      burst: 5
     websocket-subscribe:
+      refill-per-second: 30
+      burst: 20
+    websocket-send:
       refill-per-second: 30
       burst: 20
 ```
@@ -2364,10 +2387,19 @@ catnib:
     websocket-handshake-ip:
       refill-per-second: 10
       burst: 5
+    websocket-handshake-auth-failure:
+      refill-per-second: 10
+      burst: 5
     websocket-connect:
       refill-per-second: 10
       burst: 5
+    websocket-connect-auth-failure:
+      refill-per-second: 10
+      burst: 5
     websocket-subscribe:
+      refill-per-second: 30
+      burst: 20
+    websocket-send:
       refill-per-second: 30
       burst: 20
   realtime:
@@ -2428,7 +2460,7 @@ When a client sends a STOMP `SUBSCRIBE` frame:
 3. Active-session lease ownership is verified for `(tenantId, userId, sessionId)`.
 4. Realtime resolves a low-cardinality subscribe limiter route key (`topic-type:<TYPE>` or fallback `topic-type:UNKNOWN`) and consumes `ws-subscribe` tokens.
    - Missing/invalid/unknown destinations are still rate-limited before rejection.
-5. Destination/topic validation runs after limiter consumption.
+5. Destination validation runs after limiter consumption through `RealtimeRouteRegistry`.
 6. `CheckResourceAccess` resolves the owning authz client:
    - `TRANSLATION_MEMORY` -> `tmAuthorizationCheck` (tm-service)
    - `PROJECT` -> `editorAuthorizationCheck` (editor-service)
@@ -2444,7 +2476,7 @@ When a client sends a STOMP `SUBSCRIBE` frame:
    - **DENIED**: STOMP ERROR frame sent with "Access denied: \{reason\}"
    - **ERROR**: STOMP ERROR frame sent with "Service temporarily unavailable. Please try again later."
 11. **Caching**: Only ALLOWED and DENIED results are cached (default TTL: 5 minutes). ERROR results are NOT cached to allow retry on transient failures.
-   - Key format: `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`
+   - Key format: `authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`
 12. **Active Invalidation**: When permissions change (resource create/delete/binding mutations), owning service publishes `ResourcePermissionsChangedEvent` after transaction commit -> realtime-hub invalidates affected cache entries immediately
    - Empty `affected_user_ids`: tenant-wide prefix invalidation for that resource
    - Non-empty `affected_user_ids`: per-user invalidation across all `ResourceAction` variants
@@ -2456,17 +2488,21 @@ When a client sends a STOMP `SUBSCRIBE` frame:
 1. `CONNECT`:
    - completes auth if handshake was auth-pending
    - applies `ws-connect` rate limit
+   - charges `ws-connect-auth-failure` before rejecting invalid auth-pending `CONNECT` tokens
    - attempts atomic lease acquire
-   - duplicate -> STOMP ERROR + force-close new socket
+   - duplicate -> generic STOMP ERROR + force-close new socket
 2. `SUBSCRIBE`:
    - enforces active lease ownership for `(tenantId, userId, sessionId)`
    - applies `ws-subscribe` rate limit using topic-type route keys (fallback `topic-type:UNKNOWN`)
    - missing/invalid/unknown destinations are still rate-limited before validation rejection
-   - performs gRPC authorization check
+   - matches the destination through `RealtimeRouteRegistry` and performs gRPC authorization check
    - refreshes lease on success
 3. `SEND`:
-   - enforces active lease ownership for `(tenantId, userId, sessionId)`
-   - refreshes lease for active owner sessions
+   - uses the same protected-route pipeline as `SUBSCRIBE`
+   - applies `ws-send` rate limit using registered send-route keys (fallback `send-route:UNKNOWN`)
+   - no business `SEND` routes are currently registered, so unregistered destinations fail closed
+     with generic invalid-destination messaging
+   - refreshes lease only after successful authorization
 
 **Authorization Result Types**:
 
@@ -2507,7 +2543,7 @@ The hub enforces one active session per `(tenantId, userId)` using atomic leases
 1. Handshake resolves identity or marks auth-pending.
 2. STOMP `CONNECT` performs atomic lease acquire.
 3. Duplicate `CONNECT` gets STOMP ERROR and the new socket is forcibly closed (`POLICY_VIOLATION`).
-   - if existing-session metadata is unavailable, hub returns a generic duplicate message (no stale/unknown session ID leakage)
+   - client-facing message is always generic; existing-session metadata stays server-side only
 4. `SUBSCRIBE` verifies active lease owner; non-owner sessions are rejected and closed.
 
 **Session close mechanism:** `WebSocketSessionHandleRegistry` + `TrackingWebSocketHandlerDecoratorFactory`
@@ -2530,12 +2566,16 @@ Application-level limits are always active through `DistributedRateLimiter`:
 
 - `ws-handshake` (identity known during handshake)
 - `ws-handshake-ip` (auth-pending fallback keyed by client IP)
+- `ws-handshake-auth-failure` (invalid handshake auth attempts keyed by client IP)
 - `ws-connect`
+- `ws-connect-auth-failure` (invalid auth-pending CONNECT attempts keyed by handshake client IP)
 - `ws-subscribe`
+- `ws-send`
 
-Subscribe keying is low-cardinality by topic type. The limiter is applied before destination
-validation/authz checks, and missing/invalid/unknown destinations are still throttled through an
-`UNKNOWN` fallback route key before rejection.
+Subscribe keying is low-cardinality by topic type, and send keying is low-cardinality by
+registered send route. The limiter is applied before destination validation/authz checks, and
+missing/invalid/unknown destinations are still throttled through an `UNKNOWN` fallback route key
+before rejection.
 
 #### Control-Plane Wiring Conventions
 
@@ -3472,22 +3512,28 @@ curl http://localhost:8085/api/projects
 
 **Authorization:**
 - Subscriptions route to the owning authz service: `TRANSLATION_MEMORY -> tm-service`, `PROJECT -> editor-service`, `DOCUMENT -> deny (out-of-scope)`
+- Protected-route matching is registry-owned (`RealtimeRouteRegistry`); `TopicType` is metadata only
 - Session authorities are required; SUBSCRIBE uses read-capable scope gate, SEND uses write-capable scope gate
 - Realtime forwards canonical authorities to gRPC as repeated `x-authority` metadata (along with `x-tenant-id`, `x-user-id`)
 - Results cached for 5 minutes (configurable via `catnib.authz.cache-ttl-seconds`)
 - **Active cache invalidation**: When permissions change (TM deleted, access revoked), `ResourcePermissionsChangedEvent` is published to immediately invalidate affected cache entries
 - Empty `affected_user_ids` now invalidates cached decisions for **all users/actions** under the affected tenant/resource
-- Realtime authz cache key format is action-aware: `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`
-- **Unknown topic patterns are rejected** for security - only registered topic types are allowed
+- Realtime authz cache key format is action-aware: `authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`
+- **Unknown or unregistered destinations are rejected** for security - only registered protected routes are allowed
 - **Active-session guard**: Only the lease-owning session for `(tenantId, userId)` may subscribe
-- **Duplicate handling**: duplicate CONNECT attempts are rejected and server-closes the new session
+- **SEND fail-closed**: no business `SEND` routes are currently registered, so unregistered `SEND`
+  destinations are rejected with generic invalid-destination messaging
+- **Duplicate handling**: duplicate CONNECT attempts are rejected with the generic message
+  `Connection limit exceeded. An active session already exists.` and the new session is closed
 - **Error handling**: Subscription failures return STOMP ERROR frames with clear messages:
   - `DENIED`: "Access denied: \{reason\}" - user lacks permission
   - `ERROR`: "Service temporarily unavailable. Please try again later." - gRPC service down/timeout
-- **Rate limiting**: handshake/connect/subscribe paths are always limited by `DistributedRateLimiter`
+- **Rate limiting**: handshake/connect/subscribe/send paths are always limited by `DistributedRateLimiter`
   - REST API limiting is keyed per-user and HTTP method (not raw URI IDs)
   - SUBSCRIBE limiting is keyed per-user and topic type (not raw destination IDs)
+  - SEND limiting is keyed per-user and registered send-route key (not raw destination IDs)
   - missing/invalid/unknown SUBSCRIBE destinations still consume an `UNKNOWN` fallback limiter key
+  - invalid handshake and auth-pending CONNECT failures also consume dedicated auth-failure buckets
 
 **Desktop vs SaaS Mode:**
 
