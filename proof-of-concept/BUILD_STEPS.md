@@ -692,8 +692,6 @@ curl http://localhost:8085/v3/api-docs
 #    /api/projects/{projectId}/blob-transfers/{upload|download|multipart/...}
 # 2. The /blobs/** checks below are low-level desktop transport verification only
 # 3. Strict desktop runtime must replace dev-mode with the negotiated secret
-# 4. Legacy BlobStore.presign*() helper URLs are backend-internal only; they now resolve against
-#    the live desktop origin (or catnib.storage.fs.public-base-url when explicitly overridden)
 
 # Desktop hidden transport metadata/range parity
 curl -X PUT \

@@ -77,7 +77,7 @@ class S3BlobStoreIntegrationTest extends BlobStoreContractTest {
     var properties =
         new S3StorageProperties(
             BUCKET_NAME, localstack.getEndpoint().toString(), localstack.getRegion());
-    return new S3BlobStore(s3Client, s3Presigner, properties);
+    return new S3BlobStore(s3Client, properties);
   }
 
   @Test
@@ -103,7 +103,6 @@ class S3BlobStoreIntegrationTest extends BlobStoreContractTest {
     BlobStore store =
         new S3BlobStore(
             s3Client,
-            s3Presigner,
             new S3StorageProperties(
                 "missing-bucket", localstack.getEndpoint().toString(), localstack.getRegion()));
 

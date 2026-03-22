@@ -12,13 +12,10 @@ import com.catnib.poc.common.storage.model.BlobMetadata;
 import com.catnib.poc.common.storage.model.ListResult;
 import com.catnib.poc.common.storage.model.MultipartUpload;
 import com.catnib.poc.common.storage.model.PartETag;
-import com.catnib.poc.common.storage.model.PresignedPart;
 import com.catnib.poc.common.storage.model.ReadHandle;
 import com.catnib.poc.common.storage.model.WriteSource;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URL;
-import java.time.Duration;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -38,10 +35,6 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
-import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
-import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
-import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignRequest;
 
 /**
  * S3 implementation of BlobStore.
@@ -53,12 +46,10 @@ import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignReque
 public class S3BlobStore implements BlobStore {
 
   private final S3Client s3Client;
-  private final S3Presigner s3Presigner;
   private final String bucketName;
 
-  public S3BlobStore(S3Client s3Client, S3Presigner s3Presigner, S3StorageProperties properties) {
+  public S3BlobStore(S3Client s3Client, S3StorageProperties properties) {
     this.s3Client = s3Client;
-    this.s3Presigner = s3Presigner;
     this.bucketName = properties.bucketName();
   }
 
@@ -152,34 +143,6 @@ public class S3BlobStore implements BlobStore {
   }
 
   @Override
-  public URL presignGet(BlobKey key, Duration ttl) {
-    var getRequest = GetObjectRequest.builder().bucket(bucketName).key(key.value()).build();
-    var presignRequest =
-        GetObjectPresignRequest.builder()
-            .signatureDuration(ttl)
-            .getObjectRequest(getRequest)
-            .build();
-    return s3Presigner.presignGetObject(presignRequest).url();
-  }
-
-  @Override
-  public URL presignPut(BlobKey key, Duration ttl, String contentType, long contentLength) {
-    var putRequest =
-        PutObjectRequest.builder()
-            .bucket(bucketName)
-            .key(key.value())
-            .contentType(contentType)
-            .contentLength(contentLength)
-            .build();
-    var presignRequest =
-        PutObjectPresignRequest.builder()
-            .signatureDuration(ttl)
-            .putObjectRequest(putRequest)
-            .build();
-    return s3Presigner.presignPutObject(presignRequest).url();
-  }
-
-  @Override
   public MultipartUpload initiateMultipartUpload(BlobKey key, BlobMetadata metadata) {
     var requestBuilder = CreateMultipartUploadRequest.builder().bucket(bucketName).key(key.value());
     if (metadata.contentType() != null) {
@@ -241,24 +204,6 @@ public class S3BlobStore implements BlobStore {
             .uploadId(upload.uploadId())
             .build();
     s3Client.abortMultipartUpload(request);
-  }
-
-  @Override
-  public PresignedPart presignUploadPart(MultipartUpload upload, int partNumber, Duration ttl) {
-    var uploadPartRequest =
-        UploadPartRequest.builder()
-            .bucket(bucketName)
-            .key(upload.key().value())
-            .uploadId(upload.uploadId())
-            .partNumber(partNumber)
-            .build();
-    var presignRequest =
-        UploadPartPresignRequest.builder()
-            .signatureDuration(ttl)
-            .uploadPartRequest(uploadPartRequest)
-            .build();
-    var presigned = s3Presigner.presignUploadPart(presignRequest);
-    return new PresignedPart(presigned.url(), partNumber);
   }
 
   @Override

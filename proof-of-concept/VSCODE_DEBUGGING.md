@@ -426,7 +426,7 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 **Blob Store (SaaS - S3/LocalStack):**
 1. Set breakpoints in `S3BlobTransferExecutionStrategy` or `S3BlobStore`
 2. Check LocalStack logs: `PoC: Docker Logs (LocalStack)` task
-3. Verify LocalStack/browser parity through `S3ClientConfig` when debugging presign behavior
+3. Verify LocalStack/browser parity through `S3ClientConfig` when debugging S3 request-signing behavior
 4. For conditional writes, debug `putIfAbsent()` and `putIfMatch()` for precondition logic
 
 **Blob Store (Desktop - FileSystem):**
@@ -435,8 +435,7 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 3. Upload an extensionless key with an explicit `Content-Type` and confirm `HEAD /blobs/...` returns the persisted type instead of a filename-derived probe
 4. Verify the desktop strong ETag contract stays aligned across `head()`, `get()`, `getRange()`, and `putIfMatch()` (sidecars now persist additive canonical `etag` state)
 5. Send `Range: bytes=...` requests and step through `BlobController` to verify `206`, `400`, and `416` desktop responses
-6. If debugging backend-internal helper URLs, confirm `FileSystemBlobStore.presign*()` resolves against the live desktop origin (random-port aware) or an explicit `catnib.storage.fs.public-base-url` override
-7. `/blobs/**` is the hidden desktop execution surface, not the public feature API; feature flows should be debugged from `/api/projects/{projectId}/blob-transfers/**` first
+6. `/blobs/**` is the hidden desktop execution surface, not the public feature API; feature flows should be debugged from `/api/projects/{projectId}/blob-transfers/**` first
 
 **WebSocket Connection & STOMP:**
 1. Set breakpoints in `WebSocketHandshakeInterceptor.beforeHandshake()` - Auth validation

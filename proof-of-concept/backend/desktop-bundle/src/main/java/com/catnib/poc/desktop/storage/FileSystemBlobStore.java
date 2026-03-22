@@ -11,17 +11,12 @@ import com.catnib.poc.common.storage.model.BlobMetadata;
 import com.catnib.poc.common.storage.model.ListResult;
 import com.catnib.poc.common.storage.model.MultipartUpload;
 import com.catnib.poc.common.storage.model.PartETag;
-import com.catnib.poc.common.storage.model.PresignedPart;
 import com.catnib.poc.common.storage.model.ReadHandle;
 import com.catnib.poc.common.storage.model.WriteSource;
-import com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferPathCodec;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.MalformedURLException;
-import java.net.URI;
-import java.net.URL;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,7 +26,6 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -43,11 +37,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 /**
@@ -55,16 +46,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>Uses atomic write pattern: write to temp file, fsync, atomic move.
  *
- * <p><b>Legacy presign helpers:</b> This SPI still exposes URL-returning presign methods for
- * backend-internal compatibility and shared contract tests. The supported frontend contract is the
- * descriptor-driven transfer API issued by editor-service, not these raw URLs directly.
- *
- * <ul>
- *   <li>URLs default to the current desktop runtime origin and may be overridden with {@code
- *       catnib.storage.fs.public-base-url}
- *   <li>TTL parameters are ignored (desktop URLs don't expire)
- *   <li>URLs are only valid while the desktop app is running
- * </ul>
+ * <p><b>Do not delete the backend task primitives implemented here.</b> The public client-facing
+ * transfer contract is descriptor-driven, but backend jobs may still need direct filesystem-backed
+ * read, write, range, conditional-write, list, and server-side multipart operations.
  */
 @Service
 @Conditional(DesktopCondition.class)
@@ -84,38 +68,12 @@ public class FileSystemBlobStore implements BlobStore {
   private final Path tempDir;
   private final Path metadataRoot;
   private final Path metadataTempDir;
-  private final FileSystemStorageProperties properties;
-  private final int configuredServerPort;
-  private final String contextPath;
-  private final @Nullable Environment environment;
 
-  @Autowired
-  public FileSystemBlobStore(
-      FileSystemStorageProperties properties,
-      @Value("${server.port:8085}") int serverPort,
-      @Value("${server.servlet.context-path:}") String contextPath,
-      Environment environment) {
-    this(properties, serverPort, contextPath, environment, true);
-  }
-
-  private FileSystemBlobStore(
-      FileSystemStorageProperties properties,
-      int serverPort,
-      String contextPath,
-      @Nullable Environment environment,
-      @SuppressWarnings("unused") boolean ignored) {
-    this.properties = properties;
+  public FileSystemBlobStore(FileSystemStorageProperties properties) {
     this.root = properties.resolvedRoot();
     this.tempDir = root.resolve(".tmp");
     this.metadataRoot = properties.resolvedMetadataRoot();
     this.metadataTempDir = metadataRoot.resolve(".tmp");
-    this.configuredServerPort = serverPort;
-    this.contextPath = contextPath;
-    this.environment = environment;
-  }
-
-  FileSystemBlobStore(FileSystemStorageProperties properties, int serverPort, String contextPath) {
-    this(properties, serverPort, contextPath, null, true);
   }
 
   @PostConstruct
@@ -175,73 +133,17 @@ public class FileSystemBlobStore implements BlobStore {
   }
 
   /**
-   * Generate a backend-internal URL for downloading a blob.
-   *
-   * <p><b>Desktop mode semantics:</b> Returns an HTTP URL pointing to the local {@link
-   * BlobController} endpoint. Unlike S3 presigned URLs:
-   *
-   * <ul>
-   *   <li>The TTL parameter is ignored (desktop URLs don't expire)
-   *   <li>URLs are only valid while the desktop app is running
-   *   <li>By default the URL uses the local desktop origin; an explicit helper base URL override
-   *       may point elsewhere
-   * </ul>
-   *
-   * @param key The blob key
-   * @param ttl Time-to-live (ignored in desktop mode)
-   * @return HTTP URL for downloading the blob via BlobController
-   */
-  @Override
-  public URL presignGet(BlobKey key, Duration ttl) {
-    try {
-      return blobUri(key).toURL();
-    } catch (MalformedURLException e) {
-      throw new StorageException("Failed to create presigned URL", e);
-    }
-  }
-
-  /**
-   * Generate a backend-internal URL for uploading a blob.
-   *
-   * <p><b>Desktop mode semantics:</b> Returns an HTTP URL pointing to the local {@link
-   * BlobController} endpoint. Unlike S3 presigned URLs:
-   *
-   * <ul>
-   *   <li>The TTL parameter is ignored (desktop URLs don't expire)
-   *   <li>URLs are only valid while the desktop app is running
-   *   <li>By default the URL uses the local desktop origin; an explicit helper base URL override
-   *       may point elsewhere
-   *   <li>Client must send Content-Type and Content-Length headers when uploading
-   * </ul>
-   *
-   * @param key The blob key
-   * @param ttl Time-to-live (ignored in desktop mode)
-   * @param contentType MIME type (validated by BlobController on upload)
-   * @param contentLength Size in bytes (validated by BlobController on upload)
-   * @return HTTP URL for uploading the blob via BlobController
-   */
-  @Override
-  public URL presignPut(BlobKey key, Duration ttl, String contentType, long contentLength) {
-    try {
-      return blobUri(key).toURL();
-    } catch (MalformedURLException e) {
-      throw new StorageException("Failed to create presigned URL", e);
-    }
-  }
-
-  /**
    * Multipart uploads are not supported on desktop.
    *
    * <p><b>Rationale:</b> Multipart upload is designed for large files over unreliable networks
-   * (S3). On desktop with local filesystem, a single direct write is faster and simpler. Files of
-   * any size can be uploaded directly via the standard {@code presignPut()} flow.
+   * (S3). On desktop with local filesystem, backend tasks should use plain {@link #put} unless a
+   * server-side multipart workflow is explicitly required in the future.
    *
    * @throws UnsupportedOperationException always
    */
   @Override
   public MultipartUpload initiateMultipartUpload(BlobKey key, BlobMetadata metadata) {
-    throw new UnsupportedOperationException(
-        "Multipart uploads are not supported on desktop. Use presignPut() for direct upload.");
+    throw new UnsupportedOperationException("Multipart uploads are not supported on desktop");
   }
 
   /**
@@ -249,8 +151,7 @@ public class FileSystemBlobStore implements BlobStore {
    */
   @Override
   public PartETag uploadPart(MultipartUpload upload, int partNumber, WriteSource source) {
-    throw new UnsupportedOperationException(
-        "Multipart uploads are not supported on desktop. Use presignPut() for direct upload.");
+    throw new UnsupportedOperationException("Multipart uploads are not supported on desktop");
   }
 
   /**
@@ -258,8 +159,7 @@ public class FileSystemBlobStore implements BlobStore {
    */
   @Override
   public void completeMultipartUpload(MultipartUpload upload, List<PartETag> parts) {
-    throw new UnsupportedOperationException(
-        "Multipart uploads are not supported on desktop. Use presignPut() for direct upload.");
+    throw new UnsupportedOperationException("Multipart uploads are not supported on desktop");
   }
 
   /**
@@ -267,17 +167,7 @@ public class FileSystemBlobStore implements BlobStore {
    */
   @Override
   public void abortMultipartUpload(MultipartUpload upload) {
-    throw new UnsupportedOperationException(
-        "Multipart uploads are not supported on desktop. Use presignPut() for direct upload.");
-  }
-
-  /**
-   * @throws UnsupportedOperationException always (multipart not supported on desktop)
-   */
-  @Override
-  public PresignedPart presignUploadPart(MultipartUpload upload, int partNumber, Duration ttl) {
-    throw new UnsupportedOperationException(
-        "Multipart uploads are not supported on desktop. Use presignPut() for direct upload.");
+    throw new UnsupportedOperationException("Multipart uploads are not supported on desktop");
   }
 
   @Override
@@ -613,21 +503,6 @@ public class FileSystemBlobStore implements BlobStore {
       cleanupTempPath(tempFile);
       throw new StorageException("Failed to write blob", e);
     }
-  }
-
-  private URI blobUri(BlobKey key) {
-    String base = properties.resolvedPublicBaseUri(resolveRuntimePort(), contextPath).toString();
-    return URI.create(base + "/blobs/" + DesktopBlobTransferPathCodec.encode(key));
-  }
-
-  private int resolveRuntimePort() {
-    if (environment != null) {
-      Integer localServerPort = environment.getProperty("local.server.port", Integer.class);
-      if (localServerPort != null && localServerPort > 0) {
-        return localServerPort;
-      }
-    }
-    return configuredServerPort;
   }
 
   private String readCanonicalEtag(Path path) {

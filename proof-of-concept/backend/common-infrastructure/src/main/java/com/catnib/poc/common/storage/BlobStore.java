@@ -8,11 +8,8 @@ import com.catnib.poc.common.storage.model.BlobMetadata;
 import com.catnib.poc.common.storage.model.ListResult;
 import com.catnib.poc.common.storage.model.MultipartUpload;
 import com.catnib.poc.common.storage.model.PartETag;
-import com.catnib.poc.common.storage.model.PresignedPart;
 import com.catnib.poc.common.storage.model.ReadHandle;
 import com.catnib.poc.common.storage.model.WriteSource;
-import java.net.URL;
-import java.time.Duration;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -21,8 +18,12 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>This SPI is intentionally not the frontend transfer contract. Public client-facing blob
  * workflows are described by transfer descriptors minted through service-owned control-plane APIs.
- * {@code BlobStore} remains the backend storage boundary for direct read/write/head/list and
- * provider-native presign operations.
+ * {@code BlobStore} remains the backend storage boundary for backend-executed storage operations.
+ *
+ * <p><b>Do not delete backend task primitives from this SPI just because the frontend contract is
+ * descriptor-driven.</b> Background jobs and other internal components may still need direct
+ * upload, download, range-read, conditional-write, list, and server-side multipart behavior without
+ * any explicit end-user transfer request.
  *
  * <p>PROHIBITED PATTERNS (do NOT add to this interface):
  *
@@ -80,32 +81,6 @@ public interface BlobStore {
    */
   boolean exists(BlobKey key);
 
-  // === Provider-native / backend-internal URL helpers ===
-
-  /**
-   * Generate a provider-native or backend-internal URL for downloading a blob.
-   *
-   * <p>This method is part of the backend storage SPI, not the public frontend transfer contract.
-   *
-   * @param key The blob key
-   * @param ttl Time-to-live for the URL
-   * @return The presigned URL
-   */
-  URL presignGet(BlobKey key, Duration ttl);
-
-  /**
-   * Generate a provider-native or backend-internal URL for uploading a blob.
-   *
-   * <p>This method is part of the backend storage SPI, not the public frontend transfer contract.
-   *
-   * @param key The blob key
-   * @param ttl Time-to-live for the URL
-   * @param contentType MIME type of the content
-   * @param contentLength Size in bytes
-   * @return The presigned URL
-   */
-  URL presignPut(BlobKey key, Duration ttl, String contentType, long contentLength);
-
   // === Multipart Uploads (large files) ===
 
   /**
@@ -141,16 +116,6 @@ public interface BlobStore {
    * @param upload The multipart upload handle
    */
   void abortMultipartUpload(MultipartUpload upload);
-
-  /**
-   * Generate a presigned URL for uploading a part directly from the client.
-   *
-   * @param upload The multipart upload handle
-   * @param partNumber Part number (1-indexed)
-   * @param ttl Time-to-live for the URL
-   * @return The presigned part URL
-   */
-  PresignedPart presignUploadPart(MultipartUpload upload, int partNumber, Duration ttl);
 
   // === Ranged Reads ===
 

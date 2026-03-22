@@ -11,6 +11,10 @@
 > `BlobStore` remains the backend-internal storage SPI, but the supported frontend contract is now
 > the descriptor-driven `/api/projects/{projectId}/blob-transfers/**` control plane. Desktop
 > `/blobs/**` remains a hidden transport-level execution surface, not the public feature API.
+>
+> The remaining body below is preserved as historical design context from the pre-P14/P15 storage
+> model. References to raw presigned URLs or now-removed desktop helper methods below do not
+> describe the current codebase.
 
 ## Executive Summary
 

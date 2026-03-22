@@ -12,7 +12,6 @@ import com.catnib.poc.common.storage.model.ListResult;
 import com.catnib.poc.common.storage.model.WriteSource;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,8 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
  * <p>Extends BlobStoreContractTest to verify all contract requirements.
  *
  * <p><b>Note:</b> Multipart upload tests are overridden to verify that FileSystemBlobStore throws
- * UnsupportedOperationException (multipart is not supported on desktop - use direct upload
- * instead).
+ * UnsupportedOperationException because desktop does not support multipart uploads.
  */
 class FileSystemBlobStoreTest extends BlobStoreContractTest {
 
@@ -38,32 +36,16 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
 
   @Override
   protected BlobStore createBlobStore() {
-    var properties = new FileSystemStorageProperties(tempDir, null);
-    var store = new FileSystemBlobStore(properties, 8085, ""); // Default test port
+    var properties = new FileSystemStorageProperties(tempDir);
+    var store = new FileSystemBlobStore(properties);
     store.ensureDirectories(); // PostConstruct doesn't run in tests
     return store;
-  }
-
-  /**
-   * Override: Multipart uploads are not supported on desktop. Direct upload via presignPut() should
-   * be used instead for better performance.
-   */
-  @Override
-  @Test
-  protected void multipart_upload_completes_successfully() {
-    BlobStore store = createBlobStore();
-    BlobKey key = BlobKey.of("multipart-test");
-    BlobMetadata metadata = BlobMetadata.of(100L, "text/plain");
-
-    assertThatThrownBy(() -> store.initiateMultipartUpload(key, metadata))
-        .isInstanceOf(UnsupportedOperationException.class)
-        .hasMessageContaining("Multipart uploads are not supported on desktop");
   }
 
   /** Override: Multipart uploads are not supported on desktop. */
   @Override
   @Test
-  protected void presigned_multipart_parts_work() {
+  protected void multipart_upload_completes_successfully() {
     BlobStore store = createBlobStore();
     BlobKey key = BlobKey.of("multipart-test");
     BlobMetadata metadata = BlobMetadata.of(100L, "text/plain");
@@ -201,7 +183,7 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
   @Test
   void put_rollsBackBlobWhenMetadataSidecarPersistenceFails() {
     FileSystemBlobStore store =
-        new FailingSidecarBlobStore(new FileSystemStorageProperties(tempDir, null), 8085, "");
+        new FailingSidecarBlobStore(new FileSystemStorageProperties(tempDir));
     store.ensureDirectories();
     BlobKey key = BlobKey.of("broken/blob.txt");
     byte[] content = "rollback".getBytes(StandardCharsets.UTF_8);
@@ -221,7 +203,7 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
   @Test
   void putIfMatch_restoresExistingBlobWhenMetadataPersistenceFails() throws Exception {
     FileSystemBlobStore seedStore =
-        new FileSystemBlobStore(new FileSystemStorageProperties(tempDir, null), 8085, "");
+        new FileSystemBlobStore(new FileSystemStorageProperties(tempDir));
     seedStore.ensureDirectories();
     BlobKey key = BlobKey.of("existing/blob.txt");
     byte[] original = "original".getBytes(StandardCharsets.UTF_8);
@@ -230,7 +212,7 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
     String expectedEtag = Objects.requireNonNull(seedStore.head(key).etag());
 
     FileSystemBlobStore failingStore =
-        new FailingSidecarBlobStore(new FileSystemStorageProperties(tempDir, null), 8085, "");
+        new FailingSidecarBlobStore(new FileSystemStorageProperties(tempDir));
     failingStore.ensureDirectories();
 
     assertThatThrownBy(
@@ -251,7 +233,7 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
   @Test
   void putIfAbsent_fallbackWithoutHardlinksStillFailsWithoutOverwriting() throws Exception {
     FileSystemBlobStore seedStore =
-        new FileSystemBlobStore(new FileSystemStorageProperties(tempDir, null), 8085, "");
+        new FileSystemBlobStore(new FileSystemStorageProperties(tempDir));
     seedStore.ensureDirectories();
     BlobKey key = BlobKey.of("existing/no-hardlink.txt");
     byte[] original = "original".getBytes(StandardCharsets.UTF_8);
@@ -259,7 +241,7 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
         key, new WriteSource.FromBytes(original), BlobMetadata.of(original.length, "text/plain"));
 
     FileSystemBlobStore noHardlinkStore =
-        new NoHardLinkBlobStore(new FileSystemStorageProperties(tempDir, null), 8085, "");
+        new NoHardLinkBlobStore(new FileSystemStorageProperties(tempDir));
     noHardlinkStore.ensureDirectories();
 
     assertThatThrownBy(
@@ -271,35 +253,6 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
         .isInstanceOf(com.catnib.poc.common.storage.exception.BlobAlreadyExistsException.class);
 
     assertThat(seedStore.get(key).asInputStream().readAllBytes()).isEqualTo(original);
-  }
-
-  @Test
-  void presignHelpersUseContextPathFallback() {
-    FileSystemBlobStore store =
-        new FileSystemBlobStore(new FileSystemStorageProperties(tempDir, null), 18085, "/app");
-    store.ensureDirectories();
-    BlobKey key = BlobKey.of("folder/report.txt");
-
-    assertThat(store.presignGet(key, java.time.Duration.ofMinutes(5)).toString())
-        .isEqualTo("http://localhost:18085/app/blobs/folder/report.txt");
-    assertThat(store.presignPut(key, java.time.Duration.ofMinutes(5), "text/plain", 4).toString())
-        .isEqualTo("http://localhost:18085/app/blobs/folder/report.txt");
-  }
-
-  @Test
-  void presignHelpersUseConfiguredPublicBaseUrlOverride() {
-    FileSystemBlobStore store =
-        new FileSystemBlobStore(
-            new FileSystemStorageProperties(
-                tempDir, URI.create("https://desktop.example.test/base/")),
-            8085,
-            "");
-    store.ensureDirectories();
-    BlobKey key = BlobKey.of("folder with spaces/report #1?.txt");
-
-    assertThat(store.presignGet(key, java.time.Duration.ofMinutes(5)).toString())
-        .isEqualTo(
-            "https://desktop.example.test/base/blobs/folder%20with%20spaces/report%20%231%3F.txt");
   }
 
   private static void invokeListWithNullablePrefix(
@@ -323,9 +276,8 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
 
   private static final class FailingSidecarBlobStore extends FileSystemBlobStore {
 
-    FailingSidecarBlobStore(
-        FileSystemStorageProperties properties, int serverPort, String contextPath) {
-      super(properties, serverPort, contextPath);
+    FailingSidecarBlobStore(FileSystemStorageProperties properties) {
+      super(properties);
     }
 
     @Override
@@ -337,9 +289,8 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
 
   private static final class NoHardLinkBlobStore extends FileSystemBlobStore {
 
-    NoHardLinkBlobStore(
-        FileSystemStorageProperties properties, int serverPort, String contextPath) {
-      super(properties, serverPort, contextPath);
+    NoHardLinkBlobStore(FileSystemStorageProperties properties) {
+      super(properties);
     }
 
     @Override

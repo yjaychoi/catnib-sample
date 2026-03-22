@@ -3,14 +3,11 @@ package com.catnib.poc.desktop.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.security.DesktopSecurityFilter;
-import com.catnib.poc.common.storage.BlobStore;
-import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.transfer.BlobTransferIssueResponse;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,10 +43,6 @@ class BlobStorageIntegrationTest {
   @Autowired
   @SuppressWarnings("NullAway")
   private DesktopSecurityFilter desktopSecurityFilter;
-
-  @Autowired
-  @SuppressWarnings("NullAway")
-  private BlobStore blobStore;
 
   private WebTestClient webClient;
 
@@ -148,45 +141,6 @@ class BlobStorageIntegrationTest {
         .valueEquals("Accept-Ranges", "bytes")
         .expectBody(byte[].class)
         .isEqualTo(contentBytes);
-  }
-
-  @Test
-  void legacyPresignHelpers_useRandomPortUrlsAndExecuteVerbatimInStrictMode() {
-    BlobKey key = BlobKey.of("legacy/folder with spaces/report #1?.txt");
-    byte[] content = "Legacy helper content".getBytes(StandardCharsets.UTF_8);
-
-    URI uploadUri =
-        URI.create(
-            blobStore
-                .presignPut(
-                    key, Duration.ofMinutes(5), "application/vnd.catnib.blob", content.length)
-                .toString());
-    assertThat(uploadUri.toString())
-        .contains("localhost:" + port)
-        .contains("%20")
-        .contains("%23")
-        .contains("%3F");
-
-    webClient
-        .put()
-        .uri(uploadUri)
-        .contentType(MediaType.parseMediaType("application/vnd.catnib.blob"))
-        .bodyValue(content)
-        .exchange()
-        .expectStatus()
-        .isCreated();
-
-    URI downloadUri = URI.create(blobStore.presignGet(key, Duration.ofMinutes(5)).toString());
-    assertThat(downloadUri.toString()).contains("localhost:" + port);
-
-    webClient
-        .get()
-        .uri(downloadUri)
-        .exchange()
-        .expectStatus()
-        .isOk()
-        .expectBody(byte[].class)
-        .isEqualTo(content);
   }
 
   @Test

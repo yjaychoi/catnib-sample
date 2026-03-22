@@ -37,8 +37,8 @@ class BlobControllerTest {
 
   @BeforeEach
   void setUp() {
-    var properties = new FileSystemStorageProperties(tempDir, null);
-    blobStore = new FileSystemBlobStore(properties, 8085, "");
+    var properties = new FileSystemStorageProperties(tempDir);
+    blobStore = new FileSystemBlobStore(properties);
     blobStore.ensureDirectories();
     controller = new BlobController(blobStore);
   }
@@ -218,23 +218,6 @@ class BlobControllerTest {
     var response = controller.getBlob(null, "bytes=0-1,3-4", request);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-  }
-
-  @Test
-  void presignedUrlsReturnHttpFormat() {
-    // When: generate presigned URLs
-    BlobKey key = BlobKey.of("test/file.txt");
-    var getUrl = blobStore.presignGet(key, java.time.Duration.ofMinutes(15));
-    var putUrl = blobStore.presignPut(key, java.time.Duration.ofMinutes(15), "text/plain", 100);
-
-    // Then: URLs are HTTP, not file://
-    assertThat(getUrl.getProtocol()).isEqualTo("http");
-    assertThat(getUrl.getHost()).isEqualTo("localhost");
-    assertThat(getUrl.getPort()).isEqualTo(8085);
-    assertThat(getUrl.getPath()).isEqualTo("/blobs/test/file.txt");
-
-    assertThat(putUrl.getProtocol()).isEqualTo("http");
-    assertThat(putUrl.getPath()).isEqualTo("/blobs/test/file.txt");
   }
 
   @Test

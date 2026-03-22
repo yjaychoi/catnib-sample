@@ -3,26 +3,31 @@
 **Date:** 2026-03-21
 **Type:** Hybrid Plan+Report
 **Status:** Implemented (Verified)
-**Scope:** Correct the remaining desktop blob HTTP and filesystem boundary so the residual raw-URL helper seam, range reads, conditional writes, ETag behavior, and listing semantics are safe and internally consistent without taking on the separate transfer-descriptor redesign.
+**Scope:** Correct the remaining desktop blob HTTP and filesystem boundary so the former raw-URL helper seam, range reads, conditional writes, ETag behavior, and listing semantics are safe and internally consistent without taking on the separate transfer-descriptor redesign.
 **Target Issues:** `B19`, `B37`, `B39`, `B43`, `B91`, `B100`
 
 > Update (2026-03-22): P14 already resolved `B75` and `B93` by adding scope-gated hidden desktop
 > transport endpoints plus URI-safe path encoding/decoding behind the descriptor-driven contract.
 > It also narrowed `B19`: the feature-facing desktop URL contract now comes from descriptor
-> issuance, so the remaining concern is limited to legacy backend-internal
-> `FileSystemBlobStore.presign*()` helpers.
+> issuance. The remaining concern at the time was limited to legacy backend-internal
+> `FileSystemBlobStore.presign*()` helpers, which have since been removed.
+>
+> Follow-up cleanup note: later documentation sections that discuss retaining that helper seam are
+> preserved as historical planning context only. They no longer describe the current codebase.
+> Any remaining `presign*()` references below are archival planning/report context unless they
+> explicitly appear inside the implemented-results sections.
 
 ## Executive Summary
 
 This plan now resolves the remaining desktop blob correctness defects after `P14` consumed the
 scope-gating and URI-safe transport items. The current desktop implementation is still unsafe in
-several important ways: legacy backend-internal raw URL helpers still assume
-`localhost:${server.port}`, read methods expose incompatible ETags, `putIfMatch()` can delete the
+several important ways at planning time: legacy backend-internal raw URL helpers still assumed
+`localhost:${server.port}`, read methods exposed incompatible ETags, `putIfMatch()` could delete the
 only durable copy of a blob during rollback, `putIfAbsent()` can overwrite an existing blob in the
 no-hardlink fallback, `getRange(...)` assumes a single `skip()` reaches the requested range
 offset, and `list()` rebuilds the full keyset for every page. The target state is a desktop blob
-surface whose remaining raw-URL helper seam is explicitly bounded, whose ETag/write/list behavior
-is internally consistent, and whose storage correctness defects are closed without re-opening the
+surface whose ETag/write/list behavior is internally consistent, and whose storage correctness
+defects are closed without re-opening the
 separate transfer-descriptor redesign tracked in `P14`.
 
 ## Context and Problem Statement
@@ -48,20 +53,19 @@ The affected boundary spans these files:
 
 The concrete `P15` problem set is:
 
-| Issue | Current Behavior | Resulting Defect |
+| Issue | Behavior At Planning Time | Resulting Defect |
 |---|---|---|
-| `B19` | Legacy backend-internal `FileSystemBlobStore.presign*()` helpers still mint raw `localhost:${server.port}` URLs | Internal callers can still revive the old root-path localhost assumption even though descriptor-issued public URLs are now correct |
+| `B19` | Legacy backend-internal desktop URL helpers still minted raw `localhost:${server.port}` URLs | Internal callers could still revive the old root-path localhost assumption even though descriptor-issued public URLs were already correct |
 | `B43` | `getRange(...)` assumes a single `InputStream.skip(offset)` reaches the target offset | Valid range reads can fail intermittently |
 | `B91` | `get()` returns a fast size plus mtime ETag while `head()` and `putIfMatch()` use strong content hashes | Callers cannot safely round-trip validators across reads and conditional writes |
 | `B39` | `putIfMatch()` overwrites the target and deletes it on metadata-sidecar rollback | Sidecar failure can destroy the only durable copy of the blob |
 | `B100` | `putIfAbsent()` falls back to check then move with `REPLACE_EXISTING` when hardlinks are unsupported | Existing blobs can be overwritten instead of atomically failing |
 | `B37` | `list()` walks, sorts, and materializes the full keyset for every page | Listing cost grows with total blob count instead of requested page size |
 
-The current tests under-verify the actual contract:
+At planning time, the current tests under-verified the actual contract:
 
 - `BlobStorageIntegrationTest` now exercises the descriptor-issued public URL contract verbatim,
-  but the legacy raw `BlobStore.presign*()` helper seam is still not the canonical integration
-  target.
+  but the legacy raw desktop URL-helper seam was still not the canonical integration target.
 - `BlobStoreContractTest` still does not assert cross-method ETag consistency or opaque
   continuation-token semantics.
 
@@ -93,19 +97,19 @@ Assumptions:
 - Do not introduce a persistent blob index or new desktop maintenance subsystem.
 - Do not change SaaS S3 behavior except where documentation compares desktop and SaaS semantics.
 
-## Validated Current State
+## Validated Current State At Planning Time (Historical Snapshot)
 
 This section records repo-observed facts that the implementation will change.
 
-### 1. Shared Storage Contract Still Exposes Raw URLs for Backend-Internal Helpers
+### 1. Shared Storage Contract Still Exposed Raw URLs for Backend-Internal Helpers
 
 `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
 
-- `BlobStore` still defines `URL presignGet(...)` and `URL presignPut(...)`.
-- Its Javadoc still says all client transfers use presigned URLs and that the backend never streams
-  blob content through REST endpoints.
-- `P15` therefore still has to account for the backend-internal raw-URL helper seam even though the
-  supported public contract is now descriptor-driven.
+- At planning time, `BlobStore` still defined URL-returning backend helper methods.
+- Its Javadoc still said all client transfers used presigned URLs and that the backend never
+  streamed blob content through REST endpoints.
+- `P15` therefore still had to account for the backend-internal raw-URL helper seam even though
+  the supported public contract was already descriptor-driven.
 
 ### 2. Blob Keys Are Opaque and Still Allow Reserved URI Characters
 
@@ -147,11 +151,11 @@ This section records repo-observed facts that the implementation will change.
 - This hides the hard-coded URL issue in routine local runs but not in random-port tests or other
   wrapper topologies.
 
-### 7. FileSystemBlobStore Still Generates Raw Localhost URLs for Legacy Helper Calls
+### 7. FileSystemBlobStore Still Generated Raw Localhost URLs for Legacy Helper Calls
 
 `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 
-- `presignGet(...)` and `presignPut(...)` currently build URLs with
+- At planning time, the legacy desktop URL helpers built URLs with
   `URI.create("http://localhost:" + serverPort + "/blobs/" + DesktopBlobTransferPathCodec.encode(key))`.
 - `serverPort` is injected from `@Value("${server.port:8085}")`.
 
@@ -272,7 +276,7 @@ After the future implementation described here:
 
 ### Compatibility Constraints
 
-- Existing callers of `BlobStore.presignGet(...)` and `BlobStore.presignPut(...)` must continue to
+- At planning time, existing callers of the backend URL-helper surface still had to continue to
   compile.
 - There is no active public REST list contract to preserve for numeric continuation tokens, but the
   `ListResult` shape itself remains unchanged.
@@ -335,7 +339,7 @@ Rejected.
 
 Reason:
 
-- `BlobStore.presign*()` does not receive request context.
+- The removed backend URL-helper surface did not receive request context.
 - Internal callers still need deterministic absolute URLs.
 - The correct solution is an explicit base-URL resolver with a runtime fallback and an override.
 
@@ -365,8 +369,8 @@ Reason:
 
 Goal: resolve the remaining `B19` scope without re-expanding the public contract beyond `P14`.
 
-1. Decide whether desktop mode should continue exposing backend-internal `BlobStore.presign*()`
-   helpers at all for runtime callers.
+1. Decide whether desktop mode should continue exposing backend-internal URL helpers at all for
+   runtime callers.
 2. If they remain, route them through the same externally visible base-URL resolution used by
    descriptor issuance rather than raw `@Value("${server.port}")`.
 3. Keep encoded blob-key transport semantics aligned with the already-landed
@@ -482,11 +486,11 @@ Add or update unit coverage for:
 
 Add or update integration coverage for:
 
-- verbatim use of returned `presignGet()` and `presignPut()` URLs in `BlobStorageIntegrationTest`,
+- verbatim use of returned backend helper URLs in `BlobStorageIntegrationTest`,
 - random-port desktop runtime URL correctness,
 - context-path or externally configured base-URL correctness,
 - `HEAD` ETag round-trip into `putIfMatch()`,
-- any remaining runtime callers that still depend on raw `BlobStore.presign*()` URLs.
+- any remaining runtime callers that still depended on raw backend helper URLs.
 
 ### Regression Tests
 
@@ -585,8 +589,8 @@ Data implications:
 
 ## Acceptance Criteria
 
-- Any remaining desktop `presignGet()` / `presignPut()` helper behavior is either removed from
-  runtime use or returns usable absolute URLs without reviving the old fixed-localhost assumption.
+- Any remaining desktop URL-helper behavior is either removed from runtime use or returns usable
+  absolute URLs without reviving the old fixed-localhost assumption.
 - `get()`, `head()`, and `getRange()` return the same ETag for the same blob, and
   `putIfMatch()` accepts that ETag.
 - An induced metadata-sidecar failure during `putIfMatch()` preserves the previously durable blob
@@ -636,9 +640,8 @@ Update these documents during implementation:
 
 ## What Was Implemented
 
-- Desktop legacy `BlobStore.presignGet(...)` / `presignPut(...)` helpers now resolve against the
-  live desktop origin and honor optional `catnib.storage.fs.public-base-url` override semantics,
-  while remaining backend-internal compatibility seams instead of the public client contract.
+- The legacy desktop URL-helper surface was removed as part of the backend-primitive cleanup that
+  followed the original P15 implementation.
 - Desktop sidecars now persist additive canonical strong `etag` state, and desktop read paths plus
   `putIfMatch()` share one strong validator.
 - Desktop overwrite / conditional writes now stage the new payload and preserve the previous
@@ -652,9 +655,6 @@ Update these documents during implementation:
 
 ## Implementation Deviations from Plan
 
-- The legacy desktop helper seam was retained as a backend-internal compatibility path instead of
-  being removed, and it was fixed by live-origin/public-base-url resolution rather than by
-  descriptor-layer indirection.
 - Legacy blobs or sidecars that do not yet contain a persisted `etag` compute the canonical strong
   validator lazily on read; the implementation does not backfill those sidecars eagerly.
 - Full-suite verification surfaced an unrelated Boot 4 test runtime gap in `tm-service`:
@@ -686,8 +686,7 @@ Update these documents during implementation:
 
 ## Operational Readiness Notes
 
-- The optional `catnib.storage.fs.public-base-url` setting is now the override point for wrapper or
-  externally visible desktop helper URLs.
+- Legacy raw desktop helper URLs are no longer part of the supported or implemented storage SPI.
 - Desktop read/conditional-write debugging should treat the persisted sidecar `etag` as the
   canonical validator and the `list(...)` continuation token as opaque.
 

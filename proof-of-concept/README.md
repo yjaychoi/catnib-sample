@@ -298,8 +298,7 @@ proof-of-concept/
 │   │   │   │   ├── model/                           # Data types
 │   │   │   │   │   ├── BlobKey.java, BlobMetadata.java
 │   │   │   │   │   ├── WriteSource.java, ReadHandle.java
-│   │   │   │   │   ├── MultipartUpload.java, PartETag.java
-│   │   │   │   │   └── PresignedPart.java, ListResult.java
+│   │   │   │   │   └── MultipartUpload.java, PartETag.java, ListResult.java
 │   │   │   │   ├── exception/                       # Exception hierarchy
 │   │   │   │   │   ├── StorageException.java
 │   │   │   │   │   ├── BlobNotFoundException.java
@@ -2878,14 +2877,10 @@ public interface BlobStore {
   void delete(BlobKey key);
   boolean exists(BlobKey key);
 
-  URL presignGet(BlobKey key, Duration ttl);
-  URL presignPut(BlobKey key, Duration ttl, String contentType, long contentLength);
-
   MultipartUpload initiateMultipartUpload(BlobKey key, BlobMetadata metadata);
   PartETag uploadPart(MultipartUpload upload, int partNumber, WriteSource source);
   void completeMultipartUpload(MultipartUpload upload, List<PartETag> parts);
   void abortMultipartUpload(MultipartUpload upload);
-  PresignedPart presignUploadPart(MultipartUpload upload, int partNumber, Duration ttl);
 
   ReadHandle getRange(BlobKey key, long offset, long length);
   void putIfAbsent(BlobKey key, WriteSource source, BlobMetadata metadata);
@@ -2895,9 +2890,9 @@ public interface BlobStore {
 ```
 
 That SPI is intentionally broader than the public descriptor contract because it is consumed by
-backend code, not by the frontend directly. The `presignGet(...)` / `presignPut(...)` methods are
-provider-native or backend-internal helper seams, not the supported frontend contract, and
-`ListResult.continuationToken` must be treated as opaque by callers.
+backend code, not by the frontend directly. Keep it focused on backend-executed storage primitives
+used by jobs and services, and keep external transfer execution on the descriptor/control-plane
+path. `ListResult.continuationToken` must be treated as opaque by callers.
 
 #### Supporting Types
 
@@ -2934,7 +2929,7 @@ public interface ReadHandle extends AutoCloseable {
 - Direct-to-S3 or LocalStack transfer execution; the application does not proxy SaaS blob bytes
 - Multipart issuance/signing support for create, part upload, complete, and abort
 - Runtime validation/error mapping parity for `list(...)`
-- Browser-compatible LocalStack path-style presigning with checksum validation explicitly disabled
+- Browser-compatible LocalStack path-style S3 request signing with checksum validation explicitly disabled
 
 **Configuration (`application.yml`):**
 ```yaml
@@ -2983,8 +2978,6 @@ BlobTransferDescriptor descriptor = response.descriptor();
 - Failure-safe overwrite and conditional write rollback that preserves the previous durable blob on
   sidecar failure
 - Opaque keyset continuation tokens for `list(...)` without rebuilding the full keyset per page
-- Legacy backend-internal `presignGet()` / `presignPut()` helpers resolve against the live desktop
-  origin (including random-port runtimes) or optional `catnib.storage.fs.public-base-url`
 - Multipart uploads are not supported on desktop
 
 **Configuration (`application.yml`):**
@@ -2996,8 +2989,6 @@ catnib:
       multipart-session-ttl: 30m
     fs:
       root: ${user.home}/.catnib-poc/blobs
-      # optional backend-internal helper override for wrapper/integration topologies
-      # public-base-url: https://desktop.example.test/app
 ```
 
 **Directory Structure:**
@@ -3072,15 +3063,15 @@ Do not scatter deployment detection or descriptor execution logic across hooks/c
 | Test Class | Purpose | Runs Against |
 |------------|---------|--------------|
 | `BlobStoreContractTest` | Shared backend `BlobStore` semantics | Both implementations |
-| `S3ClientConfigTest` | Browser-compatible LocalStack presigner wiring | Unit |
+| `S3ClientConfigTest` | Browser-compatible LocalStack signing wiring | Unit |
 | `S3BlobTransferExecutionStrategyTest` | SaaS descriptor/signing assembly | Unit |
 | `S3BlobStoreIntegrationTest` | S3 storage behavior including `list(...)` hardening | LocalStack |
 | `BlobTransferIntegrationTest` | Editor-service issuance/authz + multipart session guards | PostgreSQL + Testcontainers |
 | `BlobTransferEndpointAbsenceTest` | TM service does not expose blob issuance endpoints | PostgreSQL + Testcontainers |
 | `DesktopBlobTransferExecutionStrategyTest` | Desktop descriptor assembly | Unit |
-| `FileSystemBlobStoreTest` | Desktop helper-base resolution, canonical ETags, safe rollback, opaque list tokens | Unit |
+| `FileSystemBlobStoreTest` | Desktop canonical ETags, safe rollback, and opaque list tokens | Unit |
 | `BlobControllerTest` | Hidden desktop transport semantics and scope coverage | MockMvc |
-| `BlobStorageIntegrationTest` | Desktop descriptor execution plus legacy helper URLs against returned absolute origins | WebTestClient |
+| `BlobStorageIntegrationTest` | Desktop descriptor execution and hidden transport/OpenAPI coverage | WebTestClient |
 | `blobTransferClient.test.ts` | Shared frontend execution/orchestration behavior | Vitest |
 
 **Run key storage tests:**
@@ -3101,7 +3092,7 @@ npm test
 - [ ] Does the change affect the public descriptor contract? Update issuance endpoints, frontend execution, and docs together.
 - [ ] Does the change affect `BlobStore` semantics? Add or update backend storage tests.
 - [ ] Does the change touch desktop transport behavior? Keep `BlobController` hidden and scope-annotated.
-- [ ] Does the change affect SaaS browser execution? Recheck LocalStack CORS and `S3ClientConfig` presigner behavior.
+- [ ] Does the change affect SaaS browser execution? Recheck LocalStack CORS and `S3ClientConfig` signing behavior.
 - [ ] Does the change alter multipart support? Keep capability advertisement and controller wiring aligned.
 
 ---

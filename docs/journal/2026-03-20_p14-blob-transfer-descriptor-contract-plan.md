@@ -9,6 +9,9 @@
 > Implementation update: the work described by this plan shipped on 2026-03-21. The remaining
 > sections preserve the execution plan and rationale used to drive the change; the summary below
 > records what actually landed and what verification was completed in this environment.
+>
+> All remaining mentions of raw `presign*()` helpers or presigned-URL boundary problems below
+> describe the pre-implementation planning snapshot, not the current codebase.
 
 ## Implementation Update (2026-03-21)
 

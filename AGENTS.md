@@ -1017,7 +1017,7 @@ hidden from the public OpenAPI surface and must not be treated as a feature-faci
 
 | Aspect | SaaS | Desktop |
 |--------|------|---------|
-| **Issued contract** | `BlobTransferDescriptor` backed by real S3 presigned requests | `BlobTransferDescriptor` backed by local `/blobs/**` execution URLs |
+| **Issued contract** | `BlobTransferDescriptor` backed by real S3-signed requests | `BlobTransferDescriptor` backed by local `/blobs/**` execution URLs |
 | **Execution owner** | Direct browser/client request to S3/LocalStack | `BlobController` inside `desktop-bundle` |
 | **TTL enforcement** | ✅ Descriptor expiry enforced by S3 signatures | ❌ Descriptor expiry is advisory only |
 | **Multipart upload** | ✅ Supported when transfer strategy and session store are present | ❌ Not supported |
@@ -1035,14 +1035,13 @@ Desktop sidecars may add canonical `etag` state, but that extension must stay ad
 sidecars containing only `contentType` remain readable. Desktop read paths (`get`, `head`,
 `getRange`) and conditional writes must share one canonical strong ETag; do not reintroduce a
 fast/weak-vs-strong split behind the single `BlobMetadata.etag` field.
-Legacy desktop `BlobStore.presign*()` helpers remain backend-internal compatibility seams only. If
-they are touched, they must resolve against the live desktop origin (random-port aware) or an
-explicit `catnib.storage.fs.public-base-url` override; do not reintroduce fixed
-`localhost:${server.port}` assumptions. Desktop `list(...)` continuation tokens are opaque keyset
-tokens; do not depend on numeric index tokens in code or tooling.
+Desktop `list(...)` continuation tokens are opaque keyset tokens; do not depend on numeric index
+tokens in code or tooling. Do not reintroduce URL-returning helper seams on `BlobStore`; external
+transfer execution belongs to the descriptor/control-plane path, while `BlobStore` stays focused on
+backend task primitives.
 
-LocalStack/browser-compatible presigning also depends on the current `S3ClientConfig` behavior:
-- keep path-style LocalStack presigning aligned with the runtime client path
+LocalStack/browser-compatible S3 request signing also depends on the current `S3ClientConfig` behavior:
+- keep path-style LocalStack signing aligned with the runtime client path
 - keep checksum validation disabled on the custom `S3Presigner`
 - keep LocalStack bucket CORS bootstrap aligned with the descriptor-driven browser flow
 
@@ -1051,7 +1050,7 @@ LocalStack/browser-compatible presigning also depends on the current `S3ClientCo
 **❌ Treating `BlobStore` as the frontend contract**
 ```java
 // WRONG: leaks backend storage SPI into feature code
-URL uploadUrl = blobStore.presignPut(key, ttl, contentType, size);
+blobStore.put(key, source, metadata); // from UI-facing transfer flow
 
 // CORRECT: issue a descriptor from the control plane and hand it to the storage client
 BlobTransferIssueResponse response = blobTransferApi.issueProjectBlobUpload(projectId, command);
@@ -1113,14 +1112,14 @@ Frontend feature code must stay descriptor-driven:
 |------------|---------------|--------------|
 | `BlobStoreContractTest` | All `BlobStore` interface behaviors | Both implementations |
 | `S3BlobStoreIntegrationTest` | S3 storage hardening, including `list(...)` validation/error mapping | LocalStack (SaaS) |
-| `S3ClientConfigTest` | LocalStack/browser-compatible presigner configuration | Unit |
+| `S3ClientConfigTest` | LocalStack/browser-compatible signing configuration | Unit |
 | `S3BlobTransferExecutionStrategyTest` | Descriptor/signing assembly for SaaS | Unit |
 | `BlobTransferIntegrationTest` | Editor-service issuance/authz path | PostgreSQL + Testcontainers |
 | `BlobTransferEndpointAbsenceTest` | TM service does not advertise blob issuance endpoints | PostgreSQL + Testcontainers |
 | `DesktopBlobTransferExecutionStrategyTest` | Desktop descriptor assembly | Unit |
-| `FileSystemBlobStoreTest` | Desktop helper-base resolution, canonical ETags, safe rollback, opaque list tokens | Unit |
+| `FileSystemBlobStoreTest` | Desktop canonical ETags, safe rollback, opaque list tokens, and non-overwrite semantics | Unit |
 | `BlobControllerTest` | Hidden desktop transport endpoint semantics + scope coverage | MockMvc |
-| `BlobStorageIntegrationTest` | Descriptor-driven desktop execution plus legacy helper URLs against returned absolute origins | WebTestClient (Desktop) |
+| `BlobStorageIntegrationTest` | Descriptor-driven desktop execution and hidden transport/OpenAPI coverage | WebTestClient (Desktop) |
 | `blobTransferClient.test.ts` | Shared frontend execution/orchestration logic | Vitest |
 
 ---

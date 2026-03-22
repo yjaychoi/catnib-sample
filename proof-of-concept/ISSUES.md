@@ -157,7 +157,7 @@ endpoints, shared descriptor/signing infrastructure in `common-infrastructure`, 
 descriptor-execution support, removed the misleading SaaS `/api/blobs` Traefik route, and stopped
 `tm-service` from advertising storage by default.
 
-**Issue:** The shared storage contract says client transfers should use presigned URLs and that the
+**Issue (historical):** The shared storage contract said client transfers should use presigned URLs and that the
 backend should not stream blob content through ordinary REST endpoints. In practice,
 `editor-service` and `tm-service` both enable storage in SaaS mode, and Traefik still advertises
 `/api/blobs` on the editor route, but there is no SaaS REST control plane that returns upload/
@@ -168,14 +168,14 @@ app-level transfer API that the frontend actually needs. The current `/api/blobs
 therefore misleading, and `tm-service` storage enablement also looks broader than its actual owned
 blob use cases.
 
-**Decision (Required Direction):** Keep the backend `BlobStore` abstraction, but replace the
+**Decision (historical, implemented by P14):** Keep the backend `BlobStore` abstraction, but replace the
 frontend-facing blob contract with an explicit transfer-descriptor API. This is the required
 implementation direction for CAT blob workflows. SaaS must keep direct-to-S3 behavior by returning
 real S3 transfer instructions, while desktop must stop pretending to be S3 and instead return its
 honest local transfer descriptor equivalent (for example `url`, required headers, expiry, allowed
 method, and capability flags such as multipart support).
 
-**Impact:** CAT document import/export and artifact retrieval cannot share one honest blob workflow
+**Impact (historical):** CAT document import/export and artifact retrieval could not share one honest blob workflow
 across desktop and SaaS. The current codebase simultaneously implies capabilities that do not exist
 in SaaS and hides the actual missing piece: a documented service-owned control plane for minting
 transfer instructions. This also risks frontend code being built against the wrong abstraction
@@ -183,7 +183,7 @@ boundary (`/api/blobs` bytes surface vs app-issued transfer descriptors/presigns
 optional cleanup item: desktop blob handling must be overhauled to fit this descriptor-based
 contract before CAT import/export and artifact retrieval can claim honest cross-deployment support.
 
-**Fix:** Implement the chosen contract explicitly:
+**Fix (historical, implemented):** Implement the chosen contract explicitly:
 1. Keep `BlobStore` backend-internal.
 2. Add a service-owned transfer-control API that returns transfer descriptors instead of exposing
    raw `URL` as the whole frontend contract.
@@ -357,7 +357,7 @@ descriptors, added desktop descriptor execution strategy + URI-safe path codec, 
 from public OpenAPI, applied scope annotations to `BlobController`, and updated desktop integration
 tests to execute returned absolute URLs in strict auth mode rather than permissive path shortcuts.
 
-**Issue:** The shared `BlobStore` contract says client transfers use presigned URLs, but desktop
+**Issue (historical):** The shared `BlobStore` contract said client transfers used presigned URLs, but desktop
 does not return URL-self-contained credentials. `FileSystemBlobStore` returns a bare
 `http://localhost/.../blobs/...` URL, ignores TTL entirely, and relies on the separate
 `X-Catnib-Desktop-Auth` header enforced by `DesktopSecurityFilter`; in packaged Electron that
@@ -368,21 +368,21 @@ integration tests run with `catnib.desktop.auth.mode=PERMISSIVE`, and they drive
 test-local base URL using only `url.getPath()` rather than using the returned URL contract
 verbatim.
 
-**Decision (Required Direction):** B29's transfer-descriptor decision is binding here. Desktop
+**Decision (historical, implemented by P14):** B29's transfer-descriptor decision is binding here. Desktop
 must not try to preserve the fiction that its localhost blob URLs are SaaS-style presigned URLs.
 The desktop implementation must be overhauled so the frontend consumes an explicit transfer
 descriptor contract. That descriptor must be able to carry `url`, required headers, expiry,
 allowed method, and capability flags, because desktop needs to express header-dependent local
 transfers honestly while SaaS keeps direct-to-S3 presign behavior.
 
-**Impact:** A shared CAT frontend/blob client still cannot treat desktop and SaaS blob transfers as
+**Impact (historical):** A shared CAT frontend/blob client still could not treat desktop and SaaS blob transfers as
 one true presigned-URL workflow. Strict packaged desktop behavior differs materially from what the
 tests and local-dev flow validate. This leaves the frontend with an unstable abstraction boundary:
 either it must learn hidden desktop-only behavior (separate header injection, no TTL, no multipart),
 or the current "presigned URL" naming has to be treated as inaccurate. The target state is now
 explicit: the raw-URL-only contract is inaccurate and must be replaced, not preserved.
 
-**Fix:** Align the desktop path with the required descriptor contract:
+**Fix (historical, implemented):** Align the desktop path with the required descriptor contract:
 1. Stop exposing raw `URL` as the full frontend contract for desktop blob transfers.
 2. Return explicit transfer descriptors that include `url`, required headers, expiry/method
    semantics, and capability flags such as multipart support.
@@ -1534,29 +1534,25 @@ that treats `READY` as "safe to start API traffic".
 
 **Status:** ✅ Resolved (2026-03-22)
 
-**Resolution (2026-03-22):** Legacy desktop `presignGet(...)` / `presignPut(...)` helpers remain
-backend-internal compatibility seams, but they now resolve against the live desktop origin
-(including random-port tests) with optional `catnib.storage.fs.public-base-url` override support
-instead of fixed `localhost:${server.port}` URL construction.
+**Resolution (2026-03-22, updated after cleanup):** The legacy desktop URL-helper surface was
+removed from the backend storage SPI and desktop implementation. Desktop blob execution now stays
+descriptor-driven for client flows, while backend task primitives remain on `BlobStore`.
 
-**Issue:** P14 resolved the feature-facing desktop transfer contract by moving public URL minting
-to descriptor issuance based on request context and by executing returned absolute URLs verbatim in
-integration tests. The remaining problem is narrower: the legacy backend-internal
-`FileSystemBlobStore.presignGet(...)` / `presignPut(...)` helpers still synthesize raw
-`http://localhost:${server.port}/blobs/...` URLs from injected `server.port`, so any internal
-caller that still relies on those helpers inherits the old root-path localhost assumption instead
-of the descriptor layer's runtime-derived base URI behavior.
+**Issue (historical):** P14 resolved the feature-facing desktop transfer contract by moving public
+URL minting to descriptor issuance based on request context and by executing returned absolute URLs
+verbatim in integration tests. The remaining problem was narrower: the legacy backend-internal URL
+helper surface still synthesized raw `http://localhost:${server.port}/blobs/...` URLs from injected
+`server.port`, so any internal caller that still relied on that seam inherited the old root-path
+localhost assumption instead of the descriptor layer's runtime-derived base URI behavior.
 
-**Impact:** The supported desktop control-plane contract is now correct, but the residual helper
-seam remains misleading and topology-sensitive. Future internal callers can accidentally revive the
-old assumption set and mint URLs that are wrong for non-default ports, context paths, or wrapper
-origins.
+**Impact (historical):** The supported desktop control-plane contract was correct, but the residual
+helper seam remained misleading and topology-sensitive. Future internal callers could accidentally
+revive the old assumption set and mint URLs that were wrong for non-default ports, context paths,
+or wrapper origins.
 
-**Fix:** Narrow and harden the remaining helper seam:
-1. either remove/deprecate direct runtime use of `FileSystemBlobStore.presign*()` in desktop mode,
-2. or route those helpers through the same externally visible base-URL resolution used by desktop
-   transfer issuance,
-3. keep the current descriptor-driven integration coverage as the canonical public-contract test.
+**Fix (historical):**
+1. remove direct runtime use of the legacy desktop URL-helper seam in desktop mode,
+2. keep descriptor-driven integration coverage as the canonical public-contract test.
 
 ---
 

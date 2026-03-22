@@ -11,11 +11,9 @@ import com.catnib.poc.common.storage.model.BlobMetadata;
 import com.catnib.poc.common.storage.model.ListResult;
 import com.catnib.poc.common.storage.model.MultipartUpload;
 import com.catnib.poc.common.storage.model.PartETag;
-import com.catnib.poc.common.storage.model.PresignedPart;
 import com.catnib.poc.common.storage.model.ReadHandle;
 import com.catnib.poc.common.storage.model.WriteSource;
 import java.io.IOException;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -112,33 +110,6 @@ public abstract class BlobStoreContractTest {
     assertFalse(store.exists(key));
   }
 
-  // === Presign ===
-
-  @Test
-  void presignGet_returns_valid_url() {
-    BlobStore store = createBlobStore();
-    BlobKey key = BlobKey.of("test/presign-get.txt");
-    byte[] content = "presign get test".getBytes(UTF_8);
-    WriteSource source = new WriteSource.FromBytes(content);
-    BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
-
-    store.put(key, source, metadata);
-
-    java.net.URL url = store.presignGet(key, Duration.ofMinutes(5));
-    assertNotNull(url);
-    assertNotNull(url.toString());
-  }
-
-  @Test
-  void presignPut_allows_upload_via_url() {
-    BlobStore store = createBlobStore();
-    BlobKey key = BlobKey.of("test/presign-put.txt");
-
-    java.net.URL url = store.presignPut(key, Duration.ofMinutes(5), "text/plain", 100);
-    assertNotNull(url);
-    assertNotNull(url.toString());
-  }
-
   // === Multipart ===
 
   /**
@@ -174,26 +145,6 @@ public abstract class BlobStoreContractTest {
       byte[] retrieved = handle.asInputStream().readAllBytes();
       assertEquals(part1.length + part2.length, retrieved.length);
     }
-  }
-
-  /**
-   * Test presigned multipart parts. Implementations that don't support multipart can override this
-   * to expect UnsupportedOperationException.
-   */
-  @Test
-  protected void presigned_multipart_parts_work() {
-    BlobStore store = createBlobStore();
-    BlobKey key = BlobKey.of("test/presign-multipart.bin");
-    BlobMetadata metadata = BlobMetadata.of(0, "application/octet-stream");
-
-    MultipartUpload upload = store.initiateMultipartUpload(key, metadata);
-
-    PresignedPart presigned = store.presignUploadPart(upload, 1, Duration.ofMinutes(5));
-    assertNotNull(presigned);
-    assertNotNull(presigned.url());
-    assertEquals(1, presigned.partNumber());
-
-    store.abortMultipartUpload(upload);
   }
 
   /**
