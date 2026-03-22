@@ -11,6 +11,9 @@ import java.util.Objects;
  *   <li>tenants/{tenantId}/projects/{projectId}/imports/{uuid}
  *   <li>blobs/sha256/{hash} (content-addressed)
  * </ul>
+ *
+ * <p>Reserved URI characters remain valid opaque key data. Transport adapters that surface keys in
+ * URLs must encode them rather than narrowing blob-key validity here.
  */
 public record BlobKey(String value) {
   public BlobKey {

@@ -9,12 +9,12 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 7 | 🔴 |
-| Medium Priority | 45 | 🟠 |
-| Minor (Nitpicks) | 23 | 🟢 |
+| High Priority | 6 | 🔴 |
+| Medium Priority | 42 | 🟠 |
+| Minor (Nitpicks) | 21 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **84** | — |
-| Resolved / Closed | 75 | ✅ |
+| **Total Open** | **78** | — |
+| Resolved / Closed | 81 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -83,7 +83,8 @@ Issues: _(resolved on 2026-03-21)_ `B29`, `B70`, `B76`
 
 ### P15. Desktop Blob Surface + Storage Correctness
 
-Issues: `B19`, `B37`, `B39`, `B43`, `B91`, `B100` (`B75`, `B93` resolved on 2026-03-21)
+Issues: _(resolved on 2026-03-22)_ `B19`, `B37`, `B39`, `B43`, `B91`, `B100` (`B75`, `B93`
+resolved on 2026-03-21)
 
 ### P16. Security Boundary Hardening
 
@@ -241,6 +242,13 @@ with the planned document/CAT backend.
 ### B39. **Desktop Conditional Blob Updates Can Delete the Existing Blob on Metadata Failure**
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Desktop overwrite / conditional writes now stage the new payload,
+preserve the previous durable blob until sidecar persistence succeeds, and restore the previous
+payload on rollback. Brand-new writes still clean up the new target on sidecar failure, but
+existing blobs are no longer deleted as compensation.
 
 **Issue:** `putIfMatch(...)` overwrites the target file first and only then persists the metadata
 sidecar. If sidecar persistence fails, `persistMetadataSidecarOrRollback(...)` compensates by
@@ -548,6 +556,12 @@ data:
 ### B43. **Desktop Range Reads Assume a Single `skip()` Reaches the Requested Offset**
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** `getRange(...)` now uses a positioned `FileChannel` read instead of a
+single `InputStream.skip(...)` call, so valid desktop range reads no longer depend on short-skip
+behavior.
 
 **Issue:** `getRange(...)` opens a stream and assumes one `InputStream.skip(offset)` call will
 advance exactly to the requested position. The JDK contract does not guarantee that a single
@@ -1143,6 +1157,13 @@ desktop state as private application data.
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Desktop sidecars now persist additive canonical strong `etag` state.
+`get()`, `head()`, `getRange()`, and `putIfMatch()` all use the same strong validator, and the
+shared `BlobStoreContractTest` now locks in cross-method ETag parity and round-trip conditional
+write behavior.
+
 **Issue:** `get()` builds `BlobMetadata` with `readMetadata(..., true)`, which emits a fast
 size/mtime ETag, while `head()` and `putIfMatch()` use the full content hash path
 (`readMetadata(..., false)` / `computeEtag(...)`). The same blob therefore has two different ETag
@@ -1284,6 +1305,12 @@ actually need them.
 ### B100. **Desktop `putIfAbsent()` Fallback Can Overwrite Existing Blobs When Hardlinks Are Unsupported**
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** The no-hardlink desktop fallback now uses a `CREATE_NEW`
+create-if-absent path that fails cleanly on an existing target instead of a `REPLACE_EXISTING`
+move. Existing blobs are preserved even when the filesystem does not support hardlinks.
 
 **Issue:** The desktop `putIfAbsent()` path tries to use `Files.createLink(...)` for atomic
 create-if-absent semantics, but its fallback for `UnsupportedOperationException` is a
@@ -1505,6 +1532,13 @@ that treats `READY` as "safe to start API traffic".
 
 **Location:** `desktop-bundle/.../FileSystemBlobStore.java`, `desktop-bundle/.../BlobController.java`, `desktop-bundle/.../BlobStorageIntegrationTest.java`
 
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Legacy desktop `presignGet(...)` / `presignPut(...)` helpers remain
+backend-internal compatibility seams, but they now resolve against the live desktop origin
+(including random-port tests) with optional `catnib.storage.fs.public-base-url` override support
+instead of fixed `localhost:${server.port}` URL construction.
+
 **Issue:** P14 resolved the feature-facing desktop transfer contract by moving public URL minting
 to descriptor issuance based on request context and by executing returned absolute URLs verbatim in
 integration tests. The remaining problem is narrower: the legacy backend-internal
@@ -1646,6 +1680,13 @@ bind only the explicitly supported options as typed configuration properties.
 ### B37. **Desktop Blob Pagination Rebuilds the Entire Keyset for Every Page**
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):** Desktop `list(...)` now walks the blob tree in lexicographic order,
+collects only `pageSize + 1` results per request, and emits opaque keyset continuation tokens
+instead of numeric page indexes. The implementation no longer rebuilds and sorts the full matching
+keyset for each page.
 
 **Issue:** `list(...)` walks the full blob tree, materializes every matching key, sorts the entire
 result in memory, and only then slices the requested page. Continuation tokens are just numeric

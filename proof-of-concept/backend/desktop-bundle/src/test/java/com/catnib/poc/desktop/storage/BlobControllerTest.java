@@ -37,8 +37,8 @@ class BlobControllerTest {
 
   @BeforeEach
   void setUp() {
-    var properties = new FileSystemStorageProperties(tempDir);
-    blobStore = new FileSystemBlobStore(properties, 8085);
+    var properties = new FileSystemStorageProperties(tempDir, null);
+    blobStore = new FileSystemBlobStore(properties, 8085, "");
     blobStore.ensureDirectories();
     controller = new BlobController(blobStore);
   }

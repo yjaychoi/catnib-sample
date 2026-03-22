@@ -12,9 +12,11 @@ import com.catnib.poc.common.storage.model.ListResult;
 import com.catnib.poc.common.storage.model.WriteSource;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,8 +38,8 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
 
   @Override
   protected BlobStore createBlobStore() {
-    var properties = new FileSystemStorageProperties(tempDir);
-    var store = new FileSystemBlobStore(properties, 8085); // Default test port
+    var properties = new FileSystemStorageProperties(tempDir, null);
+    var store = new FileSystemBlobStore(properties, 8085, ""); // Default test port
     store.ensureDirectories(); // PostConstruct doesn't run in tests
     return store;
   }
@@ -115,12 +117,12 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
   }
 
   @Test
-  void list_rejectsNegativeContinuationToken() {
+  void list_rejectsBlankContinuationToken() {
     BlobStore store = createBlobStore();
 
-    assertThatThrownBy(() -> store.list("", 10, "-1"))
+    assertThatThrownBy(() -> store.list("", 10, " "))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("must be non-negative");
+        .hasMessageContaining("continuationToken must not be blank");
   }
 
   @Test
@@ -130,31 +132,25 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
     BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
     store.put(BlobKey.of("prefix/file.txt"), new WriteSource.FromBytes(content), metadata);
 
-    assertThatThrownBy(() -> store.list("prefix/", 10, "2"))
+    assertThatThrownBy(() -> store.list("prefix/", 10, "v1:ZGlmZmVyZW50L3ByZWZpeA"))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("exceeds available key count 1");
+        .hasMessageContaining("outside requested prefix");
   }
 
   @Test
-  void list_terminalTokenReturnsEmptyTerminalPage() {
+  void list_usesOpaqueContinuationTokens() {
     BlobStore store = createBlobStore();
     byte[] content = "test".getBytes(StandardCharsets.UTF_8);
     BlobMetadata metadata = BlobMetadata.of(content.length, "text/plain");
     store.put(BlobKey.of("prefix/file-1.txt"), new WriteSource.FromBytes(content), metadata);
     store.put(BlobKey.of("prefix/file-2.txt"), new WriteSource.FromBytes(content), metadata);
+    store.put(BlobKey.of("prefix/file-3.txt"), new WriteSource.FromBytes(content), metadata);
 
-    ListResult result = store.list("prefix/", 10, "2");
+    ListResult result = store.list("prefix/", 2, null);
 
-    assertThat(result.keys()).isEmpty();
-    assertThat(result.isTruncated()).isFalse();
-    assertThat(result.continuationToken()).isNull();
-  }
-
-  @Test
-  void computeEndIndexHandlesIntegerOverflowSafely() {
-    int endIndex =
-        FileSystemBlobStore.computeEndIndex(Integer.MAX_VALUE - 10, 100, Integer.MAX_VALUE);
-    assertThat(endIndex).isEqualTo(Integer.MAX_VALUE);
+    assertThat(result.isTruncated()).isTrue();
+    assertThat(result.continuationToken()).startsWith("v1:");
+    assertThat(result.continuationToken()).isNotEqualTo("2");
   }
 
   @Test
@@ -205,7 +201,7 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
   @Test
   void put_rollsBackBlobWhenMetadataSidecarPersistenceFails() {
     FileSystemBlobStore store =
-        new FailingSidecarBlobStore(new FileSystemStorageProperties(tempDir), 8085);
+        new FailingSidecarBlobStore(new FileSystemStorageProperties(tempDir, null), 8085, "");
     store.ensureDirectories();
     BlobKey key = BlobKey.of("broken/blob.txt");
     byte[] content = "rollback".getBytes(StandardCharsets.UTF_8);
@@ -220,6 +216,90 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
         .hasMessageContaining("FS_BLOB_METADATA_PERSIST_FAILED");
 
     assertThat(store.exists(key)).isFalse();
+  }
+
+  @Test
+  void putIfMatch_restoresExistingBlobWhenMetadataPersistenceFails() throws Exception {
+    FileSystemBlobStore seedStore =
+        new FileSystemBlobStore(new FileSystemStorageProperties(tempDir, null), 8085, "");
+    seedStore.ensureDirectories();
+    BlobKey key = BlobKey.of("existing/blob.txt");
+    byte[] original = "original".getBytes(StandardCharsets.UTF_8);
+    seedStore.put(
+        key, new WriteSource.FromBytes(original), BlobMetadata.of(original.length, "text/plain"));
+    String expectedEtag = Objects.requireNonNull(seedStore.head(key).etag());
+
+    FileSystemBlobStore failingStore =
+        new FailingSidecarBlobStore(new FileSystemStorageProperties(tempDir, null), 8085, "");
+    failingStore.ensureDirectories();
+
+    assertThatThrownBy(
+            () ->
+                failingStore.putIfMatch(
+                    key,
+                    new WriteSource.FromBytes("updated".getBytes(StandardCharsets.UTF_8)),
+                    BlobMetadata.of(7, "application/octet-stream"),
+                    expectedEtag))
+        .isInstanceOf(StorageException.class)
+        .hasMessageContaining("FS_BLOB_METADATA_PERSIST_FAILED");
+
+    assertThat(seedStore.get(key).asInputStream().readAllBytes()).isEqualTo(original);
+    assertThat(seedStore.head(key).contentType()).isEqualTo("text/plain");
+    assertThat(seedStore.head(key).etag()).isEqualTo(expectedEtag);
+  }
+
+  @Test
+  void putIfAbsent_fallbackWithoutHardlinksStillFailsWithoutOverwriting() throws Exception {
+    FileSystemBlobStore seedStore =
+        new FileSystemBlobStore(new FileSystemStorageProperties(tempDir, null), 8085, "");
+    seedStore.ensureDirectories();
+    BlobKey key = BlobKey.of("existing/no-hardlink.txt");
+    byte[] original = "original".getBytes(StandardCharsets.UTF_8);
+    seedStore.put(
+        key, new WriteSource.FromBytes(original), BlobMetadata.of(original.length, "text/plain"));
+
+    FileSystemBlobStore noHardlinkStore =
+        new NoHardLinkBlobStore(new FileSystemStorageProperties(tempDir, null), 8085, "");
+    noHardlinkStore.ensureDirectories();
+
+    assertThatThrownBy(
+            () ->
+                noHardlinkStore.putIfAbsent(
+                    key,
+                    new WriteSource.FromBytes("updated".getBytes(StandardCharsets.UTF_8)),
+                    BlobMetadata.of(7, "text/plain")))
+        .isInstanceOf(com.catnib.poc.common.storage.exception.BlobAlreadyExistsException.class);
+
+    assertThat(seedStore.get(key).asInputStream().readAllBytes()).isEqualTo(original);
+  }
+
+  @Test
+  void presignHelpersUseContextPathFallback() {
+    FileSystemBlobStore store =
+        new FileSystemBlobStore(new FileSystemStorageProperties(tempDir, null), 18085, "/app");
+    store.ensureDirectories();
+    BlobKey key = BlobKey.of("folder/report.txt");
+
+    assertThat(store.presignGet(key, java.time.Duration.ofMinutes(5)).toString())
+        .isEqualTo("http://localhost:18085/app/blobs/folder/report.txt");
+    assertThat(store.presignPut(key, java.time.Duration.ofMinutes(5), "text/plain", 4).toString())
+        .isEqualTo("http://localhost:18085/app/blobs/folder/report.txt");
+  }
+
+  @Test
+  void presignHelpersUseConfiguredPublicBaseUrlOverride() {
+    FileSystemBlobStore store =
+        new FileSystemBlobStore(
+            new FileSystemStorageProperties(
+                tempDir, URI.create("https://desktop.example.test/base/")),
+            8085,
+            "");
+    store.ensureDirectories();
+    BlobKey key = BlobKey.of("folder with spaces/report #1?.txt");
+
+    assertThat(store.presignGet(key, java.time.Duration.ofMinutes(5)).toString())
+        .isEqualTo(
+            "https://desktop.example.test/base/blobs/folder%20with%20spaces/report%20%231%3F.txt");
   }
 
   private static void invokeListWithNullablePrefix(
@@ -243,13 +323,28 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
 
   private static final class FailingSidecarBlobStore extends FileSystemBlobStore {
 
-    FailingSidecarBlobStore(FileSystemStorageProperties properties, int serverPort) {
-      super(properties, serverPort);
+    FailingSidecarBlobStore(
+        FileSystemStorageProperties properties, int serverPort, String contextPath) {
+      super(properties, serverPort, contextPath);
     }
 
     @Override
-    protected void writeMetadataSidecar(Path metadataPath, @Nullable String contentType) {
+    protected void writeMetadataSidecar(
+        Path metadataPath, @Nullable String contentType, @Nullable String etag) {
       throw new StorageException("sidecar write failed");
+    }
+  }
+
+  private static final class NoHardLinkBlobStore extends FileSystemBlobStore {
+
+    NoHardLinkBlobStore(
+        FileSystemStorageProperties properties, int serverPort, String contextPath) {
+      super(properties, serverPort, contextPath);
+    }
+
+    @Override
+    protected void createLink(Path target, Path existing) {
+      throw new UnsupportedOperationException("hardlinks disabled for test");
     }
   }
 }

@@ -23,6 +23,7 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -32,18 +33,21 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 /**
@@ -56,7 +60,8 @@ import org.springframework.stereotype.Service;
  * descriptor-driven transfer API issued by editor-service, not these raw URLs directly.
  *
  * <ul>
- *   <li>URLs have the format: {@code http://localhost:{port}/blobs/{key}}
+ *   <li>URLs default to the current desktop runtime origin and may be overridden with {@code
+ *       catnib.storage.fs.public-base-url}
  *   <li>TTL parameters are ignored (desktop URLs don't expire)
  *   <li>URLs are only valid while the desktop app is running
  * </ul>
@@ -71,21 +76,46 @@ public class FileSystemBlobStore implements BlobStore {
   private static final String SIDE_CAR_EXTENSION = ".meta";
   private static final String METADATA_VERSION_KEY = "version";
   private static final String METADATA_CONTENT_TYPE_KEY = "contentType";
+  private static final String METADATA_ETAG_KEY = "etag";
   private static final String METADATA_VERSION = "1";
+  private static final String CONTINUATION_TOKEN_PREFIX = "v1:";
 
   private final Path root;
   private final Path tempDir;
   private final Path metadataRoot;
   private final Path metadataTempDir;
-  private final int serverPort;
+  private final FileSystemStorageProperties properties;
+  private final int configuredServerPort;
+  private final String contextPath;
+  private final @Nullable Environment environment;
 
+  @Autowired
   public FileSystemBlobStore(
-      FileSystemStorageProperties properties, @Value("${server.port:8085}") int serverPort) {
+      FileSystemStorageProperties properties,
+      @Value("${server.port:8085}") int serverPort,
+      @Value("${server.servlet.context-path:}") String contextPath,
+      Environment environment) {
+    this(properties, serverPort, contextPath, environment, true);
+  }
+
+  private FileSystemBlobStore(
+      FileSystemStorageProperties properties,
+      int serverPort,
+      String contextPath,
+      @Nullable Environment environment,
+      @SuppressWarnings("unused") boolean ignored) {
+    this.properties = properties;
     this.root = properties.resolvedRoot();
     this.tempDir = root.resolve(".tmp");
     this.metadataRoot = properties.resolvedMetadataRoot();
     this.metadataTempDir = metadataRoot.resolve(".tmp");
-    this.serverPort = serverPort;
+    this.configuredServerPort = serverPort;
+    this.contextPath = contextPath;
+    this.environment = environment;
+  }
+
+  FileSystemBlobStore(FileSystemStorageProperties properties, int serverPort, String contextPath) {
+    this(properties, serverPort, contextPath, null, true);
   }
 
   @PostConstruct
@@ -103,15 +133,15 @@ public class FileSystemBlobStore implements BlobStore {
   @Override
   public void put(BlobKey key, WriteSource source, BlobMetadata metadata) {
     Path target = resolvePath(key);
-    writeAtomically(target, source);
-    persistMetadataSidecarOrRollback(key, target, metadata);
+    StagedWrite stagedWrite = stageWrite(source, metadata);
+    writeAtomically(target, stagedWrite, key);
   }
 
   @Override
   public ReadHandle get(BlobKey key) {
     Path path = resolveExistingPath(key);
     try {
-      return new FileReadHandle(Files.newInputStream(path), readMetadata(path, null, true));
+      return new FileReadHandle(Files.newInputStream(path), readMetadata(path, null));
     } catch (IOException e) {
       throw new StorageException("Failed to open blob: " + key.value(), e);
     }
@@ -121,7 +151,7 @@ public class FileSystemBlobStore implements BlobStore {
   public BlobMetadata head(BlobKey key) {
     Path path = resolveExistingPath(key);
     try {
-      return readMetadata(path, null, false);
+      return readMetadata(path, null);
     } catch (IOException e) {
       throw new StorageException("Failed to read metadata: " + key.value(), e);
     }
@@ -153,7 +183,8 @@ public class FileSystemBlobStore implements BlobStore {
    * <ul>
    *   <li>The TTL parameter is ignored (desktop URLs don't expire)
    *   <li>URLs are only valid while the desktop app is running
-   *   <li>URLs use HTTP (not HTTPS) on localhost
+   *   <li>By default the URL uses the local desktop origin; an explicit helper base URL override
+   *       may point elsewhere
    * </ul>
    *
    * @param key The blob key
@@ -162,15 +193,8 @@ public class FileSystemBlobStore implements BlobStore {
    */
   @Override
   public URL presignGet(BlobKey key, Duration ttl) {
-    // Return HTTP URL pointing to BlobController
-    // TTL is ignored - desktop URLs don't expire
     try {
-      return URI.create(
-              "http://localhost:"
-                  + serverPort
-                  + "/blobs/"
-                  + DesktopBlobTransferPathCodec.encode(key))
-          .toURL();
+      return blobUri(key).toURL();
     } catch (MalformedURLException e) {
       throw new StorageException("Failed to create presigned URL", e);
     }
@@ -185,7 +209,8 @@ public class FileSystemBlobStore implements BlobStore {
    * <ul>
    *   <li>The TTL parameter is ignored (desktop URLs don't expire)
    *   <li>URLs are only valid while the desktop app is running
-   *   <li>URLs use HTTP (not HTTPS) on localhost
+   *   <li>By default the URL uses the local desktop origin; an explicit helper base URL override
+   *       may point elsewhere
    *   <li>Client must send Content-Type and Content-Length headers when uploading
    * </ul>
    *
@@ -197,16 +222,8 @@ public class FileSystemBlobStore implements BlobStore {
    */
   @Override
   public URL presignPut(BlobKey key, Duration ttl, String contentType, long contentLength) {
-    // Return HTTP URL pointing to BlobController
-    // TTL is ignored - desktop URLs don't expire
-    // Content-Type and Content-Length will be validated by BlobController on upload
     try {
-      return URI.create(
-              "http://localhost:"
-                  + serverPort
-                  + "/blobs/"
-                  + DesktopBlobTransferPathCodec.encode(key))
-          .toURL();
+      return blobUri(key).toURL();
     } catch (MalformedURLException e) {
       throw new StorageException("Failed to create presigned URL", e);
     }
@@ -274,16 +291,17 @@ public class FileSystemBlobStore implements BlobStore {
       if (offset > fileSize || length > fileSize - offset) {
         throw new IllegalArgumentException("Requested range exceeds blob size");
       }
-      BlobMetadata metadata = readMetadata(path, length, false);
+      BlobMetadata metadata = readMetadata(path, length);
 
-      // Create a range-limited input stream
-      InputStream fullStream = Files.newInputStream(path);
-      long skipped = fullStream.skip(offset);
-      if (skipped != offset) {
-        fullStream.close();
-        throw new StorageException("Failed to skip to offset: " + offset);
+      FileChannel channel = FileChannel.open(path, StandardOpenOption.READ);
+      try {
+        channel.position(offset);
+      } catch (IOException e) {
+        channel.close();
+        throw e;
       }
-      return new RangeReadHandle(fullStream, metadata, length);
+      return new RangeReadHandle(
+          java.nio.channels.Channels.newInputStream(channel), metadata, length);
     } catch (IOException e) {
       throw new StorageException("Failed to read range: " + key.value(), e);
     }
@@ -292,43 +310,29 @@ public class FileSystemBlobStore implements BlobStore {
   @Override
   public void putIfAbsent(BlobKey key, WriteSource source, BlobMetadata metadata) {
     Path target = resolvePath(key);
-    Path tempFile = tempDir.resolve(UUID.randomUUID().toString());
+    StagedWrite stagedWrite = stageWrite(source, metadata);
     try {
       Files.createDirectories(target.getParent());
-
-      // Write to temp file first
-      try (InputStream is = source.openStream();
-          OutputStream os = Files.newOutputStream(tempFile, StandardOpenOption.CREATE_NEW)) {
-        is.transferTo(os);
-      }
-
-      // Fsync for durability
-      try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.WRITE)) {
-        channel.force(true);
-      }
-
-      // Use hardlink which is atomic and fails if target exists.
-      // Then delete temp file. If hardlink fails with UnsupportedOperationException,
-      // fall back to check-then-move (small race window acceptable for desktop/single-user).
       try {
-        Files.createLink(target, tempFile);
-        Files.delete(tempFile);
+        createLink(target, stagedWrite.payloadPath());
+        cleanupTempPath(stagedWrite.payloadPath());
       } catch (UnsupportedOperationException e) {
-        // Hardlinks not supported, fall back to check-then-move
-        if (Files.exists(target)) {
-          throw new BlobAlreadyExistsException(key);
-        }
-        Files.move(
-            tempFile, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        copyIntoNewTarget(stagedWrite.payloadPath(), target);
       } catch (java.nio.file.FileAlreadyExistsException e) {
         throw new BlobAlreadyExistsException(key);
       }
-      persistMetadataSidecarOrRollback(key, target, metadata);
+      persistMetadataSidecarOrRollback(key, target, null, metadata, stagedWrite.etag());
     } catch (BlobAlreadyExistsException e) {
-      cleanupTempPath(tempFile);
+      cleanupTempPath(stagedWrite.payloadPath());
       throw e;
+    } catch (StorageException e) {
+      cleanupTempPath(stagedWrite.payloadPath());
+      throw e;
+    } catch (java.nio.file.FileAlreadyExistsException e) {
+      cleanupTempPath(stagedWrite.payloadPath());
+      throw new BlobAlreadyExistsException(key);
     } catch (IOException e) {
-      cleanupTempPath(tempFile);
+      cleanupTempPath(stagedWrite.payloadPath());
       throw new StorageException("Failed to write blob", e);
     }
   }
@@ -340,12 +344,12 @@ public class FileSystemBlobStore implements BlobStore {
     if (!Files.exists(target)) {
       throw new BlobNotFoundException(key);
     }
-    String currentEtag = computeEtag(target);
+    String currentEtag = readCanonicalEtag(target);
     if (!expectedEtag.equals(currentEtag)) {
       throw new EtagMismatchException(key, expectedEtag);
     }
-    writeAtomically(target, source);
-    persistMetadataSidecarOrRollback(key, target, metadata);
+    StagedWrite stagedWrite = stageWrite(source, metadata);
+    writeAtomically(target, stagedWrite, key);
   }
 
   @Override
@@ -356,25 +360,20 @@ public class FileSystemBlobStore implements BlobStore {
     if (pageSize <= 0) {
       throw new IllegalArgumentException("pageSize must be greater than 0");
     }
+    if (continuationToken != null && continuationToken.isBlank()) {
+      throw new IllegalArgumentException("continuationToken must not be blank");
+    }
 
     try {
-      List<BlobKey> allKeys = new ArrayList<>();
+      String startAfterKey = parseContinuationToken(continuationToken, prefix);
+      List<BlobKey> collected = new ArrayList<>(pageSize + 1);
+      collectKeysInOrder(root, "", prefix, startAfterKey, pageSize + 1, collected);
 
-      try (Stream<Path> walk = Files.walk(root)) {
-        walk.filter(Files::isRegularFile)
-            .filter(p -> !p.startsWith(tempDir))
-            .map(p -> root.relativize(p).toString().replace("\\", "/"))
-            .filter(key -> key.startsWith(prefix))
-            .sorted()
-            .forEach(key -> allKeys.add(BlobKey.of(key)));
-      }
-
-      int startIndex = parseContinuationToken(continuationToken, allKeys.size());
-      int endIndex = computeEndIndex(startIndex, pageSize, allKeys.size());
-
-      List<BlobKey> pageKeys = allKeys.subList(startIndex, endIndex);
-      boolean isTruncated = endIndex < allKeys.size();
-      String nextToken = isTruncated ? String.valueOf(endIndex) : null;
+      boolean isTruncated = collected.size() > pageSize;
+      List<BlobKey> pageKeys =
+          isTruncated ? new ArrayList<>(collected.subList(0, pageSize)) : collected;
+      String nextToken =
+          isTruncated ? encodeContinuationToken(pageKeys.get(pageKeys.size() - 1)) : null;
 
       return new ListResult(pageKeys, nextToken, isTruncated);
     } catch (IOException e) {
@@ -382,37 +381,28 @@ public class FileSystemBlobStore implements BlobStore {
     }
   }
 
-  static int computeEndIndex(int startIndex, int pageSize, int totalCount) {
-    long endExclusive = Math.min((long) startIndex + (long) pageSize, (long) totalCount);
-    return (int) endExclusive;
-  }
-
-  private static int parseContinuationToken(@Nullable String continuationToken, int totalCount) {
+  private static String parseContinuationToken(
+      @Nullable String continuationToken, String requestedPrefix) {
     if (continuationToken == null) {
-      return 0;
+      return "";
+    }
+    if (!continuationToken.startsWith(CONTINUATION_TOKEN_PREFIX)) {
+      throw new IllegalArgumentException(
+          "Invalid continuation token '" + continuationToken + "': unsupported format");
     }
 
-    long parsed;
     try {
-      parsed = Long.parseLong(continuationToken);
-    } catch (NumberFormatException ex) {
+      String encoded = continuationToken.substring(CONTINUATION_TOKEN_PREFIX.length());
+      String decoded = new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);
+      BlobKey key = BlobKey.of(decoded);
+      if (!key.value().startsWith(requestedPrefix)) {
+        throw new IllegalArgumentException("token key is outside requested prefix");
+      }
+      return key.value();
+    } catch (IllegalArgumentException ex) {
       throw new IllegalArgumentException(
-          "Invalid continuation token '" + continuationToken + "': must be a non-negative integer",
-          ex);
+          "Invalid continuation token '" + continuationToken + "': " + ex.getMessage(), ex);
     }
-
-    if (parsed < 0) {
-      throw new IllegalArgumentException(
-          "Invalid continuation token '" + continuationToken + "': must be non-negative");
-    }
-    if (parsed > totalCount) {
-      throw new IllegalArgumentException(
-          "Invalid continuation token '"
-              + continuationToken
-              + "': exceeds available key count "
-              + totalCount);
-    }
-    return (int) parsed;
   }
 
   private Path resolvePath(BlobKey key) {
@@ -444,8 +434,7 @@ public class FileSystemBlobStore implements BlobStore {
     return path;
   }
 
-  private BlobMetadata readMetadata(Path path, @Nullable Long sizeOverride, boolean useFastEtag)
-      throws IOException {
+  private BlobMetadata readMetadata(Path path, @Nullable Long sizeOverride) throws IOException {
     BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
     Optional<PersistedMetadata> persistedMetadata = readPersistedMetadata(path);
     String contentType =
@@ -453,7 +442,8 @@ public class FileSystemBlobStore implements BlobStore {
             ? persistedMetadata.orElseThrow().contentType()
             : probeContentType(path);
     long size = sizeOverride != null ? sizeOverride : attrs.size();
-    String etag = useFastEtag ? computeFastEtag(attrs) : computeEtag(path);
+    String etag =
+        persistedMetadata.flatMap(PersistedMetadata::etag).orElseGet(() -> readCanonicalEtag(path));
     return new BlobMetadata(size, contentType, attrs.lastModifiedTime().toInstant(), etag);
   }
 
@@ -486,20 +476,25 @@ public class FileSystemBlobStore implements BlobStore {
 
     return Optional.of(
         new PersistedMetadata(
-            normalizeContentType(properties.getProperty(METADATA_CONTENT_TYPE_KEY))));
+            normalizeContentType(properties.getProperty(METADATA_CONTENT_TYPE_KEY)),
+            normalizeEtag(properties.getProperty(METADATA_ETAG_KEY))));
   }
 
-  private void persistMetadataSidecarOrRollback(BlobKey key, Path target, BlobMetadata metadata) {
-    Path metadataPath = metadataPathFor(key);
+  private void persistMetadataSidecarOrRollback(
+      BlobKey key, Path target, @Nullable Path backupPayload, BlobMetadata metadata, String etag) {
     try {
-      writeMetadataSidecar(metadataPath, metadata.contentType());
+      writeMetadataSidecar(metadataPathFor(key), metadata.contentType(), etag);
     } catch (RuntimeException e) {
       try {
-        Files.deleteIfExists(target);
-        Files.deleteIfExists(metadataPath);
+        if (backupPayload != null && Files.exists(backupPayload)) {
+          restoreFromBackup(target, backupPayload);
+        } else {
+          Files.deleteIfExists(target);
+          Files.deleteIfExists(metadataPathFor(key));
+        }
       } catch (IOException cleanupException) {
         log.error(
-            "{} while persisting metadata sidecar for {} and compensating delete also failed",
+            "{} while persisting metadata sidecar for {} and rollback also failed",
             METADATA_ERROR_CODE,
             key.value(),
             cleanupException);
@@ -517,12 +512,17 @@ public class FileSystemBlobStore implements BlobStore {
     }
   }
 
-  protected void writeMetadataSidecar(Path metadataPath, @Nullable String contentType) {
+  protected void writeMetadataSidecar(
+      Path metadataPath, @Nullable String contentType, @Nullable String etag) {
     Properties properties = new Properties();
     properties.setProperty(METADATA_VERSION_KEY, METADATA_VERSION);
     String normalizedContentType = normalizeContentType(contentType);
     if (normalizedContentType != null) {
       properties.setProperty(METADATA_CONTENT_TYPE_KEY, normalizedContentType);
+    }
+    String normalizedEtag = normalizeEtag(etag);
+    if (normalizedEtag != null) {
+      properties.setProperty(METADATA_ETAG_KEY, normalizedEtag);
     }
 
     Path tempFile = metadataTempDir.resolve(UUID.randomUUID().toString());
@@ -558,76 +558,234 @@ public class FileSystemBlobStore implements BlobStore {
     return contentType.trim();
   }
 
-  private void writeAtomically(Path target, WriteSource source) {
-    Path tempFile = tempDir.resolve(UUID.randomUUID().toString());
+  private @Nullable String normalizeEtag(@Nullable String etag) {
+    if (etag == null || etag.isBlank()) {
+      return null;
+    }
+    return etag.trim();
+  }
+
+  private void writeAtomically(Path target, StagedWrite stagedWrite, BlobKey key) {
+    Path backupPayload = null;
     try {
       Files.createDirectories(target.getParent());
-
-      // Write to temp file
-      try (InputStream is = source.openStream();
-          OutputStream os = Files.newOutputStream(tempFile, StandardOpenOption.CREATE_NEW)) {
-        is.transferTo(os);
+      if (Files.exists(target)) {
+        backupPayload = backupExistingPayload(target);
       }
+      replaceTarget(stagedWrite.payloadPath(), target);
+      persistMetadataSidecarOrRollback(
+          key, target, backupPayload, stagedWrite.metadata(), stagedWrite.etag());
+      if (backupPayload != null) {
+        cleanupTempPath(backupPayload);
+      }
+    } catch (IOException e) {
+      cleanupTempPath(stagedWrite.payloadPath());
+      if (backupPayload != null) {
+        restoreFromBackupQuietly(target, backupPayload, key, e);
+      }
+      throw new StorageException("Failed to write blob", e);
+    } catch (RuntimeException e) {
+      cleanupTempPath(stagedWrite.payloadPath());
+      throw e;
+    }
+  }
 
-      // Fsync for durability
+  private StagedWrite stageWrite(WriteSource source, BlobMetadata metadata) {
+    Path tempFile = tempDir.resolve(UUID.randomUUID().toString());
+    try {
+      MessageDigest md = newMd5Digest();
+      try (InputStream is = source.openStream();
+          OutputStream os =
+              Files.newOutputStream(
+                  tempFile, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+        byte[] buffer = new byte[8192];
+        int bytesRead;
+        while ((bytesRead = is.read(buffer)) != -1) {
+          md.update(buffer, 0, bytesRead);
+          os.write(buffer, 0, bytesRead);
+        }
+      }
       try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.WRITE)) {
         channel.force(true);
       }
-
-      // Atomic move
-      Files.move(
-          tempFile, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-
+      return new StagedWrite(tempFile, metadata, quoteEtag(md.digest()));
     } catch (IOException e) {
       cleanupTempPath(tempFile);
       throw new StorageException("Failed to write blob", e);
     }
   }
 
-  private String computeEtag(Path path) {
-    try {
-      MessageDigest md = MessageDigest.getInstance("MD5");
-      // Stream the file to avoid loading entire content into memory
-      try (InputStream is = Files.newInputStream(path)) {
-        byte[] buffer = new byte[8192];
-        int bytesRead;
-        while ((bytesRead = is.read(buffer)) != -1) {
-          md.update(buffer, 0, bytesRead);
-        }
+  private URI blobUri(BlobKey key) {
+    String base = properties.resolvedPublicBaseUri(resolveRuntimePort(), contextPath).toString();
+    return URI.create(base + "/blobs/" + DesktopBlobTransferPathCodec.encode(key));
+  }
+
+  private int resolveRuntimePort() {
+    if (environment != null) {
+      Integer localServerPort = environment.getProperty("local.server.port", Integer.class);
+      if (localServerPort != null && localServerPort > 0) {
+        return localServerPort;
       }
-      return "\"" + HexFormat.of().formatHex(md.digest()) + "\"";
-    } catch (NoSuchAlgorithmException | IOException e) {
-      // Return a fallback etag based on size and mtime
-      return computeFastEtag(path);
     }
+    return configuredServerPort;
   }
 
-  /**
-   * Compute a fast ETag based on file size and modification time. Used when MD5 is not available or
-   * when we need to avoid reading the file.
-   */
-  private String computeFastEtag(Path path) {
+  private String readCanonicalEtag(Path path) {
     try {
-      return computeFastEtag(Files.readAttributes(path, BasicFileAttributes.class));
+      return computeEtag(path);
     } catch (IOException e) {
-      return "\"unknown\"";
+      throw new StorageException("Failed to compute blob etag", e);
     }
   }
 
-  private String computeFastEtag(BasicFileAttributes attrs) {
-    return "\"" + attrs.size() + "-" + attrs.lastModifiedTime().toMillis() + "\"";
+  private String computeEtag(Path path) throws IOException {
+    MessageDigest md = newMd5Digest();
+    try (InputStream is = Files.newInputStream(path)) {
+      byte[] buffer = new byte[8192];
+      int bytesRead;
+      while ((bytesRead = is.read(buffer)) != -1) {
+        md.update(buffer, 0, bytesRead);
+      }
+    }
+    return quoteEtag(md.digest());
   }
 
   private static class PersistedMetadata {
     private final @Nullable String contentType;
+    private final @Nullable String etag;
 
-    PersistedMetadata(@Nullable String contentType) {
+    PersistedMetadata(@Nullable String contentType, @Nullable String etag) {
       this.contentType = contentType;
+      this.etag = etag;
     }
 
     @Nullable String contentType() {
       return contentType;
     }
+
+    Optional<String> etag() {
+      return Optional.ofNullable(etag);
+    }
+  }
+
+  private record StagedWrite(Path payloadPath, BlobMetadata metadata, String etag) {}
+
+  protected void createLink(Path target, Path existing) throws IOException {
+    Files.createLink(target, existing);
+  }
+
+  private void copyIntoNewTarget(Path source, Path target) throws IOException {
+    boolean targetCreated = false;
+    try (InputStream inputStream = Files.newInputStream(source);
+        OutputStream outputStream =
+            Files.newOutputStream(
+                target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+      targetCreated = true;
+      inputStream.transferTo(outputStream);
+    } catch (IOException e) {
+      if (targetCreated) {
+        Files.deleteIfExists(target);
+      }
+      throw e;
+    } finally {
+      cleanupTempPath(source);
+    }
+    try (FileChannel channel = FileChannel.open(target, StandardOpenOption.WRITE)) {
+      channel.force(true);
+    }
+  }
+
+  private void replaceTarget(Path source, Path target) throws IOException {
+    Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+  }
+
+  private Path backupExistingPayload(Path target) throws IOException {
+    Path backupPayload = tempDir.resolve(UUID.randomUUID().toString());
+    Files.move(target, backupPayload, StandardCopyOption.ATOMIC_MOVE);
+    return backupPayload;
+  }
+
+  private void restoreFromBackup(Path target, Path backupPayload) throws IOException {
+    Files.deleteIfExists(target);
+    Files.move(
+        backupPayload, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+  }
+
+  private void restoreFromBackupQuietly(
+      Path target, Path backupPayload, BlobKey key, Exception originalFailure) {
+    try {
+      if (Files.exists(backupPayload)) {
+        restoreFromBackup(target, backupPayload);
+      }
+    } catch (IOException restoreException) {
+      log.error(
+          "{} while restoring payload backup for {} after write failure",
+          METADATA_ERROR_CODE,
+          key.value(),
+          restoreException);
+      originalFailure.addSuppressed(restoreException);
+    }
+  }
+
+  private void collectKeysInOrder(
+      Path directory,
+      String relativeDirectory,
+      String prefix,
+      String startAfterKey,
+      int limit,
+      List<BlobKey> keys)
+      throws IOException {
+    if (keys.size() >= limit) {
+      return;
+    }
+
+    try (var children = Files.list(directory)) {
+      List<Path> sortedChildren =
+          children.sorted(Comparator.comparing(path -> path.getFileName().toString())).toList();
+      for (Path child : sortedChildren) {
+        if (keys.size() >= limit) {
+          return;
+        }
+        if (child.equals(tempDir)) {
+          continue;
+        }
+        String childRelative =
+            relativeDirectory.isEmpty()
+                ? child.getFileName().toString()
+                : relativeDirectory + "/" + child.getFileName();
+        if (Files.isDirectory(child)) {
+          collectKeysInOrder(child, childRelative, prefix, startAfterKey, limit, keys);
+          continue;
+        }
+        if (!Files.isRegularFile(child)) {
+          continue;
+        }
+        if (!childRelative.startsWith(prefix) || childRelative.compareTo(startAfterKey) <= 0) {
+          continue;
+        }
+        keys.add(BlobKey.of(childRelative));
+      }
+    }
+  }
+
+  private static String encodeContinuationToken(BlobKey lastReturnedKey) {
+    String encoded =
+        Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(lastReturnedKey.value().getBytes(StandardCharsets.UTF_8));
+    return CONTINUATION_TOKEN_PREFIX + encoded;
+  }
+
+  private static MessageDigest newMd5Digest() {
+    try {
+      return MessageDigest.getInstance("MD5");
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("MD5 digest must be available", e);
+    }
+  }
+
+  private static String quoteEtag(byte[] digest) {
+    return "\"" + HexFormat.of().formatHex(digest) + "\"";
   }
 
   private static class FileReadHandle implements ReadHandle {

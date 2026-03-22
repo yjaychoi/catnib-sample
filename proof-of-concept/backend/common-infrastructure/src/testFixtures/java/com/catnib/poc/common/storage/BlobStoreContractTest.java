@@ -327,6 +327,38 @@ public abstract class BlobStoreContractTest {
     assertFalse(page2.isTruncated());
   }
 
+  @Test
+  void etag_is_consistent_across_read_paths_and_round_trips_into_putIfMatch() throws IOException {
+    BlobStore store = createBlobStore();
+    BlobKey key = BlobKey.of("test/etag-consistency.txt");
+    byte[] original = "original".getBytes(UTF_8);
+    byte[] updated = "updated".getBytes(UTF_8);
+
+    store.put(
+        key, new WriteSource.FromBytes(original), BlobMetadata.of(original.length, "text/plain"));
+
+    String headEtag = store.head(key).etag();
+    assertNotNull(headEtag);
+
+    try (ReadHandle handle = store.get(key)) {
+      assertEquals(headEtag, handle.metadata().etag());
+    }
+
+    try (ReadHandle handle = store.getRange(key, 1, 3)) {
+      assertEquals(headEtag, handle.metadata().etag());
+    }
+
+    store.putIfMatch(
+        key,
+        new WriteSource.FromBytes(updated),
+        BlobMetadata.of(updated.length, "text/plain"),
+        headEtag);
+
+    try (ReadHandle handle = store.get(key)) {
+      assertArrayEquals(updated, handle.asInputStream().readAllBytes());
+    }
+  }
+
   // === Behavioral guarantees ===
 
   @Test

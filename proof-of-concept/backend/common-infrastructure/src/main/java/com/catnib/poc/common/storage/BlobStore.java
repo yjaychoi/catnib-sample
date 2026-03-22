@@ -80,10 +80,12 @@ public interface BlobStore {
    */
   boolean exists(BlobKey key);
 
-  // === Presigned URLs (all client transfers) ===
+  // === Provider-native / backend-internal URL helpers ===
 
   /**
-   * Generate a presigned URL for downloading a blob.
+   * Generate a provider-native or backend-internal URL for downloading a blob.
+   *
+   * <p>This method is part of the backend storage SPI, not the public frontend transfer contract.
    *
    * @param key The blob key
    * @param ttl Time-to-live for the URL
@@ -92,7 +94,9 @@ public interface BlobStore {
   URL presignGet(BlobKey key, Duration ttl);
 
   /**
-   * Generate a presigned URL for uploading a blob.
+   * Generate a provider-native or backend-internal URL for uploading a blob.
+   *
+   * <p>This method is part of the backend storage SPI, not the public frontend transfer contract.
    *
    * @param key The blob key
    * @param ttl Time-to-live for the URL
@@ -192,7 +196,7 @@ public interface BlobStore {
    *
    * @param prefix Key prefix to filter by
    * @param pageSize Maximum number of results per page
-   * @param continuationToken Token from previous call for pagination (null for first page)
+   * @param continuationToken Opaque token from a previous call for pagination (null for first page)
    * @return List result with keys and pagination info
    */
   ListResult list(String prefix, int pageSize, @Nullable String continuationToken);

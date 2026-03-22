@@ -2895,7 +2895,9 @@ public interface BlobStore {
 ```
 
 That SPI is intentionally broader than the public descriptor contract because it is consumed by
-backend code, not by the frontend directly.
+backend code, not by the frontend directly. The `presignGet(...)` / `presignPut(...)` methods are
+provider-native or backend-internal helper seams, not the supported frontend contract, and
+`ListResult.continuationToken` must be treated as opaque by callers.
 
 #### Supporting Types
 
@@ -2971,12 +2973,18 @@ BlobTransferDescriptor descriptor = response.descriptor();
 - Atomic writes (`temp file -> fsync -> atomic move`)
 - Storage root: `~/.catnib-poc/blobs/`
 - Metadata sidecars: `~/.catnib-poc/.blobs-metadata/` in a hidden sibling root outside blob
-  key-space
+  key-space, with additive canonical `etag` persistence for desktop read/write parity
 - Encoded desktop transfer paths so opaque blob keys remain URI-safe
 - Hidden `BlobController` transport endpoint for `GET`/`HEAD`/`PUT`
 - `DESKTOP_SESSION` auth requirement instead of embedded auth material
 - `browserExecutable=false` and `expirationEnforced=false` on desktop descriptors
 - Single-range HTTP GET support via `BlobController`
+- Canonical strong ETags shared by `get()`, `head()`, `getRange()`, and `putIfMatch()`
+- Failure-safe overwrite and conditional write rollback that preserves the previous durable blob on
+  sidecar failure
+- Opaque keyset continuation tokens for `list(...)` without rebuilding the full keyset per page
+- Legacy backend-internal `presignGet()` / `presignPut()` helpers resolve against the live desktop
+  origin (including random-port runtimes) or optional `catnib.storage.fs.public-base-url`
 - Multipart uploads are not supported on desktop
 
 **Configuration (`application.yml`):**
@@ -2988,6 +2996,8 @@ catnib:
       multipart-session-ttl: 30m
     fs:
       root: ${user.home}/.catnib-poc/blobs
+      # optional backend-internal helper override for wrapper/integration topologies
+      # public-base-url: https://desktop.example.test/app
 ```
 
 **Directory Structure:**
@@ -3068,8 +3078,9 @@ Do not scatter deployment detection or descriptor execution logic across hooks/c
 | `BlobTransferIntegrationTest` | Editor-service issuance/authz + multipart session guards | PostgreSQL + Testcontainers |
 | `BlobTransferEndpointAbsenceTest` | TM service does not expose blob issuance endpoints | PostgreSQL + Testcontainers |
 | `DesktopBlobTransferExecutionStrategyTest` | Desktop descriptor assembly | Unit |
+| `FileSystemBlobStoreTest` | Desktop helper-base resolution, canonical ETags, safe rollback, opaque list tokens | Unit |
 | `BlobControllerTest` | Hidden desktop transport semantics and scope coverage | MockMvc |
-| `BlobStorageIntegrationTest` | Desktop descriptor execution against returned absolute URLs | WebTestClient |
+| `BlobStorageIntegrationTest` | Desktop descriptor execution plus legacy helper URLs against returned absolute origins | WebTestClient |
 | `blobTransferClient.test.ts` | Shared frontend execution/orchestration behavior | Vitest |
 
 **Run key storage tests:**

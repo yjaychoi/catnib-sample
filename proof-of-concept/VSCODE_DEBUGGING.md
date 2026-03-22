@@ -433,8 +433,10 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 1. Set breakpoints in `DesktopBlobTransferExecutionStrategy`, `FileSystemBlobStore.put()`, `writeMetadataSidecar()`, `getRange()`, `BlobController.getBlob()`, or `BlobController.getRangeResponse()`
 2. Check both storage roots: `~/.catnib-poc/blobs/` for payloads and `~/.catnib-poc/.blobs-metadata/` for hidden sidecars
 3. Upload an extensionless key with an explicit `Content-Type` and confirm `HEAD /blobs/...` returns the persisted type instead of a filename-derived probe
-4. Send `Range: bytes=...` requests and step through `BlobController` to verify `206`, `400`, and `416` desktop responses
-5. `/blobs/**` is the hidden desktop execution surface, not the public feature API; feature flows should be debugged from `/api/projects/{projectId}/blob-transfers/**` first
+4. Verify the desktop strong ETag contract stays aligned across `head()`, `get()`, `getRange()`, and `putIfMatch()` (sidecars now persist additive canonical `etag` state)
+5. Send `Range: bytes=...` requests and step through `BlobController` to verify `206`, `400`, and `416` desktop responses
+6. If debugging backend-internal helper URLs, confirm `FileSystemBlobStore.presign*()` resolves against the live desktop origin (random-port aware) or an explicit `catnib.storage.fs.public-base-url` override
+7. `/blobs/**` is the hidden desktop execution surface, not the public feature API; feature flows should be debugged from `/api/projects/{projectId}/blob-transfers/**` first
 
 **WebSocket Connection & STOMP:**
 1. Set breakpoints in `WebSocketHandshakeInterceptor.beforeHandshake()` - Auth validation

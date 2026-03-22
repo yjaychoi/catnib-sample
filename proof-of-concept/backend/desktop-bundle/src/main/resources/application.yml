@@ -62,6 +62,8 @@ catnib:
       multipart-session-ttl: 30m
     fs:
       root: ${user.home}/.catnib-poc/blobs
+      # optional helper-origin override for backend-internal presignGet/presignPut URL minting
+      # public-base-url: http://localhost:${server.port}
   eventbus:
     inmemory:
       pool-size: 4

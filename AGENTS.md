@@ -1031,6 +1031,15 @@ Desktop metadata sidecars must live outside blob key-space under a hidden siblin
 under the blob root or rely on `list(...)` filtering to hide them after the fact. Desktop HTTP
 range handling is intentionally single-range only: malformed or multi-range requests return `400`,
 and unsatisfiable ranges return `416` with `Content-Range: bytes */<full-size>`.
+Desktop sidecars may add canonical `etag` state, but that extension must stay additive so older
+sidecars containing only `contentType` remain readable. Desktop read paths (`get`, `head`,
+`getRange`) and conditional writes must share one canonical strong ETag; do not reintroduce a
+fast/weak-vs-strong split behind the single `BlobMetadata.etag` field.
+Legacy desktop `BlobStore.presign*()` helpers remain backend-internal compatibility seams only. If
+they are touched, they must resolve against the live desktop origin (random-port aware) or an
+explicit `catnib.storage.fs.public-base-url` override; do not reintroduce fixed
+`localhost:${server.port}` assumptions. Desktop `list(...)` continuation tokens are opaque keyset
+tokens; do not depend on numeric index tokens in code or tooling.
 
 LocalStack/browser-compatible presigning also depends on the current `S3ClientConfig` behavior:
 - keep path-style LocalStack presigning aligned with the runtime client path
@@ -1109,8 +1118,9 @@ Frontend feature code must stay descriptor-driven:
 | `BlobTransferIntegrationTest` | Editor-service issuance/authz path | PostgreSQL + Testcontainers |
 | `BlobTransferEndpointAbsenceTest` | TM service does not advertise blob issuance endpoints | PostgreSQL + Testcontainers |
 | `DesktopBlobTransferExecutionStrategyTest` | Desktop descriptor assembly | Unit |
+| `FileSystemBlobStoreTest` | Desktop helper-base resolution, canonical ETags, safe rollback, opaque list tokens | Unit |
 | `BlobControllerTest` | Hidden desktop transport endpoint semantics + scope coverage | MockMvc |
-| `BlobStorageIntegrationTest` | Descriptor-driven desktop execution against returned absolute URLs | WebTestClient (Desktop) |
+| `BlobStorageIntegrationTest` | Descriptor-driven desktop execution plus legacy helper URLs against returned absolute origins | WebTestClient (Desktop) |
 | `blobTransferClient.test.ts` | Shared frontend execution/orchestration logic | Vitest |
 
 ---

@@ -1,8 +1,8 @@
 # Implementation Plan: P15 Desktop Blob Surface + Storage Correctness
 
 **Date:** 2026-03-21
-**Type:** Implementation Plan
-**Status:** Ready for Approval (updated 2026-03-22 after P14 consumed part of the original scope)
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Correct the remaining desktop blob HTTP and filesystem boundary so the residual raw-URL helper seam, range reads, conditional writes, ETag behavior, and listing semantics are safe and internally consistent without taking on the separate transfer-descriptor redesign.
 **Target Issues:** `B19`, `B37`, `B39`, `B43`, `B91`, `B100`
 
@@ -633,6 +633,63 @@ Update these documents during implementation:
 - `docs/journal/2026-01-08_desktop-presigned-url-semantics.md`
   - add a dated addendum or supersession note so it no longer reads as the current canonical
     behavior.
+
+## What Was Implemented
+
+- Desktop legacy `BlobStore.presignGet(...)` / `presignPut(...)` helpers now resolve against the
+  live desktop origin and honor optional `catnib.storage.fs.public-base-url` override semantics,
+  while remaining backend-internal compatibility seams instead of the public client contract.
+- Desktop sidecars now persist additive canonical strong `etag` state, and desktop read paths plus
+  `putIfMatch()` share one strong validator.
+- Desktop overwrite / conditional writes now stage the new payload and preserve the previous
+  durable blob on sidecar rollback failures.
+- Desktop `putIfAbsent()` no longer overwrites existing blobs when hardlinks are unavailable.
+- Desktop `getRange(...)` now uses positioned I/O instead of a single `skip(...)` assumption.
+- Desktop `list(...)` now uses opaque keyset continuation tokens and bounded lexicographic
+  traversal instead of rebuilding and sorting the full keyset per page.
+- The shared blob contract tests and desktop integration coverage were expanded to lock in these
+  semantics.
+
+## Implementation Deviations from Plan
+
+- The legacy desktop helper seam was retained as a backend-internal compatibility path instead of
+  being removed, and it was fixed by live-origin/public-base-url resolution rather than by
+  descriptor-layer indirection.
+- Legacy blobs or sidecars that do not yet contain a persisted `etag` compute the canonical strong
+  validator lazily on read; the implementation does not backfill those sidecars eagerly.
+- Full-suite verification surfaced an unrelated Boot 4 test runtime gap in `tm-service`:
+  `TestRestTemplate` auto-configuration required `spring-boot-restclient` on the test runtime
+  classpath. The implementation was updated to add that dependency so the suite can verify the
+  absence of blob-transfer endpoints in `tm-service` successfully.
+
+## Verification Snapshot
+
+- `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.FileSystemBlobStoreTest" --tests "com.catnib.poc.desktop.storage.BlobControllerTest" --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest"`  
+  Result: passed
+- `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3BlobStoreIntegrationTest" --tests "com.catnib.poc.common.storage.transfer.S3BlobTransferExecutionStrategyTest"`  
+  Result: passed
+- `./gradlew :tm-service:test --tests "com.catnib.poc.tm.BlobTransferEndpointAbsenceTest"`  
+  Result: passed after adding missing Boot 4 `spring-boot-restclient` test dependency
+- `./gradlew :tm-service:test`  
+  Result: passed
+- `./gradlew test --rerun-tasks`  
+  Result: passed (full uncached backend suite)
+- `PATH=/opt/homebrew/opt/node@22/bin:$PATH npm test` (from `proof-of-concept/frontend/web-client`)  
+  Result: passed
+- `PATH=/opt/homebrew/opt/node@22/bin:$PATH npm run test:electron-main` (from `proof-of-concept/frontend/desktop`)  
+  Result: passed
+
+## Known Gaps / Remaining Work
+
+- None within `P15` scope. Public frontend transfer semantics remain owned by the already-landed
+  `P14` descriptor contract.
+
+## Operational Readiness Notes
+
+- The optional `catnib.storage.fs.public-base-url` setting is now the override point for wrapper or
+  externally visible desktop helper URLs.
+- Desktop read/conditional-write debugging should treat the persisted sidecar `etag` as the
+  canonical validator and the `list(...)` continuation token as opaque.
 
 ## References
 

@@ -692,6 +692,8 @@ curl http://localhost:8085/v3/api-docs
 #    /api/projects/{projectId}/blob-transfers/{upload|download|multipart/...}
 # 2. The /blobs/** checks below are low-level desktop transport verification only
 # 3. Strict desktop runtime must replace dev-mode with the negotiated secret
+# 4. Legacy BlobStore.presign*() helper URLs are backend-internal only; they now resolve against
+#    the live desktop origin (or catnib.storage.fs.public-base-url when explicitly overridden)
 
 # Desktop hidden transport metadata/range parity
 curl -X PUT \
@@ -703,7 +705,8 @@ curl -X PUT \
 curl -I \
   -H 'X-Catnib-Desktop-Auth: dev-mode' \
   http://localhost:8085/blobs/smoke/custom/blob
-# → 200 with Content-Type: application/vnd.catnib.blob and Accept-Ranges: bytes
+# → 200 with Content-Type: application/vnd.catnib.blob, Accept-Ranges: bytes, and a canonical
+#   strong ETag that matches desktop BlobStore read/conditional-write semantics
 
 curl -i \
   -H 'X-Catnib-Desktop-Auth: dev-mode' \
@@ -722,6 +725,9 @@ curl -i \
   -H 'Range: bytes=abc' \
   http://localhost:8085/blobs/smoke/custom/blob
 # → 400 Bad Request
+
+# Desktop BlobStore list() now uses opaque continuation tokens internally; tooling/tests must not
+# assume numeric index tokens.
 
 # LocalStack/browser parity for descriptor-driven SaaS uploads depends on the bucket CORS bootstrap
 curl http://localhost:4566/_localstack/health

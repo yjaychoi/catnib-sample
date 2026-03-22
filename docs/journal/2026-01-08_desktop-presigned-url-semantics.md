@@ -2,7 +2,7 @@
 
 **Date:** 2026-01-08  
 **Purpose:** Fix Issue #26 - Desktop blob storage presigned URL parity with S3  
-**Status:** Implementation Complete - All Tests Passing
+**Status:** Historical Reference - Superseded by P14 (2026-03-21) and P15 (2026-03-22)
 
 ---
 
@@ -11,6 +11,18 @@
 > `BlobController` still exists as the hidden transport-level execution surface for descriptor
 > execution, but the supported frontend contract is no longer a raw URL-only "presigned URL"
 > abstraction. Feature code should consume issued transfer descriptors, not `/blobs/**` directly.
+>
+> Further superseded on 2026-03-22 by P15. Current canonical behavior differs from this
+> historical document in several important ways:
+> - legacy desktop `BlobStore.presign*()` helpers are backend-internal compatibility seams and now
+>   resolve against the live desktop origin or optional `catnib.storage.fs.public-base-url`
+>   override, not fixed `http://localhost:{server.port}` URLs
+> - desktop blob key transport uses encoded path handling; raw request-URI slicing is no longer the
+>   current approach
+> - desktop read paths expose one canonical strong ETag across `get()`, `head()`, `getRange()`,
+>   and `putIfMatch()`, with additive sidecar `etag` persistence
+> - single-range GET is supported and malformed / unsatisfiable ranges return `400` / `416`
+> - `BlobStore.list(...)` continuation tokens are opaque keyset tokens rather than numeric indexes
 
 ## Executive Summary
 
