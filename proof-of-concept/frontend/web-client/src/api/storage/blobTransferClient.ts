@@ -28,12 +28,12 @@ export interface BlobTransferCapabilities {
   multipartUploadSupported: boolean;
 }
 
-export interface BlobTransferIssueResponse {
+export interface BlobTransferDescriptorResponse {
   descriptor: BlobTransferDescriptor;
   capabilities: BlobTransferCapabilities;
 }
 
-export interface MultipartCreateIssueResponse extends BlobTransferIssueResponse {
+export interface MultipartCreateDescriptorResponse extends BlobTransferDescriptorResponse {
   sessionToken: string;
 }
 
@@ -49,15 +49,12 @@ export interface MultipartPartInput {
 
 export interface MultipartDescriptorIssuer {
   bindUpload(sessionToken: string, uploadId: string): Promise<void>;
-  issuePart(
-    sessionToken: string,
-    partNumber: number
-  ): Promise<BlobTransferIssueResponse>;
+  issuePart(sessionToken: string, partNumber: number): Promise<BlobTransferDescriptorResponse>;
   issueComplete(
     sessionToken: string,
     parts: MultipartCompletedPart[]
-  ): Promise<BlobTransferIssueResponse>;
-  issueAbort(sessionToken: string): Promise<BlobTransferIssueResponse>;
+  ): Promise<BlobTransferDescriptorResponse>;
+  issueAbort(sessionToken: string): Promise<BlobTransferDescriptorResponse>;
 }
 
 export interface BlobTransferExecutionOptions {
@@ -74,11 +71,7 @@ export interface MultipartExecutionOptions {
   signal?: AbortSignal;
   retries?: number;
   retryDelayMs?: number;
-  onPartUploadProgress?: (
-    partNumber: number,
-    loaded: number,
-    total?: number
-  ) => void;
+  onPartUploadProgress?: (partNumber: number, loaded: number, total?: number) => void;
 }
 
 export interface BlobTransferExecutionResult {
@@ -168,9 +161,7 @@ function parseUploadId(xml: string | undefined): string {
   return match[1];
 }
 
-function defaultResponseType(
-  descriptor: BlobTransferDescriptor
-): "text" | "arraybuffer" | "none" {
+function defaultResponseType(descriptor: BlobTransferDescriptor): "text" | "arraybuffer" | "none" {
   switch (descriptor.kind) {
     case "DOWNLOAD":
       return "arraybuffer";
@@ -247,13 +238,11 @@ export function createBlobTransferClient(httpClient: HttpClient = axios) {
           onUploadProgress:
             options.onUploadProgress == null
               ? undefined
-              : (event) =>
-                  options.onUploadProgress?.(event.loaded, event.total ?? undefined),
+              : (event) => options.onUploadProgress?.(event.loaded, event.total ?? undefined),
           onDownloadProgress:
             options.onDownloadProgress == null
               ? undefined
-              : (event) =>
-                  options.onDownloadProgress?.(event.loaded, event.total ?? undefined),
+              : (event) => options.onDownloadProgress?.(event.loaded, event.total ?? undefined),
         });
 
         const normalizedHeaders = normalizeResponseHeaders(response.headers);
@@ -261,8 +250,7 @@ export function createBlobTransferClient(httpClient: HttpClient = axios) {
           Record<string, string>
         >((accumulator, headerName) => {
           const matchedEntry = Object.entries(normalizedHeaders).find(
-            ([responseHeader]) =>
-              responseHeader.toLowerCase() === headerName.toLowerCase()
+            ([responseHeader]) => responseHeader.toLowerCase() === headerName.toLowerCase()
           );
           if (matchedEntry) {
             accumulator[headerName] = matchedEntry[1];
@@ -309,9 +297,7 @@ export function createBlobTransferClient(httpClient: HttpClient = axios) {
 
         throw new BlobTransferExecutionError(
           "NETWORK_ERROR",
-          isAxiosLikeError(error) && error.message
-            ? error.message
-            : "Blob transfer request failed",
+          isAxiosLikeError(error) && error.message ? error.message : "Blob transfer request failed",
           { cause: error }
         );
       }
@@ -319,7 +305,7 @@ export function createBlobTransferClient(httpClient: HttpClient = axios) {
   }
 
   async function executeMultipartUpload(
-    createResponse: MultipartCreateIssueResponse,
+    createResponse: MultipartCreateDescriptorResponse,
     parts: MultipartPartInput[],
     issuer: MultipartDescriptorIssuer,
     options: MultipartExecutionOptions = {}
@@ -337,10 +323,7 @@ export function createBlobTransferClient(httpClient: HttpClient = axios) {
     const completedParts: MultipartCompletedPart[] = [];
     try {
       for (const part of parts) {
-        const partDescriptor = await issuer.issuePart(
-          createResponse.sessionToken,
-          part.partNumber
-        );
+        const partDescriptor = await issuer.issuePart(createResponse.sessionToken, part.partNumber);
         const partResult = await execute(partDescriptor.descriptor, {
           body: part.body,
           signal: options.signal,
@@ -349,12 +332,9 @@ export function createBlobTransferClient(httpClient: HttpClient = axios) {
           onUploadProgress:
             options.onPartUploadProgress == null
               ? undefined
-              : (loaded, total) =>
-                  options.onPartUploadProgress?.(part.partNumber, loaded, total),
+              : (loaded, total) => options.onPartUploadProgress?.(part.partNumber, loaded, total),
         });
-        const etag =
-          partResult.capturedHeaders["ETag"] ??
-          partResult.capturedHeaders["etag"];
+        const etag = partResult.capturedHeaders["ETag"] ?? partResult.capturedHeaders["etag"];
         if (!etag) {
           throw new BlobTransferExecutionError(
             "DESCRIPTOR_ERROR",

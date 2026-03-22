@@ -1,7 +1,7 @@
-# Desktop Presigned URL Semantics & Multipart Prohibition (Desktop Only)
+# Desktop Presigned URL Semantics & Multipart Prohibition (Historical Desktop-Only Design)
 
 **Date:** 2026-01-08  
-**Purpose:** Fix Issue #26 - Desktop blob storage presigned URL parity with S3  
+**Purpose:** Historical record of the pre-P14 desktop blob URL design for Issue #26
 **Status:** Historical Reference - Superseded by P14 (2026-03-21) and P15 (2026-03-22)
 
 ---
@@ -27,11 +27,18 @@
 
 ## Executive Summary
 
-Resolved the semantic gap between SaaS and Desktop blob storage. **FileSystemBlobStore** now returns HTTP-based presigned URLs (`http://localhost:{port}/blobs/{key}`) instead of `file://` URLs, giving the Electron frontend a consistent HTTP experience across both deployment modes.
+Historical 2026-01-08 summary: this iteration replaced `file://` desktop helper URLs with
+HTTP-based desktop helper URLs (`http://localhost:{port}/blobs/{key}`) in an attempt to narrow the
+gap with SaaS. That helper surface and the raw URL-only frontend contract have both since been
+superseded.
 
-Additionally, **multipart uploads are now prohibited on desktop** (they remain fully supported in SaaS mode for large files). Direct upload via `presignPut()` is faster for local filesystem writes—multipart's network-reliability benefits don't apply to local I/O.
+This historical design also prohibited multipart uploads on desktop while still framing direct
+desktop upload as `presignPut()`-style behavior. Current code no longer uses that helper seam as
+the supported contract.
 
-**Key Achievement:** Desktop mode now behaves identically to SaaS mode from the frontend's perspective for simple uploads, without introducing brittle S3-specific code (no TTL enforcement, no `x-amz-*` headers). Frontend code must branch based on deployment mode for large files requiring multipart.
+**Historical takeaway:** this was an intermediate step, not the final design. The current project
+contract is descriptor-driven, keeps `BlobStore` backend-internal, and treats desktop `/blobs/**`
+as hidden transport execution rather than a public presigned-URL-equivalent API.
 
 **Test Coverage:** 12 new tests validate the HTTP endpoint behavior (8 unit, 4 integration). Existing 18 contract tests continue passing with multipart tests overridden to expect `UnsupportedOperationException` on desktop only.
 
@@ -39,9 +46,10 @@ Additionally, **multipart uploads are now prohibited on desktop** (they remain f
 
 ## 1. Problem Statement
 
-### 1.1 The Semantic Gap (Issue #26)
+### 1.1 The Semantic Gap (Issue #26, Historical 2026-01 Snapshot)
 
-Before this fix, `FileSystemBlobStore` returned `file://` URLs from `presignGet()` and `presignPut()`:
+Before this historical fix, `FileSystemBlobStore` returned `file://` URLs from `presignGet()` and
+`presignPut()`:
 
 ```java
 // Old behavior (desktop)

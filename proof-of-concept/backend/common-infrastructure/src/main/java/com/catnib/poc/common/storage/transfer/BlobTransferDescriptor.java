@@ -8,16 +8,18 @@ import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "Descriptor describing how a client should execute a blob transfer request.")
+@Schema(
+    description =
+        "Transport descriptor describing exactly how a client should execute a blob transfer HTTP request. This schema captures executable request details, not storage-provider internals.")
 public record BlobTransferDescriptor(
-    @Schema(description = "High-level transfer operation represented by this descriptor.")
+    @Schema(description = "High-level transfer operation represented by this transport descriptor.")
         BlobTransferKind kind,
     @Schema(description = "HTTP method the client must use when executing the descriptor.")
         BlobTransferHttpMethod method,
     @Schema(description = "Absolute request URL the client should execute.") String url,
     @Schema(
             description =
-                "Required request headers. Header values are normalized to single strings for transport execution.")
+                "Required HTTP request headers. Header values are normalized to single strings for transport execution.")
         Map<String, String> headers,
     @Schema(description = "Descriptor expiry timestamp, if one exists for this runtime.")
         @Nullable Instant expiresAt,
@@ -27,17 +29,17 @@ public record BlobTransferDescriptor(
         boolean expirationEnforced,
     @Schema(
             description =
-                "True when the request can be executed as-is by a plain browser request without extra signed headers or payload handling.")
+                "True when the request can be executed as-is by a plain browser request without extra programmatic transport handling.")
         boolean browserExecutable,
-    @Schema(description = "Additional transport/auth requirement for executing the descriptor.")
+    @Schema(description = "Additional transport or auth requirement for executing the descriptor.")
         BlobTransferAuthRequirement authRequirement,
     @Schema(
             description =
-                "Base64-encoded signed request payload that must be sent exactly when present (for example multipart completion XML).")
+                "Base64-encoded request payload that must be sent exactly when present (for example multipart completion XML).")
         @Nullable String payloadBase64,
     @Schema(
             description =
-                "Response headers the client should capture from the transfer response for follow-up control-plane work.")
+                "HTTP response headers the client should capture for follow-up control-plane work.")
         List<String> responseHeadersToCapture) {
 
   public BlobTransferDescriptor {

@@ -11,19 +11,19 @@ import com.catnib.poc.common.storage.transfer.BlobTransferProperties;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
 
-class DesktopBlobTransferExecutionStrategyTest {
+class DesktopBlobTransferIssuerTest {
 
   @Test
   void desktopDescriptorsUseRequestAwareBaseUriAndEncodedBlobPaths() {
-    DesktopBlobTransferExecutionStrategy strategy =
-        new DesktopBlobTransferExecutionStrategy(new BlobTransferProperties(null, null));
+    DesktopBlobTransferIssuer transferIssuer =
+        new DesktopBlobTransferIssuer(new BlobTransferProperties(null, null));
     BlobKey key = BlobKey.of("folder with spaces/report #1?.txt");
 
     BlobTransferDescriptor upload =
-        strategy.issueUpload(
+        transferIssuer.issueUpload(
             key, "application/vnd.catnib.blob", 42, URI.create("http://localhost:18085/app"));
     BlobTransferDescriptor download =
-        strategy.issueDownload(key, URI.create("http://localhost:18085/app"));
+        transferIssuer.issueDownload(key, URI.create("http://localhost:18085/app"));
 
     assertThat(upload.kind()).isEqualTo(BlobTransferKind.UPLOAD);
     assertThat(upload.url())
@@ -42,12 +42,12 @@ class DesktopBlobTransferExecutionStrategyTest {
 
   @Test
   void desktopMultipartDescriptorsAreExplicitlyUnsupported() {
-    DesktopBlobTransferExecutionStrategy strategy =
-        new DesktopBlobTransferExecutionStrategy(new BlobTransferProperties(null, null));
+    DesktopBlobTransferIssuer transferIssuer =
+        new DesktopBlobTransferIssuer(new BlobTransferProperties(null, null));
 
     assertThatThrownBy(
             () ->
-                strategy.issueMultipartCreate(
+                transferIssuer.issueMultipartCreate(
                     BlobKey.of("artifacts/report.txt"),
                     "text/plain",
                     URI.create("http://localhost:8085")))

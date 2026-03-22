@@ -1,7 +1,7 @@
 package com.catnib.poc.editor.api.rest.blobtransfer;
 
 import com.catnib.poc.common.security.RequireReadScope;
-import com.catnib.poc.common.storage.transfer.BlobTransferIssueResponse;
+import com.catnib.poc.common.storage.transfer.BlobTransferDescriptorResponse;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.editor.dto.blobtransfer.IssueBlobDownloadCommand;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueBlobDownload;
@@ -55,7 +55,7 @@ public class IssueBlobDownloadController {
   })
   @PostMapping("/download")
   @RequireReadScope
-  BlobTransferIssueResponse issue(
+  BlobTransferDescriptorResponse issue(
       @PathVariable UUID projectId, @RequestBody @Valid IssueBlobDownloadCommand command) {
     return issueBlobDownload.execute(
         projectId, command, BlobTransferControllerSupport.currentPublicBaseUri());

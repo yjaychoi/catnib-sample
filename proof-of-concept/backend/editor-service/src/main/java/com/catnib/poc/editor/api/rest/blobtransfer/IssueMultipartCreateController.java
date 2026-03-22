@@ -1,7 +1,7 @@
 package com.catnib.poc.editor.api.rest.blobtransfer;
 
 import com.catnib.poc.common.security.RequireWriteScope;
-import com.catnib.poc.common.storage.transfer.MultipartCreateIssueResponse;
+import com.catnib.poc.common.storage.transfer.MultipartCreateDescriptorResponse;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.editor.dto.blobtransfer.IssueMultipartCreateCommand;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartCreate;
@@ -55,7 +55,7 @@ public class IssueMultipartCreateController {
   })
   @PostMapping("/multipart/create")
   @RequireWriteScope
-  MultipartCreateIssueResponse issue(
+  MultipartCreateDescriptorResponse issue(
       @PathVariable UUID projectId, @RequestBody @Valid IssueMultipartCreateCommand command) {
     return issueMultipartCreate.execute(
         projectId, command, BlobTransferControllerSupport.currentPublicBaseUri());

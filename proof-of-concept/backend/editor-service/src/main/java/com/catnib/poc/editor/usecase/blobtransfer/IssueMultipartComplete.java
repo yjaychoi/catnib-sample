@@ -3,7 +3,7 @@ package com.catnib.poc.editor.usecase.blobtransfer;
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.model.PartETag;
-import com.catnib.poc.common.storage.transfer.BlobTransferIssueResponse;
+import com.catnib.poc.common.storage.transfer.BlobTransferDescriptorResponse;
 import com.catnib.poc.editor.dto.blobtransfer.IssueMultipartCompleteCommand;
 import java.net.URI;
 import java.util.List;
@@ -24,7 +24,7 @@ public class IssueMultipartComplete {
     this.sessionStore = sessionStore;
   }
 
-  public BlobTransferIssueResponse execute(
+  public BlobTransferDescriptorResponse execute(
       UUID projectId, IssueMultipartCompleteCommand command, URI publicBaseUri) {
     support.requireProject(projectId, ResourceAction.WRITE);
     MultipartBlobTransferSession session =
@@ -34,9 +34,9 @@ public class IssueMultipartComplete {
         command.parts().stream().map(part -> new PartETag(part.partNumber(), part.etag())).toList();
     var descriptor =
         support
-            .executionStrategy()
+            .blobTransferIssuer()
             .issueMultipartComplete(
                 BlobKey.of(session.blobKey()), session.requiredUploadId(), parts, publicBaseUri);
-    return new BlobTransferIssueResponse(descriptor, support.capabilities());
+    return new BlobTransferDescriptorResponse(descriptor, support.capabilities());
   }
 }

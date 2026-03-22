@@ -76,6 +76,7 @@ services:
       AWS_ENDPOINT_URL: http://localstack:4566
     volumes:
       - ./localstack-init:/init:ro
+    # Bootstrap bucket/CORS for descriptor-driven direct-to-S3 blob transfer flows.
     entrypoint: ["/bin/sh", "/init/01-create-bucket-and-cors.sh"]
     restart: "no"
 
@@ -91,7 +92,7 @@ services:
       - "--entrypoints.grpc-tm.address=:50052"
       - "--entrypoints.grpc-editor.address=:50053"
     ports:
-      - "8888:8888" # API Gateway
+      - "8888:8888" # API gateway, including editor-service blob transfer descriptor issuance
       - "50052:50052" # gRPC TM ingress
       - "50053:50053" # gRPC editor ingress
       - "8090:8080" # Traefik Dashboard

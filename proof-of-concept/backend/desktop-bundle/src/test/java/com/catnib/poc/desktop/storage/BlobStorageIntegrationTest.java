@@ -3,7 +3,7 @@ package com.catnib.poc.desktop.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.security.DesktopSecurityFilter;
-import com.catnib.poc.common.storage.transfer.BlobTransferIssueResponse;
+import com.catnib.poc.common.storage.transfer.BlobTransferDescriptorResponse;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import java.net.URI;
@@ -72,7 +72,7 @@ class BlobStorageIntegrationTest {
         """
             .formatted(blobPath, contentBytes.length);
 
-    BlobTransferIssueResponse uploadDescriptor =
+    BlobTransferDescriptorResponse uploadDescriptor =
         Objects.requireNonNull(
             webClient
                 .post()
@@ -82,7 +82,7 @@ class BlobStorageIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(BlobTransferIssueResponse.class)
+                .expectBody(BlobTransferDescriptorResponse.class)
                 .returnResult()
                 .getResponseBody());
     assertThat(uploadDescriptor.descriptor().authRequirement().name()).isEqualTo("DESKTOP_SESSION");
@@ -107,7 +107,7 @@ class BlobStorageIntegrationTest {
         .expectStatus()
         .isCreated();
 
-    BlobTransferIssueResponse downloadDescriptor =
+    BlobTransferDescriptorResponse downloadDescriptor =
         Objects.requireNonNull(
             webClient
                 .post()
@@ -117,7 +117,7 @@ class BlobStorageIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(BlobTransferIssueResponse.class)
+                .expectBody(BlobTransferDescriptorResponse.class)
                 .returnResult()
                 .getResponseBody());
     assertThat(downloadDescriptor.descriptor().authRequirement().name())
@@ -155,6 +155,10 @@ class BlobStorageIntegrationTest {
         .value(
             body -> {
               assertThat(body).contains("/api/projects/{projectId}/blob-transfers/upload");
+              assertThat(body).contains("BlobTransferDescriptorResponse");
+              assertThat(body).contains("MultipartCreateDescriptorResponse");
+              assertThat(body).doesNotContain("BlobTransferIssueResponse");
+              assertThat(body).doesNotContain("MultipartCreateIssueResponse");
               assertThat(body).doesNotContain("\"/blobs/");
             });
   }

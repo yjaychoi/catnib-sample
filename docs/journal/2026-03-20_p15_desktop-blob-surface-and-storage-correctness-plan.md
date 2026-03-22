@@ -666,7 +666,7 @@ Update these documents during implementation:
 
 - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.FileSystemBlobStoreTest" --tests "com.catnib.poc.desktop.storage.BlobControllerTest" --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest"`  
   Result: passed
-- `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3BlobStoreIntegrationTest" --tests "com.catnib.poc.common.storage.transfer.S3BlobTransferExecutionStrategyTest"`  
+- `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3BlobStoreIntegrationTest" --tests "com.catnib.poc.common.storage.transfer.S3BlobTransferIssuerTest"`  
   Result: passed
 - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.BlobTransferEndpointAbsenceTest"`  
   Result: passed after adding missing Boot 4 `spring-boot-restclient` test dependency

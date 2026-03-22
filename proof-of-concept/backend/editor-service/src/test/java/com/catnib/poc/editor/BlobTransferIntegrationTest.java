@@ -18,10 +18,10 @@ import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.transfer.BlobTransferAuthRequirement;
 import com.catnib.poc.common.storage.transfer.BlobTransferCapabilities;
 import com.catnib.poc.common.storage.transfer.BlobTransferDescriptor;
-import com.catnib.poc.common.storage.transfer.BlobTransferExecutionStrategy;
 import com.catnib.poc.common.storage.transfer.BlobTransferHttpMethod;
+import com.catnib.poc.common.storage.transfer.BlobTransferIssuer;
 import com.catnib.poc.common.storage.transfer.BlobTransferKind;
-import com.catnib.poc.common.storage.transfer.MultipartCreateIssueResponse;
+import com.catnib.poc.common.storage.transfer.MultipartCreateDescriptorResponse;
 import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
@@ -108,7 +108,7 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
   @Autowired private EditorRoleBindingStore roleBindingStore;
   @Autowired private CacheStore<Object> cacheStore;
 
-  @MockitoBean private BlobTransferExecutionStrategy blobTransferExecutionStrategy;
+  @MockitoBean private BlobTransferIssuer blobTransferIssuer;
 
   private final Map<String, Object> cachedSessions = new ConcurrentHashMap<>();
 
@@ -124,12 +124,10 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
             .responseTimeout(Duration.ofSeconds(30))
             .build();
 
-    when(blobTransferExecutionStrategy.capabilities())
-        .thenReturn(new BlobTransferCapabilities(true));
-    when(blobTransferExecutionStrategy.issueDownload(any(BlobKey.class), any(URI.class)))
+    when(blobTransferIssuer.capabilities()).thenReturn(new BlobTransferCapabilities(true));
+    when(blobTransferIssuer.issueDownload(any(BlobKey.class), any(URI.class)))
         .thenAnswer(invocation -> descriptor(BlobTransferKind.DOWNLOAD, invocation.getArgument(0)));
-    when(blobTransferExecutionStrategy.issueUpload(
-            any(BlobKey.class), anyString(), anyLong(), any(URI.class)))
+    when(blobTransferIssuer.issueUpload(any(BlobKey.class), anyString(), anyLong(), any(URI.class)))
         .thenAnswer(
             invocation ->
                 new BlobTransferDescriptor(
@@ -148,16 +146,15 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
                     BlobTransferAuthRequirement.NONE,
                     null,
                     java.util.List.of("ETag")));
-    when(blobTransferExecutionStrategy.issueMultipartCreate(
-            any(BlobKey.class), anyString(), any(URI.class)))
+    when(blobTransferIssuer.issueMultipartCreate(any(BlobKey.class), anyString(), any(URI.class)))
         .thenAnswer(
             invocation -> descriptor(BlobTransferKind.MULTIPART_CREATE, invocation.getArgument(0)));
-    when(blobTransferExecutionStrategy.issueMultipartPart(
+    when(blobTransferIssuer.issueMultipartPart(
             any(BlobKey.class), anyString(), anyInt(), any(URI.class)))
         .thenAnswer(
             invocation ->
                 descriptor(BlobTransferKind.MULTIPART_UPLOAD_PART, invocation.getArgument(0)));
-    when(blobTransferExecutionStrategy.issueMultipartComplete(
+    when(blobTransferIssuer.issueMultipartComplete(
             any(BlobKey.class), anyString(), anyList(), any(URI.class)))
         .thenAnswer(
             invocation ->
@@ -175,8 +172,7 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
                         .encodeToString(
                             "<CompleteMultipartUpload/>".getBytes(StandardCharsets.UTF_8)),
                     java.util.List.of()));
-    when(blobTransferExecutionStrategy.issueMultipartAbort(
-            any(BlobKey.class), anyString(), any(URI.class)))
+    when(blobTransferIssuer.issueMultipartAbort(any(BlobKey.class), anyString(), any(URI.class)))
         .thenAnswer(
             invocation -> descriptor(BlobTransferKind.MULTIPART_ABORT, invocation.getArgument(0)));
 
@@ -246,7 +242,7 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
   void multipartSessionRequiresBindingBeforePartIssuance() {
     ProjectSummary project = createProject("Multipart bind project");
 
-    MultipartCreateIssueResponse createResponse =
+    MultipartCreateDescriptorResponse createResponse =
         Objects.requireNonNull(
             webTestClient
                 .post()
@@ -263,7 +259,7 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(MultipartCreateIssueResponse.class)
+                .expectBody(MultipartCreateDescriptorResponse.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -289,7 +285,7 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
   void multipartSessionStaysOpaqueAndBoundToIssuingUser() {
     ProjectSummary project = createProject("Multipart opaque project");
 
-    MultipartCreateIssueResponse createResponse =
+    MultipartCreateDescriptorResponse createResponse =
         Objects.requireNonNull(
             webTestClient
                 .post()
@@ -306,7 +302,7 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(MultipartCreateIssueResponse.class)
+                .expectBody(MultipartCreateDescriptorResponse.class)
                 .returnResult()
                 .getResponseBody());
 

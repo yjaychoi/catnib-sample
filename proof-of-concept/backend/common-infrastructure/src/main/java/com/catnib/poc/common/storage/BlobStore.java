@@ -18,7 +18,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>This SPI is intentionally not the frontend transfer contract. Public client-facing blob
  * workflows are described by transfer descriptors minted through service-owned control-plane APIs.
- * {@code BlobStore} remains the backend storage boundary for backend-executed storage operations.
+ * {@code BlobStore} remains the backend storage boundary for backend-executed storage operations
+ * and must not grow transfer issuance, URL-signing, or client-facing transport concerns.
  *
  * <p><b>Do not delete backend task primitives from this SPI just because the frontend contract is
  * descriptor-driven.</b> Background jobs and other internal components may still need direct

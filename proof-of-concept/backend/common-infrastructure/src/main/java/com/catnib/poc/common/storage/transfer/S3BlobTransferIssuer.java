@@ -24,10 +24,15 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignRequest;
 
-/** Direct-to-S3 descriptor issuer for SaaS runtimes. */
+/**
+ * Mints executable direct-to-S3 transport descriptors for SaaS runtimes.
+ *
+ * <p>This component issues client-executable transfer requests. It does not define the backend
+ * storage API contract.
+ */
 @Service
 @ConditionalOnProperty(name = "catnib.storage.enabled", havingValue = "true")
-public class S3BlobTransferExecutionStrategy implements BlobTransferExecutionStrategy {
+public class S3BlobTransferIssuer implements BlobTransferIssuer {
 
   private static final BlobTransferCapabilities CAPABILITIES = new BlobTransferCapabilities(true);
 
@@ -35,7 +40,7 @@ public class S3BlobTransferExecutionStrategy implements BlobTransferExecutionStr
   private final String bucketName;
   private final BlobTransferProperties properties;
 
-  public S3BlobTransferExecutionStrategy(
+  public S3BlobTransferIssuer(
       S3Presigner s3Presigner,
       S3StorageProperties storageProperties,
       BlobTransferProperties properties) {

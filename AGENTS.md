@@ -1053,7 +1053,8 @@ LocalStack/browser-compatible S3 request signing also depends on the current `S3
 blobStore.put(key, source, metadata); // from UI-facing transfer flow
 
 // CORRECT: issue a descriptor from the control plane and hand it to the storage client
-BlobTransferIssueResponse response = blobTransferApi.issueProjectBlobUpload(projectId, command);
+BlobTransferDescriptorResponse response =
+    blobTransferApi.issueProjectBlobUpload(projectId, command);
 storageClient.upload(file, response.descriptor());
 ```
 
@@ -1083,7 +1084,7 @@ class PublicBlobController { ... }
 **❌ Assuming multipart is always available**
 ```java
 // WRONG: desktop does not support multipart
-MultipartCreateIssueResponse response = issueMultipartCreate.execute(...);
+MultipartCreateDescriptorResponse response = issueMultipartCreate.execute(...);
 
 // CORRECT: trust advertised capabilities
 if (capabilities.multipartUploadSupported()) {
@@ -1113,10 +1114,10 @@ Frontend feature code must stay descriptor-driven:
 | `BlobStoreContractTest` | All `BlobStore` interface behaviors | Both implementations |
 | `S3BlobStoreIntegrationTest` | S3 storage hardening, including `list(...)` validation/error mapping | LocalStack (SaaS) |
 | `S3ClientConfigTest` | LocalStack/browser-compatible signing configuration | Unit |
-| `S3BlobTransferExecutionStrategyTest` | Descriptor/signing assembly for SaaS | Unit |
+| `S3BlobTransferIssuerTest` | Descriptor/signing assembly for SaaS | Unit |
 | `BlobTransferIntegrationTest` | Editor-service issuance/authz path | PostgreSQL + Testcontainers |
 | `BlobTransferEndpointAbsenceTest` | TM service does not advertise blob issuance endpoints | PostgreSQL + Testcontainers |
-| `DesktopBlobTransferExecutionStrategyTest` | Desktop descriptor assembly | Unit |
+| `DesktopBlobTransferIssuerTest` | Desktop descriptor assembly | Unit |
 | `FileSystemBlobStoreTest` | Desktop canonical ETags, safe rollback, opaque list tokens, and non-overwrite semantics | Unit |
 | `BlobControllerTest` | Hidden desktop transport endpoint semantics + scope coverage | MockMvc |
 | `BlobStorageIntegrationTest` | Descriptor-driven desktop execution and hidden transport/OpenAPI coverage | WebTestClient (Desktop) |

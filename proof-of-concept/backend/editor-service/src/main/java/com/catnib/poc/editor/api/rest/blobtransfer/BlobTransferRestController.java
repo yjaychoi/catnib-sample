@@ -16,5 +16,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(path = "/api/projects/{projectId}/blob-transfers", version = "1.0+")
 @Tag(
     name = "Blob Transfers",
-    description = "Project-scoped blob transfer issuance endpoints for descriptor-driven clients")
+    description =
+        "Project-scoped transport descriptor issuance endpoints for descriptor-driven clients")
 public @interface BlobTransferRestController {}

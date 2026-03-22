@@ -2849,8 +2849,8 @@ public record BlobTransferDescriptor(
 ```
 
 Related issuance responses:
-- `BlobTransferIssueResponse` for single-part upload/download descriptors
-- `MultipartCreateIssueResponse` for multipart-create descriptors plus opaque session token
+- `BlobTransferDescriptorResponse` for single-part upload/download descriptors
+- `MultipartCreateDescriptorResponse` for multipart-create descriptors plus opaque session token
 - `BlobTransferCapabilities` to advertise whether multipart follow-up issuance is available
 
 The current public control-plane endpoints are:
@@ -2919,10 +2919,10 @@ public interface ReadHandle extends AutoCloseable {
 }
 ```
 
-#### S3BlobStore + SaaS Transfer Strategy
+#### S3BlobStore + SaaS Transfer Issuer
 
 **Implementation:** `com.catnib.poc.common.storage.s3.S3BlobStore` plus
-`com.catnib.poc.common.storage.transfer.S3BlobTransferExecutionStrategy`
+`com.catnib.poc.common.storage.transfer.S3BlobTransferIssuer`
 
 **Features:**
 - AWS SDK v2 (`S3Client` + `S3Presigner`)
@@ -2951,7 +2951,7 @@ catnib:
 
 **Control-plane example:**
 ```java
-BlobTransferIssueResponse response =
+BlobTransferDescriptorResponse response =
     issueBlobUpload.execute(projectId, command, publicBaseUri);
 
 BlobTransferDescriptor descriptor = response.descriptor();
@@ -2959,10 +2959,10 @@ BlobTransferDescriptor descriptor = response.descriptor();
 // descriptor.payloadBase64() when present.
 ```
 
-#### FileSystemBlobStore + Desktop Transfer Strategy
+#### FileSystemBlobStore + Desktop Transfer Issuer
 
 **Implementation:** `com.catnib.poc.desktop.storage.FileSystemBlobStore` plus
-`com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferExecutionStrategy`
+`com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferIssuer`
 
 **Features:**
 - Atomic writes (`temp file -> fsync -> atomic move`)
@@ -3064,11 +3064,11 @@ Do not scatter deployment detection or descriptor execution logic across hooks/c
 |------------|---------|--------------|
 | `BlobStoreContractTest` | Shared backend `BlobStore` semantics | Both implementations |
 | `S3ClientConfigTest` | Browser-compatible LocalStack signing wiring | Unit |
-| `S3BlobTransferExecutionStrategyTest` | SaaS descriptor/signing assembly | Unit |
+| `S3BlobTransferIssuerTest` | SaaS descriptor/signing assembly | Unit |
 | `S3BlobStoreIntegrationTest` | S3 storage behavior including `list(...)` hardening | LocalStack |
 | `BlobTransferIntegrationTest` | Editor-service issuance/authz + multipart session guards | PostgreSQL + Testcontainers |
 | `BlobTransferEndpointAbsenceTest` | TM service does not expose blob issuance endpoints | PostgreSQL + Testcontainers |
-| `DesktopBlobTransferExecutionStrategyTest` | Desktop descriptor assembly | Unit |
+| `DesktopBlobTransferIssuerTest` | Desktop descriptor assembly | Unit |
 | `FileSystemBlobStoreTest` | Desktop canonical ETags, safe rollback, and opaque list tokens | Unit |
 | `BlobControllerTest` | Hidden desktop transport semantics and scope coverage | MockMvc |
 | `BlobStorageIntegrationTest` | Desktop descriptor execution and hidden transport/OpenAPI coverage | WebTestClient |
@@ -3077,11 +3077,11 @@ Do not scatter deployment detection or descriptor execution logic across hooks/c
 **Run key storage tests:**
 ```bash
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3ClientConfigTest" \
-  --tests "com.catnib.poc.common.storage.transfer.S3BlobTransferExecutionStrategyTest"
+  --tests "com.catnib.poc.common.storage.transfer.S3BlobTransferIssuerTest"
 
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.BlobControllerTest" \
   --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest" \
-  --tests "com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferExecutionStrategyTest"
+  --tests "com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferIssuerTest"
 
 cd proof-of-concept/frontend/web-client
 npm test

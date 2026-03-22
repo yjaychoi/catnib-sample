@@ -11,7 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class S3BlobTransferExecutionStrategyTest {
+class S3BlobTransferIssuerTest {
 
   private static final String ACCESS_KEY_PROPERTY = "aws.accessKeyId";
   private static final String SECRET_KEY_PROPERTY = "aws.secretAccessKey";
@@ -36,20 +36,20 @@ class S3BlobTransferExecutionStrategyTest {
     BlobTransferProperties transferProperties = new BlobTransferProperties(null, null);
 
     try (var presigner = config.s3Presigner(storageProperties)) {
-      S3BlobTransferExecutionStrategy strategy =
-          new S3BlobTransferExecutionStrategy(presigner, storageProperties, transferProperties);
+      S3BlobTransferIssuer transferIssuer =
+          new S3BlobTransferIssuer(presigner, storageProperties, transferProperties);
       BlobKey key = BlobKey.of("tenants/test/projects/demo/blobs/report.txt");
 
-      BlobTransferDescriptor download = strategy.issueDownload(key, null);
-      BlobTransferDescriptor upload = strategy.issueUpload(key, "text/plain", 128, null);
-      BlobTransferDescriptor create = strategy.issueMultipartCreate(key, "text/plain", null);
-      BlobTransferDescriptor part = strategy.issueMultipartPart(key, "upload-123", 1, null);
+      BlobTransferDescriptor download = transferIssuer.issueDownload(key, null);
+      BlobTransferDescriptor upload = transferIssuer.issueUpload(key, "text/plain", 128, null);
+      BlobTransferDescriptor create = transferIssuer.issueMultipartCreate(key, "text/plain", null);
+      BlobTransferDescriptor part = transferIssuer.issueMultipartPart(key, "upload-123", 1, null);
       BlobTransferDescriptor complete =
-          strategy.issueMultipartComplete(
+          transferIssuer.issueMultipartComplete(
               key, "upload-123", List.of(new PartETag(1, "\"etag-1\"")), null);
-      BlobTransferDescriptor abort = strategy.issueMultipartAbort(key, "upload-123", null);
+      BlobTransferDescriptor abort = transferIssuer.issueMultipartAbort(key, "upload-123", null);
 
-      assertThat(strategy.capabilities().multipartUploadSupported()).isTrue();
+      assertThat(transferIssuer.capabilities().multipartUploadSupported()).isTrue();
 
       assertThat(download.kind()).isEqualTo(BlobTransferKind.DOWNLOAD);
       assertThat(download.method()).isEqualTo(BlobTransferHttpMethod.GET);

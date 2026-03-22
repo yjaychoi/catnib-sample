@@ -353,7 +353,7 @@ generic editor resource-binding model.
 **Status:** ✅ Resolved (2026-03-21)
 
 **Resolution (2026-03-21):** Replaced the raw URL-only public story with explicit transfer
-descriptors, added desktop descriptor execution strategy + URI-safe path codec, hid `/blobs/**`
+descriptors, added a desktop descriptor issuer + URI-safe path codec, hid `/blobs/**`
 from public OpenAPI, applied scope annotations to `BlobController`, and updated desktop integration
 tests to execute returned absolute URLs in strict auth mode rather than permissive path shortcuts.
 

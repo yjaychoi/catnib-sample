@@ -1,7 +1,7 @@
 package com.catnib.poc.editor.usecase.blobtransfer;
 
 import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.storage.transfer.BlobTransferIssueResponse;
+import com.catnib.poc.common.storage.transfer.BlobTransferDescriptorResponse;
 import com.catnib.poc.editor.dto.blobtransfer.IssueBlobUploadCommand;
 import java.net.URI;
 import java.util.UUID;
@@ -18,17 +18,17 @@ public class IssueBlobUpload {
     this.support = support;
   }
 
-  public BlobTransferIssueResponse execute(
+  public BlobTransferDescriptorResponse execute(
       UUID projectId, IssueBlobUploadCommand command, URI publicBaseUri) {
     var project = support.requireProject(projectId, ResourceAction.WRITE);
     var descriptor =
         support
-            .executionStrategy()
+            .blobTransferIssuer()
             .issueUpload(
                 support.blobKey(project, command.blobPath()),
                 command.contentType(),
                 command.contentLength(),
                 publicBaseUri);
-    return new BlobTransferIssueResponse(descriptor, support.capabilities());
+    return new BlobTransferDescriptorResponse(descriptor, support.capabilities());
   }
 }

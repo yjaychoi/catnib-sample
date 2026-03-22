@@ -151,4 +151,22 @@ class OpenApiIntegrationTest {
         .jsonPath("$.servers[0].url")
         .isEqualTo("/");
   }
+
+  @Test
+  void openApiUsesDescriptorOrientedBlobTransferSchemaNames() {
+    webTestClient
+        .get()
+        .uri("/v3/api-docs")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(String.class)
+        .value(
+            body -> {
+              assertThat(body).contains("BlobTransferDescriptorResponse");
+              assertThat(body).contains("MultipartCreateDescriptorResponse");
+              assertThat(body).doesNotContain("BlobTransferIssueResponse");
+              assertThat(body).doesNotContain("MultipartCreateIssueResponse");
+            });
+  }
 }

@@ -17,3 +17,13 @@ if ! rg -n 'blob-transfers' "${DESKTOP_GENERATED}" >/dev/null 2>&1; then
   echo "Desktop generated client does not include blob transfer issuance endpoints" >&2
   exit 1
 fi
+
+if ! rg -n 'BlobTransferDescriptorResponse|MultipartCreateDescriptorResponse' "${DESKTOP_GENERATED}" >/dev/null 2>&1; then
+  echo "Desktop generated client does not expose descriptor-oriented blob transfer schema names" >&2
+  exit 1
+fi
+
+if rg -n 'BlobTransferIssueResponse|MultipartCreateIssueResponse' "${DESKTOP_GENERATED}" >/dev/null 2>&1; then
+  echo "Desktop generated client still exposes stale *IssueResponse schema names" >&2
+  exit 1
+fi

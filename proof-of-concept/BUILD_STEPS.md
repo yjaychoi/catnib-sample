@@ -686,6 +686,8 @@ curl -X POST "http://localhost:8085/api/translation-memories" \
 # OpenAPI spec
 curl http://localhost:8085/v3/api-docs
 # → {"openapi":"3.0.1",...}
+#   blob transfer schemas should now surface as BlobTransferDescriptorResponse and
+#   MultipartCreateDescriptorResponse
 
 # Blob transfer contract:
 # 1. Feature-facing flows must issue descriptors from

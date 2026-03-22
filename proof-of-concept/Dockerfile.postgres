@@ -15,8 +15,9 @@ RUN set -eux; \
     echo "deb [signed-by=/etc/apt/keyrings/pigsty.gpg] https://repo.pigsty.io/apt/pgsql/${VERSION_CODENAME} ${VERSION_CODENAME} main" \
       > /etc/apt/sources.list.d/pigsty-io.list
 
-# Install omnigres package for PG18 (contains omni_regex for PCRE2 regex support)
-# and install pgaudit when the package is available in the configured repository.
+# Shared PostgreSQL image for SaaS services.
+# Installs omnigres for PCRE2 regex support and pgaudit when the package is available
+# in the configured repository.
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends postgresql-18-omnigres; \

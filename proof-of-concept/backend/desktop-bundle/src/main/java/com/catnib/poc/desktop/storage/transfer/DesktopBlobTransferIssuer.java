@@ -6,8 +6,8 @@ import com.catnib.poc.common.storage.model.PartETag;
 import com.catnib.poc.common.storage.transfer.BlobTransferAuthRequirement;
 import com.catnib.poc.common.storage.transfer.BlobTransferCapabilities;
 import com.catnib.poc.common.storage.transfer.BlobTransferDescriptor;
-import com.catnib.poc.common.storage.transfer.BlobTransferExecutionStrategy;
 import com.catnib.poc.common.storage.transfer.BlobTransferHttpMethod;
+import com.catnib.poc.common.storage.transfer.BlobTransferIssuer;
 import com.catnib.poc.common.storage.transfer.BlobTransferKind;
 import com.catnib.poc.common.storage.transfer.BlobTransferProperties;
 import java.net.URI;
@@ -17,16 +17,21 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
 
-/** Desktop descriptor issuer for transport-level filesystem-backed blob execution endpoints. */
+/**
+ * Mints executable desktop transport descriptors for filesystem-backed blob execution endpoints.
+ *
+ * <p>This component issues transport descriptors for the hidden desktop `/blobs/**` execution
+ * surface. It does not expose a storage API contract.
+ */
 @Service
 @Conditional(DesktopCondition.class)
-public class DesktopBlobTransferExecutionStrategy implements BlobTransferExecutionStrategy {
+public class DesktopBlobTransferIssuer implements BlobTransferIssuer {
 
   private static final BlobTransferCapabilities CAPABILITIES = new BlobTransferCapabilities(false);
 
   private final BlobTransferProperties properties;
 
-  public DesktopBlobTransferExecutionStrategy(BlobTransferProperties properties) {
+  public DesktopBlobTransferIssuer(BlobTransferProperties properties) {
     this.properties = properties;
   }
 

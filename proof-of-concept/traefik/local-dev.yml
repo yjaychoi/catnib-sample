@@ -76,6 +76,7 @@ http:
     editor-router:
       entryPoints:
         - web
+      # /api/projects/** includes the editor-owned blob transfer descriptor control plane.
       rule: "PathPrefix(`/api/projects`) || PathPrefix(`/api/documents`)"
       service: editor-service
       middlewares:

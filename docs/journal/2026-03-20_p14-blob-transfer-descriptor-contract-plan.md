@@ -19,7 +19,8 @@
 
 - Added shared blob transfer descriptor/signing infrastructure in `common-infrastructure`,
   including `BlobTransferDescriptor`, issuance response types, transfer capabilities/properties,
-  and `S3BlobTransferExecutionStrategy`.
+  `BlobTransferDescriptorResponse`, `MultipartCreateDescriptorResponse`, and
+  `S3BlobTransferIssuer`.
 - Kept `BlobStore` backend-internal and updated its documentation so it no longer claims to be the
   frontend contract.
 - Hardened `S3BlobStore.list(...)` with the same validation/error-mapping boundary used on desktop.

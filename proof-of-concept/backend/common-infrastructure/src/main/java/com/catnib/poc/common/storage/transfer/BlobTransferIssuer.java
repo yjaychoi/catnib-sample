@@ -7,12 +7,13 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Runtime-specific strategy for minting executable transfer descriptors.
+ * Shared runtime-specific issuer for executable blob transfer descriptors.
  *
- * <p>This is the shared descriptor-issuance seam used by service-owned REST control planes. It is
- * intentionally separate from {@code BlobStore}, which remains a backend-internal storage SPI.
+ * <p>This is the shared descriptor-issuance seam used by service-owned control planes. It is
+ * intentionally separate from {@code BlobStore}, which remains a backend-internal storage SPI and
+ * must not regain client-facing transfer issuance responsibilities.
  */
-public interface BlobTransferExecutionStrategy {
+public interface BlobTransferIssuer {
 
   BlobTransferCapabilities capabilities();
 

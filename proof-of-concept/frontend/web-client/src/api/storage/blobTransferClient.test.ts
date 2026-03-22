@@ -2,18 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createBlobTransferClient,
   type BlobTransferDescriptor,
-  type MultipartCreateIssueResponse,
+  type MultipartCreateDescriptorResponse,
   type MultipartCompletedPart,
   type MultipartDescriptorIssuer,
 } from "./blobTransferClient";
 
-type HttpClientRequest = NonNullable<
-  Parameters<typeof createBlobTransferClient>[0]
->["request"];
+type HttpClientRequest = NonNullable<Parameters<typeof createBlobTransferClient>[0]>["request"];
 
-function descriptor(
-  overrides: Partial<BlobTransferDescriptor> = {}
-): BlobTransferDescriptor {
+function descriptor(overrides: Partial<BlobTransferDescriptor> = {}): BlobTransferDescriptor {
   return {
     kind: "DOWNLOAD",
     method: "GET",
@@ -177,7 +173,7 @@ describe("blobTransferClient", () => {
       })),
     };
 
-    const createResponse: MultipartCreateIssueResponse = {
+    const createResponse: MultipartCreateDescriptorResponse = {
       descriptor: descriptor({
         kind: "MULTIPART_CREATE",
         method: "POST",

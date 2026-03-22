@@ -1,8 +1,8 @@
-# Blob Storage Abstraction Implementation
+# Blob Storage Abstraction Implementation (Historical)
 
 **Date:** 2026-01-02  
 **Purpose:** Design and implementation of profile-specific blob/object storage abstraction  
-**Status:** Implementation Complete - Production Ready
+**Status:** Historical Reference - Superseded in part by P14 (2026-03-21) and P15 (2026-03-22)
 
 ---
 
@@ -18,7 +18,10 @@
 
 ## Executive Summary
 
-Implemented a unified `BlobStore` interface supporting both S3 (SaaS) and local filesystem (Desktop) backends. The abstraction enables **client-side transfers via presigned URLs** while maintaining cross-backend behavioral consistency. All operations (CRUD, multipart, conditional writes, list) have equivalent semantics across both storage types.
+Historical 2026-01 summary: this document introduced a unified `BlobStore` interface supporting
+both S3 (SaaS) and local filesystem (Desktop) backends. At that time, the design treated
+client-side transfers via raw presigned URLs or desktop helper URLs as the frontend contract.
+That is no longer current after P14/P15.
 
 **Key Achievement:** Designed the interface to expose **only operations with identical semantics** in both S3 and filesystems, preventing leaky abstractions that would require backend-specific workarounds in application code.
 
@@ -39,9 +42,9 @@ The proof-of-concept supports two fundamentally different deployment modes:
 | **Network** | Cloud infrastructure | Localhost only |
 | **Scalability** | Horizontal (multiple backends) | Single user, single machine |
 
-### 1.2 Critical Design Requirement
+### 1.2 Critical Design Requirement (Historical 2026-01 Assumption)
 
-**All file uploads and downloads must use presigned URLs.**
+**Historical assumption:** all file uploads and downloads should use raw presigned URLs.
 
 **Rationale:**
 - Proxying large files (100MB+ translation memories, document imports) through the backend would:

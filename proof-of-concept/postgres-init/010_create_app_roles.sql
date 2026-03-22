@@ -8,6 +8,8 @@
 -- - Replace this with Terraform/Ansible (or equivalent) in real environments.
 -- - Do NOT hardcode production credentials here.
 -- - Docker init SQL does NOT interpolate env vars by design; keep this portable.
+-- - The same service roles cover editor-service control-plane requests such as blob transfer
+--   descriptor issuance as well as the rest of the SaaS runtime.
 -- =============================================================================
 
 DO $$

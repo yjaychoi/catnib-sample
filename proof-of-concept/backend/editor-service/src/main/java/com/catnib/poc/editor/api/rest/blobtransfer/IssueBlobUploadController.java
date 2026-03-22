@@ -1,7 +1,7 @@
 package com.catnib.poc.editor.api.rest.blobtransfer;
 
 import com.catnib.poc.common.security.RequireWriteScope;
-import com.catnib.poc.common.storage.transfer.BlobTransferIssueResponse;
+import com.catnib.poc.common.storage.transfer.BlobTransferDescriptorResponse;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.editor.dto.blobtransfer.IssueBlobUploadCommand;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueBlobUpload;
@@ -55,7 +55,7 @@ public class IssueBlobUploadController {
   })
   @PostMapping("/upload")
   @RequireWriteScope
-  BlobTransferIssueResponse issue(
+  BlobTransferDescriptorResponse issue(
       @PathVariable UUID projectId, @RequestBody @Valid IssueBlobUploadCommand command) {
     return issueBlobUpload.execute(
         projectId, command, BlobTransferControllerSupport.currentPublicBaseUri());

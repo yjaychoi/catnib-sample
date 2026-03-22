@@ -424,13 +424,13 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 3. For multipart flows, step through `MultipartBlobTransferSessionStore` and verify the opaque session token stays user-bound
 
 **Blob Store (SaaS - S3/LocalStack):**
-1. Set breakpoints in `S3BlobTransferExecutionStrategy` or `S3BlobStore`
+1. Set breakpoints in `S3BlobTransferIssuer` or `S3BlobStore`
 2. Check LocalStack logs: `PoC: Docker Logs (LocalStack)` task
 3. Verify LocalStack/browser parity through `S3ClientConfig` when debugging S3 request-signing behavior
 4. For conditional writes, debug `putIfAbsent()` and `putIfMatch()` for precondition logic
 
 **Blob Store (Desktop - FileSystem):**
-1. Set breakpoints in `DesktopBlobTransferExecutionStrategy`, `FileSystemBlobStore.put()`, `writeMetadataSidecar()`, `getRange()`, `BlobController.getBlob()`, or `BlobController.getRangeResponse()`
+1. Set breakpoints in `DesktopBlobTransferIssuer`, `FileSystemBlobStore.put()`, `writeMetadataSidecar()`, `getRange()`, `BlobController.getBlob()`, or `BlobController.getRangeResponse()`
 2. Check both storage roots: `~/.catnib-poc/blobs/` for payloads and `~/.catnib-poc/.blobs-metadata/` for hidden sidecars
 3. Upload an extensionless key with an explicit `Content-Type` and confirm `HEAD /blobs/...` returns the persisted type instead of a filename-derived probe
 4. Verify the desktop strong ETag contract stays aligned across `head()`, `get()`, `getRange()`, and `putIfMatch()` (sidecars now persist additive canonical `etag` state)

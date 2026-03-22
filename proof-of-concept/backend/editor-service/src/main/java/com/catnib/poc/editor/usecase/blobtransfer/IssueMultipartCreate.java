@@ -2,7 +2,7 @@ package com.catnib.poc.editor.usecase.blobtransfer;
 
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.storage.model.BlobKey;
-import com.catnib.poc.common.storage.transfer.MultipartCreateIssueResponse;
+import com.catnib.poc.common.storage.transfer.MultipartCreateDescriptorResponse;
 import com.catnib.poc.editor.dto.blobtransfer.IssueMultipartCreateCommand;
 import java.net.URI;
 import java.util.UUID;
@@ -22,7 +22,7 @@ public class IssueMultipartCreate {
     this.sessionStore = sessionStore;
   }
 
-  public MultipartCreateIssueResponse execute(
+  public MultipartCreateDescriptorResponse execute(
       UUID projectId, IssueMultipartCreateCommand command, URI publicBaseUri) {
     var project = support.requireProject(projectId, ResourceAction.WRITE);
     BlobKey blobKey = support.blobKey(project, command.blobPath());
@@ -31,8 +31,8 @@ public class IssueMultipartCreate {
             project, support.currentUserId(), blobKey, command.contentType());
     var descriptor =
         support
-            .executionStrategy()
+            .blobTransferIssuer()
             .issueMultipartCreate(blobKey, command.contentType(), publicBaseUri);
-    return new MultipartCreateIssueResponse(descriptor, support.capabilities(), sessionToken);
+    return new MultipartCreateDescriptorResponse(descriptor, support.capabilities(), sessionToken);
   }
 }
