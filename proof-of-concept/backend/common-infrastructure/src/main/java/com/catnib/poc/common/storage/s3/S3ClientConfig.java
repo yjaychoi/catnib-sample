@@ -6,6 +6,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
+import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -26,11 +28,15 @@ public class S3ClientConfig {
     var builder =
         S3Client.builder()
             .region(Region.of(properties.region()))
-            .credentialsProvider(DefaultCredentialsProvider.create());
+            .credentialsProvider(DefaultCredentialsProvider.builder().build());
 
     // LocalStack support: use path-style access and custom endpoint
     if (properties.endpoint() != null) {
-      builder.endpointOverride(URI.create(properties.endpoint())).forcePathStyle(true);
+      builder
+          .endpointOverride(URI.create(properties.endpoint()))
+          .forcePathStyle(true)
+          .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+          .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED);
     }
 
     return builder.build();
@@ -41,17 +47,13 @@ public class S3ClientConfig {
     var builder =
         S3Presigner.builder()
             .region(Region.of(properties.region()))
-            .credentialsProvider(DefaultCredentialsProvider.create());
+            .credentialsProvider(DefaultCredentialsProvider.builder().build());
 
     // LocalStack support: use path-style access and custom endpoint
     if (properties.endpoint() != null) {
       builder
           .endpointOverride(URI.create(properties.endpoint()))
-          .serviceConfiguration(
-              S3Configuration.builder()
-                  .pathStyleAccessEnabled(true)
-                  .checksumValidationEnabled(false)
-                  .build());
+          .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build());
     }
 
     return builder.build();

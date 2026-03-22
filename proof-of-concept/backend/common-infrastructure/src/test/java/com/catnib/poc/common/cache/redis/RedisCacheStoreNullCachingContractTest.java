@@ -14,6 +14,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 @Testcontainers
+@SuppressWarnings("resource")
 class RedisCacheStoreNullCachingContractTest extends CacheStoreNullCachingContractTest {
 
   private static final int REDIS_PORT = 6379;

@@ -107,7 +107,8 @@ public class KafkaEventBus implements EventBus {
     String topic = EventTopics.topicFor(event.getClass());
     try {
       String json = jsonPrinter.print(event);
-      var unused = kafkaTemplate.send(topic, json);
+      @SuppressWarnings("unused")
+      var sendFuture = kafkaTemplate.send(topic, json);
       log.debug("Published {} to {}", event.getClass().getSimpleName(), topic);
     } catch (Exception e) {
       throw new RuntimeException("Failed to serialize protobuf event", e);

@@ -2799,7 +2799,7 @@ factory helpers for test convenience.
 
 **Config/property changes**: `management.tracing.enabled` → `management.tracing.export.enabled`, `spring.dao.exceptiontranslation.enabled` → `spring.persistence.exceptiontranslation.enabled`, SSL health no longer reports `WILL_EXPIRE_SOON`, Redis observability uses `MicrometerTracing`.
 
-**Build plugin reminder**: For Boot apps prefer `id "org.springframework.boot" version "4.0.0"` plus `io.spring.dependency-management` and let BOM manage versions.
+**Build plugin reminder**: For Boot apps prefer `id "org.springframework.boot" version "4.0.4"` plus `io.spring.dependency-management` and let BOM manage versions.
 
 ---
 

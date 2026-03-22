@@ -38,6 +38,7 @@ import org.testcontainers.utility.DockerImageName;
  * configuration before startup.
  */
 @Testcontainers
+@SuppressWarnings("resource")
 class RedisReplicationIntegrationTest {
 
   private static final int REDIS_PORT = 6379;

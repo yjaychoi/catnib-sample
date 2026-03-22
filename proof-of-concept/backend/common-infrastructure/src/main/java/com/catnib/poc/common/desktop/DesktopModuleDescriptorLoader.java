@@ -115,7 +115,8 @@ public final class DesktopModuleDescriptorLoader {
   private static void ensureUnique(List<String> values, String label) {
     Map<String, Integer> counts = new LinkedHashMap<>();
     for (String value : values) {
-      counts.merge(value, 1, Integer::sum);
+      Integer existingCount = counts.get(value);
+      counts.put(value, existingCount == null ? 1 : existingCount + 1);
     }
     List<String> duplicates =
         counts.entrySet().stream()

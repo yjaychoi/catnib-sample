@@ -19,6 +19,11 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 class EditorGrpcHealthIndicatorTest {
 
+  @SuppressWarnings("unchecked")
+  private static Function<ResourceAccessRequest, AccessResponse> mockAuthzCheck() {
+    return (Function<ResourceAccessRequest, AccessResponse>) mock(Function.class);
+  }
+
   @AfterEach
   void tearDown() {
     SecurityContextHolder.clearContext();
@@ -27,7 +32,7 @@ class EditorGrpcHealthIndicatorTest {
 
   @Test
   void healthUpWhenServiceReachable() {
-    Function<ResourceAccessRequest, AccessResponse> authzCheck = mock(Function.class);
+    Function<ResourceAccessRequest, AccessResponse> authzCheck = mockAuthzCheck();
     when(authzCheck.apply(any())).thenReturn(AccessResponse.newBuilder().setAllowed(true).build());
 
     EditorGrpcHealthIndicator indicator =
@@ -40,7 +45,7 @@ class EditorGrpcHealthIndicatorTest {
 
   @Test
   void healthDownWhenServiceUnreachable() {
-    Function<ResourceAccessRequest, AccessResponse> authzCheck = mock(Function.class);
+    Function<ResourceAccessRequest, AccessResponse> authzCheck = mockAuthzCheck();
     when(authzCheck.apply(any())).thenThrow(new StatusRuntimeException(Status.UNAVAILABLE));
 
     EditorGrpcHealthIndicator indicator =

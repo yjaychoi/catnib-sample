@@ -40,6 +40,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -95,8 +96,9 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
 
     @Bean
     @Primary
+    @SuppressWarnings("unchecked")
     CacheStore<Object> cacheStore() {
-      return mock(CacheStore.class);
+      return (CacheStore<Object>) mock(CacheStore.class);
     }
   }
 
@@ -186,7 +188,8 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
         .when(cacheStore)
         .put(anyString(), any(), any());
 
-    when(cacheStore.getIfPresent(anyString(), any(TypeReference.class)))
+    when(cacheStore.<Object>getIfPresent(
+            anyString(), ArgumentMatchers.<TypeReference<Object>>any()))
         .thenAnswer(
             invocation -> Optional.ofNullable(cachedSessions.get(invocation.getArgument(0))));
   }

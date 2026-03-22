@@ -233,7 +233,8 @@ public class TranslationUnitFanoutDeliveryService {
         classification.name(),
         failureMessage);
     try {
-      var unused =
+      @SuppressWarnings("unused")
+      var scheduledRetry =
           retryScheduler.schedule(
               () -> {
                 inflightRetries.decrementAndGet();

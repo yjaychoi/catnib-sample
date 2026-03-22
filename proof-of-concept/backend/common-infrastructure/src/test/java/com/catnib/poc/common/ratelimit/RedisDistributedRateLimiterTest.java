@@ -21,7 +21,7 @@ import org.testcontainers.utility.DockerImageName;
 /** Integration tests for {@link RedisDistributedRateLimiter}. */
 @Testcontainers
 @DisplayName("RedisDistributedRateLimiter")
-@SuppressWarnings("NullAway.Init")
+@SuppressWarnings({"NullAway.Init", "resource"})
 class RedisDistributedRateLimiterTest {
 
   private static final int REDIS_PORT = 6379;

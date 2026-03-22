@@ -44,7 +44,8 @@ public class EditorGrpcHealthIndicator implements HealthIndicator {
                     .setResourceId("00000000-0000-0000-0000-000000000000")
                     .setAction(ResourceAction.SUBSCRIBE)
                     .build();
-            var unused = authzCheck.apply(request);
+            @SuppressWarnings("unused")
+            var response = authzCheck.apply(request);
             return Health.up().withDetail("grpc", "Editor service reachable").build();
           });
     } catch (io.grpc.StatusRuntimeException e) {

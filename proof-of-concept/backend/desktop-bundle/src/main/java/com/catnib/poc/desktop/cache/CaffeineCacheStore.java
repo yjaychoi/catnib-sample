@@ -9,9 +9,11 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.benmanes.caffeine.cache.Policy;
+import com.google.common.base.Splitter;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -103,16 +105,18 @@ public class CaffeineCacheStore implements CacheStore<Object> {
   }
 
   private ParsedSpec parseCaffeineSpec(String spec) {
+    Splitter entrySplitter = Splitter.on(',');
+    Splitter keyValueSplitter = Splitter.on('=').limit(2);
     Long maximumSize = null;
     Duration defaultExpiry = Duration.ofHours(1); // Sensible default
     boolean useAccessExpiry = false;
 
-    for (String part : spec.split(",")) {
-      String[] kv = part.trim().split("=");
-      if (kv.length != 2) continue;
+    for (String part : entrySplitter.split(spec)) {
+      List<String> kv = keyValueSplitter.splitToList(part.trim());
+      if (kv.size() != 2) continue;
 
-      String key = kv[0].trim();
-      String value = kv[1].trim();
+      String key = kv.get(0).trim();
+      String value = kv.get(1).trim();
 
       switch (key) {
         case "maximumSize" -> maximumSize = Long.parseLong(value);
@@ -172,7 +176,8 @@ public class CaffeineCacheStore implements CacheStore<Object> {
       return;
     }
     Duration ttl = options.ttl() != null ? options.ttl() : defaultExpiry;
-    var unused = varExpiration.put(key, encoded, ttl);
+    @SuppressWarnings("unused")
+    var previousExpiry = varExpiration.put(key, encoded, ttl);
   }
 
   @Override
@@ -198,7 +203,8 @@ public class CaffeineCacheStore implements CacheStore<Object> {
     for (Map.Entry<String, Object> entry : entries.entrySet()) {
       Object encoded = CacheNullCodec.encodeForLocal(entry.getValue(), options.cacheNulls());
       if (encoded != null) {
-        var unused = varExpiration.put(entry.getKey(), encoded, ttl);
+        @SuppressWarnings("unused")
+        var previousExpiry = varExpiration.put(entry.getKey(), encoded, ttl);
       }
     }
   }

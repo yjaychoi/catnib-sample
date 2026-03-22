@@ -25,7 +25,7 @@ import org.testcontainers.utility.DockerImageName;
 /** Verifies duplicate WebSocket session rejection with shared Redis lease state. */
 @Testcontainers
 @DisplayName("WebSocketDuplicateConnectionIntegration")
-@SuppressWarnings("NullAway.Init")
+@SuppressWarnings({"NullAway.Init", "resource"})
 class WebSocketDuplicateConnectionIntegrationTest {
 
   private static final int REDIS_PORT = 6379;

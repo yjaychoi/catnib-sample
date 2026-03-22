@@ -32,7 +32,7 @@ import org.testcontainers.utility.DockerImageName;
 /** Integration tests for {@link RedisConnectionLeaseStore}. */
 @Testcontainers
 @DisplayName("RedisConnectionLeaseStore")
-@SuppressWarnings("NullAway.Init")
+@SuppressWarnings({"NullAway.Init", "resource"})
 class RedisConnectionLeaseStoreTest {
 
   private static final int REDIS_PORT = 6379;

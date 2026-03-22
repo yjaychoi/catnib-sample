@@ -49,6 +49,7 @@ import org.testcontainers.utility.DockerImageName;
  * <p>Tests cache operations against a real Redis instance.
  */
 @Testcontainers
+@SuppressWarnings("resource")
 class RedisCacheStoreIntegrationTest {
 
   private static final int REDIS_PORT = 6379;

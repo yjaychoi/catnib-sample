@@ -1,7 +1,5 @@
 package com.catnib.poc.realtime.infrastructure.connection;
 
-import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireResult;
-import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.ConnectionInfo;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;

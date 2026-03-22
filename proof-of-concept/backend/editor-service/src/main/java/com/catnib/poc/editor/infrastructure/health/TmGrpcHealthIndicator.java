@@ -48,7 +48,8 @@ public class TmGrpcHealthIndicator implements HealthIndicator {
                     .setAction(ResourceAction.SUBSCRIBE)
                     .build();
 
-            var unused = authzCheck.apply(request);
+            @SuppressWarnings("unused")
+            var response = authzCheck.apply(request);
             return Health.up().withDetail("grpc", "TM service reachable").build();
           });
 

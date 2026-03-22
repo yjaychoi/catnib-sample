@@ -32,7 +32,7 @@ import org.testcontainers.utility.DockerImageName;
 /** Verifies atomic connection registration under concurrent multi-instance CONNECT attempts. */
 @Testcontainers
 @DisplayName("WebSocketAtomicRegistrationConcurrency")
-@SuppressWarnings("NullAway.Init")
+@SuppressWarnings({"NullAway.Init", "resource"})
 class WebSocketAtomicRegistrationConcurrencyTest {
 
   private static final int REDIS_PORT = 6379;

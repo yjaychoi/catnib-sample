@@ -24,6 +24,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
  * <p>Extends BlobStoreContractTest to verify all contract requirements.
  */
 @Testcontainers
+@SuppressWarnings("resource")
 class S3BlobStoreIntegrationTest extends BlobStoreContractTest {
 
   private static final String BUCKET_NAME = "test-bucket";

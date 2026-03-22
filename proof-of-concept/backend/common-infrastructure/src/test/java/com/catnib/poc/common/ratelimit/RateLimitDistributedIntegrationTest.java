@@ -20,7 +20,7 @@ import org.testcontainers.utility.DockerImageName;
 /** Verifies distributed rate-limit behavior across multiple service instances. */
 @Testcontainers
 @DisplayName("RateLimitDistributedIntegration")
-@SuppressWarnings("NullAway.Init")
+@SuppressWarnings({"NullAway.Init", "resource"})
 class RateLimitDistributedIntegrationTest {
 
   private static final int REDIS_PORT = 6379;

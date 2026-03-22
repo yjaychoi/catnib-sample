@@ -24,7 +24,7 @@ import org.testcontainers.utility.DockerImageName;
 /** Verifies lease TTL refresh keeps active sessions alive and stale leases eventually expire. */
 @Testcontainers
 @DisplayName("WebSocketLeaseTtlRefreshIntegration")
-@SuppressWarnings("NullAway.Init")
+@SuppressWarnings({"NullAway.Init", "resource"})
 class WebSocketLeaseTtlRefreshIntegrationTest {
 
   private static final int REDIS_PORT = 6379;

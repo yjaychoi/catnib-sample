@@ -60,7 +60,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 | Layer | Technology | Version |
 |-------|------------|---------|
 | **Backend** | Java | 25 |
-| **Backend Framework** | Spring Boot | 4.0.0 |
+| **Backend Framework** | Spring Boot | 4.0.4 |
 | **Build Tool** | Gradle | 9.2.1 |
 | **Frontend** | React + TypeScript | 19.x |
 | **Frontend Build** | Vite | 7.x |

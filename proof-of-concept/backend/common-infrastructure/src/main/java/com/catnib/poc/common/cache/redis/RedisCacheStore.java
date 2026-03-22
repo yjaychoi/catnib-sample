@@ -453,7 +453,8 @@ public class RedisCacheStore implements CacheStore<Object> {
     }
 
     CompletableFuture<Object> timeoutFuture = timeoutFuture(key);
-    var unusedTimeoutCancellationRegistration =
+    @SuppressWarnings("unused")
+    CompletableFuture<Object> timeoutCancellationRegistration =
         timeoutFuture.whenComplete(
             (ignored, throwable) -> {
               if (throwable instanceof TimeoutException && loadFuture.cancel(true)) {
@@ -473,10 +474,12 @@ public class RedisCacheStore implements CacheStore<Object> {
 
     // Cleanup runs async to avoid mutating inFlight while computeIfAbsent is still installing this
     // future.
-    var unusedCleanupRegistration =
+    @SuppressWarnings("unused")
+    CompletableFuture<Object> cleanupRegistration =
         pipeline.whenComplete(
             (ignored, throwable) -> {
-              var unusedCleanupTask =
+              @SuppressWarnings("unused")
+              CompletableFuture<Void> cleanupTask =
                   CompletableFuture.runAsync(
                       () -> {
                         if (throwable != null) {
