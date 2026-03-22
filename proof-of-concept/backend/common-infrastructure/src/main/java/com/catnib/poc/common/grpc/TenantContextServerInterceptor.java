@@ -40,13 +40,15 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
 
     if (tenantIdStr == null) {
       call.close(
-          Status.UNAUTHENTICATED.withDescription("Missing required x-tenant-id metadata"),
+          Status.UNAUTHENTICATED.withDescription(
+              GrpcAuthorizationStatusDescriptions.MISSING_AUTHENTICATION_METADATA),
           new Metadata());
       return new ServerCall.Listener<>() {};
     }
     if (userIdStr == null) {
       call.close(
-          Status.UNAUTHENTICATED.withDescription("Missing required x-user-id metadata"),
+          Status.UNAUTHENTICATED.withDescription(
+              GrpcAuthorizationStatusDescriptions.MISSING_AUTHENTICATION_METADATA),
           new Metadata());
       return new ServerCall.Listener<>() {};
     }
@@ -54,7 +56,8 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
         AuthorityMappings.sanitizeAuthorityNames(authorityHeaderValues);
     if (canonicalAuthorities.isEmpty()) {
       call.close(
-          Status.UNAUTHENTICATED.withDescription("Missing required x-authority metadata"),
+          Status.UNAUTHENTICATED.withDescription(
+              GrpcAuthorizationStatusDescriptions.MISSING_AUTHENTICATION_METADATA),
           new Metadata());
       return new ServerCall.Listener<>() {};
     }

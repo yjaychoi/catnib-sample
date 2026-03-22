@@ -2,8 +2,11 @@ package com.catnib.poc.desktop.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
+import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.transfer.BlobTransferDescriptorResponse;
+import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import java.net.URI;
@@ -144,22 +147,36 @@ class BlobStorageIntegrationTest {
   }
 
   @Test
-  void openApiExposesBlobTransferControlPlaneButHidesDesktopBlobTransportSurface() {
+  void hiddenTransportMalformedRangeReturnsStructuredBadRequest() {
+    String blobPath = "transport/range-check.txt";
+    String encodedPath =
+        com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferPathCodec.encode(
+            BlobKey.of(blobPath));
+    byte[] contentBytes = "Range test".getBytes(StandardCharsets.UTF_8);
+
     webClient
-        .get()
-        .uri("/v3/api-docs")
+        .put()
+        .uri("/blobs/" + encodedPath)
+        .contentType(MediaType.TEXT_PLAIN)
+        .bodyValue(contentBytes)
         .exchange()
         .expectStatus()
-        .isOk()
-        .expectBody(String.class)
+        .isCreated();
+
+    webClient
+        .get()
+        .uri("/blobs/" + encodedPath)
+        .header("Range", "bytes=abc")
+        .exchange()
+        .expectStatus()
+        .isBadRequest()
+        .expectHeader()
+        .contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+        .expectBody(ErrorResponse.class)
         .value(
             body -> {
-              assertThat(body).contains("/api/projects/{projectId}/blob-transfers/upload");
-              assertThat(body).contains("BlobTransferDescriptorResponse");
-              assertThat(body).contains("MultipartCreateDescriptorResponse");
-              assertThat(body).doesNotContain("BlobTransferIssueResponse");
-              assertThat(body).doesNotContain("MultipartCreateIssueResponse");
-              assertThat(body).doesNotContain("\"/blobs/");
+              assertThat(body.code()).isEqualTo(PublicBadRequestException.ERROR_CODE);
+              assertThat(body.message()).isEqualTo("Invalid Range header");
             });
   }
 

@@ -1,6 +1,7 @@
 package com.catnib.poc.desktop.storage;
 
 import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.common.security.RequireWriteScope;
 import com.catnib.poc.common.storage.BlobStore;
@@ -82,8 +83,7 @@ public class BlobController {
       @RequestHeader(value = "Range", required = false) @Nullable String rangeHeader,
       HttpServletRequest request) {
 
-    String key = extractKey(request);
-    BlobKey blobKey = BlobKey.of(key);
+    BlobKey blobKey = blobKeyForRequest(request);
 
     try {
       BlobMetadata metadata = blobStore.head(blobKey);
@@ -113,10 +113,8 @@ public class BlobController {
   @RequestMapping(value = "/**", method = RequestMethod.HEAD)
   @RequireReadScope
   public ResponseEntity<Void> headBlob(HttpServletRequest request) {
-    String key = extractKey(request);
-
     try {
-      BlobMetadata metadata = blobStore.head(BlobKey.of(key));
+      BlobMetadata metadata = blobStore.head(blobKeyForRequest(request));
       MediaType contentType = parseContentType(metadata.contentType());
 
       return ResponseEntity.ok()
@@ -146,8 +144,7 @@ public class BlobController {
       @RequestHeader("Content-Length") long contentLength,
       HttpServletRequest request) {
 
-    String key = extractKey(request);
-    BlobKey blobKey = BlobKey.of(key);
+    BlobKey blobKey = blobKeyForRequest(request);
 
     try {
       InputStream body = request.getInputStream();
@@ -173,6 +170,14 @@ public class BlobController {
     return DesktopBlobTransferPathCodec.extractDecodedKey(request);
   }
 
+  private BlobKey blobKeyForRequest(HttpServletRequest request) {
+    try {
+      return BlobKey.of(extractKey(request));
+    } catch (IllegalArgumentException e) {
+      throw new PublicBadRequestException("Invalid blob path", e);
+    }
+  }
+
   private ResponseEntity<Resource> getFullResponse(BlobKey blobKey, BlobMetadata metadata) {
     ReadHandle handle = blobStore.get(blobKey);
     MediaType contentType = parseContentType(metadata.contentType());
@@ -191,11 +196,11 @@ public class BlobController {
     try {
       ranges = HttpRange.parseRanges(rangeHeader);
     } catch (IllegalArgumentException e) {
-      return ResponseEntity.badRequest().build();
+      throw new PublicBadRequestException("Invalid Range header", e);
     }
 
     if (ranges.size() != 1) {
-      return ResponseEntity.badRequest().build();
+      throw new PublicBadRequestException("Invalid Range header");
     }
 
     HttpRange range = ranges.getFirst();

@@ -3,7 +3,6 @@ package com.catnib.poc.common.security;
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.rls.TenantContextFilter;
 import com.catnib.poc.common.web.UserRateLimitFilter;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -71,13 +70,14 @@ public class JwtSecurityConfig {
   @Bean
   public SecurityFilterChain filterChain(
       HttpSecurity http,
-      PrincipalContext principalContext,
-      ObjectMapper objectMapper,
+      AuthErrorResponseWriter authErrorResponseWriter,
       UserRateLimitFilter userRateLimitFilter)
       throws Exception {
-    AuthErrorResponseWriter errorWriter = new AuthErrorResponseWriter(objectMapper);
-
-    return http.csrf(csrf -> csrf.disable()) // TODO(auth): Re-evaluate CSRF for production
+    return http.csrf(
+            csrf ->
+                // SaaS REST remains bearer-token-only at the service boundary in this runtime.
+                // Cookie-backed auth is limited to the WebSocket handshake path.
+                csrf.disable())
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
@@ -93,18 +93,15 @@ public class JwtSecurityConfig {
                 oauth2
                     .authenticationEntryPoint(
                         (request, response, authException) ->
-                            errorWriter.writeAuthenticationError(response, authException))
+                            authErrorResponseWriter.writeAuthenticationError(
+                                response, authException))
                     .accessDeniedHandler(
                         (request, response, accessDeniedException) ->
-                            errorWriter.writeAccessDeniedError(response, accessDeniedException))
+                            authErrorResponseWriter.writeAccessDeniedError(
+                                response, accessDeniedException))
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
-        // ✅ CRITICAL: Add TenantContextFilter AFTER anonymous auth filter
-        // This ensures TenantContext is set for every authenticated request
         .addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)
-        // OpenAPI requests must run with system context to avoid RLS failures
-        .addFilterAfter(new OpenApiSystemContextFilter(principalContext), TenantContextFilter.class)
-        // Always-on user rate limiting for authenticated REST requests
-        .addFilterAfter(userRateLimitFilter, OpenApiSystemContextFilter.class)
+        .addFilterAfter(userRateLimitFilter, TenantContextFilter.class)
         .build();
   }
 }

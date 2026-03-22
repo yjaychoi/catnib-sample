@@ -39,7 +39,7 @@ public final class RequiredJwtClaimsValidator implements OAuth2TokenValidator<Jw
       return OAuth2TokenValidatorResult.failure(
           new OAuth2Error(
               AuthErrorCodes.AUTH_MISSING_CLAIMS,
-              "JWT missing required claims: " + String.join(", ", missingClaims),
+              AuthErrorMessages.JWT_MISSING_REQUIRED_CLAIMS,
               null));
     }
 

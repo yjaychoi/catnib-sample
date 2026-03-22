@@ -2,6 +2,7 @@ package com.catnib.poc.editor.usecase.blobtransfer;
 
 import com.catnib.poc.common.cache.CacheStore;
 import com.catnib.poc.common.cache.model.CacheWriteOptions;
+import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.transfer.BlobTransferProperties;
@@ -43,7 +44,7 @@ class MultipartBlobTransferSessionStore {
   void bindUploadId(UUID projectId, UUID userId, String sessionToken, String uploadId) {
     MultipartBlobTransferSession session = requireSession(projectId, userId, sessionToken);
     if (session.uploadId() != null && !session.uploadId().equals(uploadId)) {
-      throw new IllegalArgumentException(
+      throw new PublicBadRequestException(
           "Multipart session is already bound to a different uploadId");
     }
     requireCacheStore()
@@ -54,7 +55,8 @@ class MultipartBlobTransferSessionStore {
       UUID projectId, UUID userId, String sessionToken) {
     MultipartBlobTransferSession session = requireSession(projectId, userId, sessionToken);
     if (session.uploadId() == null) {
-      throw new IllegalArgumentException("Multipart session has not been bound to an uploadId yet");
+      throw new PublicBadRequestException(
+          "Multipart session has not been bound to an uploadId yet");
     }
     return session;
   }

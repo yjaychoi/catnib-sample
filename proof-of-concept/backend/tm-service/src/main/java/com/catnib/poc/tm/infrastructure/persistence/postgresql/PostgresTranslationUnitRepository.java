@@ -125,7 +125,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
 
     // 3. Build search clause (required) - use "sub" alias since it operates on subquery
     if (query.search() == null) {
-      throw new IllegalArgumentException("search parameter is required");
+      throw new IllegalStateException("search parameter is required");
     }
     SearchClause searchClause =
         buildSearchClauseFromParams(

@@ -36,11 +36,14 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
   private static final String AUTH_HEADER = "X-Catnib-Desktop-Auth";
 
   private final DesktopAuthMode authMode;
+  private final AuthErrorResponseWriter authErrorResponseWriter;
   private volatile @Nullable String expectedSecret;
 
   public DesktopSecurityFilter(
-      @Value("${catnib.desktop.auth.mode:STRICT}") DesktopAuthMode authMode) {
+      @Value("${catnib.desktop.auth.mode:STRICT}") DesktopAuthMode authMode,
+      AuthErrorResponseWriter authErrorResponseWriter) {
     this.authMode = authMode;
+    this.authErrorResponseWriter = authErrorResponseWriter;
   }
 
   /**
@@ -71,7 +74,7 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     // Allow health checks without auth
     String uri = request.getRequestURI();
-    if (uri.equals("/actuator/health") || uri.equals("/actuator/info")) {
+    if (isPublicUnauthenticatedPath(uri)) {
       chain.doFilter(request, response);
       return;
     }
@@ -79,7 +82,7 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
     String configuredSecret = expectedSecret;
     if (configuredSecret == null) {
       if (!isPermissiveMode()) {
-        response.sendError(401, "Unauthorized: Desktop secret not negotiated");
+        authErrorResponseWriter.writeInvalidTokenError(response);
         return;
       }
       setDesktopAuthentication();
@@ -94,7 +97,7 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
     // Validate the secret header
     String header = request.getHeader(AUTH_HEADER);
     if (!configuredSecret.equals(header)) {
-      response.sendError(401, "Unauthorized: Invalid or missing " + AUTH_HEADER);
+      authErrorResponseWriter.writeInvalidTokenError(response);
       return;
     }
 
@@ -111,5 +114,13 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
     SecurityContext ctx = SecurityContextHolder.createEmptyContext();
     ctx.setAuthentication(new DesktopAuthentication());
     SecurityContextHolder.setContext(ctx);
+  }
+
+  private boolean isPublicUnauthenticatedPath(String uri) {
+    return uri.equals("/actuator/health")
+        || uri.equals("/actuator/info")
+        || uri.startsWith("/v3/api-docs")
+        || uri.startsWith("/swagger-ui")
+        || uri.equals("/swagger-ui.html");
   }
 }

@@ -152,7 +152,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     // 3. Build search clause (required) - use "numbered" alias for CTE
     // FTS5 will reference tu_rowid column from CTE
     if (query.search() == null) {
-      throw new IllegalArgumentException("search parameter is required");
+      throw new IllegalStateException("search parameter is required");
     }
     SearchClause searchClause =
         buildSearchClauseFromParams(

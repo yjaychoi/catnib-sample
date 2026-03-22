@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.pagination.SortDirection;
 import java.lang.reflect.Method;
 import java.util.List;
@@ -78,19 +79,16 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void handleIllegalArgument_shouldReturnBadRequest() {
-    // Arrange
-    IllegalArgumentException ex = new IllegalArgumentException("Invalid argument");
+  void handlePublicBadRequest_shouldReturnBadRequest() {
+    PublicBadRequestException ex = new PublicBadRequestException("Invalid request");
 
-    // Act
-    ResponseEntity<ErrorResponse> response = handler.handleIllegalArgument(ex);
+    ResponseEntity<ErrorResponse> response = handler.handlePublicBadRequest(ex);
 
-    // Assert
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(response.getBody()).isNotNull();
     var body = Objects.requireNonNull(response.getBody());
     assertThat(body.code()).isEqualTo("BAD_REQUEST");
-    assertThat(body.message()).isEqualTo("Invalid argument");
+    assertThat(body.message()).isEqualTo("Invalid request");
   }
 
   @Test

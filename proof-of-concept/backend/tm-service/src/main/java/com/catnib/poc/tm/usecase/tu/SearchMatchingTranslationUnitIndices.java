@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.usecase.tu;
 
+import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -30,6 +31,10 @@ public class SearchMatchingTranslationUnitIndices {
   }
 
   public MatchedIndices execute(UUID tmId, SearchMatchIndicesQuery query) {
+    if (query.search() == null || query.search().isBlank()) {
+      throw new PublicBadRequestException("search parameter is required");
+    }
+
     TranslationMemory tm =
         tmRepository
             .findById(tmId)

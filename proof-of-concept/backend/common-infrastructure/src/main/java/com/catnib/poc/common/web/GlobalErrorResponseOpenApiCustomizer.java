@@ -2,9 +2,11 @@ package com.catnib.poc.common.web;
 
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.InvalidRegexException;
+import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.common.ratelimit.RateLimitErrorCodes;
 import com.catnib.poc.common.security.AuthErrorCodes;
+import com.catnib.poc.common.security.AuthErrorMessages;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
@@ -42,6 +44,11 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
           Map.of("name", "must not be blank"),
           EXAMPLE_TIMESTAMP);
 
+  /** Example for explicit bad request errors (400 Bad Request). */
+  public static final ErrorResponse BAD_REQUEST_ERROR_EXAMPLE =
+      new ErrorResponse(
+          PublicBadRequestException.ERROR_CODE, "Invalid request", null, EXAMPLE_TIMESTAMP);
+
   /** Example for resource not found errors (404 Not Found). */
   public static final ErrorResponse NOT_FOUND_ERROR_EXAMPLE =
       new ErrorResponse(
@@ -70,13 +77,14 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
   public static final ErrorResponse UNAUTHORIZED_ERROR_EXAMPLE =
       new ErrorResponse(
           AuthErrorCodes.AUTH_MISSING_CLAIMS,
-          "JWT missing required claims (tenant_id, user_id)",
+          AuthErrorMessages.JWT_MISSING_REQUIRED_CLAIMS,
           null,
           EXAMPLE_TIMESTAMP);
 
   /** Example for forbidden errors (403 Forbidden). */
   public static final ErrorResponse FORBIDDEN_ERROR_EXAMPLE =
-      new ErrorResponse(AuthErrorCodes.AUTH_FORBIDDEN, "Forbidden", null, EXAMPLE_TIMESTAMP);
+      new ErrorResponse(
+          AuthErrorCodes.AUTH_FORBIDDEN, AuthErrorMessages.FORBIDDEN, null, EXAMPLE_TIMESTAMP);
 
   /** Example for rate-limit exceeded errors (429 Too Many Requests). */
   public static final ErrorResponse RATE_LIMIT_EXCEEDED_ERROR_EXAMPLE =
@@ -101,6 +109,10 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
         .getComponents()
         .addResponses(
             "ValidationError", createErrorResponse("Validation failed", VALIDATION_ERROR_EXAMPLE));
+    openApi
+        .getComponents()
+        .addResponses(
+            "BadRequestError", createErrorResponse("Bad request", BAD_REQUEST_ERROR_EXAMPLE));
 
     openApi
         .getComponents()

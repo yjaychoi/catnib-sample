@@ -2,8 +2,10 @@ package com.catnib.poc.common.web;
 
 import com.catnib.poc.common.exception.InvalidLanguageCodeException;
 import com.catnib.poc.common.exception.InvalidRegexException;
+import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.common.security.AuthErrorCodes;
+import com.catnib.poc.common.security.AuthErrorMessages;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -94,16 +96,18 @@ public class GlobalExceptionHandler {
   /** Handles access denied errors thrown from application-layer authorization checks. */
   @ExceptionHandler(AccessDeniedException.class)
   public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
-    ErrorResponse response = ErrorResponse.of(AuthErrorCodes.AUTH_FORBIDDEN, "Forbidden");
+    ErrorResponse response =
+        ErrorResponse.of(AuthErrorCodes.AUTH_FORBIDDEN, AuthErrorMessages.FORBIDDEN);
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
   }
 
-  /** Handles IllegalArgumentException as bad request. */
-  @ExceptionHandler(IllegalArgumentException.class)
-  public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
+  /** Handles deliberate public bad-request exceptions. */
+  @ExceptionHandler(PublicBadRequestException.class)
+  public ResponseEntity<ErrorResponse> handlePublicBadRequest(PublicBadRequestException ex) {
     ErrorResponse response =
         ErrorResponse.of(
-            "BAD_REQUEST", ex.getMessage() != null ? ex.getMessage() : "Invalid request");
+            PublicBadRequestException.ERROR_CODE,
+            ex.getMessage() != null ? ex.getMessage() : "Invalid request");
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
   }
 

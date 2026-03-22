@@ -238,6 +238,8 @@ For testing the distributed microservices architecture.
    - The task waits up to 600s for all three service health endpoints plus Traefik OpenAPI endpoints,
      regenerates Orval clients through Traefik, then starts Vite
    - If readiness or client generation fails, the task aborts intentionally (no stale-client fallback)
+   - OpenAPI routes are expected to stay public and unprivileged while remaining detached from
+     tenant/auth context
    - No `VITE_API_URL` needed (default proxy routes to Traefik gateway)
 
 6. **Open browser:** http://localhost:5173
@@ -351,6 +353,10 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 4. If no token is available at handshake, the session is marked auth-pending and
    `AuthorizationChannelInterceptor` authenticates on STOMP CONNECT using `Authorization` header.
 5. Verify: Invalid JWT or missing claims → handshake rejected or CONNECT returns a STOMP ERROR
+
+**REST auth boundary note:** Protected SaaS REST endpoints remain bearer-token-only at the service
+boundary. The cookie/session path described here is for WebSocket handshake + CONNECT flows, not
+for direct REST authentication.
 
 **gRPC Health Indicators (SaaS only):**
 
@@ -793,6 +799,7 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
    - SaaS Editor: http://localhost:8888/editor/v3/api-docs
    - SaaS TM: http://localhost:8888/tm/v3/api-docs
    - SaaS Realtime: http://localhost:8888/realtime/v3/api-docs
+   - These docs endpoints should be reachable without auth and without requiring tenant-bound data
 3. Verify `orval.config.ts` URLs match running services
 4. Check Traefik logs for 502 Bad Gateway (service not up) or 404 Not Found (routing issue)
 

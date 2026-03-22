@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -58,5 +59,18 @@ class SearchMatchingTranslationUnitIndicesTest {
     verify(tmRepository).findById(tmId);
     verify(checkResourceAccess).requireTranslationMemoryReadAccess(tm);
     verify(tuRepository).matchIndicesByTm(tmId, query);
+  }
+
+  @Test
+  void missingSearchFailsWithPublicBadRequest() {
+    UUID tmId = UUID.randomUUID();
+    SearchMatchIndicesQuery query =
+        new SearchMatchIndicesQuery("", null, null, null, null, null, null, null);
+
+    assertThatThrownBy(() -> useCase.execute(tmId, query))
+        .isInstanceOf(PublicBadRequestException.class)
+        .hasMessage("search parameter is required");
+
+    verifyNoInteractions(tmRepository, tuRepository, checkResourceAccess);
   }
 }

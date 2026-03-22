@@ -1,6 +1,8 @@
 package com.catnib.poc.tm.api.grpc.authz;
 
 import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.grpc.GrpcAuthorizationRequestError;
+import com.catnib.poc.common.grpc.GrpcAuthorizationRequestException;
 import com.catnib.poc.common.grpc.GrpcAuthorizationStatusDescriptions;
 import com.catnib.poc.common.grpc.GrpcRequestValidator;
 import com.catnib.poc.common.security.PrincipalContext;
@@ -72,6 +74,9 @@ public class AuthorizationGrpcHandler
       responseObserver.onCompleted();
     } catch (StatusRuntimeException e) {
       responseObserver.onError(e);
+    } catch (GrpcAuthorizationRequestException e) {
+      responseObserver.onError(
+          Status.INVALID_ARGUMENT.withDescription(e.error().description()).asRuntimeException());
     } catch (IllegalStateException e) {
       log.warn("Authorization request failed", e);
       responseObserver.onError(
@@ -80,12 +85,10 @@ public class AuthorizationGrpcHandler
               .asRuntimeException());
     } catch (IllegalArgumentException e) {
       log.warn("Invalid authorization request", e);
-      String description =
-          GrpcAuthorizationStatusDescriptions.RESOURCE_ACTION_REQUIRED.equals(e.getMessage())
-              ? GrpcAuthorizationStatusDescriptions.RESOURCE_ACTION_REQUIRED
-              : GrpcAuthorizationStatusDescriptions.INVALID_AUTHORIZATION_REQUEST;
       responseObserver.onError(
-          Status.INVALID_ARGUMENT.withDescription(description).asRuntimeException());
+          Status.INVALID_ARGUMENT
+              .withDescription(GrpcAuthorizationStatusDescriptions.INVALID_AUTHORIZATION_REQUEST)
+              .asRuntimeException());
     }
   }
 
@@ -97,8 +100,8 @@ public class AuthorizationGrpcHandler
       case SUBSCRIBE -> ResourceAction.SUBSCRIBE;
       case MANAGE_PERMISSIONS -> ResourceAction.MANAGE_PERMISSIONS;
       case RESOURCE_ACTION_UNSPECIFIED, UNRECOGNIZED ->
-          throw new IllegalArgumentException(
-              GrpcAuthorizationStatusDescriptions.RESOURCE_ACTION_REQUIRED);
+          throw new GrpcAuthorizationRequestException(
+              GrpcAuthorizationRequestError.RESOURCE_ACTION_REQUIRED);
     };
   }
 }

@@ -26,8 +26,10 @@ class RequiredJwtClaimsValidatorTest {
 
     assertThat(result.hasErrors()).isTrue();
     assertThat(result.getErrors())
-        .extracting(OAuth2Error::getErrorCode)
-        .contains(AuthErrorCodes.AUTH_MISSING_CLAIMS);
+        .extracting(OAuth2Error::getErrorCode, OAuth2Error::getDescription)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple(
+                AuthErrorCodes.AUTH_MISSING_CLAIMS, AuthErrorMessages.JWT_MISSING_REQUIRED_CLAIMS));
   }
 
   @Test

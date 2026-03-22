@@ -2,13 +2,16 @@
 
 **Date:** 2026-03-21
 **Type:** Implementation Plan
-**Status:** Ready for Approval (updated 2026-03-22 after P14 partially reduced B96)
+**Status:** Completed (implemented and verified 2026-03-22)
 **Scope:** Close P16 by hardening public docs execution, REST/gRPC auth failure surfaces, explicit REST auth policy, and dormant TM delete authorization without changing product scope.
 **Target Issues:** B32, B52, B71, B88, B95, B96, B102, B106
 
-> Update (2026-03-22): desktop-bundle now has runtime-level OpenAPI smoke coverage from the P14
-> blob-transfer work. `B96` remains open because the assertions are still not shared fixtures and
-> `tm-service` / `realtime-hub` still lack equivalent thin wrappers.
+> Implementation update (2026-03-22): P16 was completed in one slice. Shared OpenAPI probe
+> fixtures now back editor/TM/realtime/desktop smoke tests, docs routes run public and
+> unprivileged, auth error payloads are sanitized and consistent across JWT + desktop strict mode,
+> gRPC auth adapters use typed shared descriptions, explicit public bad-request boundaries replaced
+> the blanket `IllegalArgumentException` mapping, and `DeleteTranslationMemory` now enforces final
+> `DELETE` authorization before mutation.
 
 ## Executive Summary
 
@@ -837,6 +840,28 @@ Residual risk:
     contract.
 - `proof-of-concept/ISSUES.md`
   - close the eight P16 issues and recalculate counts.
+
+## Implementation Outcome (2026-03-22)
+
+- Removed privileged docs execution by deleting `OpenApiSystemContextFilter` from production and
+  keeping `/v3/api-docs` + Swagger routes public in SaaS and strict desktop mode.
+- Added shared auth-message and gRPC request-error primitives, normalized desktop strict auth to
+  the JSON `ErrorResponse` contract, and sanitized invalid-token responses.
+- Replaced the blanket public `IllegalArgumentException` path with explicit
+  `PublicBadRequestException` translation at the known HTTP boundaries, including desktop blob
+  validation, TM search preconditions, and editor multipart-session misuse.
+- Added final `DELETE` authorization in `DeleteTranslationMemory` and focused regression coverage.
+- Factored shared OpenAPI request-context assertions into `common-infrastructure` test fixtures and
+  added thin editor/TM/realtime/desktop wrappers. Desktop also now enables
+  `server.forward-headers-strategy=framework` so the forwarded-prefix contract passes there too.
+
+### Verification Completed
+
+- Backend full suite: `cd proof-of-concept/backend && ./gradlew test`
+- Frontend web-client: `proof-of-concept/frontend/web-client` `vitest run`
+- Frontend desktop main-process tests: `proof-of-concept/frontend/desktop` `node --test ./electron/backend-lifecycle.test.cjs`
+- Static audit rerun: remaining backend `IllegalArgumentException` throw sites are internal or
+  backend-only seams, not public REST error contracts.
 
 ## References
 

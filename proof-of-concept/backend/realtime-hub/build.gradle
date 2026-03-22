@@ -23,6 +23,7 @@ dependencies {
     testImplementation 'org.testcontainers:testcontainers'
     testImplementation 'org.testcontainers:junit-jupiter'
     testImplementation 'io.grpc:grpc-testing'
+    testImplementation testFixtures(project(':common-infrastructure'))
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

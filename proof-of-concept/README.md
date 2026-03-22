@@ -1175,6 +1175,36 @@ App-layer authorization failures throw `AccessDeniedException`, mapped to a stab
 }
 ```
 
+**Explicit Bad Request (400):**
+Deliberate client-caused request-shape failures use explicit public exceptions such as
+`PublicBadRequestException` instead of a blanket `IllegalArgumentException` mapping.
+```json
+{
+  "code": "BAD_REQUEST",
+  "message": "Invalid Range header",
+  "timestamp": "2024-12-12T10:00:00Z"
+}
+```
+
+**Authentication Failure (401):**
+REST auth failures use stable sanitized messages rather than raw framework validator text.
+```json
+{
+  "code": "AUTH_INVALID_TOKEN",
+  "message": "Invalid authentication token",
+  "timestamp": "2024-12-12T10:00:00Z"
+}
+```
+
+Missing required JWT claims stay explicit:
+```json
+{
+  "code": "AUTH_MISSING_CLAIMS",
+  "message": "JWT missing required claims (tenant_id, user_id)",
+  "timestamp": "2024-12-12T10:00:00Z"
+}
+```
+
 **Validation Errors (400):**
 Query/model-binding/type-mismatch failures are normalized to deterministic
 `VALIDATION_ERROR` responses (`BindException`, `HandlerMethodValidationException`,
@@ -3632,6 +3662,13 @@ message ResourcePermissionsChangedEvent {
 
 ### OpenAPI / Swagger
 
+OpenAPI and Swagger routes are intentionally **public and unprivileged**:
+
+- `/v3/api-docs`, `/swagger-ui/**`, and `/swagger-ui.html` stay reachable without auth.
+- Docs requests must not run under a privileged synthetic principal or tenant context.
+- Reverse-proxy `X-Forwarded-Prefix` should affect Swagger config URLs, while the OpenAPI
+  `servers[0].url` stays `/`.
+
 **Accessing through Traefik Gateway (Recommended for SaaS mode):**
 
 | Service | OpenAPI Spec | Swagger UI |
@@ -3653,6 +3690,16 @@ message ResourcePermissionsChangedEvent {
 > **Frontend clients should fetch specs through Traefik** - The Orval configuration fetches OpenAPI specs through the Traefik gateway to avoid CORS issues and ensure consistency with production routing.
 
 **Note**: Realtime Hub's primary API is WebSocket/STOMP (not REST). AsyncAPI documentation will be added when Springwolf supports Spring Boot 4.
+
+### REST Authentication Boundary
+
+SaaS REST remains bearer-token-only at the service boundary.
+
+- Protected REST endpoints authenticate from bearer tokens validated by the resource-server chain.
+- The browser cookie/session path is for WebSocket handshake and CONNECT flows, not direct REST
+  authentication.
+- CSRF stays disabled under this bearer-only invariant.
+- Cookie-only REST requests to protected endpoints remain unauthorized by design.
 
 ---
 
@@ -4075,6 +4122,7 @@ Start order:
 
 - `"Missing user/tenant in session"` - JWT missing required claims
 - `"JWT missing required claims (tenant_id, user_id)"` - JWT decoded but claims not present
+- `"Invalid authentication token"` - REST token invalid/expired/malformed after sanitization
 - `"Failed to validate JWT for WebSocket handshake"` - Invalid JWT signature or malformed token
 - `"Missing Authorization header"` - STOMP CONNECT was required but no token was supplied
 - `"Invalid Authorization header"` - STOMP CONNECT header was not Bearer token format

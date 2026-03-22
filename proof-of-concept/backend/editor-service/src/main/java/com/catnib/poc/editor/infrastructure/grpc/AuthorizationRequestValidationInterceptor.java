@@ -31,7 +31,9 @@ public final class AuthorizationRequestValidationInterceptor implements ServerIn
 
     if (tenantHeader == null || userHeader == null) {
       call.close(
-          Status.UNAUTHENTICATED.withDescription("Missing tenant/user metadata"), new Metadata());
+          Status.UNAUTHENTICATED.withDescription(
+              GrpcAuthorizationStatusDescriptions.MISSING_AUTHENTICATION_METADATA),
+          new Metadata());
       return new ServerCall.Listener<>() {};
     }
 
@@ -42,7 +44,9 @@ public final class AuthorizationRequestValidationInterceptor implements ServerIn
       userId = UUID.fromString(userHeader);
     } catch (IllegalArgumentException e) {
       call.close(
-          Status.INVALID_ARGUMENT.withDescription("Invalid tenant/user metadata"), new Metadata());
+          Status.INVALID_ARGUMENT.withDescription(
+              GrpcAuthorizationStatusDescriptions.INVALID_METADATA_IDENTIFIERS),
+          new Metadata());
       return new ServerCall.Listener<>() {};
     }
 

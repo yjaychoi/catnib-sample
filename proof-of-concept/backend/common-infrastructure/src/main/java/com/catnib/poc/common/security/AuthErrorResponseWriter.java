@@ -7,14 +7,16 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
+import org.springframework.stereotype.Component;
 
 /**
  * Writes consistent JSON error responses for authentication and authorization failures.
@@ -22,12 +24,10 @@ import org.springframework.security.oauth2.jwt.JwtValidationException;
  * <p>Maps OAuth2/JWT validation errors into standard {@link ErrorResponse} payloads with
  * application-specific error codes.
  */
+@Component
 public final class AuthErrorResponseWriter {
 
-  private static final String DEFAULT_INVALID_TOKEN_MESSAGE = "Invalid authentication token";
-  private static final String DEFAULT_FORBIDDEN_MESSAGE = "Forbidden";
-  private static final String DEFAULT_MISSING_CLAIMS_MESSAGE =
-      "JWT missing required claims (tenant_id, user_id)";
+  private static final Logger log = LoggerFactory.getLogger(AuthErrorResponseWriter.class);
 
   private final ObjectMapper objectMapper;
 
@@ -41,12 +41,24 @@ public final class AuthErrorResponseWriter {
     write(response, HttpStatus.UNAUTHORIZED, ErrorResponse.of(details.code(), details.message()));
   }
 
+  public void writeAuthenticationError(HttpServletResponse response, String code, String message)
+      throws IOException {
+    write(response, HttpStatus.UNAUTHORIZED, ErrorResponse.of(code, message));
+  }
+
+  public void writeInvalidTokenError(HttpServletResponse response) throws IOException {
+    writeAuthenticationError(
+        response,
+        AuthErrorCodes.AUTH_INVALID_TOKEN,
+        AuthErrorMessages.INVALID_AUTHENTICATION_TOKEN);
+  }
+
   public void writeAccessDeniedError(HttpServletResponse response, AccessDeniedException ex)
       throws IOException {
     write(
         response,
         HttpStatus.FORBIDDEN,
-        ErrorResponse.of(AuthErrorCodes.AUTH_FORBIDDEN, DEFAULT_FORBIDDEN_MESSAGE));
+        ErrorResponse.of(AuthErrorCodes.AUTH_FORBIDDEN, AuthErrorMessages.FORBIDDEN));
   }
 
   private void write(HttpServletResponse response, HttpStatus status, ErrorResponse error)
@@ -64,28 +76,27 @@ public final class AuthErrorResponseWriter {
   private AuthErrorDetails resolveAuthenticationError(AuthenticationException ex) {
     OAuth2Error error = extractOAuth2Error(ex);
     if (error == null) {
-      return new AuthErrorDetails(AuthErrorCodes.AUTH_INVALID_TOKEN, DEFAULT_INVALID_TOKEN_MESSAGE);
+      log.debug("Authentication failure without OAuth2Error; returning sanitized response", ex);
+      return new AuthErrorDetails(
+          AuthErrorCodes.AUTH_INVALID_TOKEN, AuthErrorMessages.INVALID_AUTHENTICATION_TOKEN);
     }
 
     String errorCode = error.getErrorCode();
     String description = error.getDescription();
 
     if (AuthErrorCodes.AUTH_MISSING_CLAIMS.equals(errorCode)) {
+      log.debug("Authentication failure due to missing required claims: {}", description, ex);
       return new AuthErrorDetails(
-          AuthErrorCodes.AUTH_MISSING_CLAIMS,
-          description != null ? description : DEFAULT_MISSING_CLAIMS_MESSAGE);
+          AuthErrorCodes.AUTH_MISSING_CLAIMS, AuthErrorMessages.JWT_MISSING_REQUIRED_CLAIMS);
     }
 
-    if (AuthErrorCodes.AUTH_INVALID_TOKEN.equals(errorCode)
-        || OAuth2ErrorCodes.INVALID_TOKEN.equals(errorCode)) {
-      return new AuthErrorDetails(
-          AuthErrorCodes.AUTH_INVALID_TOKEN,
-          description != null ? description : DEFAULT_INVALID_TOKEN_MESSAGE);
-    }
-
+    log.debug(
+        "Authentication failure mapped to sanitized invalid-token response: code={}, description={}",
+        errorCode,
+        description,
+        ex);
     return new AuthErrorDetails(
-        AuthErrorCodes.AUTH_INVALID_TOKEN,
-        description != null ? description : DEFAULT_INVALID_TOKEN_MESSAGE);
+        AuthErrorCodes.AUTH_INVALID_TOKEN, AuthErrorMessages.INVALID_AUTHENTICATION_TOKEN);
   }
 
   private @Nullable OAuth2Error extractOAuth2Error(AuthenticationException ex) {

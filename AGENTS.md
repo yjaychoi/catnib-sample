@@ -1614,6 +1614,14 @@ public class StorageException extends RuntimeException {
 | **Database/Network failed** | Throw existing `StorageException` or `CacheException`. Do **NOT** create a handler. Let it return 500. |
 | **Business rule violation** | Create new exception in `common.exception` with `ERROR_CODE`. Map to 409 Conflict or 422 Unprocessable Entity. |
 
+**Public 400 rule:**
+
+- Do **not** expose blanket `IllegalArgumentException` as a public `400` contract.
+- Deliberate HTTP `400` paths must throw an explicit public exception such as
+  `PublicBadRequestException`.
+- Internal `IllegalArgumentException` cases stay internal and fall through to the generic `500`
+  path unless they are translated explicitly at the web/application boundary.
+
 > [!CAUTION]
 > Keep an explicit `@ExceptionHandler(AccessDeniedException.class)` in `GlobalExceptionHandler`.
 > Without it, use-case authorization denials can be swallowed by generic runtime handling and return
@@ -1893,12 +1901,21 @@ unless a tenant-specific check is required).
 
 ### OpenAPI / Swagger Endpoints
 
-OpenAPI generation should not access tenant data. If it does (directly or indirectly), ensure
-requests run under SYSTEM context (see `OpenApiSystemContextFilter`) or require authentication
-so a tenant context is always present.
+OpenAPI generation should not access tenant data.
+
+- `/v3/api-docs`, `/swagger-ui/**`, and `/swagger-ui.html` must remain **public and
+  unprivileged**.
+- Do **not** wrap docs requests in SYSTEM context or any other privileged synthetic principal to
+  make them work.
+- Accidental docs-path coupling to tenant-aware runtime state should fail closed and be caught by
+  tests, not hidden by elevation.
+- When reverse-proxy headers are present, keep Swagger initializer/config URLs prefix-aware while
+  the OpenAPI server URL remains `/`.
 
 **Guardrail:** `/v3/api-docs` must remain accessible without auth in test contexts and must not
 require a `DataSource` (OpenAPI-only tests should run with DB auto-config disabled).
+Shared OpenAPI smoke tests should also prove docs requests execute without authenticated principal
+and without tenant context.
 
 ### Desktop EventBus Concurrency
 
@@ -2174,7 +2191,6 @@ Critical wiring rules:
 
 - register filter **after authentication** so tenant/user are available
 - keep OpenAPI + actuator paths excluded (`/v3/api-docs/**`, `/swagger-ui/**`, `/actuator/**`)
-- keep OpenAPI system context filter ordering intact before rate-limit filter
 - route key must remain low-cardinality (`HTTP method` only); do not include raw request URI/path
   IDs in per-user limiter keys
 - keep route-key derivation deterministic (`request.getMethod()`); do not attempt template
@@ -2275,6 +2291,29 @@ Redis cache/ratelimiter hardening rules:
 - Keep loader timeout metric wired: `catnib.cache.redis.loader-timeouts`.
 - `RedisDistributedRateLimiter` must keep fail-open behavior on backend failures and must not own
   native client lifecycle directly.
+
+### REST Authentication Boundary
+
+**SaaS REST:** Service-boundary REST authentication is bearer-token-only.
+
+- Accept authenticated SaaS REST traffic from bearer tokens validated by the resource-server
+  chain.
+- Do **not** treat the WebSocket cookie/session path as permission to authenticate REST requests by
+  cookie.
+- Keep CSRF disabled under this bearer-only invariant; if direct cookie-backed REST auth is ever
+  introduced later, revisit CSRF as part of that design.
+- Representative integration coverage for protected REST endpoints should prove bearer works and
+  cookie-only REST remains unauthorized.
+
+**REST auth error contract:**
+
+- missing required JWT claims -> `401 AUTH_MISSING_CLAIMS` with stable message
+  `JWT missing required claims (tenant_id, user_id)`
+- other invalid-token auth failures -> `401 AUTH_INVALID_TOKEN` with stable message
+  `Invalid authentication token`
+- application-layer denial -> `403 AUTH_FORBIDDEN` with stable message `Forbidden`
+- desktop strict-auth failures must use the same structured JSON `ErrorResponse` contract instead
+  of servlet `sendError(...)`
 
 ### WebSocket JWT Authentication
 
@@ -2395,6 +2434,18 @@ class JpaConfig { ... }
 ## gRPC Infrastructure Patterns
 
 gRPC is used exclusively for **internal service-to-service communication** (never client-facing). ArchUnit tests in `GrpcHardeningRulesTest` enforce required patterns; builds fail if violated.
+
+### gRPC Authorization Adapter Rules
+
+- Auth transport adapters must use shared sanitized descriptions from
+  `GrpcAuthorizationStatusDescriptions`.
+- `AuthorizationGrpcHandler` invalid-request mapping must use typed request errors
+  (`GrpcAuthorizationRequestError` / `GrpcAuthorizationRequestException`), not exception-message
+  inspection.
+- `RESOURCE_ACTION_UNSPECIFIED` must stay an explicit invalid-request path and map to
+  `RESOURCE_ACTION_REQUIRED`.
+- Interceptors and handlers must not emit raw UUID parse text, raw metadata values, or ad-hoc
+  service-local auth descriptions.
 
 ### gRPC Health Indicators
 

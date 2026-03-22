@@ -3,6 +3,8 @@ package com.catnib.poc.common.grpc;
 /** Stable client-safe gRPC status descriptions for authorization flows. */
 public final class GrpcAuthorizationStatusDescriptions {
 
+  public static final String MISSING_AUTHENTICATION_METADATA =
+      "Missing required authentication metadata";
   public static final String INVALID_REQUEST_CONTEXT_MISMATCH =
       "Request context does not match authenticated subject";
   public static final String INVALID_REQUEST_IDENTIFIERS =

@@ -9,12 +9,12 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 6 | 🔴 |
-| Medium Priority | 42 | 🟠 |
+| High Priority | 5 | 🔴 |
+| Medium Priority | 35 | 🟠 |
 | Minor (Nitpicks) | 21 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **78** | — |
-| Resolved / Closed | 81 | ✅ |
+| **Total Open** | **70** | — |
+| Resolved / Closed | 89 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -88,7 +88,7 @@ resolved on 2026-03-21)
 
 ### P16. Security Boundary Hardening
 
-Issues: `B32`, `B52`, `B71`, `B88`, `B95`, `B96`, `B102`, `B106`
+Issues: _(resolved on 2026-03-22)_ `B32`, `B52`, `B71`, `B88`, `B95`, `B96`, `B102`, `B106`
 
 ### P17. Realtime Auth + Routing Hardening
 
@@ -410,28 +410,6 @@ explicit: the raw-URL-only contract is inaccurate and must be replaced, not pres
 
 ---
 
-### B95. **Public OpenAPI Requests Are Elevated into System Context Instead of Failing Closed on Accidental Data Access**
-
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/OpenApiSystemContextFilter.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java`
-
-**Issue:** The security chains register `OpenApiSystemContextFilter` for public Swagger/OpenAPI
-paths and wrap those requests in `PrincipalContext.withSystemContext(...)`. That means the docs
-surface does not just avoid auth; it actively upgrades unauthenticated requests into a privileged
-system principal if any downstream code path touches tenant-aware infrastructure.
-
-**Impact:** A future springdoc customizer, controller regression, or accidental database access on
-`/v3/api-docs` or `/swagger-ui/**` would succeed under system context instead of failing fast. That
-turns a public documentation endpoint into a latent privilege-escalation boundary and masks exactly
-the kind of accidental runtime coupling the OpenAPI guard is supposed to expose.
-
-**Fix:** Keep OpenAPI public, but stop solving missing-tenant problems with privileged elevation:
-1. remove the system-context wrapper from public docs requests,
-2. make accidental DB/authz access fail closed or run under a non-privileged synthetic context,
-3. preserve the invariant with tests that prove docs generation remains detached from tenant-owned
-   runtime state.
-
----
-
 ## 📋 Medium-Priority Issues
 
 ### B31. **Authorization Resource Type Is Still a Raw String Contract**
@@ -451,24 +429,6 @@ runtime, exactly where authorization should be hardest to drift.
 - realtime topic routing,
 - owner-service authz switches,
 - invalidation/event handling.
-
----
-
-### B32. **JWT Security Disables CSRF Even Though the Stack Already Has a Browser Cookie Auth Path**
-
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
-
-**Issue:** The SaaS `SecurityFilterChain` globally disables CSRF. That is tolerable only while all
-REST writes are strictly bearer-header based. The stack already supports browser-safe auth cookies
-for WebSocket handshake, and the CAT merge will add browser-driven import/export flows that are
-likely to reuse the same auth topology.
-
-**Impact:** If REST moves to cookie-backed auth for the CAT workbench without revisiting this, the
-new upload/import/export endpoints will inherit a silent CSRF exposure on write operations.
-
-**Fix:** Decide the browser auth model before CAT lands:
-1. keep REST strictly bearer-header based and document that invariant clearly, or
-2. re-enable and test CSRF protection for any cookie-backed REST write paths.
 
 ---
 
@@ -634,25 +594,6 @@ spot in a codebase that already needs stronger dependency-verification guardrail
 1. commit authoritative checksums/signatures alongside the assets,
 2. verify them before extraction/loading,
 3. fail startup if the packaged binary does not match the expected artifact.
-
----
-
-### B52. **Authentication Failure Surfaces Still Diverge Across REST and gRPC Entry Points**
-
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
-
-**Issue:** Auth failures are still emitted through a mix of raw servlet `sendError(...)` strings
-and ad-hoc gRPC status descriptions. The shared stack no longer has one normalized failure surface
-for auth problems across desktop HTTP and gRPC transport boundaries.
-
-**Impact:** The frontend will have to special-case auth failures by transport instead of relying on
-a stable contract. It also makes security behavior drift across services as new endpoints are
-added.
-
-**Fix:** Centralize transport-specific auth failure handling:
-1. REST paths should emit the structured `ErrorResponse` contract,
-2. gRPC paths should reuse shared sanitized status descriptions,
-3. service-local interceptors should stop inventing their own messages.
 
 ---
 
@@ -1111,27 +1052,6 @@ can accumulate rows that downstream logic assumes are impossible.
 
 ---
 
-### B88. **Global `IllegalArgumentException` Mapping Still Leaks Internal Throw Sites as Public 400s**
-
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
-
-**Issue:** The global controller advice catches every `IllegalArgumentException` and turns it into a
-public `BAD_REQUEST` response with the raw exception message. Many internal helpers use
-`IllegalArgumentException` for programming errors, invariant failures, and configuration/path
-problems, so this handler still turns arbitrary internal wording into part of the public API
-surface and can misclassify server defects as client mistakes.
-
-**Impact:** Error semantics become unstable and transport-dependent. Clients can receive a 400 for
-what is really a server-side bug, and response wording now depends on incidental exception text from
-deep utility code instead of the explicit public exception contract.
-
-**Fix:** Narrow the public 400 path to explicit, typed client-facing exceptions:
-1. remove the blanket `IllegalArgumentException` handler or make it fail closed,
-2. wrap known client-caused argument errors in dedicated public exceptions at the boundary,
-3. keep incidental internal `IllegalArgumentException` cases on the generic 500 path.
-
----
-
 ### B90. **Desktop Data and Blob Directories Depend on Ambient Umask Instead of Explicit Hardening**
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopDataDirInitializer.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
@@ -1210,37 +1130,6 @@ even reached.
    `requestURI` substring behavior,
 3. add integration coverage for keys containing spaces, `#`, `?`, `%`, and pre-encoded escape
    sequences.
-
----
-
-### B96. **OpenAPI Guard Coverage Is Not Factored as Shared Contract Tests Plus Thin Per-Service Smoke Tests**
-
-**Location:** `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/OpenApiIntegrationTest.java`, `proof-of-concept/backend/tm-service/src/test/java`, `proof-of-concept/backend/realtime-hub/src/test/java`, `proof-of-concept/backend/desktop-bundle/src/test/java`
-
-**Issue:** The repository treats OpenAPI/Swagger accessibility as a cross-cutting contract, but the
-coverage is still neither centralized nor complete. `editor-service` has the original concrete
-guard test, and desktop-bundle now has runtime-level smoke coverage for the hidden/public blob
-OpenAPI boundary, but `tm-service` and `realtime-hub` still lack equivalent wrappers and the
-shared assertions are still not factored into reusable `common-infrastructure` test fixtures. At
-the same time, this is not a case where every service needs a large copy-pasted duplicate test
-class: most assertions are shared behavior that belongs in common test support, while each runnable
-application only needs a thin wrapper that proves its own Spring Boot context still honors the
-contract.
-
-**Impact:** A docs-path regression in TM or realtime can still ship silently even though the
-project treats OpenAPI stability as an architectural contract, and the current layout remains a
-maintainability smell because shared behavior is still tested via service-local smoke tests instead
-of one reusable contract fixture. This is especially risky because the shared security stack is a
-cross-cutting boundary and drift is easiest to miss when each application re-tests different slices
-of the same behavior.
-
-**Fix:** Finish splitting the coverage at the right boundary:
-1. move the common OpenAPI guard assertions into reusable `common-infrastructure` test fixtures,
-2. keep the existing editor/desktop smoke coverage but re-anchor it on the shared assertions,
-3. add thin module-local smoke tests for `tm-service` and `realtime-hub` that boot their own
-   application contexts and invoke the shared assertions,
-4. keep only service-specific expectations in the module-local tests so behavior stays uniform
-   without copy-pasting full integration suites.
 
 ---
 
@@ -1325,26 +1214,6 @@ silently overwritten by a race in the fallback path.
 
 **Fix:** Replace the fallback with a genuinely atomic create-if-absent strategy that fails on an
 existing target instead of using `REPLACE_EXISTING` after a separate existence check.
-
----
-
-### B102. **REST Authentication Errors Still Echo Raw OAuth2/JWT Validator Descriptions**
-
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorResponseWriter.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/RequiredJwtClaimsValidator.java`
-
-**Issue:** `AuthErrorResponseWriter.resolveAuthenticationError(...)` forwards
-`OAuth2Error.description` directly into the public 401 payload. The missing-claims branch is
-currently fed by project-defined validator messages, but the generic `AUTH_INVALID_TOKEN` path also
-surfaces descriptions coming from Spring Security / Nimbus default validators.
-
-**Impact:** Invalid-token payloads become framework-version-dependent and can expose internal
-validation details such as expiry wording, parser diagnostics, or provider-specific decoder text.
-Frontend handling becomes brittle because the 401 message surface is no longer limited to the
-project’s own error vocabulary for non-project-defined validation failures.
-
-**Fix:** Keep the current error codes, but map authentication failures to a small sanitized message
-set. Preserve deliberate public wording for stable cases such as missing required claims, and log
-raw validator descriptions server-side only.
 
 ---
 
@@ -1438,23 +1307,6 @@ faults behind the wrong HTTP status and makes regex error handling sensitive to 
 **Fix:** Key regex-failure detection off a narrower, explicit signal: vendor-specific SQL state,
 known function/driver exception types, or another controlled parser boundary. Keep unrelated DB
 failures on the server-error path, and add regression tests for overlapping non-regex failures.
-
----
-
-### B106. **Translation Memory Delete Use Case Exists Without Any Final Authorization Guard**
-
-**Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/DeleteTranslationMemory.java`
-
-**Issue:** `DeleteTranslationMemory.execute(...)` verifies existence, deletes bindings, deletes the
-TM, and publishes tenant-wide invalidation, but it never calls
-`CheckResourceAccess.requireTranslationMemoryWriteAccess(..., ResourceAction.DELETE)`.
-
-**Impact:** The repository already contains a delete path that would become an unguarded privileged
-mutation the moment a REST, gRPC, or job entry point wires it. There is also no integration
-coverage locking in the intended security contract for TM deletion.
-
-**Fix:** Inject `CheckResourceAccess`, require explicit `DELETE` authorization before mutation, and
-add use-case/controller coverage before exposing the delete path through any entry point.
 
 ---
 
@@ -1779,23 +1631,6 @@ targets, and bulk-operation sizes.
 
 **Fix:** Validate pagination bounds at the API boundary and return `400` for invalid values rather
 than silently rewriting the request.
-
----
-
-### B71. **Authorization gRPC Handlers Still Branch on Exception Message Text**
-
-**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
-
-**Issue:** Both handlers throw `IllegalArgumentException` for invalid proto actions and then inspect
-`e.getMessage()` to decide whether to return `RESOURCE_ACTION_REQUIRED` or the generic invalid
-request description. That is still string-based control flow in a security-critical transport
-adapter.
-
-**Impact:** Small wording changes can silently change behavior, and future invalid-argument cases are
-easy to misclassify because the branch is coupled to message text instead of a typed reason.
-
-**Fix:** Replace message-string inspection with a typed exception or explicit error code so transport
-mapping stays stable under refactors.
 
 ---
 
@@ -2307,6 +2142,113 @@ The following issues are retained for historical context and were moved out of t
 3. Renamed VS Code desktop launch entries to make permissive local-dev intent explicit.
 4. Updated AGENTS guidance so future desktop secret changes must preserve strict-default semantics
    and document explicit local-dev overrides.
+
+---
+
+### B32. **JWT Security Disables CSRF Even Though the Stack Already Has a Browser Cookie Auth Path**
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):**
+1. Kept SaaS REST explicitly bearer-token-only at the service boundary and documented that
+   invariant in `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, and the
+   internal auth guide.
+2. Preserved CSRF disabled under that documented invariant instead of silently broadening REST auth
+   modes.
+3. Added representative integration coverage in `BearerOnlyRestAuthIntegrationTest` proving bearer
+   auth succeeds while cookie-only protected REST requests remain `401`.
+
+---
+
+### B52. **Authentication Failure Surfaces Still Diverge Across REST and gRPC Entry Points**
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):**
+1. Promoted `AuthErrorResponseWriter` to a shared injectable bean and normalized desktop strict
+   auth failures onto the same JSON `ErrorResponse` contract as JWT failures.
+2. Introduced shared auth message constants for missing claims, invalid token, and forbidden
+   responses.
+3. Unified gRPC auth failure descriptions through shared `GrpcAuthorizationStatusDescriptions` and
+   updated interceptors to stop emitting ad-hoc transport-local wording.
+
+---
+
+### B71. **Authorization gRPC Handlers Still Branch on Exception Message Text**
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):**
+1. Added `GrpcAuthorizationRequestError` and `GrpcAuthorizationRequestException`.
+2. Switched TM and editor authz handlers to typed invalid-request mapping instead of
+   `e.getMessage()` inspection.
+3. Locked the new mapping in handler and interceptor tests.
+
+---
+
+### B88. **Global `IllegalArgumentException` Mapping Still Leaks Internal Throw Sites as Public 400s**
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):**
+1. Removed the blanket `IllegalArgumentException` -> `400` mapping from `GlobalExceptionHandler`.
+2. Added explicit `PublicBadRequestException` handling for deliberate client-caused `400` paths.
+3. Converted the known HTTP-reachable blob, TM search, and multipart-session misuse boundaries to
+   typed public bad-request exceptions.
+4. Re-ran a repo-wide `IllegalArgumentException` audit and confirmed the remaining throw sites are
+   internal or backend-only seams, not public REST error contracts.
+
+---
+
+### B95. **Public OpenAPI Requests Are Elevated into System Context Instead of Failing Closed on Accidental Data Access**
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):**
+1. Removed `OpenApiSystemContextFilter` from production wiring and deleted the class.
+2. Kept docs routes public in both SaaS and strict desktop mode without privileged elevation.
+3. Added shared OpenAPI probe/assertion fixtures proving docs requests run without authenticated
+   principal and without tenant context.
+
+---
+
+### B96. **OpenAPI Guard Coverage Is Not Factored as Shared Contract Tests Plus Thin Per-Service Smoke Tests**
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):**
+1. Added shared `OpenApiPublicContractAssertions`, `OpenApiRequestContextProbe`, and
+   `OpenApiProbeTestConfiguration` test fixtures in `common-infrastructure`.
+2. Re-anchored the existing editor and desktop coverage on the shared assertions.
+3. Added thin smoke wrappers for `tm-service` and `realtime-hub`.
+4. Kept the desktop wrapper in strict auth mode and enabled forwarded-header handling there so the
+   shared forwarded-prefix contract now passes in all runnable applications.
+
+---
+
+### B102. **REST Authentication Errors Still Echo Raw OAuth2/JWT Validator Descriptions**
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):**
+1. Sanitized invalid-token responses to stable `AUTH_INVALID_TOKEN` /
+   `Invalid authentication token` payloads.
+2. Preserved the explicit missing-claims payload as
+   `AUTH_MISSING_CLAIMS` / `JWT missing required claims (tenant_id, user_id)`.
+3. Kept raw validator descriptions in logs only and aligned OpenAPI examples with the sanitized
+   contract.
+
+---
+
+### B106. **Translation Memory Delete Use Case Exists Without Any Final Authorization Guard**
+
+**Status:** ✅ Resolved (2026-03-22)
+
+**Resolution (2026-03-22):**
+1. Injected `CheckResourceAccess` into `DeleteTranslationMemory`.
+2. Added the final `DELETE` authorization check before binding deletion, entity deletion, and
+   invalidation publication.
+3. Added focused deny-before-mutate tests to lock the behavior in place.
 
 ---
 

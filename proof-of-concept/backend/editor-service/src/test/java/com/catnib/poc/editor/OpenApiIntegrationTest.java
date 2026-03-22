@@ -3,6 +3,9 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.OpenApiProbeTestConfiguration;
+import com.catnib.poc.common.test.OpenApiPublicContractAssertions;
+import com.catnib.poc.common.test.OpenApiRequestContextProbe;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
 import com.catnib.poc.editor.usecase.blobtransfer.BindMultipartUpload;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueBlobDownload;
@@ -14,12 +17,14 @@ import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartPart;
 import com.catnib.poc.editor.usecase.project.CreateProject;
 import com.catnib.poc.editor.usecase.project.GetProject;
 import com.catnib.poc.editor.usecase.project.ListProjects;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -42,6 +47,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
           + "org.springframework.boot.data.jpa.autoconfigure.JpaRepositoriesAutoConfiguration,"
           + "org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration"
     })
+@Import(OpenApiProbeTestConfiguration.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class OpenApiIntegrationTest {
 
@@ -90,6 +96,7 @@ class OpenApiIntegrationTest {
   private IssueMultipartAbort issueMultipartAbort;
 
   @Autowired private ApplicationContext applicationContext;
+  @Autowired private OpenApiRequestContextProbe openApiRequestContextProbe;
 
   @LocalServerPort private int port;
 
@@ -97,59 +104,22 @@ class OpenApiIntegrationTest {
 
   @BeforeEach
   void setup() {
-    this.webTestClient = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+    this.webTestClient =
+        WebTestClient.bindToServer()
+            .baseUrl("http://localhost:" + port)
+            .responseTimeout(Duration.ofSeconds(20))
+            .build();
   }
 
   @Test
-  void openApiSpecShouldBeAccessible() {
-    webTestClient
-        .get()
-        .uri("/v3/api-docs")
-        .exchange()
-        .expectStatus()
-        .isOk()
-        .expectBody(String.class)
-        .value(body -> assertThat(body).contains("openapi"));
+  void openApiContractRemainsPublicAndUnprivileged() {
+    OpenApiPublicContractAssertions.assertPublicAndUnprivilegedContract(
+        webTestClient, openApiRequestContextProbe, "/editor");
   }
 
   @Test
   void openApiDoesNotRequireDataSource() {
-    assertThat(applicationContext.getBeansOfType(javax.sql.DataSource.class)).isEmpty();
-  }
-
-  @Test
-  void swaggerUiShouldBeAccessible() {
-    webTestClient.get().uri("/swagger-ui.html").exchange().expectStatus().is3xxRedirection();
-  }
-
-  @Test
-  void swaggerInitializerShouldHonorForwardedPrefix() {
-    webTestClient
-        .get()
-        .uri("/swagger-ui/swagger-initializer.js")
-        .header("X-Forwarded-Prefix", "/editor")
-        .exchange()
-        .expectStatus()
-        .isOk()
-        .expectBody(String.class)
-        .value(
-            body ->
-                assertThat(body)
-                    .contains("\"configUrl\" : \"/editor/v3/api-docs/swagger-config\""));
-  }
-
-  @Test
-  void openApiServersShouldRemainUnprefixedWithForwardedPrefix() {
-    webTestClient
-        .get()
-        .uri("/v3/api-docs")
-        .header("X-Forwarded-Prefix", "/editor")
-        .exchange()
-        .expectStatus()
-        .isOk()
-        .expectBody()
-        .jsonPath("$.servers[0].url")
-        .isEqualTo("/");
+    OpenApiPublicContractAssertions.assertNoDataSources(applicationContext);
   }
 
   @Test

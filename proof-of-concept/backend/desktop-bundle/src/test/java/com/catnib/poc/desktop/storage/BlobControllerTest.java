@@ -1,7 +1,9 @@
 package com.catnib.poc.desktop.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.common.security.RequireWriteScope;
 import com.catnib.poc.common.storage.model.BlobKey;
@@ -202,9 +204,9 @@ class BlobControllerTest {
         key, new WriteSource.FromBytes(content), BlobMetadata.of(content.length, "text/plain"));
 
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/blobs/test/file.txt");
-    var response = controller.getBlob(null, "bytes=abc", request);
-
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThatThrownBy(() -> controller.getBlob(null, "bytes=abc", request))
+        .isInstanceOf(PublicBadRequestException.class)
+        .hasMessage("Invalid Range header");
   }
 
   @Test
@@ -215,9 +217,9 @@ class BlobControllerTest {
         key, new WriteSource.FromBytes(content), BlobMetadata.of(content.length, "text/plain"));
 
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/blobs/test/file.txt");
-    var response = controller.getBlob(null, "bytes=0-1,3-4", request);
-
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThatThrownBy(() -> controller.getBlob(null, "bytes=0-1,3-4", request))
+        .isInstanceOf(PublicBadRequestException.class)
+        .hasMessage("Invalid Range header");
   }
 
   @Test

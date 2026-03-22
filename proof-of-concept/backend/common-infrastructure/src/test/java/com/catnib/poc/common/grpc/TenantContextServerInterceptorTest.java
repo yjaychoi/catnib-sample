@@ -39,6 +39,8 @@ class TenantContextServerInterceptorTest {
     interceptor.interceptCall(call, headers, (c, h) -> new ServerCall.Listener<>() {});
 
     assertThat(call.closedStatus.getCode()).isEqualTo(Status.UNAUTHENTICATED.getCode());
+    assertThat(call.closedStatus.getDescription())
+        .isEqualTo(GrpcAuthorizationStatusDescriptions.MISSING_AUTHENTICATION_METADATA);
   }
 
   @Test
@@ -105,6 +107,8 @@ class TenantContextServerInterceptorTest {
     interceptor.interceptCall(call, headers, (c, h) -> new ServerCall.Listener<>() {});
 
     assertThat(call.closedStatus.getCode()).isEqualTo(Status.UNAUTHENTICATED.getCode());
+    assertThat(call.closedStatus.getDescription())
+        .isEqualTo(GrpcAuthorizationStatusDescriptions.MISSING_AUTHENTICATION_METADATA);
   }
 
   private static MethodDescriptor<String, String> testMethod() {

@@ -688,6 +688,11 @@ curl http://localhost:8085/v3/api-docs
 # → {"openapi":"3.0.1",...}
 #   blob transfer schemas should now surface as BlobTransferDescriptorResponse and
 #   MultipartCreateDescriptorResponse
+#   docs must stay public and unprivileged (no desktop secret required, no synthetic system context)
+
+# SaaS REST auth boundary
+# Protected REST endpoints are bearer-token-only at the service boundary.
+# Cookie/session auth is for WebSocket handshake + CONNECT flows, not direct REST authentication.
 
 # Blob transfer contract:
 # 1. Feature-facing flows must issue descriptors from
@@ -724,7 +729,7 @@ curl -i \
   -H 'X-Catnib-Desktop-Auth: dev-mode' \
   -H 'Range: bytes=abc' \
   http://localhost:8085/blobs/smoke/custom/blob
-# → 400 Bad Request
+# → 400 {"code":"BAD_REQUEST","message":"Invalid Range header",...}
 
 # Desktop BlobStore list() now uses opaque continuation tokens internally; tooling/tests must not
 # assume numeric index tokens.
@@ -1080,6 +1085,7 @@ Check routing configuration:
 - Ensure realtime-hub is running: `curl http://localhost:8082/actuator/health`
 - WebSocket via Traefik: `ws://localhost:8888/realtime/ws`
 - WebSocket direct to hub: `ws://localhost:8082/ws` (requires auth cookie or CONNECT `Authorization`)
+- Protected SaaS REST remains bearer-token-only; cookie-only REST requests should stay `401`.
 - Allowed origins are configured via `catnib.websocket.allowed-origin-patterns` (wildcard disabled by default)
 - Temporary local override: `catnib.websocket.allow-all-origins=true`
 - Check Traefik logs for WebSocket upgrade handling

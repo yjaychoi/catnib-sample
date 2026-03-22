@@ -2,6 +2,7 @@ package com.catnib.poc.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
@@ -20,6 +21,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 class DesktopSecurityFilterTest {
 
+  private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+
   @AfterEach
   void tearDown() {
     SecurityContextHolder.clearContext();
@@ -28,19 +31,23 @@ class DesktopSecurityFilterTest {
   @Test
   void strictModeRejectsProtectedRequestWhenSecretNotNegotiated()
       throws ServletException, IOException {
-    DesktopSecurityFilter filter = new DesktopSecurityFilter(DesktopAuthMode.STRICT);
+    DesktopSecurityFilter filter = createFilter(DesktopAuthMode.STRICT);
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/projects");
     MockHttpServletResponse response = new MockHttpServletResponse();
 
     filter.doFilter(request, response, new MockFilterChain());
 
     assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+    var body = objectMapper.readTree(response.getContentAsByteArray());
+    assertThat(body.get("code").asText()).isEqualTo(AuthErrorCodes.AUTH_INVALID_TOKEN);
+    assertThat(body.get("message").asText())
+        .isEqualTo(AuthErrorMessages.INVALID_AUTHENTICATION_TOKEN);
   }
 
   @Test
   void strictModeAllowsMatchingSecretAndClearsSecurityContext()
       throws ServletException, IOException {
-    DesktopSecurityFilter filter = new DesktopSecurityFilter(DesktopAuthMode.STRICT);
+    DesktopSecurityFilter filter = createFilter(DesktopAuthMode.STRICT);
     filter.setExpectedSecret("secret-123");
 
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/projects");
@@ -66,7 +73,7 @@ class DesktopSecurityFilterTest {
   @Test
   void permissiveModeAllowsProtectedRequestWithoutNegotiatedSecret()
       throws ServletException, IOException {
-    DesktopSecurityFilter filter = new DesktopSecurityFilter(DesktopAuthMode.PERMISSIVE);
+    DesktopSecurityFilter filter = createFilter(DesktopAuthMode.PERMISSIVE);
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/projects");
     MockHttpServletResponse response = new MockHttpServletResponse();
     AtomicReference<Authentication> observedAuthentication = new AtomicReference<>();
@@ -87,7 +94,7 @@ class DesktopSecurityFilterTest {
 
   @Test
   void strictModeRejectsInvalidSecret() throws ServletException, IOException {
-    DesktopSecurityFilter filter = new DesktopSecurityFilter(DesktopAuthMode.STRICT);
+    DesktopSecurityFilter filter = createFilter(DesktopAuthMode.STRICT);
     filter.setExpectedSecret("secret-123");
 
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/projects");
@@ -97,17 +104,36 @@ class DesktopSecurityFilterTest {
     filter.doFilter(request, response, new MockFilterChain());
 
     assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+    var body = objectMapper.readTree(response.getContentAsByteArray());
+    assertThat(body.get("code").asText()).isEqualTo(AuthErrorCodes.AUTH_INVALID_TOKEN);
+    assertThat(body.get("message").asText())
+        .isEqualTo(AuthErrorMessages.INVALID_AUTHENTICATION_TOKEN);
   }
 
   @Test
   void strictModeAllowsActuatorHealthWithoutNegotiatedSecret()
       throws ServletException, IOException {
-    DesktopSecurityFilter filter = new DesktopSecurityFilter(DesktopAuthMode.STRICT);
+    DesktopSecurityFilter filter = createFilter(DesktopAuthMode.STRICT);
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/actuator/health");
     MockHttpServletResponse response = new MockHttpServletResponse();
 
     filter.doFilter(request, response, new MockFilterChain());
 
     assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+  }
+
+  @Test
+  void strictModeAllowsOpenApiWithoutNegotiatedSecret() throws ServletException, IOException {
+    DesktopSecurityFilter filter = createFilter(DesktopAuthMode.STRICT);
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/v3/api-docs");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    filter.doFilter(request, response, new MockFilterChain());
+
+    assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+  }
+
+  private DesktopSecurityFilter createFilter(DesktopAuthMode authMode) {
+    return new DesktopSecurityFilter(authMode, new AuthErrorResponseWriter(objectMapper));
   }
 }

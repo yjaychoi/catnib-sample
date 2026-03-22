@@ -3,6 +3,7 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.security.AuthErrorCodes;
+import com.catnib.poc.common.security.AuthErrorMessages;
 import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.common.test.TestSecurityConfig;
 import java.util.List;
@@ -52,7 +53,11 @@ class JwtMissingClaimsHttpTest extends AbstractEditorPostgresTest {
         .contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
         .expectBody()
         .jsonPath("$.code")
-        .value(code -> assertThat(code).isEqualTo(AuthErrorCodes.AUTH_MISSING_CLAIMS));
+        .value(code -> assertThat(code).isEqualTo(AuthErrorCodes.AUTH_MISSING_CLAIMS))
+        .jsonPath("$.message")
+        .value(
+            message ->
+                assertThat(message).isEqualTo(AuthErrorMessages.JWT_MISSING_REQUIRED_CLAIMS));
   }
 
   @TestConfiguration
