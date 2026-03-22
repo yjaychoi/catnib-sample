@@ -687,7 +687,13 @@ curl -X POST "http://localhost:8085/api/translation-memories" \
 curl http://localhost:8085/v3/api-docs
 # → {"openapi":"3.0.1",...}
 
-# Desktop blob metadata/range parity (strict lane: replace dev-mode with negotiated secret)
+# Blob transfer contract:
+# 1. Feature-facing flows must issue descriptors from
+#    /api/projects/{projectId}/blob-transfers/{upload|download|multipart/...}
+# 2. The /blobs/** checks below are low-level desktop transport verification only
+# 3. Strict desktop runtime must replace dev-mode with the negotiated secret
+
+# Desktop hidden transport metadata/range parity
 curl -X PUT \
   -H 'X-Catnib-Desktop-Auth: dev-mode' \
   -H 'Content-Type: application/vnd.catnib.blob' \
@@ -716,6 +722,10 @@ curl -i \
   -H 'Range: bytes=abc' \
   http://localhost:8085/blobs/smoke/custom/blob
 # → 400 Bad Request
+
+# LocalStack/browser parity for descriptor-driven SaaS uploads depends on the bucket CORS bootstrap
+curl http://localhost:4566/_localstack/health
+# → {"services":{"s3":"available",...},...}
 
 # SaaS extension schema verification (after migrations)
 psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" \

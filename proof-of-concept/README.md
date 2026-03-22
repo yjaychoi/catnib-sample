@@ -31,7 +31,7 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 - ✅ **Dual-frontend deployment works** — React app runs in both browser and Electron
 - ✅ **Orval code generation works** — Type-safe React Query clients generated from OpenAPI specs
 - ✅ **Offset-based pagination works** — Position-aware pagination with total count for virtualized table frameworks
-- ✅ **Blob storage abstraction works** — S3 for SaaS (presigned URLs, multipart), filesystem for desktop (atomic writes, persisted metadata sidecars, HTTP URLs + Range via BlobController)
+- ✅ **Blob transfer contract works** — editor-service issues project-scoped transfer descriptors, SaaS executes directly against S3, and desktop executes through hidden local transport endpoints
 - ✅ **WebSocket realtime communication works** — STOMP protocol with gRPC-based authorization for subscriptions
 - ✅ **Traefik API gateway works** — Path-based routing without service prefixes, preserving OpenAPI/client parity
 - ✅ **Security-context-driven multi-tenancy works** — Tenant/user extracted from authentication, eliminating manual ThreadLocal management
@@ -182,7 +182,7 @@ flowchart TB
 19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities (max 200 per batch); single-entity endpoints delegate internally
 20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations. Both PostgreSQL (`omni_regex`) and SQLite (`sqlean`) use PCRE2 for consistent regex behavior.
 21. **Database-Side Regex Validation** — Invalid regex patterns are caught at the database layer and returned as HTTP 400 with `INVALID_REGEX` error code via `InvalidRegexException`
-22. **Blob Storage Abstraction** — `BlobStore` interface with S3 (presigned URLs, multipart, range reads) and filesystem (atomic writes, hidden metadata sidecars, HTTP URLs, range reads via BlobController) implementations
+22. **Descriptor-Driven Blob Transfers** — `BlobStore` stays backend-internal, while project-scoped `blob-transfers` APIs issue runtime-specific descriptors for SaaS S3 execution and desktop local transport execution
 23. **Singleton Container Pattern** — Testcontainers PostgreSQL containers are started once static and shared across test classes (via `SharedPostgresContainer`) for faster integration tests
 24. **WebSocket Hub Architecture** — Dedicated `realtime-hub` service terminates WebSocket connections, authorizes subscriptions via gRPC, and fans out Kafka/InMemory events to subscribed clients
 25. **Authorization Error Differentiation** — `AuthzResult` record distinguishes between ALLOWED, DENIED (user lacks access), and ERROR (service unavailable) outcomes; only successful results (ALLOWED/DENIED) are cached
@@ -594,7 +594,7 @@ proof-of-concept/
 │       │   └── storage/
 │       │       ├── FileSystemBlobStore.java          # @Conditional(DesktopCondition.class)
 │       │       ├── FileSystemStorageProperties.java
-│       │       └── BlobController.java               # HTTP endpoint for presigned URL semantics
+│       │       └── BlobController.java               # Hidden desktop transport endpoint for descriptor execution
 │       ├── src/test/java/.../architecture/
 │       │   ├── ModuleDependencyRulesTest.java        # ArchUnit dependency enforcement
 │       │   └── NullSafetyConfigurationTest.java     # JSpecify null-safety validation
@@ -2818,67 +2818,92 @@ The `desktop-bundle` module contains ArchUnit tests that verify codebase quality
 - Verifies `@Nullable`, `@NullMarked`, `@NullUnmarked` are on classpath
 - Tests runtime behavior of nullable fields
 
-### Blob Storage (`common-infrastructure` + `desktop-bundle`)
+### Blob Storage (`common-infrastructure` + `editor-service` + `desktop-bundle`)
 
-The storage abstraction provides profile-specific blob/object storage:
-- **S3BlobStore** for SaaS mode (AWS SDK v2 + LocalStack)
-- **FileSystemBlobStore** for Desktop mode (atomic writes + hidden metadata sidecars + HTTP URLs via BlobController)
+Blob handling now has a strict split between the backend storage SPI and the public client
+contract:
+- `BlobStore` remains backend-internal and is used by services/strategies to persist and retrieve
+  bytes
+- `editor-service` owns the public project-scoped blob transfer issuance endpoints under
+  `/api/projects/{projectId}/blob-transfers/**`
+- `common-infrastructure` owns shared transfer models plus SaaS signing/descriptor assembly
+- `desktop-bundle` owns the local byte execution endpoint (`/blobs/**`), but that surface is hidden
+  from public OpenAPI/Orval clients
 
-#### BlobStore Interface
+#### Public Blob Transfer Contract
 
-All storage operations use the `BlobStore` interface with cross-backend semantics:
+The supported frontend contract is the descriptor returned by the editor-service control plane:
+
+```java
+public record BlobTransferDescriptor(
+    BlobTransferKind kind,
+    BlobTransferHttpMethod method,
+    String url,
+    Map<String, String> headers,
+    @Nullable Instant expiresAt,
+    boolean expirationEnforced,
+    boolean browserExecutable,
+    BlobTransferAuthRequirement authRequirement,
+    @Nullable String payloadBase64,
+    List<String> responseHeadersToCapture
+) {}
+```
+
+Related issuance responses:
+- `BlobTransferIssueResponse` for single-part upload/download descriptors
+- `MultipartCreateIssueResponse` for multipart-create descriptors plus opaque session token
+- `BlobTransferCapabilities` to advertise whether multipart follow-up issuance is available
+
+The current public control-plane endpoints are:
+- `POST /api/projects/{projectId}/blob-transfers/upload`
+- `POST /api/projects/{projectId}/blob-transfers/download`
+- `POST /api/projects/{projectId}/blob-transfers/multipart/create`
+- `POST /api/projects/{projectId}/blob-transfers/multipart/bind`
+- `POST /api/projects/{projectId}/blob-transfers/multipart/parts`
+- `POST /api/projects/{projectId}/blob-transfers/multipart/complete`
+- `POST /api/projects/{projectId}/blob-transfers/multipart/abort`
+
+Frontend feature code should call those issuance APIs and hand the returned descriptor to the
+shared storage client. Feature code must not branch on deployment mode.
+
+#### BlobStore Interface (Backend-Internal SPI)
+
+All storage implementations still share the `BlobStore` interface:
 
 ```java
 public interface BlobStore {
-  // Core operations
   void put(BlobKey key, WriteSource source, BlobMetadata metadata);
   ReadHandle get(BlobKey key);
   BlobMetadata head(BlobKey key);
   void delete(BlobKey key);
   boolean exists(BlobKey key);
-  
-  // Presigned URLs (all client transfers)
+
   URL presignGet(BlobKey key, Duration ttl);
   URL presignPut(BlobKey key, Duration ttl, String contentType, long contentLength);
-  
-  // Multipart uploads (large files)
+
   MultipartUpload initiateMultipartUpload(BlobKey key, BlobMetadata metadata);
   PartETag uploadPart(MultipartUpload upload, int partNumber, WriteSource source);
   void completeMultipartUpload(MultipartUpload upload, List<PartETag> parts);
   void abortMultipartUpload(MultipartUpload upload);
   PresignedPart presignUploadPart(MultipartUpload upload, int partNumber, Duration ttl);
-  
-  // Ranged reads
+
   ReadHandle getRange(BlobKey key, long offset, long length);
-  
-  // Conditional writes
   void putIfAbsent(BlobKey key, WriteSource source, BlobMetadata metadata);
   void putIfMatch(BlobKey key, WriteSource source, BlobMetadata metadata, String expectedEtag);
-  
-  // List by prefix
   ListResult list(String prefix, int pageSize, @Nullable String continuationToken);
 }
 ```
 
-#### Key Features
-
-| Feature | Description | Use Case |
-|---------|-------------|----------|
-| **Presigned URLs** | Client uploads/downloads directly to storage | React SPA / Electron file transfers |
-| **Multipart Uploads** | Large file uploads (5MB+ per part for S3) | Document imports, TM exports |
-| **Ranged Reads** | Partial content retrieval | Streaming large files |
-| **Conditional Writes** | Optimistic concurrency (putIfAbsent, putIfMatch) | Prevent overwrite conflicts |
-| **List by Prefix** | Paginated listing | Admin cleanup, browse blobs by tenant |
+That SPI is intentionally broader than the public descriptor contract because it is consumed by
+backend code, not by the frontend directly.
 
 #### Supporting Types
 
-All data types are in the `com.catnib.poc.common.storage.model` package:
+All shared storage model types are in `com.catnib.poc.common.storage.model`:
 
 ```java
-// Opaque key with path traversal protection
-public record BlobKey(String value) {}  // e.g., "tenants/{id}/imports/{uuid}"
+public record BlobKey(String value) {}
 
-// Cross-backend metadata
 public record BlobMetadata(
     long size,
     @Nullable String contentType,
@@ -2886,97 +2911,81 @@ public record BlobMetadata(
     @Nullable String etag
 ) {}
 
-// Retryable write sources
 public sealed interface WriteSource permits FromPath, FromBytes, FromStream {
-  long contentLength();  // Required for multipart/retry
+  long contentLength();
   InputStream openStream() throws IOException;
 }
 
-// Streaming read with metadata
 public interface ReadHandle extends AutoCloseable {
   InputStream asInputStream();
   BlobMetadata metadata();
 }
 ```
 
-#### S3BlobStore (SaaS Mode)
+#### S3BlobStore + SaaS Transfer Strategy
 
-**Implementation:** `com.catnib.poc.common.storage.s3.S3BlobStore`  
-**Discovery:** `CommonInfrastructureAutoConfiguration` owns the shared `com.catnib.poc.common`
-component scan, which discovers `S3ClientConfig` (annotated with `@Configuration` +
-`@ConditionalOnProperty(name = "catnib.storage.enabled", havingValue = "true")`).
+**Implementation:** `com.catnib.poc.common.storage.s3.S3BlobStore` plus
+`com.catnib.poc.common.storage.transfer.S3BlobTransferExecutionStrategy`
 
 **Features:**
-- AWS SDK v2 (S3Client + S3Presigner)
-- LocalStack support (endpoint override, force path-style access)
-- Multipart uploads with 5MB minimum part size
-- Range reads via HTTP Range header
-- Conditional writes via S3 preconditions (IfNoneMatch, IfMatch)
+- AWS SDK v2 (`S3Client` + `S3Presigner`)
+- Direct-to-S3 or LocalStack transfer execution; the application does not proxy SaaS blob bytes
+- Multipart issuance/signing support for create, part upload, complete, and abort
+- Runtime validation/error mapping parity for `list(...)`
+- Browser-compatible LocalStack path-style presigning with checksum validation explicitly disabled
 
 **Configuration (`application.yml`):**
 ```yaml
 catnib:
   storage:
     enabled: true
+    transfer:
+      descriptor-ttl: 15m
+      multipart-session-ttl: 30m
     s3:
       bucket-name: catnib-blobs
-      endpoint: http://localhost:4566  # LocalStack
+      endpoint: http://localhost:4566
       region: us-east-1
 ```
 
-**Example Usage:**
+**Local dev bootstrap:**
+- `docker-compose.yml` now seeds LocalStack through `localstack-init/01-create-bucket-and-cors.sh`
+- The script creates `catnib-blobs` and applies CORS required for browser-style `GET`/`PUT`/`POST`/`DELETE`/`HEAD`
+
+**Control-plane example:**
 ```java
-@Autowired BlobStore storage;
+BlobTransferIssueResponse response =
+    issueBlobUpload.execute(projectId, command, publicBaseUri);
 
-// Server-side upload
-byte[] content = Files.readAllBytes(importedFile);
-BlobKey key = BlobKey.of("tenants/123/imports/" + UUID.randomUUID());
-storage.put(key, new WriteSource.FromBytes(content), 
-    BlobMetadata.of(content.length, "application/xliff+xml"));
-
-// Client-side presigned upload (for React/Electron)
-URL uploadUrl = storage.presignPut(key, Duration.ofMinutes(15), 
-    "application/xliff+xml", fileSize);
-// Return URL to frontend for direct S3 upload
+BlobTransferDescriptor descriptor = response.descriptor();
+// Frontend executes descriptor.url() with descriptor.method(), descriptor.headers(), and
+// descriptor.payloadBase64() when present.
 ```
 
-#### FileSystemBlobStore (Desktop Mode)
+#### FileSystemBlobStore + Desktop Transfer Strategy
 
-**Implementation:** `com.catnib.poc.desktop.storage.FileSystemBlobStore`
+**Implementation:** `com.catnib.poc.desktop.storage.FileSystemBlobStore` plus
+`com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferExecutionStrategy`
 
 **Features:**
-- Atomic writes (temp file → fsync → atomic move)
+- Atomic writes (`temp file -> fsync -> atomic move`)
 - Storage root: `~/.catnib-poc/blobs/`
-- Metadata sidecars: `~/.catnib-poc/.blobs-metadata/` (hidden sibling root, outside blob key-space)
-- HTTP-based presigned URLs via `BlobController` (same behavior as S3)
-- Caller-supplied `contentType` is preserved in sidecars, with deterministic filesystem fallback for legacy blobs
-- ETags via streaming MD5 for `head()`/conditional writes; fast size-mtime for `get()` to avoid double-read
-- Single-range HTTP GET support via `BlobController` (`206` / `416`, `Accept-Ranges: bytes`)
-- **Multipart uploads: NOT SUPPORTED** — Use direct upload via `presignPut()` instead (faster for local filesystem)
-
-**Presigned URL Semantics:**
-
-Unlike S3BlobStore which returns actual S3 presigned URLs, FileSystemBlobStore returns HTTP URLs pointing to the local `BlobController` endpoint:
-
-```java
-// Returns http://localhost:8085/blobs/tenants/123/imports/uuid
-URL url = blobStore.presignGet(key, Duration.ofMinutes(15));
-```
-
-| Feature | S3BlobStore | FileSystemBlobStore |
-|---------|-------------|---------------------|
-| URL Format | `https://bucket.s3.region.amazonaws.com/...` | `http://localhost:{port}/blobs/{key}` |
-| TTL Enforcement | ✅ URLs expire | ❌ Skipped (desktop is single-user) |
-| HEAD Support | ✅ | ✅ Via BlobController |
-| Conditional GET | ✅ | ✅ (If-None-Match → 304) |
-| Content-Type Persistence | ✅ Object metadata | ✅ Hidden sidecar metadata with legacy filesystem fallback |
-| Range GET | ✅ | ✅ Single-range HTTP via BlobController + `BlobStore.getRange(...)` |
-| Multipart Upload | ✅ | ❌ Not supported (use direct upload) |
+- Metadata sidecars: `~/.catnib-poc/.blobs-metadata/` in a hidden sibling root outside blob
+  key-space
+- Encoded desktop transfer paths so opaque blob keys remain URI-safe
+- Hidden `BlobController` transport endpoint for `GET`/`HEAD`/`PUT`
+- `DESKTOP_SESSION` auth requirement instead of embedded auth material
+- `browserExecutable=false` and `expirationEnforced=false` on desktop descriptors
+- Single-range HTTP GET support via `BlobController`
+- Multipart uploads are not supported on desktop
 
 **Configuration (`application.yml`):**
 ```yaml
 catnib:
   storage:
+    transfer:
+      descriptor-ttl: 15m
+      multipart-session-ttl: 30m
     fs:
       root: ${user.home}/.catnib-poc/blobs
 ```
@@ -2986,147 +2995,103 @@ catnib:
 ~/.catnib-poc/
 ├── blobs/
 │   ├── tenants/
-│   │   └── {tenantId}/
-│   │       └── imports/
-│   │           └── {uuid}
-│   └── .tmp/          # Temporary files during writes
+│   │   └── {tenantId}/...
+│   └── .tmp/
 ├── .blobs-metadata/
 │   ├── tenants/
-│   │   └── {tenantId}/
-│   │       └── imports/
-│   │           └── {uuid}.meta
-│   └── .tmp/          # Temporary sidecar files during writes
+│   │   └── {tenantId}/...
+│   └── .tmp/
 ├── editor.db
 └── tm.db
 ```
 
+#### Cross-Deployment Descriptor Semantics
+
+| Aspect | SaaS | Desktop |
+|--------|------|---------|
+| Public issuance owner | `editor-service` | `editor-service` |
+| Byte execution owner | S3 / LocalStack | `desktop-bundle` `BlobController` |
+| `authRequirement` | `NONE` | `DESKTOP_SESSION` |
+| `expirationEnforced` | ✅ | ❌ |
+| `browserExecutable` | Usually `true` for simple requests | `false` |
+| Multipart | ✅ When advertised by `capabilities.multipartUploadSupported()` | ❌ |
+| Response headers to capture | `ETag` and multipart follow-up headers as required | Standard HTTP headers only |
+
 #### Exception Hierarchy
 
-All exceptions are in the `com.catnib.poc.common.storage.exception` package:
+All storage exceptions are in `com.catnib.poc.common.storage.exception`:
 
 ```java
-StorageException                    // Base exception
-├── BlobNotFoundException           // 404 - blob not found
-├── BlobAlreadyExistsException      // putIfAbsent failed
-├── EtagMismatchException           // putIfMatch failed
-├── StorageAccessDeniedException    // Permission denied
-└── TransientStorageException       // Retryable failures
+StorageException
+├── BlobNotFoundException
+├── BlobAlreadyExistsException
+├── EtagMismatchException
+├── StorageAccessDeniedException
+└── TransientStorageException
 ```
 
 #### Prohibited Patterns
 
 > [!CAUTION]
-> The following operations are **not supported** by the BlobStore interface:
-> - **move/rename** — Use copy+delete or immutable keys with DB pointers
-> - **directory creation** — Keys are opaque, not file paths
-> - **recursive delete** — Use DB as index, delete by key
-> - **file locks** — Not supported by S3
-> - **append/random writes** — S3 is immutable; rewrite entire object
+> The following patterns are incorrect:
+> - using `BlobStore` directly as the frontend contract
+> - documenting `/blobs/**` as a public feature API
+> - branching feature code on `isDesktop` / `isSaas` for upload behavior
+> - assuming desktop supports multipart issuance
+> - assuming desktop enforces descriptor expiry
+> - depending on S3-specific response headers in shared client code
 
-> **Note:** Desktop uses HTTP-based presigned URLs via `BlobController` for S3 parity.
+The underlying `BlobStore` SPI also still forbids move/rename, directory creation, recursive
+delete, file locks, and append/random writes.
 
-#### Cross-Deployment Development Guidelines
+#### Frontend Integration
 
-> [!CAUTION]
-> Changes to storage code can silently break the other deployment mode. Always test both SaaS (LocalStack) and Desktop (Electron) paths.
+`frontend/web-client/src/api/storage/blobTransferClient.ts` is the shared execution layer.
 
-**Implementation Differences:**
+The expected feature pattern is:
+1. call a project-scoped blob-transfer issuance endpoint,
+2. receive a `BlobTransferDescriptor`,
+3. pass the descriptor to `blobTransferClient`,
+4. let the storage client handle single-part execution, multipart orchestration when advertised,
+   captured headers, and normalized errors.
 
-| Aspect | S3BlobStore (SaaS) | FileSystemBlobStore (Desktop) |
-|--------|-------------------|------------------------------|
-| Presigned URLs | HTTPS with S3 signatures | HTTP via BlobController |
-| TTL enforcement | ✅ URLs expire | ❌ Skipped |
-| Multipart upload | ✅ Required for large files | ❌ Throws `UnsupportedOperationException` |
-| Caller metadata | ✅ Stored with object metadata | ✅ Stored in hidden sibling sidecars with legacy fallback reads |
-| Range GET | ✅ HTTP Range headers | ✅ Single-range HTTP via BlobController |
-| State management | S3 server-side | N/A |
+Do not scatter deployment detection or descriptor execution logic across hooks/components.
 
-**Common Mistakes:**
-
-```java
-// ❌ WRONG: Unconditionally using multipart fails on desktop
-MultipartUpload upload = blobStore.initiateMultipartUpload(key, metadata);
-
-// ✅ CORRECT: Branch based on deployment mode
-@Value("${spring.profiles.active:}") String activeProfile;
-
-if (activeProfile.contains("desktop")) {
-  // Desktop: Direct upload only (multipart not supported)
-  URL uploadUrl = blobStore.presignPut(key, ttl, contentType, size);
-} else {
-  // SaaS: Use multipart for large files (>100MB recommended, required >5GB)
-  if (size > 100 * 1024 * 1024) {
-    MultipartUpload upload = blobStore.initiateMultipartUpload(key, metadata);
-    // ... multipart logic
-  }
-}
-```
-
-```java
-// ❌ WRONG: Desktop doesn't have S3 headers
-String checksum = response.getHeader("x-amz-checksum-sha256");
-
-// ✅ CORRECT: Use standard headers
-String etag = response.getHeader("ETag");
-```
-
-**Frontend Integration:**
-
-The React SPA must detect deployment mode for upload strategy:
-
-```typescript
-// Mode detection
-const isDesktop = typeof window !== 'undefined' && 'electronAPI' in window;
-// Or via Vite env: import.meta.env.VITE_DEPLOYMENT_MODE === 'desktop'
-
-async function uploadFile(file: File, key: string) {
-  if (isDesktop) {
-    // Desktop: Direct upload only
-    const { url } = await api.getPresignedUploadUrl(key, file.size);
-    await fetch(url, { method: 'PUT', body: file });
-  } else {
-    // SaaS: Use multipart for large files
-    if (file.size > 100 * 1024 * 1024) {
-      await multipartUpload(file, key);  // Custom chunked upload via presignUploadPart
-    } else {
-      const { url } = await api.getPresignedUploadUrl(key, file.size);
-      await fetch(url, { method: 'PUT', body: file });
-    }
-  }
-}
-```
-
-**URL Format (transparent to upload logic):**
-- **SaaS:** `presignedUrl` → `https://bucket.s3.region.amazonaws.com/...`
-- **Desktop:** `presignedUrl` → `http://localhost:8085/blobs/...`
-
-**Testing Strategy:**
+#### Testing Strategy
 
 | Test Class | Purpose | Runs Against |
 |------------|---------|--------------|
-| `BlobStoreContractTest` | Shared `BlobStore` interface behaviors, including metadata/range parity | Both implementations |
-| `S3BlobStoreIntegrationTest` | S3-specific features | LocalStack |
-| `FileSystemBlobStoreTest` | Desktop behaviors | Local filesystem |
-| `BlobControllerTest` | Desktop HTTP endpoint semantics (`GET`, `HEAD`, `Range`) | MockMvc |
-| `BlobStorageIntegrationTest` | E2E desktop presigned URL flows, metadata headers, and range responses | WebTestClient |
+| `BlobStoreContractTest` | Shared backend `BlobStore` semantics | Both implementations |
+| `S3ClientConfigTest` | Browser-compatible LocalStack presigner wiring | Unit |
+| `S3BlobTransferExecutionStrategyTest` | SaaS descriptor/signing assembly | Unit |
+| `S3BlobStoreIntegrationTest` | S3 storage behavior including `list(...)` hardening | LocalStack |
+| `BlobTransferIntegrationTest` | Editor-service issuance/authz + multipart session guards | PostgreSQL + Testcontainers |
+| `BlobTransferEndpointAbsenceTest` | TM service does not expose blob issuance endpoints | PostgreSQL + Testcontainers |
+| `DesktopBlobTransferExecutionStrategyTest` | Desktop descriptor assembly | Unit |
+| `BlobControllerTest` | Hidden desktop transport semantics and scope coverage | MockMvc |
+| `BlobStorageIntegrationTest` | Desktop descriptor execution against returned absolute URLs | WebTestClient |
+| `blobTransferClient.test.ts` | Shared frontend execution/orchestration behavior | Vitest |
 
-**Run all storage tests:**
+**Run key storage tests:**
 ```bash
-# Desktop
-./gradlew :desktop-bundle:test --tests "*BlobStore*" --tests "*BlobController*"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3ClientConfigTest" \
+  --tests "com.catnib.poc.common.storage.transfer.S3BlobTransferExecutionStrategyTest"
 
-# SaaS (requires LocalStack)
-docker compose -f proof-of-concept/docker-compose.yml up -d localstack
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3BlobStoreIntegrationTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.BlobControllerTest" \
+  --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest" \
+  --tests "com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferExecutionStrategyTest"
+
+cd proof-of-concept/frontend/web-client
+npm test
 ```
 
 **Checklist for Storage Changes:**
 
-- [ ] Does the change affect `BlobStore` interface? → Add tests to `BlobStoreContractTest`
-- [ ] Uses multipart APIs? → Check deployment mode; Desktop throws `UnsupportedOperationException`
-- [ ] Depends on TTL? → Desktop ignores TTL
-- [ ] Adds HTTP headers? → Add to `BlobController` too
-- [ ] Changes URL format? → Update frontend if needed
+- [ ] Does the change affect the public descriptor contract? Update issuance endpoints, frontend execution, and docs together.
+- [ ] Does the change affect `BlobStore` semantics? Add or update backend storage tests.
+- [ ] Does the change touch desktop transport behavior? Keep `BlobController` hidden and scope-annotated.
+- [ ] Does the change affect SaaS browser execution? Recheck LocalStack CORS and `S3ClientConfig` presigner behavior.
+- [ ] Does the change alter multipart support? Keep capability advertisement and controller wiring aligned.
 
 ---
 

@@ -63,7 +63,12 @@ public class CheckResourceAccess {
 
   /** Enforces final read authorization for a project. */
   public void requireProjectReadAccess(Project project) {
-    AccessDecision decision = decideProjectAccess(project, ResourceAction.READ);
+    requireProjectAccess(project, ResourceAction.READ);
+  }
+
+  /** Enforces final authorization for a project/action pair. */
+  public void requireProjectAccess(Project project, ResourceAction action) {
+    AccessDecision decision = decideProjectAccess(project, action);
     if (!decision.allowed()) {
       throw new AccessDeniedException(decision.reason());
     }

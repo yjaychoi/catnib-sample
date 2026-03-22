@@ -1001,24 +1001,30 @@ private String buildRegexClause(String column)  {
 
 ## Blob Storage Development Guidelines
 
-The codebase uses a unified `BlobStore` interface with two implementations:
-- **S3BlobStore** (SaaS) — Real S3/LocalStack with presigned HTTPS URLs
-- **FileSystemBlobStore** (Desktop) — Local filesystem with HTTP URLs via `BlobController`
+The codebase now has two blob layers:
+- **Backend-internal storage SPI** — `BlobStore` with `S3BlobStore` (SaaS) and `FileSystemBlobStore` (desktop)
+- **Public client contract** — descriptor-driven transfer issuance under `/api/projects/{projectId}/blob-transfers/**`
+
+`BlobStore` is not the frontend API contract. Frontends must request a `BlobTransferDescriptor`
+from the control plane and execute it through the shared storage client. The desktop
+`/blobs/**` surface remains a transport-level execution endpoint owned by `desktop-bundle`; it is
+hidden from the public OpenAPI surface and must not be treated as a feature-facing API.
 
 > [!CAUTION]
 > Changes to one implementation can silently break the other. **Always run both test suites** and consider the cross-deployment impact of any storage-related change.
 
 ### Implementation Differences
 
-| Feature | S3BlobStore (SaaS) | FileSystemBlobStore (Desktop) |
-|---------|-------------------|------------------------------|
-| **Presigned URLs** | `https://bucket.s3.region.amazonaws.com/...` | `http://localhost:{port}/blobs/{key}` |
-| **TTL enforcement** | ✅ URLs expire | ❌ Skipped (single-user, URLs die with app) |
-| **Multipart upload** | ✅ Required for >5GB files | ❌ **Not supported** — throws `UnsupportedOperationException` |
+| Aspect | SaaS | Desktop |
+|--------|------|---------|
+| **Issued contract** | `BlobTransferDescriptor` backed by real S3 presigned requests | `BlobTransferDescriptor` backed by local `/blobs/**` execution URLs |
+| **Execution owner** | Direct browser/client request to S3/LocalStack | `BlobController` inside `desktop-bundle` |
+| **TTL enforcement** | ✅ Descriptor expiry enforced by S3 signatures | ❌ Descriptor expiry is advisory only |
+| **Multipart upload** | ✅ Supported when transfer strategy and session store are present | ❌ Not supported |
+| **Auth requirement** | `NONE` | `DESKTOP_SESSION` |
 | **Caller metadata** | ✅ Stored with object metadata | ✅ Stored in hidden sidecars under sibling metadata root |
 | **Range GET** | ✅ HTTP Range headers | ✅ Single-range HTTP via `BlobController` |
-| **Conditional GET** | ✅ If-None-Match → 304 | ✅ Via BlobController |
-| **State management** | Server-side (S3 tracks uploads) | N/A (no multipart) |
+| **Conditional GET** | ✅ If-None-Match → 304 | ✅ Via `BlobController` |
 
 Desktop metadata sidecars must live outside blob key-space under a hidden sibling metadata root
 (for example `~/.catnib-poc/.blobs-metadata/` for the default desktop path). Do not place sidecars
@@ -1026,82 +1032,86 @@ under the blob root or rely on `list(...)` filtering to hide them after the fact
 range handling is intentionally single-range only: malformed or multi-range requests return `400`,
 and unsatisfiable ranges return `416` with `Content-Range: bytes */<full-size>`.
 
+LocalStack/browser-compatible presigning also depends on the current `S3ClientConfig` behavior:
+- keep path-style LocalStack presigning aligned with the runtime client path
+- keep checksum validation disabled on the custom `S3Presigner`
+- keep LocalStack bucket CORS bootstrap aligned with the descriptor-driven browser flow
+
 ### Common Mistakes to Avoid
 
-**❌ Using Multipart APIs Without Profile Check**
+**❌ Treating `BlobStore` as the frontend contract**
 ```java
-// WRONG: Fails on desktop
-MultipartUpload upload = blobStore.initiateMultipartUpload(key, metadata);
+// WRONG: leaks backend storage SPI into feature code
+URL uploadUrl = blobStore.presignPut(key, ttl, contentType, size);
 
-// CORRECT: Check profile before using multipart
-@Value("${spring.profiles.active:}") String activeProfile;
-if (activeProfile.contains("desktop")) {
-  URL uploadUrl = blobStore.presignPut(key, ttl, contentType, size);  // Direct upload only
-} else if (size > 100 * 1024 * 1024) {
-  MultipartUpload upload = blobStore.initiateMultipartUpload(key, metadata);  // Multipart for large files
+// CORRECT: issue a descriptor from the control plane and hand it to the storage client
+BlobTransferIssueResponse response = blobTransferApi.issueProjectBlobUpload(projectId, command);
+storageClient.upload(file, response.descriptor());
+```
+
+**❌ Branching feature code on deployment mode**
+```typescript
+// WRONG: spreads runtime knowledge through the UI
+if (isDesktop) {
+  await desktopUpload(file);
+} else {
+  await saasUpload(file);
 }
+
+// CORRECT: the shared storage client switches on descriptor capabilities/requirements
+await blobTransferClient.upload(file, descriptor);
 ```
 
-**❌ Assuming S3-Specific Headers**
+**❌ Advertising `/blobs/**` as a public API**
 ```java
-// WRONG: Desktop BlobController doesn't return x-amz-* headers
-String s3Checksum = response.getHeader("x-amz-checksum-sha256");
+// WRONG: desktop transport endpoint is hidden/internal
+@Tag(name = "Blob Bytes")
+@RequestMapping("/blobs")
+class PublicBlobController { ... }
 
-// CORRECT: Use standard ETag (available on both)
-String etag = response.getHeader("ETag");
+// CORRECT: keep `/blobs/**` transport-level and hidden; document `/blob-transfers/**`
 ```
 
-**❌ Hardcoding URL Patterns**
+**❌ Assuming multipart is always available**
 ```java
-// WRONG: Breaks if URL format changes
-if (url.toString().contains("s3.amazonaws.com")) { ... }
+// WRONG: desktop does not support multipart
+MultipartCreateIssueResponse response = issueMultipartCreate.execute(...);
 
-// CORRECT: Protocol-agnostic check
-if (url.getProtocol().equals("https")) { ... }
-```
-
-**❌ Depending on TTL Behavior**
-```java
-// WRONG: Desktop URLs don't expire (single-user, URLs die with app)
-scheduleUrlExpiration(url, ttl);
-
-// CORRECT: Don't write code that assumes TTL is enforced
+// CORRECT: trust advertised capabilities
+if (capabilities.multipartUploadSupported()) {
+  // issue multipart create/part/complete descriptors
+}
 ```
 
 ### Frontend Integration
 
-React SPA must detect deployment mode:
-```typescript
-const isDesktop = typeof window !== 'undefined' && 'electronAPI' in window;
-
-async function uploadFile(file: File, key: string) {
-  if (isDesktop) {
-    const { url } = await api.getPresignedUploadUrl(key, file.size);
-    await fetch(url, { method: 'PUT', body: file });  // Direct upload only
-  } else if (file.size > 100 * 1024 * 1024) {
-    await multipartUpload(file, key);  // SaaS: Multipart for large files
-  } else {
-    const { url } = await api.getPresignedUploadUrl(key, file.size);
-    await fetch(url, { method: 'PUT', body: file });
-  }
-}
-```
+Frontend feature code must stay descriptor-driven:
+- feature APIs mint descriptors through `/api/projects/{projectId}/blob-transfers/**`
+- `blobTransferClient` owns single-part upload/download execution, multipart orchestration when
+  advertised, and normalized error handling
+- feature code must not branch on `isDesktop`/`isSaas` for transfer behavior
+- desktop descriptors declare `DESKTOP_SESSION`; they do not expose the negotiated secret value
 
 > [!IMPORTANT]
 > When modifying storage code:
 > 1. Test in SaaS mode with LocalStack (`docker-compose up localstack`)
 > 2. Test in Desktop mode with Electron app
-> 3. Verify both paths in `BlobStoreContractTest` plus the desktop/S3 storage suites
+> 3. Verify both paths through the descriptor/control-plane and storage execution suites
 
 ### Testing Strategy
 
 | Test Class | What It Tests | Runs Against |
 |------------|---------------|--------------|
 | `BlobStoreContractTest` | All `BlobStore` interface behaviors | Both implementations |
-| `S3BlobStoreIntegrationTest` | S3-specific behaviors | LocalStack (SaaS) |
-| `FileSystemBlobStoreTest` | Desktop-specific behaviors | Local filesystem |
-| `BlobControllerTest` | HTTP endpoint unit tests | MockMvc |
-| `BlobStorageIntegrationTest` | Full HTTP presigned URL flow | WebTestClient (Desktop) |
+| `S3BlobStoreIntegrationTest` | S3 storage hardening, including `list(...)` validation/error mapping | LocalStack (SaaS) |
+| `S3ClientConfigTest` | LocalStack/browser-compatible presigner configuration | Unit |
+| `S3BlobTransferExecutionStrategyTest` | Descriptor/signing assembly for SaaS | Unit |
+| `BlobTransferIntegrationTest` | Editor-service issuance/authz path | PostgreSQL + Testcontainers |
+| `BlobTransferEndpointAbsenceTest` | TM service does not advertise blob issuance endpoints | PostgreSQL + Testcontainers |
+| `DesktopBlobTransferExecutionStrategyTest` | Desktop descriptor assembly | Unit |
+| `BlobControllerTest` | Hidden desktop transport endpoint semantics + scope coverage | MockMvc |
+| `BlobStorageIntegrationTest` | Descriptor-driven desktop execution against returned absolute URLs | WebTestClient (Desktop) |
+| `blobTransferClient.test.ts` | Shared frontend execution/orchestration logic | Vitest |
 
 ---
 

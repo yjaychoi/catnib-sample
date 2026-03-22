@@ -17,10 +17,12 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Blob storage abstraction for object storage semantics.
+ * Backend-internal blob storage abstraction for object storage semantics.
  *
- * <p>All client (React SPA / Electron) uploads and downloads use presigned URLs. The backend never
- * streams blob content through REST endpoints.
+ * <p>This SPI is intentionally not the frontend transfer contract. Public client-facing blob
+ * workflows are described by transfer descriptors minted through service-owned control-plane APIs.
+ * {@code BlobStore} remains the backend storage boundary for direct read/write/head/list and
+ * provider-native presign operations.
  *
  * <p>PROHIBITED PATTERNS (do NOT add to this interface):
  *

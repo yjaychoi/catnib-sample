@@ -26,6 +26,10 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+tasks.withType(Test).configureEach {
+    maxHeapSize = '2g'
+}
+
 bootJar {
     archiveBaseName = 'desktop-bundle'
 }

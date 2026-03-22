@@ -76,7 +76,7 @@ http:
     editor-router:
       entryPoints:
         - web
-      rule: "PathPrefix(`/api/projects`) || PathPrefix(`/api/documents`) || PathPrefix(`/api/blobs`)"
+      rule: "PathPrefix(`/api/projects`) || PathPrefix(`/api/documents`)"
       service: editor-service
       middlewares:
         - inject-default-jwt

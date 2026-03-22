@@ -4,6 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
+import com.catnib.poc.editor.usecase.blobtransfer.BindMultipartUpload;
+import com.catnib.poc.editor.usecase.blobtransfer.IssueBlobDownload;
+import com.catnib.poc.editor.usecase.blobtransfer.IssueBlobUpload;
+import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartAbort;
+import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartComplete;
+import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartCreate;
+import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartPart;
 import com.catnib.poc.editor.usecase.project.CreateProject;
 import com.catnib.poc.editor.usecase.project.GetProject;
 import com.catnib.poc.editor.usecase.project.ListProjects;
@@ -53,6 +60,34 @@ class OpenApiIntegrationTest {
   @SuppressWarnings("UnusedVariable")
   @MockitoBean
   private CheckResourceAccess checkResourceAccess;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private IssueBlobDownload issueBlobDownload;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private IssueBlobUpload issueBlobUpload;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private IssueMultipartCreate issueMultipartCreate;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private BindMultipartUpload bindMultipartUpload;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private IssueMultipartPart issueMultipartPart;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private IssueMultipartComplete issueMultipartComplete;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private IssueMultipartAbort issueMultipartAbort;
 
   @Autowired private ApplicationContext applicationContext;
 

@@ -2,12 +2,47 @@
 
 **Date:** 2026-03-21
 **Type:** Implementation Plan
-**Status:** Draft
+**Status:** Implemented on 2026-03-21 and fully verified on 2026-03-22
 **Scope:** Replace the current misleading blob public boundary with editor-service-owned transfer issuance endpoints, common-infrastructure-owned shared blob logic, direct-to-S3 SaaS data-plane execution, and desktop-bundle-owned filesystem execution endpoints.
 **Target Issues:** B29, B70, B76
 
-> This document is planning-only. Updating this file does not change runtime behavior, issue status,
-> tests, routing, or configuration. Every implementation statement below is future work.
+> Implementation update: the work described by this plan shipped on 2026-03-21. The remaining
+> sections preserve the execution plan and rationale used to drive the change; the summary below
+> records what actually landed and what verification was completed in this environment.
+
+## Implementation Update (2026-03-21)
+
+### Delivered Scope
+
+- Added shared blob transfer descriptor/signing infrastructure in `common-infrastructure`,
+  including `BlobTransferDescriptor`, issuance response types, transfer capabilities/properties,
+  and `S3BlobTransferExecutionStrategy`.
+- Kept `BlobStore` backend-internal and updated its documentation so it no longer claims to be the
+  frontend contract.
+- Hardened `S3BlobStore.list(...)` with the same validation/error-mapping boundary used on desktop.
+- Updated `S3ClientConfig` so the LocalStack path-style presigner explicitly disables checksum
+  validation for browser-compatible signed requests.
+- Added editor-service-owned project-scoped blob transfer issuance endpoints for upload, download,
+  multipart create/bind/part/complete/abort, including project authz enforcement.
+- Removed misleading ownership/routing by disabling default storage advertisement in `tm-service`
+  and deleting the stale `/api/blobs` Traefik route from local SaaS ingress.
+- Added desktop descriptor execution support, URI-safe blob path encoding/decoding, scope
+  annotations on `BlobController`, and hidden desktop transport OpenAPI surface.
+- Added the shared frontend `blobTransferClient` plus unit tests and generated-client alignment for
+  the descriptor-driven contract.
+- Added LocalStack bootstrap/CORS automation for the browser-style SaaS transfer path.
+
+### Verification Completed
+
+- Re-read the required project context files in full, with `README.md` first, after the earlier
+  compaction event.
+- Passed targeted backend verification for shared storage, OpenAPI, desktop execution, and
+  architecture ownership/scope coverage.
+- Passed `:desktop-bundle:test --max-workers=1` after raising the desktop test JVM heap to `2g`
+  to address a Gradle test worker `OutOfMemoryError`.
+- Passed the full backend suite with `./gradlew test --continue`, including the
+  Testcontainers-backed editor/tm integration slices.
+- Passed frontend verification with `npm test`, `npm run test:e2e-orval`, and `npm run build`.
 
 ## Executive Summary
 
@@ -795,105 +830,109 @@ Planned work:
 
 ### Shared common-infrastructure work
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
   - Reframe as backend-internal SPI.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/transfer/*`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/transfer/*`
   - Add descriptor models, enums, validation, continuation helpers, dedicated transfer-signing
     components, presign orchestration, and the shared transfer-issuance seam.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3BlobStore.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3BlobStore.java`
   - Add B70 hardening only; do not turn the BlobStore implementation into the public descriptor
     seam.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3ClientConfig.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3ClientConfig.java`
   - Make LocalStack/path-style presigns browser-compatible and descriptor-friendly.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/s3/S3ClientConfigTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/s3/S3ClientConfigTest.java`
   - Add runtime-aligned coverage for the `S3ClientConfig` presigner branch, including
     browser-compatibility expectations under LocalStack/path-style settings.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/transfer/*`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/transfer/*`
   - Add browser-compatibility and multipart-signing coverage for the dedicated transfer seam.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
   - Keep internal SPI coverage separate from public transfer-contract coverage, and stop treating
     non-null URL assertions as sufficient presign verification.
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/s3/S3BlobStoreIntegrationTest.java`
+  - No fixture code change was required; the new descriptor/runtime coverage landed in dedicated
+    transfer/configuration tests instead.
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/s3/S3BlobStoreIntegrationTest.java`
   - Add invalid-input and error-mapping coverage for `list(...)`, and align integration coverage
     with the runtime presigner configuration path.
 
 ### Editor-service control plane
 
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/blobtransfer/*`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/blobtransfer/*`
   - Add issuance controllers with explicit `@Require*Scope` annotations.
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/*`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/*`
   - Add thin issuance use cases/adapters.
-- [ ] `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
+- [x] `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
   - Keep storage enabled here as the first public owner.
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/.../*BlobTransfer*`
+- [x] `proof-of-concept/backend/editor-service/src/test/java/.../*BlobTransfer*`
   - Add issuance endpoint and policy coverage.
 
 ### TM-service ownership cleanup
 
-- [ ] `proof-of-concept/backend/tm-service/src/main/resources/application.yml`
+- [x] `proof-of-concept/backend/tm-service/src/main/resources/application.yml`
   - Remove or disable baseline storage enablement.
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/...`
+- [x] `proof-of-concept/backend/tm-service/src/test/java/...`
   - Add negative coverage proving blob issuance endpoints stay absent.
 
 ### Desktop data plane
 
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
   - Keep as desktop-only execution surface, bring under scope annotations, and hide it from the
     generated public OpenAPI surface.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/transfer/*`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/transfer/*`
   - Add desktop transfer URL/descriptor adaptation that mints public URLs outside
     `FileSystemBlobStore`.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
   - Keep internal filesystem semantics correct and remove public-contract responsibility for URL
     minting.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
   - Execute returned descriptors/URLs verbatim in strict mode through the declared transport
     contract.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobControllerTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobControllerTest.java`
   - Add encoded-key and scope-annotation expectations.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/FileSystemBlobStoreTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/FileSystemBlobStoreTest.java`
   - Add reserved-character URL transport tests.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
   - Expose a strict verification path instead of only permissive defaults.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RestScopeAnnotationRulesTest.java`
+  - Addressed by class-local strict desktop overrides in `BlobStorageIntegrationTest`; no shared
+    base-annotation change was required.
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RestScopeAnnotationRulesTest.java`
   - Expand coverage so blob HTTP controllers are included.
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RuntimeWiringOwnershipTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RuntimeWiringOwnershipTest.java`
   - Add a guard that fails if production `@RestController` classes are introduced under
     `com.catnib.poc.common`.
 
 ### Frontend
 
-- [ ] `proof-of-concept/frontend/web-client/src/api/storage/*`
+- [x] `proof-of-concept/frontend/web-client/src/api/storage/*`
   - Add the shared storage client and tests for execution, progress, cancellation, retry, and
     normalized error handling.
-- [ ] `proof-of-concept/frontend/web-client/package.json`
+- [x] `proof-of-concept/frontend/web-client/package.json`
   - Add explicit frontend test script/tooling required by the storage client verification plan.
-- [ ] `proof-of-concept/frontend/web-client/vitest.config.ts`
+- [x] `proof-of-concept/frontend/web-client/vitest.config.ts`
   - Add frontend unit-test configuration for the shared storage client verification path.
-- [ ] `proof-of-concept/frontend/web-client/src/**/*`
+- [x] `proof-of-concept/frontend/web-client/src/**/*`
   - Remove feature-level deployment checks for blob execution.
 
 ### Routing and docs
 
-- [ ] `proof-of-concept/traefik/local-dev.yml`
+- [x] `proof-of-concept/traefik/local-dev.yml`
   - Remove misleading SaaS `/api/blobs` routing and route only issuance endpoints.
-- [ ] `proof-of-concept/docker-compose.yml`
+- [x] `proof-of-concept/docker-compose.yml`
   - Provision LocalStack bucket CORS as part of local-dev startup.
-- [ ] `proof-of-concept/localstack-init/*`
+- [x] `proof-of-concept/localstack-init/*`
   - Add the concrete bucket-init/CORS script(s) needed for browser-executable direct-to-S3 flows.
-- [ ] `proof-of-concept/README.md`
+- [x] `proof-of-concept/README.md`
   - Update the blob contract story.
-- [ ] `proof-of-concept/BUILD_STEPS.md`
+- [x] `proof-of-concept/BUILD_STEPS.md`
   - Update blob verification guidance.
-- [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
+- [x] `proof-of-concept/VSCODE_DEBUGGING.md`
   - Update blob/debug guidance.
-- [ ] `proof-of-concept/ISSUES.md`
+- [x] `proof-of-concept/ISSUES.md`
   - Update statuses only after verification.
-- [ ] `docs/journal/2026-01-02_blob-storage-abstraction.md`
+- [x] `docs/journal/2026-01-02_blob-storage-abstraction.md`
   - Add supersession note.
-- [ ] `docs/journal/2026-01-08_desktop-presigned-url-semantics.md`
+- [x] `docs/journal/2026-01-08_desktop-presigned-url-semantics.md`
   - Add supersession note.
-- [ ] `AGENTS.md`
+- [x] `AGENTS.md`
   - Update only if implementation changes the documented blob convention.
 
 ## Testing and Verification Plan
@@ -1181,7 +1220,7 @@ happy-path design.
 
 ## Documentation Updates
 
-The future implementation must update:
+The implementation updated:
 
 - `proof-of-concept/README.md`
 - `proof-of-concept/BUILD_STEPS.md`
@@ -1189,16 +1228,17 @@ The future implementation must update:
 - `proof-of-concept/ISSUES.md`
 - `docs/journal/2026-01-02_blob-storage-abstraction.md`
 - `docs/journal/2026-01-08_desktop-presigned-url-semantics.md`
-- `AGENTS.md` if implementation changes the documented blob convention
+- `AGENTS.md`
 
-Required documentation outcomes:
+Documented outcomes:
 
-- README states that SaaS blob bytes flow directly to S3 through presigned requests.
-- README states that desktop filesystem execution is the only app-hosted client byte path.
-- README and generated-client guidance state that desktop `/blobs/**` endpoints are transport-level
-  internals, not the supported feature-facing API contract.
-- Build/debug docs verify issuance first, not a SaaS `/api/blobs` byte API.
-- Historical design docs carry explicit supersession notes.
+- README now states that SaaS blob bytes flow directly to S3 through issued descriptors and signed
+  requests.
+- README now states that desktop filesystem execution is the only app-hosted client byte path.
+- README and generated-client guidance now state that desktop `/blobs/**` endpoints are
+  transport-level internals, not the supported feature-facing API contract.
+- Build/debug docs now verify issuance first, not a SaaS `/api/blobs` byte API.
+- Historical design docs now carry explicit supersession notes.
 
 ## References
 

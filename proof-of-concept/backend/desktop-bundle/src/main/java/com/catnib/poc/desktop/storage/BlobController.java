@@ -1,12 +1,16 @@
 package com.catnib.poc.desktop.storage;
 
 import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.security.RequireReadScope;
+import com.catnib.poc.common.security.RequireWriteScope;
 import com.catnib.poc.common.storage.BlobStore;
 import com.catnib.poc.common.storage.exception.BlobNotFoundException;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.model.BlobMetadata;
 import com.catnib.poc.common.storage.model.ReadHandle;
 import com.catnib.poc.common.storage.model.WriteSource;
+import com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferPathCodec;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,10 +32,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST controller for serving blob content via HTTP in desktop mode.
+ * Transport-level desktop blob execution controller.
  *
- * <p>This controller provides HTTP endpoints that mimic the behavior of S3 presigned URLs, allowing
- * the Electron frontend to use the same HTTP-based patterns as the SaaS build.
+ * <p>This controller is intentionally not the feature-facing blob API contract. Descriptor issuance
+ * happens through editor-service REST endpoints; this controller only executes descriptor-directed
+ * desktop transfers against the local filesystem-backed runtime.
  *
  * <p><b>Supported HTTP methods:</b>
  *
@@ -51,6 +56,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/blobs")
 @Conditional(DesktopCondition.class)
+@Hidden
 public class BlobController {
 
   private final BlobStore blobStore;
@@ -70,6 +76,7 @@ public class BlobController {
    * @return the blob content with appropriate headers, or 304 if ETag matches
    */
   @GetMapping("/**")
+  @RequireReadScope
   public ResponseEntity<Resource> getBlob(
       @RequestHeader(value = "If-None-Match", required = false) @Nullable String ifNoneMatch,
       @RequestHeader(value = "Range", required = false) @Nullable String rangeHeader,
@@ -104,6 +111,7 @@ public class BlobController {
    * @return headers only (Content-Type, Content-Length, ETag)
    */
   @RequestMapping(value = "/**", method = RequestMethod.HEAD)
+  @RequireReadScope
   public ResponseEntity<Void> headBlob(HttpServletRequest request) {
     String key = extractKey(request);
 
@@ -132,6 +140,7 @@ public class BlobController {
    * @return 201 Created on success
    */
   @PutMapping("/**")
+  @RequireWriteScope
   public ResponseEntity<Void> putBlob(
       @RequestHeader("Content-Type") String contentType,
       @RequestHeader("Content-Length") long contentLength,
@@ -161,13 +170,7 @@ public class BlobController {
    * returns "tenants/123/file.txt".
    */
   private String extractKey(HttpServletRequest request) {
-    String path = request.getRequestURI();
-    // Remove "/blobs/" prefix
-    int prefixLength = "/blobs/".length();
-    if (path.length() <= prefixLength) {
-      return "";
-    }
-    return path.substring(prefixLength);
+    return DesktopBlobTransferPathCodec.extractDecodedKey(request);
   }
 
   private ResponseEntity<Resource> getFullResponse(BlobKey blobKey, BlobMetadata metadata) {

@@ -6,6 +6,12 @@
 
 ---
 
+> [!IMPORTANT]
+> Superseded in part on 2026-03-21 by the P14 blob transfer descriptor contract.
+> `BlobStore` remains the backend-internal storage SPI, but the supported frontend contract is now
+> the descriptor-driven `/api/projects/{projectId}/blob-transfers/**` control plane. Desktop
+> `/blobs/**` remains a hidden transport-level execution surface, not the public feature API.
+
 ## Executive Summary
 
 Implemented a unified `BlobStore` interface supporting both S3 (SaaS) and local filesystem (Desktop) backends. The abstraction enables **client-side transfers via presigned URLs** while maintaining cross-backend behavioral consistency. All operations (CRUD, multipart, conditional writes, list) have equivalent semantics across both storage types.

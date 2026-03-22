@@ -340,6 +340,8 @@ public class S3BlobStore implements BlobStore {
 
   @Override
   public ListResult list(String prefix, int pageSize, @Nullable String continuationToken) {
+    validateListArguments(prefix, pageSize, continuationToken);
+
     var requestBuilder =
         ListObjectsV2Request.builder().bucket(bucketName).prefix(prefix).maxKeys(pageSize);
 
@@ -347,10 +349,26 @@ public class S3BlobStore implements BlobStore {
       requestBuilder.continuationToken(continuationToken);
     }
 
-    var response = s3Client.listObjectsV2(requestBuilder.build());
-    var keys = response.contents().stream().map(obj -> BlobKey.of(obj.key())).toList();
+    try {
+      var response = s3Client.listObjectsV2(requestBuilder.build());
+      var keys = response.contents().stream().map(obj -> BlobKey.of(obj.key())).toList();
+      return new ListResult(keys, response.nextContinuationToken(), response.isTruncated());
+    } catch (S3Exception e) {
+      throw mapListException(prefix, e);
+    }
+  }
 
-    return new ListResult(keys, response.nextContinuationToken(), response.isTruncated());
+  private void validateListArguments(
+      String prefix, int pageSize, @Nullable String continuationToken) {
+    if (prefix == null) {
+      throw new IllegalArgumentException("prefix must not be null");
+    }
+    if (pageSize <= 0) {
+      throw new IllegalArgumentException("pageSize must be greater than 0");
+    }
+    if (continuationToken != null && continuationToken.isBlank()) {
+      throw new IllegalArgumentException("continuationToken must not be blank");
+    }
   }
 
   private StorageException mapS3Exception(BlobKey key, S3Exception e) {
@@ -359,6 +377,17 @@ public class S3BlobStore implements BlobStore {
       case 500, 502, 503, 504 ->
           new TransientStorageException("Transient S3 error for " + key.value(), e);
       default -> new StorageException("S3 error for " + key.value() + ": " + e.getMessage(), e);
+    };
+  }
+
+  private StorageException mapListException(String prefix, S3Exception e) {
+    return switch (e.statusCode()) {
+      case 403 ->
+          new StorageAccessDeniedException("Access denied while listing prefix " + prefix, e);
+      case 500, 502, 503, 504 ->
+          new TransientStorageException("Transient S3 list error for prefix " + prefix, e);
+      default ->
+          new StorageException("S3 list error for prefix " + prefix + ": " + e.getMessage(), e);
     };
   }
 

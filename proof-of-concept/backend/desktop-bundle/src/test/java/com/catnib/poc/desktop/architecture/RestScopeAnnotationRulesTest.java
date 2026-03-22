@@ -12,6 +12,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /** Enforces explicit scope annotations on protected REST handlers. */
 class RestScopeAnnotationRulesTest {
@@ -44,10 +46,7 @@ class RestScopeAnnotationRulesTest {
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importUrls(urls)
                 .stream()
-                .filter(
-                    javaClass ->
-                        javaClass.getPackageName().contains(".api.rest.")
-                            && javaClass.getSimpleName().endsWith("Controller"))
+                .filter(RestScopeAnnotationRulesTest::isRestControllerClass)
                 .toList();
   }
 
@@ -89,5 +88,19 @@ class RestScopeAnnotationRulesTest {
     return javaClass.isAnnotatedWith(RequireReadScope.class)
         || javaClass.isAnnotatedWith(RequireWriteScope.class)
         || javaClass.isAnnotatedWith(RequireAdminScope.class);
+  }
+
+  private static boolean isRestControllerClass(JavaClass javaClass) {
+    try {
+      Class<?> reflected = javaClass.reflect();
+      return Arrays.stream(reflected.getAnnotations())
+          .map(java.lang.annotation.Annotation::annotationType)
+          .anyMatch(
+              annotationType ->
+                  annotationType.equals(RestController.class)
+                      || annotationType.isAnnotationPresent(RestController.class));
+    } catch (RuntimeException ex) {
+      return false;
+    }
   }
 }

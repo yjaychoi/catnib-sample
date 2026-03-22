@@ -6,6 +6,12 @@
 
 ---
 
+> [!IMPORTANT]
+> Superseded in part on 2026-03-21 by the P14 blob transfer descriptor contract. Desktop
+> `BlobController` still exists as the hidden transport-level execution surface for descriptor
+> execution, but the supported frontend contract is no longer a raw URL-only "presigned URL"
+> abstraction. Feature code should consume issued transfer descriptors, not `/blobs/**` directly.
+
 ## Executive Summary
 
 Resolved the semantic gap between SaaS and Desktop blob storage. **FileSystemBlobStore** now returns HTTP-based presigned URLs (`http://localhost:{port}/blobs/{key}`) instead of `file://` URLs, giving the Electron frontend a consistent HTTP experience across both deployment modes.

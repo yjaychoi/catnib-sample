@@ -57,6 +57,9 @@ catnib:
       allow-core-timeout: true
       rejection-policy: ABORT
   storage:
+    transfer:
+      descriptor-ttl: 15m
+      multipart-session-ttl: 30m
     fs:
       root: ${user.home}/.catnib-poc/blobs
   eventbus:

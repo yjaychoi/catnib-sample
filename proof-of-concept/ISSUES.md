@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-03-20
+**Last Updated:** 2026-03-21
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -9,12 +9,12 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 9 | 🔴 |
-| Medium Priority | 48 | 🟠 |
+| High Priority | 7 | 🔴 |
+| Medium Priority | 47 | 🟠 |
 | Minor (Nitpicks) | 23 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **89** | — |
-| Resolved / Closed | 70 | ✅ |
+| **Total Open** | **86** | — |
+| Resolved / Closed | 73 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -79,7 +79,7 @@ Issues: _(resolved on 2026-03-09)_ `B14`
 
 ### P14. Blob Transfer Descriptor Contract
 
-Issues: `B29`, `B70`, `B76`
+Issues: _(resolved on 2026-03-21)_ `B29`, `B70`, `B76`
 
 ### P15. Desktop Blob Surface + Storage Correctness
 
@@ -148,6 +148,13 @@ Issues: `B86`, `B94`
 ### B29. **SaaS Storage Is Enabled, but There Is No SaaS Blob Transfer Control Plane**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`, `proof-of-concept/backend/editor-service/src/main/resources/application.yml`, `proof-of-concept/backend/tm-service/src/main/resources/application.yml`, `proof-of-concept/traefik/local-dev.yml`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
+
+**Status:** ✅ Resolved (2026-03-21)
+
+**Resolution (2026-03-21):** Added editor-service-owned project-scoped blob transfer issuance
+endpoints, shared descriptor/signing infrastructure in `common-infrastructure`, frontend
+descriptor-execution support, removed the misleading SaaS `/api/blobs` Traefik route, and stopped
+`tm-service` from advertising storage by default.
 
 **Issue:** The shared storage contract says client transfers should use presigned URLs and that the
 backend should not stream blob content through ordinary REST endpoints. In practice,
@@ -334,6 +341,13 @@ generic editor resource-binding model.
 ### B76. **Desktop “Presigned” Blob URLs Are Really Header-Dependent Transfer URLs, and Tests Don’t Exercise the Strict Contract**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
+
+**Status:** ✅ Resolved (2026-03-21)
+
+**Resolution (2026-03-21):** Replaced the raw URL-only public story with explicit transfer
+descriptors, added desktop descriptor execution strategy + URI-safe path codec, hid `/blobs/**`
+from public OpenAPI, applied scope annotations to `BlobController`, and updated desktop integration
+tests to execute returned absolute URLs in strict auth mode rather than permissive path shortcuts.
 
 **Issue:** The shared `BlobStore` contract says client transfers use presigned URLs, but desktop
 does not return URL-self-contained credentials. `FileSystemBlobStore` returns a bare
@@ -869,6 +883,12 @@ management, and keep the merged CAT workbench self-contained with no runtime CDN
 ### B70. **S3 Blob Listing Still Skips the Validation and Error Mapping Hardening Added to Desktop**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3BlobStore.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+
+**Status:** ✅ Resolved (2026-03-21)
+
+**Resolution (2026-03-21):** Hardened `S3BlobStore.list(...)` to validate `prefix`, `pageSize`,
+and `continuationToken` before issuing SDK calls and to map provider failures through the shared
+storage exception contract. Added LocalStack-backed coverage in `S3BlobStoreIntegrationTest`.
 
 **Issue:** `S3BlobStore.list(...)` forwards raw arguments directly into the AWS SDK and lets
 `S3Exception` escape unchanged, while the desktop implementation now validates `prefix`/`pageSize`

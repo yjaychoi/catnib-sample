@@ -2,8 +2,11 @@ package com.catnib.poc.common.storage.s3;
 
 import com.catnib.poc.common.storage.BlobStore;
 import com.catnib.poc.common.storage.BlobStoreContractTest;
+import com.catnib.poc.common.storage.exception.StorageAccessDeniedException;
+import com.catnib.poc.common.storage.exception.StorageException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -74,5 +77,37 @@ class S3BlobStoreIntegrationTest extends BlobStoreContractTest {
         new S3StorageProperties(
             BUCKET_NAME, localstack.getEndpoint().toString(), localstack.getRegion());
     return new S3BlobStore(s3Client, s3Presigner, properties);
+  }
+
+  @Test
+  void listRejectsNonPositivePageSize() {
+    BlobStore store = createBlobStore();
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.list("", 0, null))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("pageSize must be greater than 0");
+  }
+
+  @Test
+  void listRejectsBlankContinuationToken() {
+    BlobStore store = createBlobStore();
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.list("", 10, " "))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("continuationToken must not be blank");
+  }
+
+  @Test
+  void listMapsMissingBucketToSharedStorageExceptionContract() {
+    BlobStore store =
+        new S3BlobStore(
+            s3Client,
+            s3Presigner,
+            new S3StorageProperties(
+                "missing-bucket", localstack.getEndpoint().toString(), localstack.getRegion()));
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.list("", 10, null))
+        .isInstanceOf(StorageException.class)
+        .isNotInstanceOf(StorageAccessDeniedException.class);
   }
 }

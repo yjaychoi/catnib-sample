@@ -1,6 +1,7 @@
 package com.catnib.poc.common.config;
 
 import com.catnib.poc.common.CommonPackageMarker;
+import com.catnib.poc.common.storage.transfer.BlobTransferProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -8,6 +9,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.TypeExcludeFilter;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -28,6 +30,7 @@ import org.springframework.context.annotation.Import;
  */
 @AutoConfiguration
 @AutoConfigureBefore(JacksonAutoConfiguration.class)
+@EnableConfigurationProperties(BlobTransferProperties.class)
 @ComponentScan(
     basePackageClasses = CommonPackageMarker.class,
     excludeFilters = {

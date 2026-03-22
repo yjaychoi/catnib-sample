@@ -74,8 +74,9 @@ services:
         condition: service_healthy
     environment:
       AWS_ENDPOINT_URL: http://localstack:4566
-    entrypoint:
-      ["awslocal", "s3", "mb", "s3://catnib-blobs", "--endpoint-url", "http://localstack:4566"]
+    volumes:
+      - ./localstack-init:/init:ro
+    entrypoint: ["/bin/sh", "/init/01-create-bucket-and-cors.sh"]
     restart: "no"
 
   traefik:

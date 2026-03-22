@@ -47,7 +47,11 @@ public class S3ClientConfig {
     if (properties.endpoint() != null) {
       builder
           .endpointOverride(URI.create(properties.endpoint()))
-          .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build());
+          .serviceConfiguration(
+              S3Configuration.builder()
+                  .pathStyleAccessEnabled(true)
+                  .checksumValidationEnabled(false)
+                  .build());
     }
 
     return builder.build();

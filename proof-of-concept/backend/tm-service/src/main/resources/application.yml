@@ -62,12 +62,6 @@ catnib:
     server-port: 50051
     deadline-default: 5s
     shutdown-timeout: 5s
-  storage:
-    enabled: true
-    s3:
-      bucket-name: catnib-blobs
-      endpoint: http://localhost:4566
-      region: us-east-1
   cache:
     redis:
       default-ttl: PT1H

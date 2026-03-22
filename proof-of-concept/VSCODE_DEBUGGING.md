@@ -418,17 +418,23 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 2. Observe script execution via `StringRedisTemplate.execute(...)` and Redis response parsing
 3. Force Redis outage and verify fail-open behavior (`BACKEND_FAILURE_FAIL_OPEN`) instead of request failure
 
+**Blob Transfers (Control Plane):**
+1. Set breakpoints in `IssueBlobUpload`, `IssueBlobDownload`, `IssueMultipartCreate`, or the `...blobtransfer...Controller` classes
+2. Inspect the returned `BlobTransferDescriptor` fields (`method`, `url`, `headers`, `expiresAt`, `authRequirement`, `payloadBase64`)
+3. For multipart flows, step through `MultipartBlobTransferSessionStore` and verify the opaque session token stays user-bound
+
 **Blob Store (SaaS - S3/LocalStack):**
-1. Set breakpoints in `S3BlobStore.put()`, `get()`, or `presignGet()`
+1. Set breakpoints in `S3BlobTransferExecutionStrategy` or `S3BlobStore`
 2. Check LocalStack logs: `PoC: Docker Logs (LocalStack)` task
-3. For conditional writes, debug `putIfAbsent()` and `putIfMatch()` for precondition logic
+3. Verify LocalStack/browser parity through `S3ClientConfig` when debugging presign behavior
+4. For conditional writes, debug `putIfAbsent()` and `putIfMatch()` for precondition logic
 
 **Blob Store (Desktop - FileSystem):**
-1. Set breakpoints in `FileSystemBlobStore.put()`, `writeMetadataSidecar()`, `getRange()`, `BlobController.getBlob()`, or `BlobController.getRangeResponse()`
+1. Set breakpoints in `DesktopBlobTransferExecutionStrategy`, `FileSystemBlobStore.put()`, `writeMetadataSidecar()`, `getRange()`, `BlobController.getBlob()`, or `BlobController.getRangeResponse()`
 2. Check both storage roots: `~/.catnib-poc/blobs/` for payloads and `~/.catnib-poc/.blobs-metadata/` for hidden sidecars
 3. Upload an extensionless key with an explicit `Content-Type` and confirm `HEAD /blobs/...` returns the persisted type instead of a filename-derived probe
 4. Send `Range: bytes=...` requests and step through `BlobController` to verify `206`, `400`, and `416` desktop responses
-5. Presigned URLs still return HTTP URLs (via BlobController) for Electron — same endpoint shape as SaaS, but backed by filesystem payloads plus sidecars
+5. `/blobs/**` is the hidden desktop execution surface, not the public feature API; feature flows should be debugged from `/api/projects/{projectId}/blob-transfers/**` first
 
 **WebSocket Connection & STOMP:**
 1. Set breakpoints in `WebSocketHandshakeInterceptor.beforeHandshake()` - Auth validation

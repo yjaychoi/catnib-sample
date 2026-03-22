@@ -66,6 +66,9 @@ catnib:
       transport-mode: PLAINTEXT
   storage:
     enabled: true
+    transfer:
+      descriptor-ttl: 15m
+      multipart-session-ttl: 30m
     s3:
       bucket-name: catnib-blobs
       endpoint: http://localhost:4566

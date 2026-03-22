@@ -2,9 +2,13 @@ package com.catnib.poc.desktop.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.security.RequireReadScope;
+import com.catnib.poc.common.security.RequireWriteScope;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.model.BlobMetadata;
 import com.catnib.poc.common.storage.model.WriteSource;
+import com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferPathCodec;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -231,6 +235,47 @@ class BlobControllerTest {
 
     assertThat(putUrl.getProtocol()).isEqualTo("http");
     assertThat(putUrl.getPath()).isEqualTo("/blobs/test/file.txt");
+  }
+
+  @Test
+  void encodedBlobPathsRoundTripThroughController() throws Exception {
+    String blobPath = "folder with spaces/report #1?.txt";
+    String encodedPath = DesktopBlobTransferPathCodec.encode(BlobKey.of(blobPath));
+    byte[] content = "Encoded content".getBytes(StandardCharsets.UTF_8);
+
+    MockHttpServletRequest putRequest = new MockHttpServletRequest("PUT", "/blobs/" + encodedPath);
+    putRequest.setContent(content);
+    var putResponse = controller.putBlob("application/vnd.catnib.blob", content.length, putRequest);
+
+    assertThat(putResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    assertThat(blobStore.exists(BlobKey.of(blobPath))).isTrue();
+
+    MockHttpServletRequest getRequest = new MockHttpServletRequest("GET", "/blobs/" + encodedPath);
+    var getResponse = controller.getBlob(null, null, getRequest);
+
+    assertThat(getResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(getResponse.getHeaders().getContentType())
+        .isEqualTo(MediaType.parseMediaType("application/vnd.catnib.blob"));
+    assertThat(readBody(Objects.requireNonNull(getResponse.getBody()))).isEqualTo(content);
+  }
+
+  @Test
+  void blobTransportMethodsDeclareScopeAnnotations() throws Exception {
+    assertThat(
+            BlobController.class
+                .getMethod("getBlob", String.class, String.class, HttpServletRequest.class)
+                .isAnnotationPresent(RequireReadScope.class))
+        .isTrue();
+    assertThat(
+            BlobController.class
+                .getMethod("headBlob", HttpServletRequest.class)
+                .isAnnotationPresent(RequireReadScope.class))
+        .isTrue();
+    assertThat(
+            BlobController.class
+                .getMethod("putBlob", String.class, long.class, HttpServletRequest.class)
+                .isAnnotationPresent(RequireWriteScope.class))
+        .isTrue();
   }
 
   private byte[] readBody(Resource resource) throws Exception {

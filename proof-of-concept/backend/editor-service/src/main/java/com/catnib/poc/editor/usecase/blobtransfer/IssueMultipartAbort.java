@@ -1,0 +1,37 @@
+package com.catnib.poc.editor.usecase.blobtransfer;
+
+import com.catnib.poc.common.authz.ResourceAction;
+import com.catnib.poc.common.storage.model.BlobKey;
+import com.catnib.poc.common.storage.transfer.BlobTransferIssueResponse;
+import com.catnib.poc.editor.dto.blobtransfer.IssueMultipartAbortCommand;
+import java.net.URI;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class IssueMultipartAbort {
+
+  private final BlobTransferSupport support;
+  private final MultipartBlobTransferSessionStore sessionStore;
+
+  IssueMultipartAbort(BlobTransferSupport support, MultipartBlobTransferSessionStore sessionStore) {
+    this.support = support;
+    this.sessionStore = sessionStore;
+  }
+
+  public BlobTransferIssueResponse execute(
+      UUID projectId, IssueMultipartAbortCommand command, URI publicBaseUri) {
+    support.requireProject(projectId, ResourceAction.WRITE);
+    MultipartBlobTransferSession session =
+        sessionStore.requireBoundSession(
+            projectId, support.currentUserId(), command.sessionToken());
+    var descriptor =
+        support
+            .executionStrategy()
+            .issueMultipartAbort(
+                BlobKey.of(session.blobKey()), session.requiredUploadId(), publicBaseUri);
+    return new BlobTransferIssueResponse(descriptor, support.capabilities());
+  }
+}

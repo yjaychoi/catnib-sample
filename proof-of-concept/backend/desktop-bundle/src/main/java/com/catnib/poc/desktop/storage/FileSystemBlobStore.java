@@ -14,6 +14,7 @@ import com.catnib.poc.common.storage.model.PartETag;
 import com.catnib.poc.common.storage.model.PresignedPart;
 import com.catnib.poc.common.storage.model.ReadHandle;
 import com.catnib.poc.common.storage.model.WriteSource;
+import com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferPathCodec;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.io.InputStream;
@@ -46,13 +47,13 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
 
 /**
- * Filesystem implementation of BlobStore for desktop mode.
+ * Filesystem implementation of the backend-internal BlobStore SPI for desktop mode.
  *
  * <p>Uses atomic write pattern: write to temp file, fsync, atomic move.
  *
- * <p><b>Presigned URL semantics:</b> Unlike S3BlobStore which returns presigned S3 URLs, this
- * implementation returns HTTP URLs pointing to the local {@link BlobController} endpoint. This
- * allows the Electron frontend to use the same HTTP-based patterns as the SaaS build.
+ * <p><b>Legacy presign helpers:</b> This SPI still exposes URL-returning presign methods for
+ * backend-internal compatibility and shared contract tests. The supported frontend contract is the
+ * descriptor-driven transfer API issued by editor-service, not these raw URLs directly.
  *
  * <ul>
  *   <li>URLs have the format: {@code http://localhost:{port}/blobs/{key}}
@@ -144,7 +145,7 @@ public class FileSystemBlobStore implements BlobStore {
   }
 
   /**
-   * Generate a presigned URL for downloading a blob.
+   * Generate a backend-internal URL for downloading a blob.
    *
    * <p><b>Desktop mode semantics:</b> Returns an HTTP URL pointing to the local {@link
    * BlobController} endpoint. Unlike S3 presigned URLs:
@@ -164,14 +165,19 @@ public class FileSystemBlobStore implements BlobStore {
     // Return HTTP URL pointing to BlobController
     // TTL is ignored - desktop URLs don't expire
     try {
-      return URI.create("http://localhost:" + serverPort + "/blobs/" + key.value()).toURL();
+      return URI.create(
+              "http://localhost:"
+                  + serverPort
+                  + "/blobs/"
+                  + DesktopBlobTransferPathCodec.encode(key))
+          .toURL();
     } catch (MalformedURLException e) {
       throw new StorageException("Failed to create presigned URL", e);
     }
   }
 
   /**
-   * Generate a presigned URL for uploading a blob.
+   * Generate a backend-internal URL for uploading a blob.
    *
    * <p><b>Desktop mode semantics:</b> Returns an HTTP URL pointing to the local {@link
    * BlobController} endpoint. Unlike S3 presigned URLs:
@@ -195,7 +201,12 @@ public class FileSystemBlobStore implements BlobStore {
     // TTL is ignored - desktop URLs don't expire
     // Content-Type and Content-Length will be validated by BlobController on upload
     try {
-      return URI.create("http://localhost:" + serverPort + "/blobs/" + key.value()).toURL();
+      return URI.create(
+              "http://localhost:"
+                  + serverPort
+                  + "/blobs/"
+                  + DesktopBlobTransferPathCodec.encode(key))
+          .toURL();
     } catch (MalformedURLException e) {
       throw new StorageException("Failed to create presigned URL", e);
     }
