@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-03-21
+**Last Updated:** 2026-03-22
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 7 | 🔴 |
-| Medium Priority | 47 | 🟠 |
+| Medium Priority | 45 | 🟠 |
 | Minor (Nitpicks) | 23 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **86** | — |
-| Resolved / Closed | 73 | ✅ |
+| **Total Open** | **84** | — |
+| Resolved / Closed | 75 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -83,7 +83,7 @@ Issues: _(resolved on 2026-03-21)_ `B29`, `B70`, `B76`
 
 ### P15. Desktop Blob Surface + Storage Correctness
 
-Issues: `B19`, `B37`, `B39`, `B43`, `B75`, `B91`, `B93`, `B100`
+Issues: `B19`, `B37`, `B39`, `B43`, `B91`, `B100` (`B75`, `B93` resolved on 2026-03-21)
 
 ### P16. Security Boundary Hardening
 
@@ -909,6 +909,12 @@ desktop versus SaaS storage, which defeats the point of a shared storage abstrac
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RestScopeAnnotationRulesTest.java`
 
+**Status:** ✅ Resolved (2026-03-21)
+
+**Resolution (2026-03-21):** Added explicit `@RequireReadScope` / `@RequireWriteScope`
+annotations to `BlobController` handlers and widened the desktop ArchUnit rule to scan production
+`@RestController`s beyond `..api.rest..`, including `PUT` and `HEAD` handler coverage.
+
 **Issue:** `BlobController` exposes `GET`/`HEAD`/`PUT` handlers without any
 `@RequireReadScope`/`@RequireWriteScope` annotation. That already violates the documented REST
 scope contract, but the current ArchUnit rule never sees it because it only scans classes under
@@ -1158,6 +1164,12 @@ adapters are involved.
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobKey.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
 
+**Status:** ✅ Resolved (2026-03-21)
+
+**Resolution (2026-03-21):** Added `DesktopBlobTransferPathCodec`, switched desktop transfer URL
+minting/extraction to encoded path-segment transport, and added reserved-character round-trip
+coverage in both controller and integration tests.
+
 **Issue:** `BlobKey` only rejects traversal-oriented input (`..`, leading slash, backslash), so
 valid opaque keys can still contain reserved URI characters such as spaces, `#`, `?`, and `%`.
 The desktop blob store then builds transfer URLs with
@@ -1185,25 +1197,28 @@ even reached.
 **Location:** `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/OpenApiIntegrationTest.java`, `proof-of-concept/backend/tm-service/src/test/java`, `proof-of-concept/backend/realtime-hub/src/test/java`, `proof-of-concept/backend/desktop-bundle/src/test/java`
 
 **Issue:** The repository treats OpenAPI/Swagger accessibility as a cross-cutting contract, but the
-current coverage is neither centralized nor complete. The only concrete guard test lives in
-`editor-service`, while `tm-service`, `realtime-hub`, and `desktop-bundle` have no equivalent
-runtime-level smoke test. At the same time, this is not a case where every service needs a large
-copy-pasted duplicate test class: most assertions are shared behavior that belongs in
-`common-infrastructure` test fixtures, while each runnable application only needs a thin wrapper
-that proves its own Spring Boot context still honors the contract.
+coverage is still neither centralized nor complete. `editor-service` has the original concrete
+guard test, and desktop-bundle now has runtime-level smoke coverage for the hidden/public blob
+OpenAPI boundary, but `tm-service` and `realtime-hub` still lack equivalent wrappers and the
+shared assertions are still not factored into reusable `common-infrastructure` test fixtures. At
+the same time, this is not a case where every service needs a large copy-pasted duplicate test
+class: most assertions are shared behavior that belongs in common test support, while each runnable
+application only needs a thin wrapper that proves its own Spring Boot context still honors the
+contract.
 
-**Impact:** A docs-path regression in TM, realtime, or desktop can ship silently even though the
-project treats OpenAPI stability as an architectural contract. The current layout is also a
-maintainability smell: shared behavior is tested in one service instead of being reusable, while
-other services are left uncovered. This is especially risky because the shared security stack
-already injects system context for docs requests, so missing coverage can hide privileged accidental
-behavior until runtime.
+**Impact:** A docs-path regression in TM or realtime can still ship silently even though the
+project treats OpenAPI stability as an architectural contract, and the current layout remains a
+maintainability smell because shared behavior is still tested via service-local smoke tests instead
+of one reusable contract fixture. This is especially risky because the shared security stack is a
+cross-cutting boundary and drift is easiest to miss when each application re-tests different slices
+of the same behavior.
 
-**Fix:** Split the coverage at the right boundary:
+**Fix:** Finish splitting the coverage at the right boundary:
 1. move the common OpenAPI guard assertions into reusable `common-infrastructure` test fixtures,
-2. add thin module-local smoke tests for `tm-service`, `realtime-hub`, and `desktop-bundle` that
-   boot their own application contexts and invoke the shared assertions,
-3. keep only service-specific expectations in the module-local tests so behavior stays uniform
+2. keep the existing editor/desktop smoke coverage but re-anchor it on the shared assertions,
+3. add thin module-local smoke tests for `tm-service` and `realtime-hub` that boot their own
+   application contexts and invoke the shared assertions,
+4. keep only service-specific expectations in the module-local tests so behavior stays uniform
    without copy-pasting full integration suites.
 
 ---
@@ -1486,24 +1501,28 @@ that treats `READY` as "safe to start API traffic".
 
 ---
 
-### B19. **Desktop Blob URLs Assume Fixed `localhost:${server.port}` and Root Deployment**
+### B19. **Legacy Desktop BlobStore Presign Helpers Still Assume Fixed `localhost:${server.port}` and Root Deployment**
 
 **Location:** `desktop-bundle/.../FileSystemBlobStore.java`, `desktop-bundle/.../BlobController.java`, `desktop-bundle/.../BlobStorageIntegrationTest.java`
 
-**Issue:** Desktop presigned URLs are synthesized from the injected `server.port` property and a
-hard-coded `http://localhost` base, while blob key extraction strips a fixed `"/blobs/"` prefix
-from the raw request URI. This couples blob access to a root-path localhost deployment and ignores
-the actual bound port, context path, forwarded host, or any future wrapper/proxy path rewriting.
-The integration test currently works around this by exercising only `getUrl.getPath()` instead of
-the returned URL, so the full URL contract is not actually verified.
+**Issue:** P14 resolved the feature-facing desktop transfer contract by moving public URL minting
+to descriptor issuance based on request context and by executing returned absolute URLs verbatim in
+integration tests. The remaining problem is narrower: the legacy backend-internal
+`FileSystemBlobStore.presignGet(...)` / `presignPut(...)` helpers still synthesize raw
+`http://localhost:${server.port}/blobs/...` URLs from injected `server.port`, so any internal
+caller that still relies on those helpers inherits the old root-path localhost assumption instead
+of the descriptor layer's runtime-derived base URI behavior.
 
-**Impact:** Invalid presigned URLs if the server runs on an ephemeral port, under a base path, or
-behind a wrapper/proxy. This will make desktop/frontend integration brittle as soon as the runtime
-topology changes.
+**Impact:** The supported desktop control-plane contract is now correct, but the residual helper
+seam remains misleading and topology-sensitive. Future internal callers can accidentally revive the
+old assumption set and mint URLs that are wrong for non-default ports, context paths, or wrapper
+origins.
 
-**Fix:** Derive presigned HTTP origins from runtime request context or a dedicated externally
-visible base-URL property, make key extraction context-path aware, and add an integration test that
-uses the returned URL verbatim.
+**Fix:** Narrow and harden the remaining helper seam:
+1. either remove/deprecate direct runtime use of `FileSystemBlobStore.presign*()` in desktop mode,
+2. or route those helpers through the same externally visible base-URL resolution used by desktop
+   transfer issuance,
+3. keep the current descriptor-driven integration coverage as the canonical public-contract test.
 
 ---
 

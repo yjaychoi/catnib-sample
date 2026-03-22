@@ -2,9 +2,13 @@
 
 **Date:** 2026-03-21
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Ready for Approval (updated 2026-03-22 after P14 partially reduced B96)
 **Scope:** Close P16 by hardening public docs execution, REST/gRPC auth failure surfaces, explicit REST auth policy, and dormant TM delete authorization without changing product scope.
 **Target Issues:** B32, B52, B71, B88, B95, B96, B102, B106
+
+> Update (2026-03-22): desktop-bundle now has runtime-level OpenAPI smoke coverage from the P14
+> blob-transfer work. `B96` remains open because the assertions are still not shared fixtures and
+> `tm-service` / `realtime-hub` still lack equivalent thin wrappers.
 
 ## Executive Summary
 
@@ -35,8 +39,8 @@ logic:
 - gRPC auth handlers still branch on exception message text and interceptors still emit ad-hoc
   descriptions,
 - blanket `IllegalArgumentException` handling leaks internal messages as public `400` responses,
-- OpenAPI public-access coverage exists only in `editor-service` and is not factored as shared
-  contract + thin wrappers,
+- OpenAPI public-access coverage is still not factored as shared contract + thin wrappers, with
+  only editor-service plus one desktop-specific smoke path currently covered,
 - `DeleteTranslationMemory` already exists as a mutating use case but does not require final
   `DELETE` authorization.
 
@@ -182,14 +186,16 @@ Known HTTP-reachable throw sites from current static audit:
 Observed files:
 
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/OpenApiIntegrationTest.java`
+- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
 - no equivalent current smoke tests under:
   - `proof-of-concept/backend/tm-service/src/test/java`
   - `proof-of-concept/backend/realtime-hub/src/test/java`
-  - `proof-of-concept/backend/desktop-bundle/src/test/java`
 
 Observed behavior:
 
-- only editor-service currently proves docs stay public and work without a DataSource,
+- editor-service currently proves docs stay public and work without a DataSource,
+- desktop-bundle now has a runtime-level `/v3/api-docs` smoke assertion that verifies the public
+  blob-transfer surface and hidden `/blobs/**` transport surface,
 - the current editor wrapper also sets `catnib.grpc.server-port=0`, disables persistence/storage/
   seeding, and uses module-local `@MockitoBean` overrides for controller/use-case collaborators,
 - shared docs-boundary behavior is not factored into reusable test support.
@@ -355,20 +361,21 @@ Observed behavior:
    assertions/probe.
 7. Add thin wrappers for:
    - TM service,
-   - realtime hub,
-   - desktop bundle.
+   - realtime hub.
 8. Shared assertions must cover:
    - `/v3/api-docs` reachable without auth,
    - Swagger redirect/initializer reachable,
    - forwarded-prefix initializer behavior,
    - unprefixed server URL behavior,
    - docs requests executed without authenticated principal and without tenant context.
-9. For editor and TM wrappers, keep the no-DataSource docs guard by disabling persistence,
+9. Re-anchor the existing desktop smoke coverage on the shared assertions instead of leaving it as
+   a standalone module-local test.
+10. For editor and TM wrappers, keep the no-DataSource docs guard by disabling persistence,
    storage, and seeders in the test context, preserving module-local mocks as needed, and keeping
    `catnib.grpc.server-port=0` for services that would otherwise bind a gRPC server.
-10. For realtime and desktop wrappers, require public/unprivileged docs access in their real
+11. For realtime and desktop wrappers, require public/unprivileged docs access in their real
     runtime contexts; desktop does not need a no-DataSource assertion.
-11. The desktop wrapper must not rely on `@BaseDesktopIntegrationTest` permissive defaults alone;
+12. The desktop wrapper must not rely on `@BaseDesktopIntegrationTest` permissive defaults alone;
     it must override to strict desktop auth mode (with secret negotiation disabled for the test)
     so public docs behavior is proven against the real strict filter path.
 

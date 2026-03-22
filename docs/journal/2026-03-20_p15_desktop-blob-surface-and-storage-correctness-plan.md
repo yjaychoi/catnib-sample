@@ -2,26 +2,28 @@
 
 **Date:** 2026-03-21
 **Type:** Implementation Plan
-**Status:** Ready for Approval
-**Scope:** Correct the desktop blob HTTP and filesystem boundary so URL generation, scope gating, range reads, conditional writes, ETag behavior, and listing semantics are safe and internally consistent without taking on the separate transfer-descriptor redesign.
-**Target Issues:** `B19`, `B37`, `B39`, `B43`, `B75`, `B91`, `B93`, `B100`
+**Status:** Ready for Approval (updated 2026-03-22 after P14 consumed part of the original scope)
+**Scope:** Correct the remaining desktop blob HTTP and filesystem boundary so the residual raw-URL helper seam, range reads, conditional writes, ETag behavior, and listing semantics are safe and internally consistent without taking on the separate transfer-descriptor redesign.
+**Target Issues:** `B19`, `B37`, `B39`, `B43`, `B91`, `B100`
+
+> Update (2026-03-22): P14 already resolved `B75` and `B93` by adding scope-gated hidden desktop
+> transport endpoints plus URI-safe path encoding/decoding behind the descriptor-driven contract.
+> It also narrowed `B19`: the feature-facing desktop URL contract now comes from descriptor
+> issuance, so the remaining concern is limited to legacy backend-internal
+> `FileSystemBlobStore.presign*()` helpers.
 
 ## Executive Summary
 
-This plan resolves the current desktop blob correctness defects in the existing `BlobStore` plus
-`BlobController` design while explicitly not attempting the broader frontend contract redesign
-tracked in `P14` (`B29`, `B76`). The current desktop implementation is functional for happy-path
-local development but unsafe in several important ways: it generates URLs from a fixed
-`localhost:${server.port}` assumption, splices raw blob keys into HTTP paths, extracts blob keys by
-substringing the raw request URI, exposes incompatible ETags from different read methods, can
-delete the only durable copy of a blob during `putIfMatch()` rollback, can overwrite an existing
-blob in the no-hardlink `putIfAbsent()` fallback, assumes a single `skip()` reaches the requested
-range offset, and rebuilds the full keyset for every list page. The target state is a desktop blob
-surface that is runtime-correct, scope-gated, URI-safe, rollback-safe, and testable as returned,
-with additive on-disk changes only and no SaaS-facing contract churn in this workstream. If `P14`
-lands first, the corrected raw desktop URLs and `/blobs/**` behavior described here remain the
-desktop execution surface behind the descriptor contract; this workstream does not re-establish raw
-URLs as the public cross-deployment API.
+This plan now resolves the remaining desktop blob correctness defects after `P14` consumed the
+scope-gating and URI-safe transport items. The current desktop implementation is still unsafe in
+several important ways: legacy backend-internal raw URL helpers still assume
+`localhost:${server.port}`, read methods expose incompatible ETags, `putIfMatch()` can delete the
+only durable copy of a blob during rollback, `putIfAbsent()` can overwrite an existing blob in the
+no-hardlink fallback, `getRange(...)` assumes a single `skip()` reaches the requested range
+offset, and `list()` rebuilds the full keyset for every page. The target state is a desktop blob
+surface whose remaining raw-URL helper seam is explicitly bounded, whose ETag/write/list behavior
+is internally consistent, and whose storage correctness defects are closed without re-opening the
+separate transfer-descriptor redesign tracked in `P14`.
 
 ## Context and Problem Statement
 
@@ -48,9 +50,7 @@ The concrete `P15` problem set is:
 
 | Issue | Current Behavior | Resulting Defect |
 |---|---|---|
-| `B19` | Desktop URLs are minted from `server.port` and `http://localhost` in `FileSystemBlobStore` | Returned URLs are wrong for random ports, context paths, or alternate wrapper/proxy origins |
-| `B93` | Valid blob keys are inserted raw into generated URLs and decoded via raw URI substring logic in `BlobController` | Reserved URI characters in keys break URL generation or resolve to the wrong HTTP target |
-| `B75` | `BlobController` has no `@Require*Scope` annotation and the current ArchUnit rule never scans it | Blob endpoints sit outside the documented REST scope-gate contract |
+| `B19` | Legacy backend-internal `FileSystemBlobStore.presign*()` helpers still mint raw `localhost:${server.port}` URLs | Internal callers can still revive the old root-path localhost assumption even though descriptor-issued public URLs are now correct |
 | `B43` | `getRange(...)` assumes a single `InputStream.skip(offset)` reaches the target offset | Valid range reads can fail intermittently |
 | `B91` | `get()` returns a fast size plus mtime ETag while `head()` and `putIfMatch()` use strong content hashes | Callers cannot safely round-trip validators across reads and conditional writes |
 | `B39` | `putIfMatch()` overwrites the target and deletes it on metadata-sidecar rollback | Sidecar failure can destroy the only durable copy of the blob |
@@ -59,18 +59,20 @@ The concrete `P15` problem set is:
 
 The current tests under-verify the actual contract:
 
-- `BlobStorageIntegrationTest` currently validates only `url.getPath()` instead of using the
-  returned URL verbatim.
-- `BlobControllerTest` assumes raw `/blobs/...` substring extraction.
-- `BlobStoreContractTest` does not assert cross-method ETag consistency or opaque
+- `BlobStorageIntegrationTest` now exercises the descriptor-issued public URL contract verbatim,
+  but the legacy raw `BlobStore.presign*()` helper seam is still not the canonical integration
+  target.
+- `BlobStoreContractTest` still does not assert cross-method ETag consistency or opaque
   continuation-token semantics.
 
 Assumptions:
 
-- `P15` is a correctness and hardening pass over the current raw-URL desktop contract.
-- `P14` remains the future workstream for transfer descriptors and frontend storage-client redesign.
-- if `P14` lands first, `P15` hardens the desktop execution surface and raw URL minting that the
-  descriptor layer calls into rather than reviving raw URLs as the public contract.
+- `P15` is now a correctness and hardening pass over the remaining desktop storage defects after
+  `P14` landed.
+- `P14` already owns the public transfer-descriptor contract and the hidden desktop execution
+  surface.
+- `P15` hardens the remaining storage semantics and any residual legacy raw URL minting without
+  reviving raw URLs as the public contract.
 - There is still no public blob-list REST API, so changing desktop continuation-token semantics does
   not create a current external HTTP compatibility break.
 
@@ -78,7 +80,7 @@ Assumptions:
 
 ### In Scope
 
-- Fix all eight `P15` issues in the desktop blob store and blob HTTP adapter.
+- Fix the six remaining `P15` issues in the desktop blob store and related helper seam.
 - Add or update tests for every corrected behavior.
 - Update documentation that currently describes the old desktop blob behavior.
 - Keep on-disk changes additive so existing blobs and metadata sidecars remain readable.
@@ -95,14 +97,15 @@ Assumptions:
 
 This section records repo-observed facts that the implementation will change.
 
-### 1. Shared Storage Contract Still Exposes Raw URLs
+### 1. Shared Storage Contract Still Exposes Raw URLs for Backend-Internal Helpers
 
 `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
 
 - `BlobStore` still defines `URL presignGet(...)` and `URL presignPut(...)`.
 - Its Javadoc still says all client transfers use presigned URLs and that the backend never streams
   blob content through REST endpoints.
-- `P15` therefore must stay within the raw-URL interface and cannot assume a descriptor contract.
+- `P15` therefore still has to account for the backend-internal raw-URL helper seam even though the
+  supported public contract is now descriptor-driven.
 
 ### 2. Blob Keys Are Opaque and Still Allow Reserved URI Characters
 
@@ -144,39 +147,23 @@ This section records repo-observed facts that the implementation will change.
 - This hides the hard-coded URL issue in routine local runs but not in random-port tests or other
   wrapper topologies.
 
-### 7. FileSystemBlobStore Still Generates Raw Localhost URLs
+### 7. FileSystemBlobStore Still Generates Raw Localhost URLs for Legacy Helper Calls
 
 `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 
 - `presignGet(...)` and `presignPut(...)` currently build URLs with
-  `URI.create("http://localhost:" + serverPort + "/blobs/" + key.value())`.
-- No URI segment encoding is applied.
+  `URI.create("http://localhost:" + serverPort + "/blobs/" + DesktopBlobTransferPathCodec.encode(key))`.
 - `serverPort` is injected from `@Value("${server.port:8085}")`.
 
-### 8. BlobController Still Uses Raw Request URI Substring Parsing
+### 8. BlobController Routing and Scope Coverage Were Already Corrected by P14
 
 `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
 
-- All blob handlers live under `@RequestMapping("/blobs")`.
-- The controller extracts the key by calling `request.getRequestURI()` and substringing
-  `"/blobs/"`.
-- It does not account for a context path or encoded key semantics beyond what the container
-  happened to preserve.
-
-### 9. BlobController Is Outside the Scope Gate and Architecture Rule
-
-`proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
-`proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RestScopeAnnotationRulesTest.java`
-
-- `BlobController` has no `@RequireReadScope`, `@RequireWriteScope`, or `@RequireAdminScope`
-  annotation.
-- `RestScopeAnnotationRulesTest` imports only classes in packages containing `.api.rest.` whose
-  class names end in `Controller`.
-- Even inside that currently scanned set, `RestScopeAnnotationRulesTest` only treats
-  `GetMapping`, `PostMapping`, `PatchMapping`, and `DeleteMapping` as protected handlers; it does
-  not inspect `PutMapping` or `RequestMethod.HEAD`.
-- Desktop blob endpoints are therefore not covered by either the code-level scope contract or the
-  architecture test.
+- `BlobController` now uses `DesktopBlobTransferPathCodec` for encoded path extraction.
+- `BlobController` now carries explicit read/write scope annotations.
+- `RestScopeAnnotationRulesTest` now scans production `@RestController`s broadly enough to include
+  the desktop blob surface.
+- `B75` and `B93` are therefore no longer part of the remaining `P15` scope.
 
 ### 10. Range Reads Still Trust a Single `skip(...)`
 
@@ -220,16 +207,16 @@ This section records repo-observed facts that the implementation will change.
   index.
 - Continuation tokens are numeric indexes.
 
-### 15. Existing Blob Tests Lock In Old Assumptions
+### 15. Existing Blob Tests Now Cover the Public Descriptor Path, but Not the Remaining Storage Defects
 
 `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobControllerTest.java`
 `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
 `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
 
-- `BlobControllerTest` verifies controller behavior using raw `/blobs/...` request strings.
-- `BlobStorageIntegrationTest` uses returned `URL` objects only for their path component.
-- `BlobStoreContractTest` covers generic CRUD, range, and list behavior but not desktop-specific
-  URL correctness or ETag parity.
+- `BlobControllerTest` now covers encoded `/blobs/...` path round-trips.
+- `BlobStorageIntegrationTest` now uses returned descriptor URLs verbatim.
+- `BlobStoreContractTest` still covers generic CRUD, range, and list behavior but not desktop
+  cross-method ETag parity or the remaining helper-seam expectations.
 
 ### 16. Existing Journal Guidance Is Now Incomplete
 
@@ -255,11 +242,8 @@ This section records repo-observed facts that the implementation will change.
 
 After the future implementation described here:
 
-- Desktop blob URLs are absolute, URI-safe, and correct for the actual externally visible desktop
-  HTTP origin.
-- Blob keys with spaces, `#`, `?`, `%`, and literal percent-encoded text round-trip correctly.
-- `GET`, `HEAD`, and `PUT` blob handlers are explicitly scope-gated and caught by the architecture
-  rule.
+- The remaining desktop raw-URL helper seam is either removed from runtime use or aligned with the
+  descriptor-issued externally visible origin.
 - Desktop `etag` values are canonical strong validators across `get()`, `head()`, `getRange()`,
   and `putIfMatch()`.
 - `putIfMatch()` preserves the previous durable blob and metadata sidecar on rollback.
@@ -278,13 +262,6 @@ After the future implementation described here:
 - Do not take a dependency on the `P14` transfer-descriptor design.
 - Keep `BlobController` as the desktop HTTP adapter for blob content.
 - Keep `BlobKey` opaque and transport-agnostic.
-
-### Security and Authorization Constraints
-
-- Blob HTTP handlers must come under the same explicit REST scope-gate model used elsewhere.
-- Scope gating remains coarse entry control only. This plan does not define a new resource-level
-  blob authorization model.
-- Desktop-only controllers must not remain a permanent exception to the architecture rule.
 
 ### Data Integrity Constraints
 
@@ -384,37 +361,19 @@ Reason:
 
 ## Implementation Plan (Phased)
 
-### Phase 1: Fix Desktop Blob URL Generation and Routing
+### Phase 1: Finish Narrowing the Legacy Raw-URL Helper Seam
 
-Goal: make returned desktop blob URLs correct and URI-safe before touching deeper write semantics.
+Goal: resolve the remaining `B19` scope without re-expanding the public contract beyond `P14`.
 
-1. Add a dedicated `DesktopBlobBaseUrlProvider` under `desktop-bundle` to own externally visible
-   desktop blob origins.
-2. Extend `FileSystemStorageProperties` with optional `publicBaseUrl`.
-3. Implement base-URL resolution in this order:
-   - explicit `catnib.storage.fs.public-base-url`,
-   - otherwise the current desktop HTTP listener using the actual bound port and any configured
-     context path.
-4. Refactor `FileSystemBlobStore` to depend on the provider instead of raw
-   `@Value("${server.port}")`.
-5. Encode each blob-key path segment when minting desktop `/blobs/...` URLs.
-6. Refactor `BlobController` to use a catch-all path variable so Spring handles decoded path
-   values instead of the controller substringing the raw URI.
+1. Decide whether desktop mode should continue exposing backend-internal `BlobStore.presign*()`
+   helpers at all for runtime callers.
+2. If they remain, route them through the same externally visible base-URL resolution used by
+   descriptor issuance rather than raw `@Value("${server.port}")`.
+3. Keep encoded blob-key transport semantics aligned with the already-landed
+   `DesktopBlobTransferPathCodec` behavior.
+4. Do not reintroduce raw desktop URLs as the supported cross-deployment API.
 
-### Phase 2: Bring Blob Endpoints Under the Scope Gate
-
-Goal: resolve `B75` at both code and architecture-test levels.
-
-1. Add `@RequireReadScope` to the `GET` and `HEAD` handlers in `BlobController`.
-2. Add `@RequireWriteScope` to the `PUT` handler in `BlobController`.
-3. Broaden `RestScopeAnnotationRulesTest` so it scans production controllers beyond
-   `.api.rest.*Controller`.
-4. Ensure the rule also sees `PutMapping` and `RequestMethod.HEAD` handlers, not just
-   `GetMapping`, `PostMapping`, `PatchMapping`, and `DeleteMapping`.
-5. Add a focused method-security test for blob handlers so scope behavior is validated independently
-   of permissive desktop integration defaults.
-
-### Phase 3: Normalize Canonical Desktop ETag Semantics
+### Phase 2: Normalize Canonical Desktop ETag Semantics
 
 Goal: resolve `B91`.
 
@@ -430,7 +389,7 @@ Goal: resolve `B91`.
 5. Update shared model and doc wording to reflect that the single `etag` field now means the same
    thing on desktop across all read and conditional write paths.
 
-### Phase 4: Make Conditional and Create-If-Absent Writes Failure-Safe
+### Phase 3: Make Conditional and Create-If-Absent Writes Failure-Safe
 
 Goal: resolve `B39` and `B100`.
 
@@ -447,7 +406,7 @@ Goal: resolve `B39` and `B100`.
 4. Preserve plain `put(...)` overwrite semantics for brand-new writes while keeping sidecar
    rollback behavior non-destructive relative to the current operation.
 
-### Phase 5: Fix Range Reads and Listing Semantics
+### Phase 4: Fix Range Reads and Listing Semantics
 
 Goal: resolve `B43` and `B37`.
 
@@ -460,28 +419,21 @@ Goal: resolve `B43` and `B37`.
 5. Implement lexicographically ordered streaming traversal with early stop at `pageSize + 1`.
 6. Keep deterministic validation for malformed or undecodable tokens.
 
-### Phase 6: Expand Tests and Update Documentation
+### Phase 5: Expand Tests and Update Documentation
 
 Goal: make the corrected behavior the new locked-in contract.
 
 1. Update `BlobStoreContractTest` to assert cross-method ETag consistency where supported and to
    treat continuation tokens as opaque.
-2. Update `FileSystemBlobStoreTest` for reserved-character keys, restore-safe rollback, no-overwrite
-   `putIfAbsent()`, exact range seeks, and keyset continuation tokens.
-3. Update `BlobControllerTest` for encoded keys and path-variable routing.
-4. Update `BlobStorageIntegrationTest` to use returned URLs verbatim instead of only their path
-   component.
+2. Update `FileSystemBlobStoreTest` for restore-safe rollback, no-overwrite `putIfAbsent()`,
+   exact range seeks, and keyset continuation tokens.
+3. Keep `BlobControllerTest` and `BlobStorageIntegrationTest` aligned only where the remaining
+   helper seam or storage semantics depend on them.
 5. Update README, build, debugging, AGENTS, and issue-tracking documentation.
 6. Add a dated superseding note or addendum to the 2026-01-08 desktop blob semantics journal
    document.
 
 ## File-by-File Checklist
-
-### New Files
-
-- `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/DesktopBlobBaseUrlProvider.java`
-- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/DesktopBlobBaseUrlProviderTest.java`
-- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobControllerMethodSecurityTest.java`
 
 ### Modified Source Files
 
@@ -493,7 +445,6 @@ Goal: make the corrected behavior the new locked-in contract.
 - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/ListResult.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemStorageProperties.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
-- `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
 
 ### Modified Test Files
@@ -502,7 +453,6 @@ Goal: make the corrected behavior the new locked-in contract.
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/FileSystemBlobStoreTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobControllerTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
-- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RestScopeAnnotationRulesTest.java`
 
 ### Documentation Files
 
@@ -524,7 +474,6 @@ Add or update unit coverage for:
 - `putIfMatch()` restore-on-sidecar-failure behavior,
 - `putIfAbsent()` no-hardlink fallback never overwrites existing content,
 - exact range seek to large offsets,
-- reserved-character key encoding and decoding,
 - opaque continuation token generation and parsing,
 - malformed continuation token rejection,
 - legacy sidecar behavior when `etag` is absent but `contentType` exists.
@@ -536,9 +485,8 @@ Add or update integration coverage for:
 - verbatim use of returned `presignGet()` and `presignPut()` URLs in `BlobStorageIntegrationTest`,
 - random-port desktop runtime URL correctness,
 - context-path or externally configured base-URL correctness,
-- reserved-character blob keys over HTTP,
 - `HEAD` ETag round-trip into `putIfMatch()`,
-- read and write scope enforcement on blob handlers.
+- any remaining runtime callers that still depend on raw `BlobStore.presign*()` URLs.
 
 ### Regression Tests
 
@@ -546,9 +494,7 @@ Keep or add regressions for:
 
 - single-range `206`, malformed-range `400`, unsatisfiable-range `416`,
 - extensionless content-type parity,
-- metadata-sidecar fallback for legacy blobs,
-- scope-annotation architecture enforcement on desktop controllers, including `PUT` and `HEAD`
-  handlers.
+- metadata-sidecar fallback for legacy blobs.
 
 ### Non-Functional Verification
 
@@ -571,8 +517,6 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.FileSystemBlobStoreTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.BlobControllerTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest"
-./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.BlobControllerMethodSecurityTest"
-./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.architecture.RestScopeAnnotationRulesTest"
 ./gradlew :desktop-bundle:test --tests "*Blob*"
 ```
 
@@ -584,7 +528,7 @@ cd proof-of-concept/backend
 ```
 
 Then verify `GET`, `HEAD`, `PUT`, and `Range` requests under the chosen auth mode, including one
-blob key containing URI-reserved characters.
+blob flow that still depends on the legacy raw helper seam if that seam remains enabled.
 
 Objective pass criteria:
 
@@ -595,13 +539,14 @@ Objective pass criteria:
 ## Rollout Plan
 
 - Land code, tests, and docs in one PR so behavior and documentation do not diverge.
-- Sequence work in the same order as the phases above so URL correctness and scope gating are fixed
+- Sequence work in the same order as the phases above so the residual helper seam is narrowed
   before deeper write-path refactors.
 - Gate merge on the focused desktop blob suite and one broader `:desktop-bundle:test --tests "*Blob*"`
   run.
 - Update runtime documentation in the same change set.
-- Safe stop point: after Phase 2, if scope gating and routing are correct but write-path refactors
-  are not yet ready, do not merge. Partial rollout would leave data-integrity defects unresolved.
+- Safe stop point: after Phase 2, if helper-seam and ETag decisions are correct but write-path
+  refactors are not yet ready, do not merge. Partial rollout would leave data-integrity defects
+  unresolved.
 
 ## Rollback Plan
 
@@ -633,28 +578,21 @@ Data implications:
 
 | Risk | Mitigation | Residual Risk |
 |---|---|---|
-| URI encoding or decoding mismatch breaks key routing | Encode per path segment, use catch-all path variables, add reserved-character integration tests | Low |
 | Strong ETag computation adds overhead | Compute once on write, persist in sidecar, lazily hash legacy blobs only | Low to medium for first read of legacy blobs |
 | Restore-safe `putIfMatch()` adds complexity | Isolate staging and restore helpers and test induced failure paths | Medium |
-| Architecture rule becomes too broad | Filter specifically to production Spring controllers and mapped methods | Low |
 | Keyset listing still traverses a large subtree for late pages | Stop at `pageSize + 1`, use ordered streaming traversal, defer persistent indexing | Medium |
 | Old journal guidance remains misleading | Add a dated addendum or superseding note to the earlier journal document | Low |
 
 ## Acceptance Criteria
 
-- `presignGet()` and `presignPut()` return usable absolute desktop URLs in random-port integration
-  tests without path-only shortcuts.
-- Blob keys containing spaces, `#`, `?`, `%`, and literal `%20` round-trip correctly through URL
-  minting and `BlobController`.
+- Any remaining desktop `presignGet()` / `presignPut()` helper behavior is either removed from
+  runtime use or returns usable absolute URLs without reviving the old fixed-localhost assumption.
 - `get()`, `head()`, and `getRange()` return the same ETag for the same blob, and
   `putIfMatch()` accepts that ETag.
 - An induced metadata-sidecar failure during `putIfMatch()` preserves the previously durable blob
   and sidecar.
 - `putIfAbsent()` never overwrites an existing blob on filesystems that do not support hardlinks.
 - Range reads no longer fail because of partial `skip()` behavior.
-- Blob handlers carry explicit scope annotations and are caught by the expanded architecture rule.
-- The expanded architecture rule covers `PUT` and `HEAD` handlers in addition to the existing
-  `GET`/`POST`/`PATCH`/`DELETE` set.
 - Desktop blob listing no longer rebuilds and sorts the entire keyset for each page and uses opaque
   continuation tokens.
 - Existing desktop blobs and legacy sidecars remain readable.
@@ -668,8 +606,6 @@ Data implications:
 ### Resolved Decisions
 
 - `P15` will not take on `P14` transfer-descriptor work.
-- Desktop URL transport safety will be solved by correct encoding and base-URL resolution, not by
-  narrowing `BlobKey`.
 - Desktop will use one canonical strong ETag contract rather than weak and strong dual semantics.
 - Desktop list continuation tokens will become opaque keyset tokens.
 - The earlier desktop blob semantics journal document will be superseded or amended, not silently
@@ -682,15 +618,13 @@ Update these documents during implementation:
 - `proof-of-concept/README.md`
   - desktop blob URL semantics as low-level execution behavior,
   - canonical ETag behavior,
-  - reserved-character routing safety,
-  - scope-gated blob endpoints,
   - listing token wording.
 - `proof-of-concept/BUILD_STEPS.md`
   - blob smoke-test steps,
   - range verification wording,
-  - non-default-port and reserved-character notes.
+  - any remaining helper-seam topology notes.
 - `proof-of-concept/VSCODE_DEBUGGING.md`
-  - blob debugging guidance for encoded URLs and canonical ETags,
+  - blob debugging guidance for canonical ETags and the remaining helper seam,
   - wording that stays compatible with `P14` if descriptors are already the public contract.
 - `AGENTS.md`
   - blob-storage guidance and test references if any documented desktop assumptions change.
