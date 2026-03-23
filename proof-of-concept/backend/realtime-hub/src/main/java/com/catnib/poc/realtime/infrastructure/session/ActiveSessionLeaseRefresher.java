@@ -1,5 +1,6 @@
 package com.catnib.poc.realtime.infrastructure.session;
 
+import com.catnib.poc.realtime.event.RealtimeFanoutSchedulerConfig;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry.SessionSubjectBinding;
 import org.slf4j.Logger;
@@ -23,7 +24,9 @@ public class ActiveSessionLeaseRefresher {
     this.sessionHandleRegistry = sessionHandleRegistry;
   }
 
-  @Scheduled(fixedDelayString = "${catnib.websocket.connection-lease.refresh-interval:PT30S}")
+  @Scheduled(
+      fixedDelayString = "${catnib.websocket.connection-lease.refresh-interval:PT30S}",
+      scheduler = RealtimeFanoutSchedulerConfig.LEASE_REFRESH_TASK_SCHEDULER_BEAN)
   void refreshActiveLeases() {
     for (SessionSubjectBinding binding : connectionRegistry.activeSessionSubjects()) {
       if (sessionHandleRegistry.get(binding.sessionId()).isEmpty()) {

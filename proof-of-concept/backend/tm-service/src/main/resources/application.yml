@@ -32,6 +32,10 @@ spring:
       auto-offset-reset: latest
     producer:
       client-id: tm-service-producer
+      acks: all
+      properties:
+        delivery.timeout.ms: 5000
+        request.timeout.ms: 3000
   data:
     redis:
       host: localhost

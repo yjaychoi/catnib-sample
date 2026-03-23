@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-03-22
+**Last Updated:** 2026-03-23
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 32 | 🟠 |
+| Medium Priority | 30 | 🟠 |
 | Minor (Nitpicks) | 16 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **58** | — |
-| Resolved / Closed | 101 | ✅ |
+| **Total Open** | **56** | — |
+| Resolved / Closed | 103 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -100,7 +100,7 @@ Issues: _(resolved on 2026-03-22)_ `B20`, `B21`, `B31`, `B50`, `B72`, `B73`, `B8
 
 ### P19. Realtime Delivery Durability Follow-up
 
-Issues: `B59`, `B80`
+Issues: _(resolved on 2026-03-23)_ `B59`, `B80`
 
 ### P20. Cache Backend Parity + Hardening
 
@@ -324,26 +324,6 @@ shared-contract break because the protobuf/DTO layer is already frozen around TM
 1. generic resource/event envelope,
 2. explicit document/editor event families,
 3. dead-letter contracts that are not tied to translation-unit events only.
-
----
-
-### B59. **Kafka Event Publication Still Completes Before the Broker Acknowledges the Send**
-
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
-
-**Issue:** `KafkaEventBus.publish(...)` serializes the protobuf event and calls
-`kafkaTemplate.send(...)`, but it discards the returned future immediately. The surrounding
-after-commit publication path therefore treats "submitted to the client library" as a successful
-publish even though broker acknowledgement and asynchronous send failure have not happened yet.
-
-**Impact:** Permission invalidation, realtime triggers, and future workflow events can be lost
-silently after the database transaction has already committed. That leaves downstream caches and
-connected clients stale with no synchronous failure signal to the publisher path.
-
-**Fix:** Make the durability contract explicit:
-1. wait for broker acknowledgement or move to an outbox/retry pattern,
-2. surface failed sends through metrics/logging that the caller path actually observes,
-3. stop treating `send()` submission as a durable successful publish.
 
 ---
 
@@ -964,21 +944,6 @@ remember that this service owns a private template instance outside the normal b
 
 **Fix:** Inject a container-managed `StringRedisTemplate` (or a narrower Redis operations
 abstraction) instead of constructing one manually inside `RedisCacheStore`.
-
-### B80. **Realtime Fan-Out Retry Uses a Hard-Coded Private Scheduler Instead of Managed Task Infrastructure**
-
-**Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java`
-
-**Issue:** The fan-out retry service allocates its own `ScheduledThreadPoolExecutor(2)` with manual
-thread naming and shutdown logic inside the component. That creates a hidden concurrency boundary
-outside Spring’s normal task-executor/task-scheduler lifecycle and configuration model.
-
-**Impact:** Retry throughput, shutdown behavior, and operational tuning are trapped in one-off code
-instead of shared runtime infrastructure. As realtime responsibilities grow, this becomes another
-silent thread pool that has to be rediscovered, tuned, and observed separately.
-
-**Fix:** Move retry scheduling onto a managed `TaskScheduler` / `ScheduledExecutorService` bean
-with property-backed sizing and let Spring own lifecycle, instrumentation, and shutdown behavior.
 
 ### B83. **gRPC Ingress Topology Is Hard-Coded to the Current TM/Editor Pair Instead of Being Additive**
 
@@ -1749,21 +1714,28 @@ edges rather than in the protobuf schema itself.
 
 ---
 
-### B81. **Core Infrastructure Still Throws Raw RuntimeException on Production Failure Paths**
+### B81. **Desktop SQLean Extraction Still Throws Raw RuntimeException on a Production Failure Path**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java`
+**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java`
 
-**Issue:** Production code still throws plain `RuntimeException` for protobuf serialization failure
-(`KafkaEventBus.publish(...)`) and SQLean extraction failure (`SqleanRegexLoader`). These are core
-infrastructure paths that otherwise already use richer exception vocabularies elsewhere in the
-codebase.
+**Status:** Partially Resolved (2026-03-23)
 
-**Impact:** Callers, tests, and logs lose typed failure semantics right at important infrastructure
-boundaries. That pushes error handling back toward blanket catch-all behavior and message-based
-diagnosis instead of explicit failure classes.
+**Resolution update (2026-03-23):** The Kafka side of this issue was resolved by P19.
+`KafkaEventBus.publish(...)` now throws typed `EventBusPublishException` on serialization,
+interruption, and broker-send failure. The remaining open scope is the desktop SQLean extraction
+path.
 
-**Fix:** Replace raw `RuntimeException` with domain-specific exception types so infrastructure
-failures stay typed and consistent with the rest of the codebase’s exception contracts.
+**Issue:** `SqleanRegexLoader` still throws plain `RuntimeException` for extraction/load failures.
+This remains a core infrastructure boundary that should use an explicit typed exception rather than
+an unclassified runtime failure.
+
+**Impact:** Desktop startup failures on the regex-extension path still lose typed failure semantics
+right at an important infrastructure boundary. That keeps downstream handling and diagnosis more
+message-based than the rest of the codebase’s exception model.
+
+**Fix:** Replace the remaining raw `RuntimeException` in `SqleanRegexLoader` with a
+domain-specific typed exception so the desktop native-extension failure path matches the rest of
+the infrastructure exception vocabulary.
 
 ---
 
@@ -2179,6 +2151,46 @@ The following issues are retained for historical context and were moved out of t
 4. Added realtime-hub unit coverage plus desktop integration coverage
    (`RealtimeFanoutDurabilityIntegrationTest`) for transient retry success and persistent
    dead-letter recording.
+
+---
+
+### B59. **Kafka Event Publication Still Completes Before the Broker Acknowledges the Send**
+
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):**
+1. Updated `KafkaEventBus.publish(...)` to wait for Kafka producer completion before returning.
+2. Added typed `EventBusPublishException` handling for serialization, interruption, and
+   broker-send failure paths.
+3. Added Kafka publish observability:
+   - `catnib.eventbus.kafka.publish-successes`
+   - `catnib.eventbus.kafka.publish-failures`
+   - `catnib.eventbus.kafka.publish-latency`
+4. Added focused unit coverage in `KafkaEventBusPublishTest` and made SaaS producer durability
+   settings explicit in TM, editor, and realtime runtime config (`acks=all`,
+   `delivery.timeout.ms=5000`, `request.timeout.ms=3000`).
+
+---
+
+### B80. **Realtime Fan-Out Retry Uses a Hard-Coded Private Scheduler Instead of Managed Task Infrastructure**
+
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):**
+1. Added `RealtimeFanoutSchedulerConfig` with dedicated managed scheduler beans:
+   `fanoutRetryTaskScheduler` for retry work and `leaseRefreshTaskScheduler` for
+   `@Scheduled` control-plane lease refresh.
+2. Extended `TranslationUnitFanoutProperties` with property-backed retry scheduler sizing and
+   shutdown controls:
+   - `catnib.realtime.fanout.retry-scheduler-pool-size`
+   - `catnib.realtime.fanout.retry-scheduler-shutdown-timeout`
+3. Refactored `TranslationUnitFanoutDeliveryService` to inject the managed retry scheduler and
+   removed private executor ownership/shutdown logic.
+4. Added scheduler observability and isolation coverage:
+   - `catnib.realtime.fanout.retry-scheduler.active-threads`
+   - `catnib.realtime.fanout.retry-scheduler.queue-depth`
+   - `catnib.realtime.fanout.retry-scheduler.pool-size`
+   - `RealtimeFanoutSchedulerConfigTest`
 
 ---
 

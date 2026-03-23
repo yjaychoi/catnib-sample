@@ -28,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("NullAway.Init")
@@ -37,12 +38,13 @@ class TranslationUnitFanoutDeliveryServiceTest {
   @Mock private FanoutDeadLetterSink deadLetterSink;
 
   private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+  private ThreadPoolTaskScheduler retryScheduler;
   private TranslationUnitFanoutDeliveryService service;
 
   @AfterEach
   void tearDown() {
-    if (service != null) {
-      service.shutdown();
+    if (retryScheduler != null) {
+      retryScheduler.shutdown();
     }
     meterRegistry.close();
   }
@@ -64,7 +66,11 @@ class TranslationUnitFanoutDeliveryServiceTest {
 
     service =
         new TranslationUnitFanoutDeliveryService(
-            messagingTemplate, deadLetterSink, retryingProperties(), meterRegistry);
+            messagingTemplate,
+            deadLetterSink,
+            retryingProperties(),
+            retryScheduler(),
+            meterRegistry);
 
     service.deliver(event("tm-1", "tu-1", "hello"));
 
@@ -92,7 +98,11 @@ class TranslationUnitFanoutDeliveryServiceTest {
 
     service =
         new TranslationUnitFanoutDeliveryService(
-            messagingTemplate, deadLetterSink, retryingProperties(), meterRegistry);
+            messagingTemplate,
+            deadLetterSink,
+            retryingProperties(),
+            retryScheduler(),
+            meterRegistry);
 
     service.deliver(event("tm-2", "tu-2", "persistent"));
 
@@ -125,7 +135,11 @@ class TranslationUnitFanoutDeliveryServiceTest {
 
     service =
         new TranslationUnitFanoutDeliveryService(
-            messagingTemplate, deadLetterSink, retryingProperties(), meterRegistry);
+            messagingTemplate,
+            deadLetterSink,
+            retryingProperties(),
+            retryScheduler(),
+            meterRegistry);
 
     service.deliver(event("tm-3", "tu-3", "non-retryable"));
 
@@ -149,7 +163,7 @@ class TranslationUnitFanoutDeliveryServiceTest {
     properties.setMaxAttempts(1);
     service =
         new TranslationUnitFanoutDeliveryService(
-            messagingTemplate, deadLetterSink, properties, meterRegistry);
+            messagingTemplate, deadLetterSink, properties, retryScheduler(), meterRegistry);
 
     assertThatCode(() -> service.deliver(event("tm-4", "tu-4", "failure")))
         .doesNotThrowAnyException();
@@ -175,7 +189,7 @@ class TranslationUnitFanoutDeliveryServiceTest {
     properties.setMaxInflightRetries(0);
     service =
         new TranslationUnitFanoutDeliveryService(
-            messagingTemplate, deadLetterSink, properties, meterRegistry);
+            messagingTemplate, deadLetterSink, properties, retryScheduler(), meterRegistry);
 
     service.deliver(event("tm-5", "tu-5", "capacity"));
 
@@ -211,5 +225,15 @@ class TranslationUnitFanoutDeliveryServiceTest {
 
   private double counter(String name) {
     return meterRegistry.get(name).counter().count();
+  }
+
+  private ThreadPoolTaskScheduler retryScheduler() {
+    retryScheduler = new ThreadPoolTaskScheduler();
+    retryScheduler.setPoolSize(1);
+    retryScheduler.setThreadNamePrefix("fanout-delivery-test-");
+    retryScheduler.setRemoveOnCancelPolicy(true);
+    retryScheduler.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+    retryScheduler.initialize();
+    return retryScheduler;
   }
 }

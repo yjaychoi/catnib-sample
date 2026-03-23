@@ -294,6 +294,8 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
    - `catnib.realtime.fanout.retries`
    - `catnib.realtime.fanout.dead-letter-published`
    - `catnib.realtime.fanout.dead-letter-failures`
+   - `catnib.realtime.fanout.retry-scheduler.active-threads`
+   - `catnib.realtime.fanout.retry-scheduler.queue-depth`
    - desktop dead-letter file: `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`
 
 **Protobuf Event Bus (SaaS):**
@@ -302,12 +304,19 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
 3. Observe:
    - Protobuf → JSON serialization via `JsonFormat.printer()`
    - Kafka topic derived from class name: `catnib.events.translation-unit-created`
-   - Async delivery via Kafka with per-instance consumer groups
+   - `KafkaEventBus.publish()` now waits for producer completion before returning
+   - Kafka publish metrics:
+     - `catnib.eventbus.kafka.publish-successes`
+     - `catnib.eventbus.kafka.publish-failures`
+     - `catnib.eventbus.kafka.publish-latency`
+   - Broadcast delivery via Kafka with per-instance consumer groups
      (`<base-group>-<instance-id>-<topic-slug>`)
    - `instance-id` resolution order: `catnib.eventbus.kafka.instance-id` -> `HOSTNAME` ->
      generated startup token
    - Handler failures are isolated per handler (logged, sibling handlers continue)
-   - Async delivery via Kafka (check `PoC: Docker Logs (Kafka)` task)
+   - Producer delivery timeout is controlled by the SaaS `spring.kafka.producer.properties.*`
+     settings in each runtime module
+   - Kafka delivery/consume path (check `PoC: Docker Logs (Kafka)` task)
    - JSON → Protobuf deserialization in consumer
 
 **Realtime Fan-Out Durability (Desktop):**
@@ -318,10 +327,14 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
    - `TranslationUnitFanoutDeliveryService.deliver()`
    - `TranslationUnitFanoutDeliveryService.scheduleRetry()`
    - `TranslationUnitFanoutDeliveryService.routeToDeadLetter()`
+   - `RealtimeFanoutSchedulerConfig.fanoutRetryTaskScheduler()`
+   - `ActiveSessionLeaseRefresher.refreshActiveLeases()`
    - `DesktopFileFanoutDeadLetterSink.publish()`
 3. Force a transient or persistent `SimpMessagingTemplate.convertAndSend(...)` failure
 4. Verify:
-   - retry scheduling uses `catnib.realtime.fanout.*` bounds
+   - retry scheduling uses managed `fanoutRetryTaskScheduler` with
+     `catnib.realtime.fanout.retry-scheduler-*` bounds
+   - lease refresh stays on the separate `leaseRefreshTaskScheduler` path
    - eventual retry success still reaches the websocket client
    - persistent failure appends a JSONL record under
      `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`
@@ -656,6 +669,7 @@ You can run and debug specific tests directly from VS Code.
 | Module | Test Class | Type | Description |
 |--------|------------|------|-------------|
 | **Common** | `TenantAwareEventHandlerTest` | Unit | Verifies tenant context wrapping for event handlers |
+| **Common** | `KafkaEventBusPublishTest` | Unit | Verifies Kafka publish waits for completion, counts metrics, and surfaces typed publish failures |
 | **Common** | `KafkaEventBusIntegrationTest` | Integration | Tests Kafka pub/sub using Testcontainers |
 | **Common** | `TransactionalEventPublisherTest` | Unit | Verifies immediate publish, after-commit publish, fail-closed sync-missing behavior, and failure metric increment |
 | **Common** | `RedisCacheStoreIntegrationTest` | Integration | Tests Redis cache using Testcontainers (`redis:8.4.0`) |
@@ -684,6 +698,7 @@ You can run and debug specific tests directly from VS Code.
 | **Realtime** | `EditorGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for editor service connectivity |
 | **Realtime** | `CheckResourceAccessTest` | Unit | Tests authorization cache, error handling, and AuthzResult types |
 | **Realtime** | `AuthorizationCacheInvalidationTest` | Unit | Tests cache invalidation on ResourcePermissionsChangedEvent |
+| **Realtime** | `RealtimeFanoutSchedulerConfigTest` | Unit | Verifies fanout retry scheduler stays isolated from lease-refresh `@Scheduled` work |
 | **Realtime** | `TranslationUnitFanoutDeliveryServiceTest` | Unit | Tests retry success, retry exhaustion, dead-letter routing, and drop metrics |
 | **Realtime** | `TranslationUnitFanoutPropertiesTest` | Unit | Verifies `catnib.realtime.fanout.*` defaults, overrides, and validation |
 | **Realtime** | `DesktopFileFanoutDeadLetterSinkTest` | Unit | Verifies bounded desktop dead-letter JSONL persistence |

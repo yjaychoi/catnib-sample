@@ -1034,10 +1034,12 @@ eventBus.subscribe(TranslationUnitCreatedEvent.class, event -> {
 | Implementation | Profile | Serialization | Features |
 |----------------|---------|---------------|----------|
 | `InMemoryEventBus` | desktop | N/A (in-process) | Async delivery via bounded `ThreadPoolExecutor` (`catnib.eventbus.inmemory.*`) with caller-runs backpressure and saturation metrics. Validates protobuf on publish. |
-| `KafkaEventBus` | saas | Protobuf → JSON | One listener container per topic per JVM. Supports multi-handler in-process fan-out per topic. Consumer group IDs include per-instance identity for broadcast delivery across instances. |
+| `KafkaEventBus` | saas | Protobuf → JSON | One listener container per topic per JVM. Supports multi-handler in-process fan-out per topic. Consumer group IDs include per-instance identity for broadcast delivery across instances. Publish waits for producer completion before returning. |
 
 Kafka EventBus semantics:
 - Multiple handlers can subscribe to the same event class in one instance.
+- `publish(...)` returns only after Kafka producer success or failure is known; submit-only success
+  is not treated as durable publication.
 - Handler failures are isolated per handler (logged and continued for sibling handlers).
 - Parse/deserialization failures remain record-level listener failures.
 - Group ID shape is `<base-group>-<instance-id>-<topic-slug>` (bounded/sanitized).
@@ -1045,6 +1047,10 @@ Kafka EventBus semantics:
   1. `catnib.eventbus.kafka.instance-id` (explicit override)
   2. `HOSTNAME`
   3. generated startup token fallback
+- Publish observability:
+  - `catnib.eventbus.kafka.publish-successes`
+  - `catnib.eventbus.kafka.publish-failures`
+  - `catnib.eventbus.kafka.publish-latency`
 
 Transactional publish contract:
 - Domain/invalidation events emitted from transactional writes use
@@ -1062,7 +1068,10 @@ Realtime fan-out durability contract:
   messages after ambiguous send failures.
 - `catnib.realtime.fanout.*` controls retry/backoff/dlq behavior:
   `enabled`, `max-attempts`, `initial-backoff`, `max-backoff`, `multiplier`, `dlq-enabled`,
-  `max-inflight-retries`, and desktop dead-letter file bounds.
+  `max-inflight-retries`, `retry-scheduler-pool-size`, `retry-scheduler-shutdown-timeout`, and
+  desktop dead-letter file bounds.
+- Retry scheduling uses a dedicated managed `fanoutRetryTaskScheduler`, while lease-refresh
+  `@Scheduled` work stays isolated on `leaseRefreshTaskScheduler`.
 - Terminal sink behavior is profile-specific:
   - `saas`: publish `RealtimeFanoutDeadLetterEvent` to
     `catnib.events.translation-unit-fanout-dead-letter`
@@ -1075,6 +1084,9 @@ Realtime fan-out durability contract:
   - `catnib.realtime.fanout.dead-letter-published`
   - `catnib.realtime.fanout.dead-letter-failures`
   - `catnib.realtime.fanout.dropped-capacity`
+  - `catnib.realtime.fanout.retry-scheduler.active-threads`
+  - `catnib.realtime.fanout.retry-scheduler.queue-depth`
+  - `catnib.realtime.fanout.retry-scheduler.pool-size`
 
 #### Protobuf Events
 
@@ -2413,6 +2425,8 @@ catnib:
       max-backoff: 5s
       dlq-enabled: true
       max-inflight-retries: 256
+      retry-scheduler-pool-size: 2
+      retry-scheduler-shutdown-timeout: 5s
 ```
 
 #### Architecture

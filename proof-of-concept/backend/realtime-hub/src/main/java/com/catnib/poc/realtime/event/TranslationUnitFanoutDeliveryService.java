@@ -11,20 +11,19 @@ import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;
 import com.google.protobuf.util.Timestamps;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.annotation.PreDestroy;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 
 /** Delivers translation-unit fan-out with bounded retries and terminal dead-letter routing. */
@@ -44,7 +43,7 @@ public class TranslationUnitFanoutDeliveryService {
   private final Counter deadLetterPublishedCounter;
   private final Counter deadLetterFailuresCounter;
   private final Counter droppedCapacityCounter;
-  private final ScheduledThreadPoolExecutor retryScheduler;
+  private final TaskScheduler retryScheduler;
   private final AtomicInteger inflightRetries = new AtomicInteger();
   private final String hubInstanceId;
 
@@ -52,10 +51,13 @@ public class TranslationUnitFanoutDeliveryService {
       SimpMessagingTemplate messagingTemplate,
       FanoutDeadLetterSink deadLetterSink,
       TranslationUnitFanoutProperties properties,
+      @Qualifier(RealtimeFanoutSchedulerConfig.FANOUT_RETRY_TASK_SCHEDULER_BEAN)
+          TaskScheduler retryScheduler,
       MeterRegistry meterRegistry) {
     this.messagingTemplate = messagingTemplate;
     this.deadLetterSink = deadLetterSink;
     this.properties = properties;
+    this.retryScheduler = retryScheduler;
     this.attemptsCounter =
         Counter.builder("catnib.realtime.fanout.attempts")
             .description("Count of realtime translation-unit fan-out send attempts")
@@ -81,23 +83,14 @@ public class TranslationUnitFanoutDeliveryService {
         Counter.builder("catnib.realtime.fanout.dropped-capacity")
             .description("Count of fan-out retries skipped because retry capacity was exhausted")
             .register(meterRegistry);
-    this.retryScheduler =
-        new ScheduledThreadPoolExecutor(
-            2,
-            runnable -> {
-              Thread thread = new Thread(runnable, "realtime-fanout-retry");
-              thread.setDaemon(true);
-              return thread;
-            });
-    this.retryScheduler.setRemoveOnCancelPolicy(true);
-    this.retryScheduler.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     this.hubInstanceId = resolveHubInstanceId();
     log.info(
-        "Realtime fan-out durability enabled={} maxAttempts={} dlqEnabled={} maxInflightRetries={} hubInstanceId={}",
+        "Realtime fan-out durability enabled={} maxAttempts={} dlqEnabled={} maxInflightRetries={} retryScheduler={} hubInstanceId={}",
         properties.isEnabled(),
         properties.getMaxAttempts(),
         properties.isDlqEnabled(),
         properties.getMaxInflightRetries(),
+        RealtimeFanoutSchedulerConfig.FANOUT_RETRY_TASK_SCHEDULER_BEAN,
         hubInstanceId);
   }
 
@@ -119,19 +112,6 @@ public class TranslationUnitFanoutDeliveryService {
       return;
     }
     attemptDelivery(delivery, 1, null);
-  }
-
-  @PreDestroy
-  void shutdown() {
-    retryScheduler.shutdown();
-    try {
-      if (!retryScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
-        retryScheduler.shutdownNow();
-      }
-    } catch (InterruptedException ex) {
-      Thread.currentThread().interrupt();
-      retryScheduler.shutdownNow();
-    }
   }
 
   private void sendBestEffort(TranslationUnitFanoutDelivery delivery) {
@@ -246,8 +226,7 @@ public class TranslationUnitFanoutDeliveryService {
                 inflightRetries.decrementAndGet();
                 attemptDelivery(delivery, nextAttempt, firstFailureAt);
               },
-              delay.millis(),
-              TimeUnit.MILLISECONDS);
+              Instant.now().plusMillis(delay.millis()));
     } catch (RejectedExecutionException ex) {
       inflightRetries.decrementAndGet();
       droppedCapacityCounter.increment();

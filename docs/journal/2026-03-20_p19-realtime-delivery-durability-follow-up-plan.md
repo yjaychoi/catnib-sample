@@ -2,15 +2,33 @@
 
 **Date:** 2026-03-21  
 **Type:** Implementation Plan  
-**Status:** Ready for Approval  
+**Status:** Completed (2026-03-23)  
 **Scope:** Strengthen event-publication durability and realtime retry-scheduler ownership for the existing TM fan-out path while preserving the P18 generic realtime envelope/dead-letter contract and without changing protobuf contracts, database schema, or the bounded at-least-once delivery model.  
-**Target Issues:** B59, B80
+**Target Issues:** B59, B80 (resolved 2026-03-23)
 
 ## Executive Summary
 
 This workstream fixes two durability gaps that are already visible in the current codebase and already documented as open issues. First, the SaaS `KafkaEventBus` currently treats `kafkaTemplate.send(...)` submission as success even though broker acknowledgement happens later, so post-commit event publication can silently fail after the database commit has already become durable. Second, the realtime fan-out retry helper owns a private `ScheduledThreadPoolExecutor`, which hides concurrency, sizing, shutdown, and instrumentation outside Spring’s managed runtime.
 
 The plan is to make `KafkaEventBus.publish(...)` block on producer completion using a bounded Kafka producer delivery window, and to move realtime fan-out retry scheduling onto a dedicated Spring-managed `ThreadPoolTaskScheduler` bean that is explicitly configured, instrumented, and isolated from unrelated scheduled work. This keeps the existing `TransactionalEventPublisher` contract, keeps the current bounded at-least-once fan-out semantics, preserves the already-landed P18 generic realtime contract, and avoids an outbox/schema/protobuf expansion in P19.
+
+## Implementation Result
+
+Implemented on 2026-03-23.
+
+- `KafkaEventBus.publish(...)` now waits for Kafka producer completion before returning, surfaces
+  typed `EventBusPublishException` failures, and emits Kafka publish success/failure/latency
+  metrics.
+- SaaS TM, editor, and realtime runtime config now make Kafka producer durability explicit with
+  `acks=all`, `delivery.timeout.ms=5000`, and `request.timeout.ms=3000`.
+- Realtime retry scheduling now uses managed `fanoutRetryTaskScheduler` infrastructure, while
+  lease-refresh `@Scheduled` work is explicitly isolated onto `leaseRefreshTaskScheduler`.
+- Added focused coverage in `KafkaEventBusPublishTest` and `RealtimeFanoutSchedulerConfigTest`;
+  existing delivery, transactional publish, and desktop durability tests stayed green.
+- `KafkaEventBusIntegrationTest` received constructor wiring updates for the new meter-registry
+  dependency, but no broker-ack timing scenario was added there. This matches the plan’s decision
+  to keep unit tests as the authoritative proof for publish-future completion while `B89` remains
+  out of scope.
 
 ## Context and Problem Statement
 
@@ -319,6 +337,17 @@ Integration assertions must prove:
 - No touched tests rely on new `Thread.sleep(...)` assertions.
 - Metrics and logs match the new durability contract.
 - No runtime boot regression is introduced in desktop or SaaS profiles.
+
+## Verification Results
+
+Verified on 2026-03-23 with:
+
+- Focused P19 tests:
+  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest" --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest" :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest" --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutPropertiesTest" --tests "com.catnib.poc.realtime.event.RealtimeFanoutSchedulerConfigTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest" :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"`
+- Full backend suite:
+  - `./gradlew test`
+
+Both passed.
 
 ## Rollout Plan
 

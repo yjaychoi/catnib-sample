@@ -1288,6 +1288,8 @@ For domain/invalidation events emitted from transactional write flows:
   - no active transaction -> immediate publish
   - active transaction + synchronization active -> publish in `afterCommit`
   - active transaction + synchronization inactive -> fail closed (`IllegalStateException`)
+- `KafkaEventBus.publish(...)` must wait for Kafka producer completion before returning; do **not**
+  treat `kafkaTemplate.send(...)` submission as durable success.
 - Post-commit publish failures must be logged and counted via
   `catnib.eventbus.publish-after-commit-failures`; they must not rethrow into request semantics
   after commit.
@@ -2015,8 +2017,14 @@ public void subscribeToEvents() {
 - `EventBus.subscribe(...)` supports multiple handlers for the same event class.
 - `KafkaEventBus` runs one listener container per topic per JVM and fans each consumed record out to
   all in-process handlers registered for that topic.
+- `KafkaEventBus.publish(...)` must block on producer completion and surface typed
+  `EventBusPublishException` failures on serialization, interruption, or broker-send failure.
 - Handler exceptions are isolated per handler (logged and continued); parse/deserialization failures
   remain record-level listener failures.
+- Kafka publish observability:
+  - `catnib.eventbus.kafka.publish-successes`
+  - `catnib.eventbus.kafka.publish-failures`
+  - `catnib.eventbus.kafka.publish-latency`
 
 **Realtime fan-out durability:**
 - Client-visible translation-unit fan-out must delegate to a dedicated delivery helper
@@ -2026,7 +2034,14 @@ public void subscribeToEvents() {
   produce duplicate WebSocket messages after retry.
 - Configure durability under `catnib.realtime.fanout.*`:
   `enabled`, `max-attempts`, `initial-backoff`, `max-backoff`, `multiplier`, `dlq-enabled`,
-  `max-inflight-retries`, and desktop dead-letter file caps/path.
+  `max-inflight-retries`, `retry-scheduler-pool-size`,
+  `retry-scheduler-shutdown-timeout`, and desktop dead-letter file caps/path.
+- Retry scheduling must use the managed dedicated scheduler bean
+  `fanoutRetryTaskScheduler`. Do **not** allocate private scheduler/executor instances inside
+  delivery services.
+- `@Scheduled` control-plane lease refresh work must stay on the separate
+  `leaseRefreshTaskScheduler` path so retry load cannot become the implicit scheduler for
+  `ActiveSessionLeaseRefresher`.
 - Terminal sink contract is profile-specific:
   - SaaS: publish `RealtimeFanoutDeadLetterEvent` (`realtime_events.proto`) back onto
     EventBus/Kafka.
@@ -2040,6 +2055,9 @@ public void subscribeToEvents() {
   - `catnib.realtime.fanout.dead-letter-published`
   - `catnib.realtime.fanout.dead-letter-failures`
   - `catnib.realtime.fanout.dropped-capacity`
+  - `catnib.realtime.fanout.retry-scheduler.active-threads`
+  - `catnib.realtime.fanout.retry-scheduler.queue-depth`
+  - `catnib.realtime.fanout.retry-scheduler.pool-size`
 
 **SaaS fan-out semantics:**
 - Kafka consumer group IDs include per-instance identity for broadcast delivery across replicas.

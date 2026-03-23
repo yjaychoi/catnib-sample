@@ -18,6 +18,12 @@ spring:
     consumer:
       group-id: realtime-hub
       auto-offset-reset: latest
+    producer:
+      client-id: realtime-hub-producer
+      acks: all
+      properties:
+        delivery.timeout.ms: 5000
+        request.timeout.ms: 3000
   data:
     redis:
       host: localhost
@@ -80,6 +86,8 @@ catnib:
       multiplier: 2.0
       dlq-enabled: true
       max-inflight-retries: 256
+      retry-scheduler-pool-size: 2
+      retry-scheduler-shutdown-timeout: 5s
       desktop-dead-letter-path: ${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl
       desktop-dead-letter-max-bytes: 1048576
       desktop-dead-letter-max-records: 1000

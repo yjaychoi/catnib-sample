@@ -4,6 +4,9 @@ import com.catnib.poc.common.SaasCondition;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.util.JsonFormat;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PreDestroy;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +18,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -63,12 +68,16 @@ public class KafkaEventBus implements EventBus {
   private final Map<String, Class<? extends Message>> topicEventClasses = new ConcurrentHashMap<>();
   private final JsonFormat.Printer jsonPrinter;
   private final JsonFormat.Parser jsonParser;
+  private final Counter publishSuccesses;
+  private final Counter publishFailures;
+  private final Timer publishLatency;
 
   public KafkaEventBus(
       KafkaTemplate<String, String> kafkaTemplate,
       ConsumerFactory<String, String> consumerFactory,
       @Value("${spring.kafka.consumer.group-id}") String consumerGroupId,
-      KafkaEventBusProperties properties) {
+      KafkaEventBusProperties properties,
+      MeterRegistry meterRegistry) {
     this.kafkaTemplate = kafkaTemplate;
     this.consumerFactory = consumerFactory;
     this.consumerGroupId = consumerGroupId;
@@ -77,6 +86,18 @@ public class KafkaEventBus implements EventBus {
     this.instanceIdSource = resolvedInstanceIdentity.source();
     this.jsonPrinter = JsonFormat.printer().omittingInsignificantWhitespace();
     this.jsonParser = JsonFormat.parser().ignoringUnknownFields();
+    this.publishSuccesses =
+        Counter.builder("catnib.eventbus.kafka.publish-successes")
+            .description("Count of Kafka EventBus publish operations acknowledged by the broker")
+            .register(meterRegistry);
+    this.publishFailures =
+        Counter.builder("catnib.eventbus.kafka.publish-failures")
+            .description("Count of Kafka EventBus publish operations that failed before ack")
+            .register(meterRegistry);
+    this.publishLatency =
+        Timer.builder("catnib.eventbus.kafka.publish-latency")
+            .description("Latency of Kafka EventBus publish operations")
+            .register(meterRegistry);
     log.info(
         "KafkaEventBus instance identity resolved to '{}' (source={})",
         instanceId,
@@ -105,14 +126,41 @@ public class KafkaEventBus implements EventBus {
   @Override
   public <E extends Message> void publish(E event) {
     String topic = EventTopics.topicFor(event.getClass());
+    String eventType = event.getClass().getSimpleName();
+    long startNanos = System.nanoTime();
     try {
       String json = jsonPrinter.print(event);
-      @SuppressWarnings("unused")
-      var sendFuture = kafkaTemplate.send(topic, json);
-      log.debug("Published {} to {}", event.getClass().getSimpleName(), topic);
-    } catch (Exception e) {
-      throw new RuntimeException("Failed to serialize protobuf event", e);
+      kafkaTemplate.send(topic, json).get();
+      publishSuccesses.increment();
+      log.debug(
+          "Published {} to {} in {}ms",
+          eventType,
+          topic,
+          TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      publishFailures.increment();
+      throw publishFailure(
+          eventType, topic, "Interrupted while waiting for Kafka broker acknowledgement", ex);
+    } catch (ExecutionException ex) {
+      publishFailures.increment();
+      Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+      throw publishFailure(eventType, topic, "Kafka broker rejected the event publish", cause);
+    } catch (Exception ex) {
+      publishFailures.increment();
+      throw publishFailure(eventType, topic, "Failed to publish event", ex);
+    } finally {
+      publishLatency.record(System.nanoTime() - startNanos, TimeUnit.NANOSECONDS);
     }
+  }
+
+  private EventBusPublishException publishFailure(
+      String eventType, String topic, String summary, Throwable cause) {
+    String sanitizedReason = sanitizeFailureMessage(cause);
+    log.error(
+        "{} for eventType={} topic={}: {}", summary, eventType, topic, sanitizedReason, cause);
+    return new EventBusPublishException(
+        "%s for %s on %s: %s".formatted(summary, eventType, topic, sanitizedReason), cause);
   }
 
   @Override
@@ -231,6 +279,14 @@ public class KafkaEventBus implements EventBus {
   private static String sanitizeGroupIdToken(String rawToken) {
     String normalized = sanitizeOptionalToken(rawToken);
     return normalized.isEmpty() ? "eventbus" : normalized;
+  }
+
+  private static String sanitizeFailureMessage(Throwable throwable) {
+    String message = throwable.getMessage();
+    String sanitized =
+        (message == null || message.isBlank()) ? throwable.getClass().getSimpleName() : message;
+    sanitized = sanitized.replace('\n', ' ').replace('\r', ' ').trim();
+    return sanitized.length() <= 512 ? sanitized : sanitized.substring(0, 512);
   }
 
   private static String truncateWithHash(String value) {

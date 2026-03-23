@@ -32,6 +32,11 @@ public class TranslationUnitFanoutProperties {
 
   @PositiveOrZero private int maxInflightRetries = 256;
 
+  @Min(1)
+  private int retrySchedulerPoolSize = 2;
+
+  @NotNull private Duration retrySchedulerShutdownTimeout = Duration.ofSeconds(5);
+
   @NotNull
   private Path desktopDeadLetterPath =
       Path.of(System.getProperty("user.home"), ".catnib-poc", "realtime-fanout-dead-letter.jsonl");
@@ -62,6 +67,14 @@ public class TranslationUnitFanoutProperties {
       return true;
     }
     return !maxBackoff.isNegative() && !maxBackoff.isZero();
+  }
+
+  @AssertTrue(message = "catnib.realtime.fanout.retry-scheduler-shutdown-timeout must be > 0")
+  boolean isRetrySchedulerShutdownTimeoutPositive() {
+    if (retrySchedulerShutdownTimeout == null) {
+      return true;
+    }
+    return !retrySchedulerShutdownTimeout.isNegative() && !retrySchedulerShutdownTimeout.isZero();
   }
 
   public boolean isEnabled() {
@@ -118,6 +131,22 @@ public class TranslationUnitFanoutProperties {
 
   public void setMaxInflightRetries(int maxInflightRetries) {
     this.maxInflightRetries = maxInflightRetries;
+  }
+
+  public int getRetrySchedulerPoolSize() {
+    return retrySchedulerPoolSize;
+  }
+
+  public void setRetrySchedulerPoolSize(int retrySchedulerPoolSize) {
+    this.retrySchedulerPoolSize = retrySchedulerPoolSize;
+  }
+
+  public Duration getRetrySchedulerShutdownTimeout() {
+    return retrySchedulerShutdownTimeout;
+  }
+
+  public void setRetrySchedulerShutdownTimeout(Duration retrySchedulerShutdownTimeout) {
+    this.retrySchedulerShutdownTimeout = retrySchedulerShutdownTimeout;
   }
 
   public Path getDesktopDeadLetterPath() {

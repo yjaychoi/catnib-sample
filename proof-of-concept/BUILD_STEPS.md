@@ -83,8 +83,10 @@ cd proof-of-concept/backend
 # Focused cache/eventbus reliability tests
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreNullCachingContractTest"
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"
+./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.RealtimeFanoutSchedulerConfigTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.DesktopFileFanoutDeadLetterSinkTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCacheStoreNullCachingContractTest"
@@ -767,6 +769,13 @@ psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" \
 - Transactional publish failure visibility:
   - open metric: `curl http://localhost:8085/actuator/metrics/catnib.eventbus.publish-after-commit-failures`
   - normal steady-state should remain at `0`; non-zero indicates post-commit EventBus delivery failures
+- Kafka publish durability visibility:
+  - open metrics:
+    - `curl http://localhost:8081/actuator/metrics/catnib.eventbus.kafka.publish-successes`
+    - `curl http://localhost:8081/actuator/metrics/catnib.eventbus.kafka.publish-failures`
+    - `curl http://localhost:8081/actuator/metrics/catnib.eventbus.kafka.publish-latency`
+  - `KafkaEventBus.publish(...)` now waits for broker acknowledgement before returning, bounded by
+    the producer delivery timeout configured in SaaS `application.yml`
 - Realtime fan-out durability visibility:
   - open metrics:
     - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.attempts`
@@ -774,6 +783,9 @@ psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" \
     - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.dead-letter-published`
     - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.dead-letter-failures`
     - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.dropped-capacity`
+    - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.retry-scheduler.active-threads`
+    - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.retry-scheduler.queue-depth`
+    - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.retry-scheduler.pool-size`
   - desktop terminal failures append JSONL records at
     `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`
   - semantics remain bounded at-least-once; retry success can still produce duplicates after
@@ -1042,8 +1054,22 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 - Confirm writes are still committing successfully (failures here are side-effect delivery failures, not DB rollbacks).
 - Check logs from `TransactionalEventPublisher` for event type and exception details.
 - Validate Kafka/EventBus connectivity and subscriber health, then re-run:
+  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"`
   - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"`
   - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"`
+
+### "catnib.eventbus.kafka.publish-failures increasing"
+
+- This metric counts Kafka publish-path failures observed directly by `KafkaEventBus.publish(...)`.
+- `publish(...)` now blocks on producer completion, so failures here reflect broker-send or
+  serialization/interruption failures rather than fire-and-forget submission.
+- Check SaaS producer settings in the service `application.yml` files:
+  - `spring.kafka.producer.acks=all`
+  - `spring.kafka.producer.properties.delivery.timeout.ms=5000`
+  - `spring.kafka.producer.properties.request.timeout.ms=3000`
+- Re-run:
+  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"`
+  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"`
 
 ### "Traefik not routing requests"
 

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
 import com.google.protobuf.Message;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +42,7 @@ class KafkaEventBusIntegrationTest {
 
   private KafkaTemplate<String, String> kafkaTemplate;
   private DefaultKafkaConsumerFactory<String, String> consumerFactory;
+  private SimpleMeterRegistry meterRegistry;
   private final List<KafkaEventBus> buses = new ArrayList<>();
 
   @BeforeEach
@@ -52,6 +54,7 @@ class KafkaEventBusIntegrationTest {
 
     ProducerFactory<String, String> pf = new DefaultKafkaProducerFactory<>(producerProps);
     kafkaTemplate = new KafkaTemplate<>(pf);
+    meterRegistry = new SimpleMeterRegistry();
 
     Map<String, Object> consumerProps = new HashMap<>();
     consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
@@ -67,6 +70,7 @@ class KafkaEventBusIntegrationTest {
   void tearDown() {
     buses.forEach(KafkaEventBus::shutdown);
     buses.clear();
+    meterRegistry.close();
   }
 
   @Test
@@ -179,7 +183,8 @@ class KafkaEventBusIntegrationTest {
   private KafkaEventBus createBus(String baseGroup, String instanceId) {
     KafkaEventBusProperties properties = new KafkaEventBusProperties();
     properties.setInstanceId(instanceId);
-    KafkaEventBus bus = new KafkaEventBus(kafkaTemplate, consumerFactory, baseGroup, properties);
+    KafkaEventBus bus =
+        new KafkaEventBus(kafkaTemplate, consumerFactory, baseGroup, properties, meterRegistry);
     buses.add(bus);
     return bus;
   }
