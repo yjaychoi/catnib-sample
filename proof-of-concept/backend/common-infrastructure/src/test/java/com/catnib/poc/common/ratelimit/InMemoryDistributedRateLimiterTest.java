@@ -3,6 +3,7 @@ package com.catnib.poc.common.ratelimit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +37,7 @@ class InMemoryDistributedRateLimiterTest {
   @Test
   void allowsWithinBurstAndDeniesAfterExhaustion() {
     RateLimitKey key =
-        RateLimitKey.forUser(RateLimitScopes.API, "tenant-1", "user-1", "GET:/api/projects");
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-1", "user-1", "GET:/api/projects");
 
     RateLimitDecision first = limiter.tryConsume(key, 1);
     RateLimitDecision second = limiter.tryConsume(key, 1);
@@ -52,9 +53,9 @@ class InMemoryDistributedRateLimiterTest {
   @Test
   void rateLimitsAreIsolatedByIdentity() {
     RateLimitKey userA =
-        RateLimitKey.forUser(RateLimitScopes.API, "tenant-1", "user-a", "GET:/api/projects");
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-1", "user-a", "GET:/api/projects");
     RateLimitKey userB =
-        RateLimitKey.forUser(RateLimitScopes.API, "tenant-1", "user-b", "GET:/api/projects");
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-1", "user-b", "GET:/api/projects");
 
     limiter.tryConsume(userA, 1);
     limiter.tryConsume(userA, 1);
@@ -68,7 +69,7 @@ class InMemoryDistributedRateLimiterTest {
   @Test
   void authPendingIpScopeUsesFallbackIdentity() {
     RateLimitKey ipKey =
-        RateLimitKey.forFallback(RateLimitScopes.WS_HANDSHAKE_IP, "203.0.113.10", "/ws");
+        RateLimitKey.forFallback(RateLimitScope.WS_HANDSHAKE_IP, "203.0.113.10", "/ws");
     RateLimitDecision first = limiter.tryConsume(ipKey, 1);
     RateLimitDecision second = limiter.tryConsume(ipKey, 1);
 
@@ -97,17 +98,17 @@ class InMemoryDistributedRateLimiterTest {
     RateLimitDecision sendAllowed =
         limiter.tryConsume(
             RateLimitKey.forUser(
-                RateLimitScopes.WS_SEND, "tenant-1", "user-1", "send-route:PROJECT_COMMAND"),
+                RateLimitScope.WS_SEND, "tenant-1", "user-1", "send-route:PROJECT_COMMAND"),
             1);
     RateLimitDecision handshakeFailureAllowed =
         limiter.tryConsume(
             RateLimitKey.forFallback(
-                RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE, "203.0.113.10", "/ws"),
+                RateLimitScope.WS_HANDSHAKE_AUTH_FAILURE, "203.0.113.10", "/ws"),
             1);
     RateLimitDecision connectFailureAllowed =
         limiter.tryConsume(
             RateLimitKey.forFallback(
-                RateLimitScopes.WS_CONNECT_AUTH_FAILURE, "203.0.113.10", "connect-auth"),
+                RateLimitScope.WS_CONNECT_AUTH_FAILURE, "203.0.113.10", "connect-auth"),
             1);
 
     assertThat(sendAllowed.allowed()).isTrue();
@@ -117,10 +118,7 @@ class InMemoryDistributedRateLimiterTest {
             limiter
                 .tryConsume(
                     RateLimitKey.forUser(
-                        RateLimitScopes.WS_SEND,
-                        "tenant-1",
-                        "user-1",
-                        "send-route:PROJECT_COMMAND"),
+                        RateLimitScope.WS_SEND, "tenant-1", "user-1", "send-route:PROJECT_COMMAND"),
                     1)
                 .allowed())
         .isFalse();
@@ -128,7 +126,7 @@ class InMemoryDistributedRateLimiterTest {
             limiter
                 .tryConsume(
                     RateLimitKey.forFallback(
-                        RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE, "203.0.113.10", "/ws"),
+                        RateLimitScope.WS_HANDSHAKE_AUTH_FAILURE, "203.0.113.10", "/ws"),
                     1)
                 .allowed())
         .isFalse();
@@ -136,9 +134,21 @@ class InMemoryDistributedRateLimiterTest {
             limiter
                 .tryConsume(
                     RateLimitKey.forFallback(
-                        RateLimitScopes.WS_CONNECT_AUTH_FAILURE, "203.0.113.10", "connect-auth"),
+                        RateLimitScope.WS_CONNECT_AUTH_FAILURE, "203.0.113.10", "connect-auth"),
                     1)
                 .allowed())
         .isFalse();
+  }
+
+  @Test
+  void cleanupExpiredEntries_removesStaleBucketsWithoutKeyReuse() {
+    RateLimitKey key =
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-1", "user-1", "GET:/api/projects");
+
+    limiter.tryConsume(key, 1);
+
+    assertThat(limiter.stateCount()).isEqualTo(1);
+    assertThat(limiter.cleanupExpiredEntries(Instant.now().plusSeconds(10))).isEqualTo(1);
+    assertThat(limiter.stateCount()).isZero();
   }
 }

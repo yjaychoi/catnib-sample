@@ -2,7 +2,6 @@ package com.catnib.poc.common.security;
 
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.rls.TenantContextFilter;
-import com.catnib.poc.common.web.UserRateLimitFilter;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -69,10 +68,7 @@ public class JwtSecurityConfig {
 
   @Bean
   public SecurityFilterChain filterChain(
-      HttpSecurity http,
-      AuthErrorResponseWriter authErrorResponseWriter,
-      UserRateLimitFilter userRateLimitFilter)
-      throws Exception {
+      HttpSecurity http, AuthErrorResponseWriter authErrorResponseWriter) throws Exception {
     return http.csrf(
             csrf ->
                 // SaaS REST remains bearer-token-only at the service boundary in this runtime.
@@ -101,7 +97,6 @@ public class JwtSecurityConfig {
                                 response, accessDeniedException))
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
         .addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)
-        .addFilterAfter(userRateLimitFilter, TenantContextFilter.class)
         .build();
   }
 }

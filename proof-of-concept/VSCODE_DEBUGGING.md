@@ -439,6 +439,12 @@ for direct REST authentication.
 1. Set breakpoints in `RedisDistributedRateLimiter.tryConsume()`
 2. Observe script execution via `StringRedisTemplate.execute(...)` and Redis response parsing
 3. Force Redis outage and verify fail-open behavior (`BACKEND_FAILURE_FAIL_OPEN`) instead of request failure
+4. For authenticated REST limits, set breakpoints in `UserRateLimitInterceptor.preHandle()` and
+   `UserRateLimitRouteKeyResolver.resolve()`
+5. Verify REST keys come from MVC handler identity (for example `GET:/api/projects/{id}`), not
+   raw URIs or verb-only buckets
+6. Invalid `catnib.ratelimit.*` values now fail context startup during configuration-property
+   binding; use that failure mode when debugging rate-limit config drift
 
 **Blob Transfers (Control Plane):**
 1. Set breakpoints in `IssueBlobUpload`, `IssueBlobDownload`, `IssueMultipartCreate`, or the `...blobtransfer...Controller` classes

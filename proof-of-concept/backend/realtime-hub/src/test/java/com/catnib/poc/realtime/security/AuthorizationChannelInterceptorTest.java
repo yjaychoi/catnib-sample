@@ -16,6 +16,7 @@ import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
+import com.catnib.poc.common.ratelimit.RateLimitScope;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireResult;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.ConnectionInfo;
@@ -118,7 +119,7 @@ class AuthorizationChannelInterceptorTest {
 
       ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
       verify(rateLimiter).tryConsume(keyCaptor.capture(), eq(1));
-      assertThat(keyCaptor.getValue().scope()).isEqualTo("ws-send");
+      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScope.WS_SEND);
       assertThat(keyCaptor.getValue().routeKey()).isEqualTo("send-route:UNKNOWN");
     }
 
@@ -194,7 +195,7 @@ class AuthorizationChannelInterceptorTest {
               anyList());
       ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
       verify(rateLimiter).tryConsume(keyCaptor.capture(), eq(1));
-      assertThat(keyCaptor.getValue().scope()).isEqualTo("ws-send");
+      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScope.WS_SEND);
       assertThat(keyCaptor.getValue().routeKey()).isEqualTo("send-route:PROJECT_COMMAND");
     }
 
@@ -468,7 +469,7 @@ class AuthorizationChannelInterceptorTest {
 
       ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
       verify(rateLimiter).tryConsume(keyCaptor.capture(), eq(1));
-      assertThat(keyCaptor.getValue().scope()).isEqualTo("ws-connect-auth-failure");
+      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScope.WS_CONNECT_AUTH_FAILURE);
       assertThat(keyCaptor.getValue().fallbackIdentity()).isEqualTo("203.0.113.9");
     }
 

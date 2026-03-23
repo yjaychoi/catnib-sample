@@ -75,7 +75,7 @@ class RedisDistributedRateLimiterTest {
   @Test
   void allowsWithinBurstAndDeniesAfterExhaustion() {
     RateLimitKey key =
-        RateLimitKey.forUser(RateLimitScopes.API, "tenant-a", "user-a", "GET:/api/projects");
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-a", "user-a", "GET:/api/projects");
 
     RateLimitDecision first = limiter.tryConsume(key, 1);
     RateLimitDecision second = limiter.tryConsume(key, 1);
@@ -91,11 +91,11 @@ class RedisDistributedRateLimiterTest {
   @Test
   void rateLimitsAreIsolatedByTenantAndUser() {
     RateLimitKey tenantAUserA =
-        RateLimitKey.forUser(RateLimitScopes.API, "tenant-a", "user-a", "GET:/api/projects");
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-a", "user-a", "GET:/api/projects");
     RateLimitKey tenantAUserB =
-        RateLimitKey.forUser(RateLimitScopes.API, "tenant-a", "user-b", "GET:/api/projects");
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-a", "user-b", "GET:/api/projects");
     RateLimitKey tenantBUserA =
-        RateLimitKey.forUser(RateLimitScopes.API, "tenant-b", "user-a", "GET:/api/projects");
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-b", "user-a", "GET:/api/projects");
 
     limiter.tryConsume(tenantAUserA, 1);
     limiter.tryConsume(tenantAUserA, 1);
@@ -111,9 +111,9 @@ class RedisDistributedRateLimiterTest {
   @Test
   void authPendingHandshakeIsKeyedByFallbackClientIp() {
     RateLimitKey ipKeyA =
-        RateLimitKey.forFallback(RateLimitScopes.WS_HANDSHAKE_IP, "203.0.113.10", "/ws");
+        RateLimitKey.forFallback(RateLimitScope.WS_HANDSHAKE_IP, "203.0.113.10", "/ws");
     RateLimitKey ipKeyB =
-        RateLimitKey.forFallback(RateLimitScopes.WS_HANDSHAKE_IP, "203.0.113.11", "/ws");
+        RateLimitKey.forFallback(RateLimitScope.WS_HANDSHAKE_IP, "203.0.113.11", "/ws");
 
     RateLimitDecision first = limiter.tryConsume(ipKeyA, 1);
     RateLimitDecision denied = limiter.tryConsume(ipKeyA, 1);
@@ -129,12 +129,12 @@ class RedisDistributedRateLimiterTest {
   void newRealtimeScopesUseIndependentBuckets() {
     RateLimitKey sendKey =
         RateLimitKey.forUser(
-            RateLimitScopes.WS_SEND, "tenant-a", "user-a", "send-route:PROJECT_COMMAND");
+            RateLimitScope.WS_SEND, "tenant-a", "user-a", "send-route:PROJECT_COMMAND");
     RateLimitKey handshakeFailureKey =
-        RateLimitKey.forFallback(RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE, "203.0.113.10", "/ws");
+        RateLimitKey.forFallback(RateLimitScope.WS_HANDSHAKE_AUTH_FAILURE, "203.0.113.10", "/ws");
     RateLimitKey connectFailureKey =
         RateLimitKey.forFallback(
-            RateLimitScopes.WS_CONNECT_AUTH_FAILURE, "203.0.113.10", "connect-auth");
+            RateLimitScope.WS_CONNECT_AUTH_FAILURE, "203.0.113.10", "connect-auth");
 
     assertThat(limiter.tryConsume(sendKey, 1).allowed()).isTrue();
     assertThat(limiter.tryConsume(handshakeFailureKey, 1).allowed()).isTrue();
@@ -171,7 +171,7 @@ class RedisDistributedRateLimiterTest {
           new RedisDistributedRateLimiter(unreachableTemplate, testProperties());
       RateLimitDecision decision =
           unreachableLimiter.tryConsume(
-              RateLimitKey.forUser(RateLimitScopes.API, "tenant", "user", "GET"), 1);
+              RateLimitKey.forUser(RateLimitScope.API, "tenant", "user", "GET"), 1);
       assertThat(decision.allowed()).isTrue();
       assertThat(decision.reason()).isEqualTo("BACKEND_FAILURE_FAIL_OPEN");
     } finally {

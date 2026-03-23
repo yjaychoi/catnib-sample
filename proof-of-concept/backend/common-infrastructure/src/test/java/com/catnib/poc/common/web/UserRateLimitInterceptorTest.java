@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,8 +12,10 @@ import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitErrorCodes;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
+import com.catnib.poc.common.ratelimit.RateLimitScope;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -26,20 +28,26 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerMapping;
 
-/** Unit tests for {@link UserRateLimitFilter}. */
+/** Unit tests for {@link UserRateLimitInterceptor}. */
 @SuppressWarnings("NullAway.Init")
-class UserRateLimitFilterTest {
+class UserRateLimitInterceptorTest {
 
   private DistributedRateLimiter limiter;
-  private UserRateLimitFilter filter;
+  private UserRateLimitInterceptor interceptor;
+  private HandlerMethod handlerMethod;
 
   @BeforeEach
-  void setUp() {
+  void setUp() throws NoSuchMethodException {
     limiter = mock(DistributedRateLimiter.class);
     ObjectMapper objectMapper = new ObjectMapper();
     objectMapper.registerModule(new JavaTimeModule());
-    filter = new UserRateLimitFilter(limiter, objectMapper);
+    interceptor =
+        new UserRateLimitInterceptor(limiter, objectMapper, new UserRateLimitRouteKeyResolver());
+    handlerMethod =
+        new HandlerMethod(new TestController(), TestController.class.getDeclaredMethod("getById"));
   }
 
   @AfterEach
@@ -53,14 +61,14 @@ class UserRateLimitFilterTest {
     when(limiter.tryConsume(any(RateLimitKey.class), eq(1)))
         .thenReturn(RateLimitDecision.allow(10));
 
-    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/projects");
+    MockHttpServletRequest request = request("GET", "/api/projects");
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/projects");
     MockHttpServletResponse response = new MockHttpServletResponse();
-    jakarta.servlet.FilterChain chain = mock(jakarta.servlet.FilterChain.class);
 
-    filter.doFilter(request, response, chain);
+    boolean handled = interceptor.preHandle(request, response, handlerMethod);
 
-    verify(chain).doFilter(request, response);
-    assertThat(response.getStatus()).isEqualTo(200);
+    assertThat(handled).isTrue();
+    assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
   }
 
   @Test
@@ -69,13 +77,14 @@ class UserRateLimitFilterTest {
     when(limiter.tryConsume(any(RateLimitKey.class), eq(1)))
         .thenReturn(RateLimitDecision.deny(0, Duration.ofSeconds(3)));
 
-    MockHttpServletRequest request =
-        new MockHttpServletRequest("POST", "/api/translation-memories");
+    MockHttpServletRequest request = request("POST", "/api/translation-memories");
+    request.setAttribute(
+        HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/translation-memories");
     MockHttpServletResponse response = new MockHttpServletResponse();
-    jakarta.servlet.FilterChain chain = mock(jakarta.servlet.FilterChain.class);
 
-    filter.doFilter(request, response, chain);
+    boolean handled = interceptor.preHandle(request, response, handlerMethod);
 
+    assertThat(handled).isFalse();
     assertThat(response.getStatus()).isEqualTo(429);
     assertThat(response.getHeader("Retry-After")).isEqualTo("3");
     assertThat(response.getContentType()).startsWith("application/json");
@@ -89,70 +98,63 @@ class UserRateLimitFilterTest {
   @Test
   void skipsOpenApiAndActuatorRoutes() throws Exception {
     setJwtAuth("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222");
-    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/actuator/health");
+
+    MockHttpServletRequest actuatorRequest = request("GET", "/actuator/health");
+    MockHttpServletRequest openApiRequest = request("GET", "/v3/api-docs");
     MockHttpServletResponse response = new MockHttpServletResponse();
-    jakarta.servlet.FilterChain chain = mock(jakarta.servlet.FilterChain.class);
 
-    filter.doFilter(request, response, chain);
+    assertThat(interceptor.preHandle(actuatorRequest, response, handlerMethod)).isTrue();
+    assertThat(interceptor.preHandle(openApiRequest, response, handlerMethod)).isTrue();
 
-    verify(chain).doFilter(request, response);
+    verify(limiter, never()).tryConsume(any(RateLimitKey.class), eq(1));
   }
 
   @Test
   void bypassesAnonymousRequests() throws Exception {
-    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/projects");
+    MockHttpServletRequest request = request("GET", "/api/projects");
     MockHttpServletResponse response = new MockHttpServletResponse();
-    jakarta.servlet.FilterChain chain = mock(jakarta.servlet.FilterChain.class);
 
-    filter.doFilter(request, response, chain);
+    assertThat(interceptor.preHandle(request, response, handlerMethod)).isTrue();
 
-    verify(chain).doFilter(request, response);
+    verify(limiter, never()).tryConsume(any(RateLimitKey.class), eq(1));
   }
 
   @Test
-  void usesMethodOnlyLimiterRouteKeyAcrossPathVariants() throws Exception {
+  void usesMvcPatternRouteKeyWhenBestMatchingPatternIsAvailable() throws Exception {
     setJwtAuth("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222");
     when(limiter.tryConsume(any(RateLimitKey.class), eq(1)))
         .thenReturn(RateLimitDecision.allow(100));
 
-    jakarta.servlet.FilterChain chain = mock(jakarta.servlet.FilterChain.class);
-    MockHttpServletRequest firstRequest = new MockHttpServletRequest("GET", "/api/projects/alpha");
-    MockHttpServletResponse firstResponse = new MockHttpServletResponse();
-    MockHttpServletRequest secondRequest = new MockHttpServletRequest("GET", "/api/projects/beta");
-    MockHttpServletResponse secondResponse = new MockHttpServletResponse();
+    MockHttpServletRequest request = request("GET", "/api/projects/alpha");
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/projects/{id}");
+    MockHttpServletResponse response = new MockHttpServletResponse();
 
-    filter.doFilter(firstRequest, firstResponse, chain);
-    filter.doFilter(secondRequest, secondResponse, chain);
+    interceptor.preHandle(request, response, handlerMethod);
 
     ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
-    verify(limiter, times(2)).tryConsume(keyCaptor.capture(), eq(1));
-    List<RateLimitKey> keys = keyCaptor.getAllValues();
-    assertThat(keys.get(0).routeKey()).isEqualTo("GET");
-    assertThat(keys.get(1).routeKey()).isEqualTo("GET");
-    assertThat(keys.get(0).storageKey()).isEqualTo(keys.get(1).storageKey());
+    verify(limiter).tryConsume(keyCaptor.capture(), eq(1));
+    assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScope.API);
+    assertThat(keyCaptor.getValue().routeKey()).isEqualTo("GET:/api/projects/{id}");
   }
 
   @Test
-  void separatesLimiterBucketsByHttpMethod() throws Exception {
+  void fallsBackToControllerMethodIdentityWhenPatternMetadataIsMissing() throws Exception {
     setJwtAuth("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222");
     when(limiter.tryConsume(any(RateLimitKey.class), eq(1)))
         .thenReturn(RateLimitDecision.allow(100));
 
-    jakarta.servlet.FilterChain chain = mock(jakarta.servlet.FilterChain.class);
-    MockHttpServletRequest getRequest = new MockHttpServletRequest("GET", "/api/projects/1");
-    MockHttpServletResponse getResponse = new MockHttpServletResponse();
-    MockHttpServletRequest postRequest = new MockHttpServletRequest("POST", "/api/projects/1");
-    MockHttpServletResponse postResponse = new MockHttpServletResponse();
+    MockHttpServletRequest request = request("GET", "/api/projects/alpha");
+    MockHttpServletResponse response = new MockHttpServletResponse();
 
-    filter.doFilter(getRequest, getResponse, chain);
-    filter.doFilter(postRequest, postResponse, chain);
+    interceptor.preHandle(request, response, handlerMethod);
 
     ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
-    verify(limiter, times(2)).tryConsume(keyCaptor.capture(), eq(1));
-    List<RateLimitKey> keys = keyCaptor.getAllValues();
-    assertThat(keys.get(0).routeKey()).isEqualTo("GET");
-    assertThat(keys.get(1).routeKey()).isEqualTo("POST");
-    assertThat(keys.get(0).storageKey()).isNotEqualTo(keys.get(1).storageKey());
+    verify(limiter).tryConsume(keyCaptor.capture(), eq(1));
+    assertThat(keyCaptor.getValue().routeKey()).isEqualTo("GET:TestController#getById");
+  }
+
+  private MockHttpServletRequest request(String method, String uri) {
+    return new MockHttpServletRequest(method, uri);
   }
 
   private void setJwtAuth(String tenantId, String userId) {
@@ -163,5 +165,10 @@ class UserRateLimitFilterTest {
             .build();
     SecurityContextHolder.getContext()
         .setAuthentication(new JwtAuthenticationToken(jwt, List.of()));
+  }
+
+  static class TestController {
+    @SuppressWarnings("unused")
+    public void getById() {}
   }
 }

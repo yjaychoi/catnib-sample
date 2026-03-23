@@ -316,7 +316,9 @@ proof-of-concept/
 │   │   │   └── web/
 │   │   │       ├── ErrorResponse.java               # Standard error format
 │   │   │       ├── GlobalExceptionHandler.java      # Exception→HTTP mapping
-│   │   │       ├── UserRateLimitFilter.java         # Authenticated REST rate limiting filter
+│   │   │       ├── UserRateLimitInterceptor.java    # Authenticated REST rate limiting interceptor
+│   │   │       ├── UserRateLimitRouteKeyResolver.java # MVC template/fallback route key resolution
+│   │   │       ├── UserRateLimitWebMvcConfig.java   # REST limiter interceptor wiring
 │   │   │       └── GlobalErrorResponseOpenApiCustomizer.java  # OpenAPI error examples (incl. 429)
 │   │   ├── src/main/resources/META-INF/spring/
 │   │   │   └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
@@ -1859,11 +1861,13 @@ token buckets.
 - Failure policy:
   - limiter backend failure -> fail-open (availability)
   - lease enforcement failure (WebSocket ownership checks) -> fail-closed (security)
+- bucket configuration is validated at startup; non-positive `refill-per-second` or `burst`
+  values fail application startup instead of degrading to unbounded allow behavior
 - 429 responses use `ErrorResponse` with `RATE_LIMIT_EXCEEDED` and include `Retry-After` when available.
 
 **Main scopes currently used**
 
-- `api` (REST `UserRateLimitFilter`, after authentication)
+- `api` (REST `UserRateLimitInterceptor`, after authentication and MVC handler resolution)
 - `ws-handshake` (identity known)
 - `ws-handshake-ip` (auth-pending fallback)
 - `ws-handshake-auth-failure` (invalid handshake auth attempts keyed by client IP)
@@ -1874,7 +1878,10 @@ token buckets.
 
 **Keying contract**
 
-- REST per-user API limiting uses low-cardinality route keys (`HTTP method` only), not raw URI IDs.
+- REST per-user API limiting uses low-cardinality MVC route-template keys
+  (`HTTP_METHOD:/best/matching/pattern`), not raw URI IDs.
+- If MVC pattern metadata is unexpectedly unavailable, REST falls back to a deterministic
+  low-cardinality handler identity (`HTTP_METHOD:ControllerClass#methodName`).
 - WebSocket subscribe limiting uses low-cardinality route keys by topic type
   (`topic-type:TRANSLATION_MEMORY`, `topic-type:PROJECT`, etc.), not raw destination IDs.
 - WebSocket send limiting uses low-cardinality registered route keys (`send-route:*`), not raw
@@ -1887,6 +1894,8 @@ token buckets.
   `topic-type:UNKNOWN` bucket before rejection.
 - Missing/invalid/unknown send destinations still consume the fallback `send-route:UNKNOWN` bucket
   before rejection.
+- In-memory fallback limiter and lease state use managed periodic scavenging in addition to
+  same-key expiry checks, so stale desktop/test entries do not depend on key reuse for cleanup.
 
 **Config example**
 

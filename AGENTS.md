@@ -2231,17 +2231,24 @@ is strictly behind a trusted proxy chain.
 
 ### REST Rate Limiting (Always On)
 
-`UserRateLimitFilter` enforces authenticated REST rate limits using the same
+`UserRateLimitInterceptor` enforces authenticated REST rate limits using the same
 `DistributedRateLimiter` infrastructure.
 
 Critical wiring rules:
 
-- register filter **after authentication** so tenant/user are available
+- keep REST rate limiting in MVC interception after handler resolution so route-template metadata is
+  available
 - keep OpenAPI + actuator paths excluded (`/v3/api-docs/**`, `/swagger-ui/**`, `/actuator/**`)
-- route key must remain low-cardinality (`HTTP method` only); do not include raw request URI/path
-  IDs in per-user limiter keys
-- keep route-key derivation deterministic (`request.getMethod()`); do not attempt template
-  reconstruction in the filter path
+- route key must remain low-cardinality and template-based
+  (`HTTP_METHOD:/best/matching/pattern`); do not include raw request URI/path IDs in per-user
+  limiter keys
+- if MVC best-matching pattern metadata is unexpectedly unavailable, fall back to a deterministic
+  non-URI identity (`HTTP_METHOD:ControllerClass#methodName`)
+- internal scope handling must use the exhaustive `RateLimitScope` model; do not reintroduce raw
+  string fallback-to-`api` behavior for unknown scopes
+- `catnib.ratelimit.*` bucket values must remain strictly positive and fail startup when invalid
+- in-memory limiter cleanup must use managed runtime scheduling/lifecycle wiring, not touch-only
+  eviction or unmanaged private threads
 
 Error contract:
 

@@ -2,6 +2,8 @@ package com.catnib.poc.realtime.infrastructure.connection;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -78,16 +80,41 @@ public class InMemoryConnectionLeaseStore implements ConnectionLeaseStore {
 
   @Override
   public Optional<ConnectionInfo> get(String tenantId, String userId) {
-    LeaseEntry existing = leases.get(key(tenantId, userId));
+    String key = key(tenantId, userId);
+    LeaseEntry existing = leases.get(key);
     if (existing == null) {
       return Optional.empty();
     }
     long now = Instant.now().toEpochMilli();
     if (existing.expiresAtMillis <= now) {
-      leases.remove(key(tenantId, userId), existing);
+      leases.remove(key, existing);
       return Optional.empty();
     }
     return Optional.of(existing.connectionInfo);
+  }
+
+  int cleanupExpiredEntries(Instant now) {
+    long nowMillis = now.toEpochMilli();
+    List<Map.Entry<String, LeaseEntry>> expiredEntries =
+        leases.entrySet().stream()
+            .filter(entry -> entry.getValue().expiresAtMillis <= nowMillis)
+            .map(entry -> Map.entry(entry.getKey(), entry.getValue()))
+            .toList();
+    int removed = 0;
+    for (Map.Entry<String, LeaseEntry> entry : expiredEntries) {
+      if (leases.remove(entry.getKey(), entry.getValue())) {
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  void cleanupExpiredEntries() {
+    cleanupExpiredEntries(Instant.now());
+  }
+
+  int leaseCount() {
+    return leases.size();
   }
 
   private String key(String tenantId, String userId) {

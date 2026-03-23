@@ -370,6 +370,11 @@ docker compose -f proof-of-concept/docker-compose.yml up -d    # Fresh PostgreSQ
 > **Note:** Traefik routes requests to services running on the host (via `host.docker.internal`) for local development. Configuration in `traefik/local-dev.yml`. Changes to this file are automatically detected (hot-reload).
 >
 > **Rate limiting semantics:** Traefik limits are coarse, per-instance edge guards (per client IP in local-dev). Per-user distributed limits are enforced inside services via `DistributedRateLimiter`.
+>
+> **REST limiter keying:** authenticated REST buckets are derived from MVC route templates
+> (for example `GET:/api/projects/{id}`) with deterministic `ControllerClass#methodName` fallback
+> when pattern metadata is unavailable. Invalid `catnib.ratelimit.*` bucket values now fail
+> startup instead of degrading to unbounded allow behavior.
 
 ### Audit Verification (Opt-In, Non-Dev)
 

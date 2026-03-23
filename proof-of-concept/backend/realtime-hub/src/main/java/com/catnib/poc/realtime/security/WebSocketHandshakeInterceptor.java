@@ -6,7 +6,7 @@ import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
-import com.catnib.poc.common.ratelimit.RateLimitScopes;
+import com.catnib.poc.common.ratelimit.RateLimitScope;
 import com.catnib.poc.common.security.AuthorityMappings;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
 import com.catnib.poc.common.security.JwtClaims;
@@ -166,7 +166,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
     if (jwtDecoder != null && desktopSecurityFilter == null) {
       RateLimitDecision decision =
           distributedRateLimiter.tryConsume(
-              RateLimitKey.forFallback(RateLimitScopes.WS_HANDSHAKE_IP, clientIp, "/ws"), 1);
+              RateLimitKey.forFallback(RateLimitScope.WS_HANDSHAKE_IP, clientIp, "/ws"), 1);
       if (!decision.allowed()) {
         return rejectRateLimited(response, decision);
       }
@@ -209,7 +209,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
     RateLimitDecision decision =
         distributedRateLimiter.tryConsume(
-            RateLimitKey.forUser(RateLimitScopes.WS_HANDSHAKE, tenantId, userId, "/ws"), 1);
+            RateLimitKey.forUser(RateLimitScope.WS_HANDSHAKE, tenantId, userId, "/ws"), 1);
     if (!decision.allowed()) {
       return rejectRateLimited(response, decision);
     }
@@ -263,8 +263,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
   private boolean rejectUnauthorizedWithThrottle(ServerHttpResponse response, String clientIp) {
     RateLimitDecision decision =
         distributedRateLimiter.tryConsume(
-            RateLimitKey.forFallback(RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE, clientIp, "/ws"),
-            1);
+            RateLimitKey.forFallback(RateLimitScope.WS_HANDSHAKE_AUTH_FAILURE, clientIp, "/ws"), 1);
     if (!decision.allowed()) {
       return rejectRateLimited(response, decision);
     }
@@ -299,7 +298,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
     RateLimitDecision decision =
         distributedRateLimiter.tryConsume(
             RateLimitKey.forUser(
-                RateLimitScopes.WS_HANDSHAKE,
+                RateLimitScope.WS_HANDSHAKE,
                 TenantIds.DEFAULT_TENANT.toString(),
                 UserIds.DEFAULT_USER.toString(),
                 "/ws"),

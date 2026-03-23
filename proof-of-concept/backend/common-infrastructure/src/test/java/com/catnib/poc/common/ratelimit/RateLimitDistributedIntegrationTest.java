@@ -80,7 +80,7 @@ class RateLimitDistributedIntegrationTest {
   @Test
   void sharedRedisStateEnforcesSingleBudgetAcrossInstances() {
     RateLimitKey key =
-        RateLimitKey.forUser(RateLimitScopes.API, "tenant-a", "user-a", "GET:/api/projects");
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-a", "user-a", "GET:/api/projects");
 
     assertThat(instanceA.tryConsume(key, 1).allowed()).isTrue();
     assertThat(instanceA.tryConsume(key, 1).allowed()).isTrue();
@@ -91,9 +91,9 @@ class RateLimitDistributedIntegrationTest {
   @Test
   void differentUsersRemainIsolatedAcrossInstances() {
     RateLimitKey userA =
-        RateLimitKey.forUser(RateLimitScopes.API, "tenant-a", "user-a", "GET:/api/projects");
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-a", "user-a", "GET:/api/projects");
     RateLimitKey userB =
-        RateLimitKey.forUser(RateLimitScopes.API, "tenant-a", "user-b", "GET:/api/projects");
+        RateLimitKey.forUser(RateLimitScope.API, "tenant-a", "user-b", "GET:/api/projects");
 
     instanceA.tryConsume(userA, 1);
     instanceA.tryConsume(userA, 1);

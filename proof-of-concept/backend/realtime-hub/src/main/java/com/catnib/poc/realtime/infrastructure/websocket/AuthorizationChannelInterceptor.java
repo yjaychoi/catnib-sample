@@ -4,7 +4,7 @@ import com.catnib.poc.common.authz.ApiScopePolicy;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
-import com.catnib.poc.common.ratelimit.RateLimitScopes;
+import com.catnib.poc.common.ratelimit.RateLimitScope;
 import com.catnib.poc.common.security.AuthorityMappings;
 import com.catnib.poc.common.security.JwtClaims;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
@@ -163,8 +163,8 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     }
 
     String routeKey = routeRegistry.routeKeyOrUnknown(command, destination);
-    String rateLimitScope =
-        command == StompCommand.SEND ? RateLimitScopes.WS_SEND : RateLimitScopes.WS_SUBSCRIBE;
+    RateLimitScope rateLimitScope =
+        command == StompCommand.SEND ? RateLimitScope.WS_SEND : RateLimitScope.WS_SUBSCRIBE;
     RateLimitDecision decision =
         distributedRateLimiter.tryConsume(
             RateLimitKey.forUser(rateLimitScope, tenantId, userId, routeKey), 1);
@@ -291,7 +291,7 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
 
     RateLimitDecision connectDecision =
         distributedRateLimiter.tryConsume(
-            RateLimitKey.forUser(RateLimitScopes.WS_CONNECT, tenantId, userId, "connect"), 1);
+            RateLimitKey.forUser(RateLimitScope.WS_CONNECT, tenantId, userId, "connect"), 1);
     if (!connectDecision.allowed()) {
       return createErrorMessage(sessionId, toRateLimitErrorMessage(connectDecision), null);
     }
@@ -389,7 +389,7 @@ public class AuthorizationChannelInterceptor implements ChannelInterceptor {
     RateLimitDecision decision =
         distributedRateLimiter.tryConsume(
             RateLimitKey.forFallback(
-                RateLimitScopes.WS_CONNECT_AUTH_FAILURE, clientIp, "connect-auth"),
+                RateLimitScope.WS_CONNECT_AUTH_FAILURE, clientIp, "connect-auth"),
             1);
     if (!decision.allowed()) {
       return createErrorMessage(sessionId, toRateLimitErrorMessage(decision), null);

@@ -4,11 +4,9 @@ import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitErrorCodes;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
-import com.catnib.poc.common.ratelimit.RateLimitScopes;
+import com.catnib.poc.common.ratelimit.RateLimitScope;
 import com.catnib.poc.common.security.PrincipalIdsExtractor;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -21,59 +19,64 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerInterceptor;
 
-/** Applies always-on per-user API rate limits after authentication. */
+/** Applies always-on per-user REST rate limits after MVC route resolution. */
 @Component
-public class UserRateLimitFilter extends OncePerRequestFilter {
+public class UserRateLimitInterceptor implements HandlerInterceptor {
 
   private final DistributedRateLimiter distributedRateLimiter;
   private final ObjectMapper objectMapper;
+  private final UserRateLimitRouteKeyResolver routeKeyResolver;
 
-  public UserRateLimitFilter(
-      DistributedRateLimiter distributedRateLimiter, ObjectMapper objectMapper) {
+  public UserRateLimitInterceptor(
+      DistributedRateLimiter distributedRateLimiter,
+      ObjectMapper objectMapper,
+      UserRateLimitRouteKeyResolver routeKeyResolver) {
     this.distributedRateLimiter = distributedRateLimiter;
     this.objectMapper = objectMapper;
+    this.routeKeyResolver = routeKeyResolver;
   }
 
   @Override
-  protected boolean shouldNotFilter(HttpServletRequest request) {
-    String path = request.getRequestURI();
-    return path.startsWith("/actuator/")
-        || path.startsWith("/v3/api-docs")
-        || path.startsWith("/swagger-ui/")
-        || path.equals("/swagger-ui.html");
-  }
+  public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
+      throws IOException {
+    if (shouldSkip(request)) {
+      return true;
+    }
 
-  @Override
-  protected void doFilterInternal(
-      HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
-      throws ServletException, IOException {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null
         || !authentication.isAuthenticated()
         || authentication instanceof AnonymousAuthenticationToken) {
-      filterChain.doFilter(request, response);
-      return;
+      return true;
     }
 
     String tenantId = nullToEmpty(PrincipalIdsExtractor.tenantId(authentication));
     String userId = nullToEmpty(PrincipalIdsExtractor.userId(authentication));
     if (tenantId.isEmpty() || userId.isEmpty()) {
-      filterChain.doFilter(request, response);
-      return;
+      return true;
     }
 
-    String routeKey = request.getMethod();
     RateLimitDecision decision =
         distributedRateLimiter.tryConsume(
-            RateLimitKey.forUser(RateLimitScopes.API, tenantId, userId, routeKey), 1);
+            RateLimitKey.forUser(
+                RateLimitScope.API, tenantId, userId, routeKeyResolver.resolve(request, handler)),
+            1);
     if (decision.allowed()) {
-      filterChain.doFilter(request, response);
-      return;
+      return true;
     }
 
     writeRateLimitExceeded(response, decision.retryAfter());
+    return false;
+  }
+
+  private boolean shouldSkip(HttpServletRequest request) {
+    String path = request.getRequestURI();
+    return path.startsWith("/actuator/")
+        || path.startsWith("/v3/api-docs")
+        || path.startsWith("/swagger-ui/")
+        || path.equals("/swagger-ui.html");
   }
 
   private String nullToEmpty(@Nullable Object value) {

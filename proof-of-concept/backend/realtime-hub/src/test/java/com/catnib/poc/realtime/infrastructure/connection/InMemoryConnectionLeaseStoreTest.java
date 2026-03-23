@@ -58,4 +58,16 @@ class InMemoryConnectionLeaseStoreTest {
     assertThat(store.get("tenant-a", "shared-user")).contains(tenantA);
     assertThat(store.get("tenant-b", "shared-user")).contains(tenantB);
   }
+
+  @Test
+  void cleanupExpiredEntries_removesStaleLeasesWithoutKeyReuse() {
+    ConnectionInfo session = new ConnectionInfo("session-a", "instance-a", Instant.now());
+
+    store.acquire("tenant-1", "user-1", session, Duration.ofMillis(1));
+
+    assertThat(store.leaseCount()).isEqualTo(1);
+    assertThat(store.cleanupExpiredEntries(Instant.now().plusSeconds(1))).isEqualTo(1);
+    assertThat(store.leaseCount()).isZero();
+    assertThat(store.get("tenant-1", "user-1")).isEmpty();
+  }
 }

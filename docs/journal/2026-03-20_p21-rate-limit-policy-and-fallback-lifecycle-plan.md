@@ -2,9 +2,44 @@
 
 **Date:** 2026-03-21
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Completed (implemented 2026-03-23)
 **Scope:** Harden REST rate-limit keying, rate-limit scope resolution, bucket validation, and in-memory fallback expiry lifecycle without changing the public 429 response contract.
 **Target Issues:** B40, B44, B66, B45
+
+## Implementation Outcome (2026-03-23)
+
+Implemented:
+
+- replaced the security-chain REST limiter with MVC-side interceptor wiring:
+  `UserRateLimitInterceptor`, `UserRateLimitRouteKeyResolver`, and `UserRateLimitWebMvcConfig`
+- introduced exhaustive internal `RateLimitScope` enums while preserving stable external scope ids
+  in config/storage keys
+- added startup validation for positive `catnib.ratelimit.*.{refill-per-second,burst}` values and
+  removed the `UNBOUNDED` invalid-config fallback from both limiter implementations
+- added explicit sweep helpers plus managed cleanup lifecycles for in-memory fallback limiter and
+  lease state:
+  `InMemoryDistributedRateLimiterCleanupLifecycle`,
+  `InMemoryLeaseStoreCleanupLifecycle`
+- added the new verification tests called for by the plan:
+  `UserRateLimitInterceptorTest`, `RateLimitPropertiesValidationTest`,
+  `RestRateLimitRouteKeyIntegrationTest`
+
+Implementation notes:
+
+- cleanup scheduling landed through explicit managed lifecycle beans backed by managed
+  `TaskScheduler`/`ThreadPoolTaskScheduler` wiring; no broad runtime `@EnableScheduling`
+  expansion was required
+- realtime lease cleanup reuses the managed `leaseRefreshTaskScheduler` instead of adding an
+  unmanaged private scheduler
+
+Verification completed:
+
+- focused backend verification:
+  `./gradlew :common-infrastructure:test --tests "*RateLimit*" --tests "*UserRateLimit*" :realtime-hub:test --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest" --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest" --tests "com.catnib.poc.realtime.infrastructure.connection.InMemoryConnectionLeaseStoreTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RestRateLimitRouteKeyIntegrationTest"`
+- full backend suite:
+  `./gradlew test`
+- frontend suite:
+  `PATH=/opt/homebrew/opt/node@22/bin:$PATH /opt/homebrew/opt/node@22/bin/npm test`
 
 ## Executive Summary
 

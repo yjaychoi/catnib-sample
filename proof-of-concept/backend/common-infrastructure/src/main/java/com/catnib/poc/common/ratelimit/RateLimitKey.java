@@ -12,26 +12,26 @@ import org.jspecify.annotations.Nullable;
  * @param fallbackIdentity optional fallback identity (for example, client IP)
  */
 public record RateLimitKey(
-    String scope,
+    RateLimitScope scope,
     @Nullable String tenantId,
     @Nullable String userId,
     @Nullable String routeKey,
     @Nullable String fallbackIdentity) {
 
   public static RateLimitKey forUser(
-      String scope, String tenantId, String userId, @Nullable String routeKey) {
+      RateLimitScope scope, String tenantId, String userId, @Nullable String routeKey) {
     return new RateLimitKey(scope, tenantId, userId, routeKey, null);
   }
 
   public static RateLimitKey forFallback(
-      String scope, String fallbackIdentity, @Nullable String routeKey) {
+      RateLimitScope scope, String fallbackIdentity, @Nullable String routeKey) {
     return new RateLimitKey(scope, null, null, routeKey, fallbackIdentity);
   }
 
   /** Stable storage key used by limiter implementations. */
   public String storageKey() {
     StringBuilder builder = new StringBuilder("ratelimit:");
-    builder.append(scope).append(':');
+    builder.append(scope.id()).append(':');
     if (tenantId != null && userId != null) {
       builder.append(tenantId).append(':').append(userId);
     } else if (fallbackIdentity != null) {

@@ -2,6 +2,7 @@ package com.catnib.poc.common.ratelimit;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -30,9 +31,6 @@ public class InMemoryDistributedRateLimiter implements DistributedRateLimiter {
     }
 
     RateLimitProperties.Bucket bucket = properties.bucketForScope(key.scope());
-    if (bucket.getRefillPerSecond() <= 0 || bucket.getBurst() <= 0) {
-      return RateLimitDecision.allow(Long.MAX_VALUE, "UNBOUNDED");
-    }
 
     long nowMillis = Instant.now().toEpochMilli();
     BucketState state =
@@ -60,6 +58,30 @@ public class InMemoryDistributedRateLimiter implements DistributedRateLimiter {
     long retryMillis = Math.max(1L, (long) Math.ceil((deficit / refillPerSecond) * 1000.0d));
     return RateLimitDecision.deny(
         (long) Math.floor(Math.max(0.0, state.tokens())), Duration.ofMillis(retryMillis));
+  }
+
+  void cleanupExpiredEntries() {
+    cleanupExpiredEntries(Instant.now());
+  }
+
+  int cleanupExpiredEntries(Instant now) {
+    long nowMillis = now.toEpochMilli();
+    List<Map.Entry<String, BucketState>> expiredEntries =
+        states.entrySet().stream()
+            .filter(entry -> entry.getValue().expiresAtMillis() <= nowMillis)
+            .map(entry -> Map.entry(entry.getKey(), entry.getValue()))
+            .toList();
+    int removed = 0;
+    for (Map.Entry<String, BucketState> entry : expiredEntries) {
+      if (states.remove(entry.getKey(), entry.getValue())) {
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  int stateCount() {
+    return states.size();
   }
 
   private static BucketState consume(

@@ -1,20 +1,25 @@
 package com.catnib.poc.common.ratelimit;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
 /** Configuration for distributed rate-limit buckets. */
+@Validated
 @ConfigurationProperties(prefix = "catnib.ratelimit")
 public class RateLimitProperties {
 
-  private Bucket api = new Bucket(100, 50);
-  private Bucket websocketHandshake = new Bucket(10, 5);
-  private Bucket websocketHandshakeIp = new Bucket(10, 5);
-  private Bucket websocketHandshakeAuthFailure = new Bucket(10, 5);
-  private Bucket websocketConnect = new Bucket(10, 5);
-  private Bucket websocketConnectAuthFailure = new Bucket(10, 5);
-  private Bucket websocketSubscribe = new Bucket(30, 20);
-  private Bucket websocketSend = new Bucket(30, 20);
+  @NotNull @Valid private Bucket api = new Bucket(100, 50);
+  @NotNull @Valid private Bucket websocketHandshake = new Bucket(10, 5);
+  @NotNull @Valid private Bucket websocketHandshakeIp = new Bucket(10, 5);
+  @NotNull @Valid private Bucket websocketHandshakeAuthFailure = new Bucket(10, 5);
+  @NotNull @Valid private Bucket websocketConnect = new Bucket(10, 5);
+  @NotNull @Valid private Bucket websocketConnectAuthFailure = new Bucket(10, 5);
+  @NotNull @Valid private Bucket websocketSubscribe = new Bucket(30, 20);
+  @NotNull @Valid private Bucket websocketSend = new Bucket(30, 20);
 
   public Bucket getApi() {
     return api;
@@ -80,24 +85,23 @@ public class RateLimitProperties {
     this.websocketSend = websocketSend;
   }
 
-  public Bucket bucketForScope(String scope) {
+  public Bucket bucketForScope(RateLimitScope scope) {
     return switch (scope) {
-      case RateLimitScopes.API -> api;
-      case RateLimitScopes.WS_HANDSHAKE -> websocketHandshake;
-      case RateLimitScopes.WS_HANDSHAKE_IP -> websocketHandshakeIp;
-      case RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE -> websocketHandshakeAuthFailure;
-      case RateLimitScopes.WS_CONNECT -> websocketConnect;
-      case RateLimitScopes.WS_CONNECT_AUTH_FAILURE -> websocketConnectAuthFailure;
-      case RateLimitScopes.WS_SUBSCRIBE -> websocketSubscribe;
-      case RateLimitScopes.WS_SEND -> websocketSend;
-      default -> api;
+      case API -> api;
+      case WS_HANDSHAKE -> websocketHandshake;
+      case WS_HANDSHAKE_IP -> websocketHandshakeIp;
+      case WS_HANDSHAKE_AUTH_FAILURE -> websocketHandshakeAuthFailure;
+      case WS_CONNECT -> websocketConnect;
+      case WS_CONNECT_AUTH_FAILURE -> websocketConnectAuthFailure;
+      case WS_SUBSCRIBE -> websocketSubscribe;
+      case WS_SEND -> websocketSend;
     };
   }
 
   /** Token-bucket configuration. */
   public static class Bucket {
-    private int refillPerSecond;
-    private int burst;
+    @Positive private int refillPerSecond;
+    @Positive private int burst;
 
     public Bucket() {
       this(100, 50);
@@ -126,9 +130,6 @@ public class RateLimitProperties {
 
     /** Keeps bucket state around long enough to preserve burst/refill continuity. */
     public Duration ttl() {
-      if (refillPerSecond <= 0) {
-        return Duration.ofMinutes(1);
-      }
       long secondsToRefill = Math.max(1, (long) Math.ceil((double) burst / refillPerSecond));
       return Duration.ofSeconds(secondsToRefill + 5);
     }

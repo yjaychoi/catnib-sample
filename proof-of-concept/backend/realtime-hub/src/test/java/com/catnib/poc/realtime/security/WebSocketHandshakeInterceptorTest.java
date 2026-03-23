@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
-import com.catnib.poc.common.ratelimit.RateLimitScopes;
+import com.catnib.poc.common.ratelimit.RateLimitScope;
 import com.catnib.poc.common.security.DesktopSecurityFilter;
 import java.net.InetSocketAddress;
 import java.util.HashMap;
@@ -137,7 +137,7 @@ class WebSocketHandshakeInterceptorTest {
       verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
       ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
       verify(distributedRateLimiter).tryConsume(keyCaptor.capture(), eq(1));
-      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE);
+      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScope.WS_HANDSHAKE_AUTH_FAILURE);
       assertThat(keyCaptor.getValue().fallbackIdentity()).isEqualTo("203.0.113.10");
     }
 
@@ -156,7 +156,7 @@ class WebSocketHandshakeInterceptorTest {
           .containsEntry(WebSocketHandshakeInterceptor.CLIENT_IP_ATTR, "203.0.113.10");
       ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
       verify(distributedRateLimiter).tryConsume(keyCaptor.capture(), eq(1));
-      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScopes.WS_HANDSHAKE_IP);
+      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScope.WS_HANDSHAKE_IP);
       assertThat(keyCaptor.getValue().fallbackIdentity()).isEqualTo("203.0.113.10");
     }
 
@@ -172,7 +172,7 @@ class WebSocketHandshakeInterceptorTest {
       verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
       ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
       verify(distributedRateLimiter).tryConsume(keyCaptor.capture(), eq(1));
-      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE);
+      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScope.WS_HANDSHAKE_AUTH_FAILURE);
       assertThat(keyCaptor.getValue().fallbackIdentity()).isEqualTo("203.0.113.10");
     }
 
@@ -212,7 +212,7 @@ class WebSocketHandshakeInterceptorTest {
       verify(response).setStatusCode(HttpStatus.UNAUTHORIZED);
       ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
       verify(distributedRateLimiter).tryConsume(keyCaptor.capture(), eq(1));
-      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScopes.WS_HANDSHAKE_AUTH_FAILURE);
+      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScope.WS_HANDSHAKE_AUTH_FAILURE);
     }
 
     @Test
@@ -226,7 +226,7 @@ class WebSocketHandshakeInterceptorTest {
       assertThat(attributes).containsKey("userId").containsKey("tenantId");
       ArgumentCaptor<RateLimitKey> keyCaptor = ArgumentCaptor.forClass(RateLimitKey.class);
       verify(distributedRateLimiter).tryConsume(keyCaptor.capture(), eq(1));
-      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScopes.WS_HANDSHAKE);
+      assertThat(keyCaptor.getValue().scope()).isEqualTo(RateLimitScope.WS_HANDSHAKE);
       verify(response, never()).setStatusCode(any());
     }
   }

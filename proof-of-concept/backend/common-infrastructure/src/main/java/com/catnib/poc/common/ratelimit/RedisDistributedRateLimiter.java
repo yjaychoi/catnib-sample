@@ -87,9 +87,6 @@ public class RedisDistributedRateLimiter implements DistributedRateLimiter {
     }
 
     RateLimitProperties.Bucket bucket = properties.bucketForScope(key.scope());
-    if (bucket.getRefillPerSecond() <= 0 || bucket.getBurst() <= 0) {
-      return RateLimitDecision.allow(Long.MAX_VALUE, "UNBOUNDED");
-    }
 
     try {
       long nowMillis = Instant.now().toEpochMilli();

@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 24 | 🟠 |
+| Medium Priority | 20 | 🟠 |
 | Minor (Nitpicks) | 16 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **50** | — |
-| Resolved / Closed | 109 | ✅ |
+| **Total Open** | **46** | — |
+| Resolved / Closed | 113 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -108,7 +108,7 @@ Issues: _(resolved on 2026-03-23)_ `B35`, `B60`, `B67`, `B79`, `B56`, `B26`
 
 ### P21. Rate-Limit Policy + Fallback Lifecycle
 
-Issues: `B40`, `B44`, `B66`, `B45`
+Issues: _(resolved on 2026-03-23)_ `B40`, `B44`, `B66`, `B45`
 
 ### P22. Desktop Secret + Data-Root Runtime Hardening
 
@@ -476,7 +476,15 @@ inconsistently across keys. That is a correctness problem, not just a performanc
 
 ### B40. **Per-User API Rate Limiting Buckets Every Endpoint by HTTP Method Only**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java`
+**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitInterceptor.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitRouteKeyResolver.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitWebMvcConfig.java`
+
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):** Replaced the security-chain `UserRateLimitFilter` with MVC-side
+`UserRateLimitInterceptor` wiring, keyed authenticated REST limits by
+`HTTP_METHOD:/best/matching/pattern`, added deterministic `ControllerClass#methodName` fallback,
+and locked the behavior with `UserRateLimitInterceptorTest` plus
+`RestRateLimitRouteKeyIntegrationTest`.
 
 **Issue:** The filter now derives `routeKey` from `request.getMethod()` only. That means every GET
 request for a user shares one bucket, every POST shares another, and so on, regardless of endpoint
@@ -565,6 +573,13 @@ such as `skipNBytes(...)` or a channel positioned explicitly at the requested of
 ### B44. **Unknown Rate-Limit Scopes Silently Reuse the Generic API Bucket**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java`
+
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):** Introduced exhaustive internal `RateLimitScope` enums, switched
+runtime call sites off raw string scope ids, and removed the fallback-to-`api` path from
+`RateLimitProperties.bucketForScope(...)`. Unknown scope ids now fail fast through
+`RateLimitScope.fromExternalId(...)`, with coverage in `RateLimitPropertiesValidationTest`.
 
 **Issue:** `bucketForScope(...)` falls back to the generic `api` bucket for any unknown scope
 string. A typo, a partially wired feature, or a future scope therefore compiles and
@@ -798,6 +813,13 @@ production-facing application config.
 ### B66. **Invalid Rate-Limit Bucket Configurations Silently Disable Protection**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiter.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java`
+
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):** Added startup validation for positive
+`catnib.ratelimit.*.{refill-per-second,burst}` values, removed the `UNBOUNDED` allow fallback
+from both limiter implementations, and added `RateLimitPropertiesValidationTest` to prove invalid
+config aborts startup instead of silently disabling protection.
 
 **Issue:** `RateLimitProperties.Bucket` accepts zero or negative values, `ttl()` still manufactures
 a fallback duration for them, and both limiter implementations treat non-positive `refillPerSecond`
@@ -1640,6 +1662,13 @@ stable sort order so each page reads only the required window.
 ### B45. **In-Memory Control-Plane Fallbacks Never Proactively Reclaim Expired State**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiter.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/InMemoryConnectionLeaseStore.java`
+
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):** Added explicit sweep helpers to the in-memory limiter and lease
+store, introduced managed cleanup lifecycles (`InMemoryDistributedRateLimiterCleanupLifecycle`,
+`InMemoryLeaseStoreCleanupLifecycle`) backed by container-managed schedulers, and added unit
+coverage proving expired entries disappear without same-key reuse.
 
 **Issue:** Both in-memory fallback implementations keep state in unbounded concurrent maps and only
 remove expired entries when the exact same key is touched again. Stale limiter buckets and

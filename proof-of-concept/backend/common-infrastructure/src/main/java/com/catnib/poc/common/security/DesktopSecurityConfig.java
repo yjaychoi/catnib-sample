@@ -2,7 +2,6 @@ package com.catnib.poc.common.security;
 
 import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.common.rls.TenantContextFilter;
-import com.catnib.poc.common.web.UserRateLimitFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
@@ -31,13 +30,11 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class DesktopSecurityConfig {
 
   @Bean
-  public SecurityFilterChain filterChain(
-      HttpSecurity http, DesktopSecurityFilter filter, UserRateLimitFilter userRateLimitFilter)
+  public SecurityFilterChain filterChain(HttpSecurity http, DesktopSecurityFilter filter)
       throws Exception {
     return http.csrf(csrf -> csrf.disable())
         .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)
-        .addFilterAfter(userRateLimitFilter, TenantContextFilter.class)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
