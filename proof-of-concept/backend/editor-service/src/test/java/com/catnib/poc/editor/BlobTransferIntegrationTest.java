@@ -13,7 +13,9 @@ import static org.mockito.Mockito.when;
 import com.catnib.poc.common.authz.ResourceRole;
 import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.cache.CacheStore;
+import com.catnib.poc.common.cache.CacheLookup;
+import com.catnib.poc.common.cache.CacheRegion;
+import com.catnib.poc.common.cache.CacheValue;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.transfer.BlobTransferAuthRequirement;
 import com.catnib.poc.common.storage.transfer.BlobTransferCapabilities;
@@ -26,7 +28,7 @@ import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.authz.EditorRoleBindingStore;
-import com.fasterxml.jackson.core.type.TypeReference;
+import com.catnib.poc.editor.usecase.blobtransfer.MultipartBlobTransferSession;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -34,13 +36,11 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -97,8 +97,8 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
     @Bean
     @Primary
     @SuppressWarnings("unchecked")
-    CacheStore<Object> cacheStore() {
-      return (CacheStore<Object>) mock(CacheStore.class);
+    CacheRegion<MultipartBlobTransferSession> multipartBlobTransferSessionRegion() {
+      return (CacheRegion<MultipartBlobTransferSession>) mock(CacheRegion.class);
     }
   }
 
@@ -106,7 +106,7 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
 
   @Autowired private ProjectRepository projectRepository;
   @Autowired private EditorRoleBindingStore roleBindingStore;
-  @Autowired private CacheStore<Object> cacheStore;
+  @Autowired private CacheRegion<MultipartBlobTransferSession> multipartBlobTransferSessionRegion;
 
   @MockitoBean private BlobTransferIssuer blobTransferIssuer;
 
@@ -178,16 +178,26 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
 
     doAnswer(
             invocation -> {
-              cachedSessions.put(invocation.getArgument(0), invocation.getArgument(1));
+              Object value = invocation.getArgument(1);
+              Object stored =
+                  switch ((CacheValue<?>) value) {
+                    case CacheValue.Present<?> present -> present.value();
+                    case CacheValue.KnownMissing<?> ignored -> null;
+                  };
+              cachedSessions.put(invocation.getArgument(0), stored);
               return null;
             })
-        .when(cacheStore)
+        .when(multipartBlobTransferSessionRegion)
         .put(anyString(), any(), any());
 
-    when(cacheStore.<Object>getIfPresent(
-            anyString(), ArgumentMatchers.<TypeReference<Object>>any()))
+    when(multipartBlobTransferSessionRegion.getIfPresent(anyString()))
         .thenAnswer(
-            invocation -> Optional.ofNullable(cachedSessions.get(invocation.getArgument(0))));
+            invocation -> {
+              Object cached = cachedSessions.get(invocation.getArgument(0));
+              return cached == null
+                  ? CacheLookup.miss()
+                  : CacheLookup.hit((MultipartBlobTransferSession) cached);
+            });
   }
 
   @Test

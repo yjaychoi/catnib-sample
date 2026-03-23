@@ -2,7 +2,7 @@
 
 **Date:** 2026-03-23
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Completed (2026-03-23)
 **Scope:** Replace the current `CacheStore` abstraction with a typed region-based cache contract and align Redis/Caffeine behavior, invalidation, and configuration around that contract.
 **Target Issues:** B35, B60, B67, B79, B56, B26
 
@@ -31,6 +31,45 @@ cache-region model that:
 This is a source-breaking refactor inside the repository, but the current production blast radius is
 limited enough that it is the cleaner and safer direction. The final state resolves all six P20
 issues and removes the cache-contract debt that would otherwise survive the workstream.
+
+## 2026-03-23 Implementation Outcome
+
+P20 is implemented and verified.
+
+Delivered result:
+
+1. Replaced the old cache contract with the typed region model:
+   - `CacheRegion`
+   - `CacheRegionDefinition`
+   - `CacheRegionFactory`
+   - `CacheLookup`
+   - `CacheValue`
+   - `CacheWriteRequest`
+   - `CacheTag`
+2. Replaced `RedisCacheStore` with `RedisCacheRegionFactory` and `RedisTagVersionStore`.
+3. Replaced `CaffeineCacheStore` with `CaffeineCacheRegionFactory` and `CaffeineCacheProperties`.
+4. Migrated the two production cache consumers:
+   - realtime authz cache
+   - blob-transfer multipart session cache
+   - each consumer now resolves its typed region directly from the optional shared factory instead
+     of relying on a separate service-local cache `@Configuration` bean
+5. Replaced realtime prefix invalidation with resource/resource-user tag invalidation.
+6. Updated README, build/debug docs, `AGENTS.md`, the historical cache journal, and issue bookkeeping.
+
+Verification completed on 2026-03-23:
+
+- targeted regression checks:
+  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheRegionFactoryIntegrationTest"`
+  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.*"`
+  - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.*"`
+  - `./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.usecase.CheckResourceAccessTest"`
+  - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.BlobTransferIntegrationTest"`
+  - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest" --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest"`
+  - `./gradlew :realtime-hub:test --tests "OpenApiIntegrationTest"`
+- full suite:
+  - `./gradlew test`
+
+Full backend suite result: green.
 
 ## 2026-03-23 Validation Addendum
 
@@ -898,13 +937,12 @@ Primary files:
 
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/MultipartBlobTransferSessionStore.java`
-- new `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/config/RealtimeCacheConfiguration.java`
-- new `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/config/BlobTransferCacheConfiguration.java`
 
 Planned work:
 
-1. Create a typed authz cache region bean for realtime-hub.
-2. Create a typed multipart-session cache region bean for editor-service.
+1. Create a typed authz cache region for realtime-hub from the shared optional factory.
+2. Create a typed multipart-session cache region for editor-service from the shared optional
+   factory.
 3. Migrate `CheckResourceAccess` to:
    - typed authz cache reads/writes,
    - tag-based invalidation for:
@@ -1007,30 +1045,30 @@ Verification gate:
 
 ### Contract and Shared Infrastructure
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
   - remove from the final merged state
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
   - replace with explicit write request type
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegion.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegion.java`
   - new typed region contract
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionDefinition.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionDefinition.java`
   - new typed region definition
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheLookup.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheLookup.java`
   - explicit `Miss` / `KnownMissing` / `Hit` model
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheValue.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheValue.java`
   - explicit write payload model
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionFactory.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionFactory.java`
   - typed region factory/registry seam
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteRequest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteRequest.java`
   - explicit write request model
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheTag.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheTag.java`
   - explicit tag invalidation model
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullCodec.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullCodec.java`
   - remove or rewrite for purely internal envelope handling
   - final public contract must not rely on sentinel semantics
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullSentinel.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullSentinel.java`
   - remove if no longer needed by the new internal model
-- [ ] new cache contract files under
+- [x] new cache contract files under
   `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/`
   - typed region contract
   - explicit lookup states
@@ -1040,10 +1078,10 @@ Verification gate:
 
 ### Redis Backend
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
   - remove from the final merged state or reduce to a short-lived migration bridge that is deleted
     before merge
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheRegionFactory.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheRegionFactory.java`
   - new Redis typed-region backend
   - remain conditional on `LettuceConnectionFactory` bean presence
   - preserve `catnib.cache.redis.enabled` or replace it with an equivalent explicit opt-out updated
@@ -1055,103 +1093,99 @@ Verification gate:
   - remove split bulk TTL writes
   - remove prefix scan invalidation
   - remove hidden loader-executor/public load-through semantics
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheProperties.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheProperties.java`
   - replace property model so it matches the new backend contract only
   - drop strong-write, loader, and prefix config if those are no longer supported
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCommandSupport.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCommandSupport.java`
   - preserve cache exception mapping and Spring-managed Redis command boundaries for the refactored
     backend
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisTagVersionStore.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisTagVersionStore.java`
   - Redis tag/version invalidation state handling
 
 ### Desktop Backend
 
-- [ ] new `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheProperties.java`
+- [x] new `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheProperties.java`
   - typed desktop cache config
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
   - remove from the final merged state or reduce to a short-lived migration bridge that is deleted
     before merge
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheRegionFactory.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheRegionFactory.java`
   - new desktop typed-region backend
   - remove string-spec parser
   - implement explicit lookup states and tag invalidation parity
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
+- [x] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
   - remove `spring.cache.*` as the custom runtime source of truth
   - add typed `catnib.cache.caffeine.*` settings
-- [ ] `proof-of-concept/backend/desktop-bundle/build.gradle`
+- [x] `proof-of-concept/backend/desktop-bundle/build.gradle`
   - remove stale Spring Cache comment
   - remove `spring-boot-starter-cache`
 
 ### Service Consumers
 
-- [ ] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
+- [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
   - migrate to typed authz cache region
   - replace prefix invalidation with tag invalidation
-- [ ] new `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/config/RealtimeCacheConfiguration.java`
-  - create the typed authz region bean
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/MultipartBlobTransferSessionStore.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/MultipartBlobTransferSessionStore.java`
   - migrate to typed multipart-session cache region
-- [ ] new `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/config/BlobTransferCacheConfiguration.java`
-  - create the typed multipart-session region bean
 
 ### Tests
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheStoreNullCachingContractTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheStoreNullCachingContractTest.java`
   - replace with explicit known-missing contract coverage or retire in favor of new fixture names
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheRegionKnownMissingContractTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheRegionKnownMissingContractTest.java`
   - shared explicit known-missing contract
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheTagInvalidationContractTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheTagInvalidationContractTest.java`
   - shared tag invalidation contract
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
   - update for new backend and new metrics contract
   - cover atomic bulk writes, tag invalidation, strong-write-surface removal, and lifecycle behavior
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`
   - retire or replace after strong-write/WAIT support leaves the supported cache surface
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreNullCachingContractTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreNullCachingContractTest.java`
   - replace/rename to the new known-missing contract concrete class
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheRegionKnownMissingContractTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheRegionKnownMissingContractTest.java`
   - concrete Redis execution of the shared known-missing contract
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheTagInvalidationContractTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheTagInvalidationContractTest.java`
   - concrete Redis execution of the shared tag invalidation contract
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`
   - replace parser-centric assertions with typed-property and tag invalidation
     coverage
-- [ ] new `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCachePropertiesTest.java`
+- [x] new `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCachePropertiesTest.java`
   - typed property binding and validation
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreNullCachingContractTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreNullCachingContractTest.java`
   - replace/rename to the new known-missing contract concrete class
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheRegionKnownMissingContractTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheRegionKnownMissingContractTest.java`
   - concrete desktop execution of the shared known-missing contract
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheTagInvalidationContractTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheTagInvalidationContractTest.java`
   - concrete desktop execution of the shared tag invalidation contract
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java`
   - keep the Caffeine-backed desktop authz/realtime path green after the cache-contract rewrite
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
   - keep a full desktop-bundle boot + descriptor flow lane green after typed cache config and
     starter removal
-- [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/usecase/CheckResourceAccessTest.java`
+- [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/usecase/CheckResourceAccessTest.java`
   - mock the new typed authz cache region API
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/BlobTransferIntegrationTest.java`
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/BlobTransferIntegrationTest.java`
   - update mocked cache wiring to the new multipart-session region API
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/AbstractEditorPostgresTest.java`
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/AbstractEditorPostgresTest.java`
   - keep the shared SaaS Redis opt-out contract aligned if `catnib.cache.redis.enabled` changes
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/AbstractTmPostgresTest.java`
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/AbstractTmPostgresTest.java`
   - keep the shared SaaS Redis opt-out contract aligned if `catnib.cache.redis.enabled` changes
 
 ### Documentation
 
-- [ ] `proof-of-concept/README.md`
+- [x] `proof-of-concept/README.md`
   - replace old cache API, strong-write, and prefix invalidation guidance
-- [ ] `proof-of-concept/BUILD_STEPS.md`
+- [x] `proof-of-concept/BUILD_STEPS.md`
   - replace old desktop config and cache debug guidance
-- [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
+- [x] `proof-of-concept/VSCODE_DEBUGGING.md`
   - remove old loader/property/metric guidance and old API references
-- [ ] `AGENTS.md`
+- [x] `AGENTS.md`
   - replace prefix invalidation, shared load-through, shared strong-write, and old loader-metric
     conventions with the new cache contract
-- [ ] `docs/journal/2026-01-03_cache-abstraction.md`
+- [x] `docs/journal/2026-01-03_cache-abstraction.md`
   - update or supersede so it no longer presents the old `CacheStore` contract as current
-- [ ] `proof-of-concept/ISSUES.md`
+- [x] `proof-of-concept/ISSUES.md`
   - update only after implementation and verification are complete
 
 ## Testing and Verification Plan

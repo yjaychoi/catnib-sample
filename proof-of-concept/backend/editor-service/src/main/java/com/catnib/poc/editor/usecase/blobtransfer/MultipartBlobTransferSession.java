@@ -4,7 +4,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Cached opaque multipart transfer session state owned by editor-service. */
-record MultipartBlobTransferSession(
+public record MultipartBlobTransferSession(
     UUID tenantId,
     UUID projectId,
     UUID userId,

@@ -18,7 +18,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 @BaseSpringBootTest(
     webEnvironment = WebEnvironment.RANDOM_PORT,
-    properties = {"spring.main.lazy-initialization=true"})
+    properties = {"spring.main.lazy-initialization=true", "catnib.cache.redis.enabled=false"})
 @Import(OpenApiProbeTestConfiguration.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class OpenApiIntegrationTest {

@@ -420,22 +420,20 @@ for direct REST authentication.
    - `GET .../translation-memories/11111111-1111-1111-1111-111111111111/translation-units/search-matches?search=test`
    - expected result is `404 NOT_FOUND` (same as list endpoint)
 
-**Cache Store (SaaS - Redis):**
-1. Set breakpoints in `RedisCacheStore.put()`, `getIfPresent()`, or `get()` (with loader)
-2. Observe JSON serialization via `ObjectMapper` and command execution through
-   `StringRedisTemplate`/`RedisCommandSupport` wrappers
-3. For strong-consistency debugging, set breakpoints in `putStrong()` to see `WAIT` command execution
-4. For loader diagnostics, set a breakpoint in `executeLoaderWithTimeout()` and confirm timeout/
-   cancellation/rejection paths throw `CacheLoadException`
-5. Check `CacheReplicationException` if replicas are not reached
-6. Watch timeout metric: `catnib.cache.redis.loader-timeouts`
+**Cache Regions (SaaS - Redis):**
+1. Set breakpoints in `RedisCacheRegionFactory.createRegion(...)`, region `put(...)`, or `getIfPresent()`
+2. Observe JSON envelope serialization via `ObjectMapper` and command execution through
+   `StringRedisTemplate`/`RedisCommandSupport`
+3. Inspect stored region/tag version snapshots and verify stale entries become `Miss`
+4. Trigger `invalidateTag(...)` / `invalidateRegion()` and watch:
+   - `catnib.cache.requests`
+   - `catnib.cache.invalidation`
 
-**Cache Store (Desktop - Caffeine):**
-1. Set breakpoints in `CaffeineCacheStore.put()`, `getIfPresent()`, or `get()`
-2. Note: Caffeine supports per-entry TTL via `CacheWriteOptions.ttl()` (with global spec as fallback)
-3. For null-caching, verify `cacheNulls=true` stores sentinel internally while Optional-returning APIs
-   still return `Optional.empty()`
-4. Strong-consistency methods delegate directly to regular methods (in-JVM cache is inherently consistent)
+**Cache Regions (Desktop - Caffeine):**
+1. Set breakpoints in `CaffeineCacheRegionFactory.createRegion(...)`, region `put(...)`, or `getIfPresent()`
+2. Verify `CacheLookup` tri-state behavior (`Hit`, `KnownMissing`, `Miss`)
+3. Inspect typed config binding in `CaffeineCacheProperties`
+4. Confirm tag invalidation parity with Redis and bounded metadata expiry
 
 **Distributed Rate Limiter (SaaS - Redis):**
 1. Set breakpoints in `RedisDistributedRateLimiter.tryConsume()`
@@ -672,9 +670,11 @@ You can run and debug specific tests directly from VS Code.
 | **Common** | `KafkaEventBusPublishTest` | Unit | Verifies Kafka publish waits for completion, counts metrics, and surfaces typed publish failures |
 | **Common** | `KafkaEventBusIntegrationTest` | Integration | Tests Kafka pub/sub using Testcontainers |
 | **Common** | `TransactionalEventPublisherTest` | Unit | Verifies immediate publish, after-commit publish, fail-closed sync-missing behavior, and failure metric increment |
-| **Common** | `RedisCacheStoreIntegrationTest` | Integration | Tests Redis cache using Testcontainers (`redis:8.4.0`) |
-| **Common** | `RedisCacheStoreNullCachingContractTest` | Integration | Verifies Redis null-caching contract behavior |
-| **Common** | `CacheStoreNullCachingContractTest` | TestFixture | Shared null-caching contract fixture for cache implementations |
+| **Common** | `RedisCacheRegionFactoryIntegrationTest` | Integration | Tests Redis cache regions using Testcontainers (`redis:8.4.0`) |
+| **Common** | `RedisCacheRegionKnownMissingContractTest` | Integration | Verifies Redis tri-state known-missing contract behavior |
+| **Common** | `RedisCacheTagInvalidationContractTest` | Integration | Verifies Redis tag invalidation contract behavior |
+| **Common** | `CacheRegionKnownMissingContractTest` | TestFixture | Shared tri-state cache-region contract fixture |
+| **Common** | `CacheTagInvalidationContractTest` | TestFixture | Shared cache tag invalidation contract fixture |
 | **Common** | `S3BlobStoreIntegrationTest` | Integration | Tests S3 blob store using Testcontainers (LocalStack) |
 | **Common** | `BlobStoreContractTest` | TestFixture | Abstract contract test extended by S3 and FileSystem implementations |
 | **Common** | `GlobalExceptionHandlerTest` | WebMvc | Tests error response structure (validation, 404s) |
@@ -705,8 +705,10 @@ You can run and debug specific tests directly from VS Code.
 | **Realtime** | `WebSocketJwtAuthenticationTest` | Unit | Tests JWT validation in WebSocket handshake |
 | **Desktop** | `RealtimeEventFlowIntegrationTest` | Integration | **Critical:** Verifies end-to-end in-process gRPC + realtime fan-out flow |
 | **Desktop** | `RealtimeFanoutDurabilityIntegrationTest` | Integration | Forces transient/persistent fan-out failures and verifies retry + dead-letter handling |
-| **Desktop** | `CaffeineCacheStoreTest` | Unit | Tests Caffeine cache with YAML config binding and all cache operations |
-| **Desktop** | `CaffeineCacheStoreNullCachingContractTest` | Unit | Verifies Caffeine null-caching contract behavior |
+| **Desktop** | `CaffeineCacheRegionFactoryTest` | Unit | Tests Caffeine cache regions, TTL behavior, metrics, and validation |
+| **Desktop** | `CaffeineCachePropertiesTest` | Unit | Verifies typed `catnib.cache.caffeine.*` binding/defaults |
+| **Desktop** | `CaffeineCacheRegionKnownMissingContractTest` | Unit | Verifies Caffeine tri-state cache-region behavior |
+| **Desktop** | `CaffeineCacheTagInvalidationContractTest` | Unit | Verifies Caffeine tag invalidation behavior |
 | **Desktop** | `InMemoryEventBusTest` | Unit | Tests bounded async event pub/sub and caller-runs backpressure behavior |
 | **Desktop** | `InMemoryEventBusPropertiesTest` | Unit | Verifies `catnib.eventbus.inmemory.*` property binding/defaults |
 | **Desktop** | `FileSystemBlobStoreTest` | Unit | Tests local filesystem blob storage extending `BlobStoreContractTest` |
@@ -873,7 +875,7 @@ The desktop bundle uses a custom `DesktopTransactionAttributeSourceConfig` to re
 
 ### "UnsatisfiedDependencyException" (Initialization Order)
 
-If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCacheStore`), verify initialization order:
+If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCacheRegionFactory`), verify initialization order:
 
 1. Add `--debug` to your launch arguments in `.vscode/launch.json`:
    ```json
@@ -883,7 +885,7 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
 3. Search console output for `CONDITIONS EVALUATION REPORT`
 4. Verify `CommonInfrastructureAutoConfiguration` matched (it provides manual `ObjectMapper` for Jackson 2.x)
 5. Verify `JacksonAutoConfiguration` ran AFTER it
-6. For Redis-backed beans (`RedisCacheStore`, `RedisDistributedRateLimiter`), verify
+6. For Redis-backed beans (`RedisCacheRegionFactory`, `RedisDistributedRateLimiter`), verify
    `LettuceConnectionFactory` is present; these beans are `@ConditionalOnBean(LettuceConnectionFactory.class)`
 
 ---

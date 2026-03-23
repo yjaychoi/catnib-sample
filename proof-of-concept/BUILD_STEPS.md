@@ -32,7 +32,7 @@ proof-of-concept/backend/
 
 | Module | Purpose | Key Components |
 |--------|---------|----------------|
-| **common-infrastructure** | Shared library | `CacheStore` (Redis/Caffeine), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceType`, `EventTopics`, Boot-owned shared component scan |
+| **common-infrastructure** | Shared library | `CacheRegion`/`CacheRegionFactory` (Redis/Caffeine backends), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceType`, `EventTopics`, Boot-owned shared component scan |
 | **contracts** | gRPC + Event definitions | `authorization.proto`, `tm_events.proto`, generated Java stubs |
 | **editor-service** | User-facing service | REST API (Projects), PROJECT authz gRPC server/client, event publishing |
 | **tm-service** | TM engine | REST API (TMs, TUs), gRPC authorization server, protobuf event publishing, FTS/regex search |
@@ -81,15 +81,19 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:test               # In-process gRPC, WebSocket flow, ArchUnit, SQLite repos
 
 # Focused cache/eventbus reliability tests
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreNullCachingContractTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheRegionKnownMissingContractTest"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheTagInvalidationContractTest"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheRegionFactoryIntegrationTest"
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"
 ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.RealtimeFanoutSchedulerConfigTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.DesktopFileFanoutDeadLetterSinkTest"
-./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCacheStoreNullCachingContractTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCacheRegionKnownMissingContractTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCacheTagInvalidationContractTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCacheRegionFactoryTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCachePropertiesTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.event.InMemoryEventBusTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.event.InMemoryEventBusPropertiesTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest"
@@ -172,7 +176,7 @@ Desktop runtime wiring guardrails:
 11. `InProcessServerNameProvider` generates unique gRPC server names (e.g., `tm-service-a1b2c3d4`, `editor-service-a1b2c3d4`)
 12. TM + editor `InProcessGrpcServerRunner` components start authz gRPC servers with unique names
 13. gRPC clients create in-process channels to the TM/editor server names as needed
-14. `CaffeineCacheStore` initializes in-process cache from `spring.cache.caffeine.spec`
+14. `CaffeineCacheRegionFactory` initializes typed in-process cache regions from `catnib.cache.caffeine.*`
 15. `InMemoryEventBus` provides bounded async pub/sub (caller-runs on saturation) with protobuf messages
 16. `FileSystemBlobStore` initializes blob data at `~/.catnib-poc/blobs/` and metadata sidecars at `~/.catnib-poc/.blobs-metadata/`
 17. `WebSocketConfig` registers STOMP endpoint at `/ws`
@@ -756,12 +760,14 @@ psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" \
 
 **Cache/EventBus reliability checks:**
 
-- Null-caching contract: use a loader that returns `null` with `cacheNulls=true`; repeated calls should
-  return empty without invoking loader again (Redis + Caffeine).
-- Redis loader hardening:
-  - set `catnib.cache.redis.loader-timeout` to a low value (for example `PT100MS`) in local test config
-  - trigger a slow loader path and verify failure type is `CacheLoadException`
-  - restore normal timeout (`PT5S`) after verification
+- Known-missing contract: write `CacheValue.knownMissing()` and verify reads return
+  `CacheLookup.KnownMissing` instead of `Miss` on both Redis and Caffeine.
+- Realtime authz invalidation:
+  - user-specific invalidation must stale only the matching resource-user tag
+  - tenant-wide invalidation must stale the resource tag for all action variants
+- Cache metrics:
+  - `curl http://localhost:8085/actuator/metrics/catnib.cache.requests`
+  - `curl http://localhost:8085/actuator/metrics/catnib.cache.invalidation`
 - Desktop EventBus saturation visibility:
   - open metrics: `curl http://localhost:8085/actuator/metrics/catnib.eventbus.inmemory.saturation-events`
   - open queue depth: `curl http://localhost:8085/actuator/metrics/catnib.eventbus.inmemory.queue-depth`
@@ -1025,15 +1031,19 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 - On retry exhaustion, Electron shows a fatal backend dialog and exits cleanly.
 - Verify backend stderr lines (`[backend] ...`) to identify root crash cause.
 
-### "CacheLoadException" or Redis loader timeout failures
+### "Cache invalidation or TTL behavior looks wrong"
 
-- Check Redis loader settings in `common-infrastructure`:
-  - `catnib.cache.redis.loader-timeout`
-  - `catnib.cache.redis.loader-max-threads`
-  - `catnib.cache.redis.loader-queue-capacity`
-- Failures from timeout/cancellation/rejection now surface as `CacheLoadException` by design.
-- If timeouts are unexpected, increase `loader-timeout` and verify loader logic is non-blocking.
-- If rejections occur under spikes, increase `loader-queue-capacity` and/or `loader-max-threads`.
+- Check the region definition for the affected cache consumer:
+  - realtime authz region: `realtime-authz`
+  - multipart session region: `blob-transfer-multipart-session`
+- Verify cache metrics:
+  - `catnib.cache.requests`
+  - `catnib.cache.invalidation`
+- For realtime authz invalidation, confirm the correct tag scope is being used:
+  - resource tag: `{tenant}:{resourceType}:{resourceId}`
+  - resource-user tag: `{tenant}:{resourceType}:{resourceId}:{userId}`
+- Desktop cache config now lives under `catnib.cache.caffeine.*`; the legacy Spring cache spec key
+  is no longer a runtime input.
 
 ### "InMemoryEventBus saturation-events increasing"
 

@@ -104,7 +104,7 @@ flowchart TB
   subgraph Infra["Infrastructure (SaaS)"]
     Postgres["PostgreSQL<br>:5432<br>(schemas)"]
     Kafka["Kafka<br>:29092<br>EventBus"]
-    Redis["Redis<br>:6379<br>CacheStore"]
+    Redis["Redis<br>:6379<br>Tagged Cache Regions"]
     S3["S3 / LocalStack<br>:4566<br>BlobStore"]
   end
 
@@ -133,7 +133,7 @@ flowchart TB
     TMComp["TM Service components<br>- In-process TRANSLATION_MEMORY authz gRPC server"]
     HubComp["Realtime Hub components<br>- WebSocket/STOMP endpoint<br>- In-process TM + PROJECT authz gRPC clients"]
     MemBus["InMemoryEventBus<br>(bounded async pub/sub)"]
-    Caffeine["CaffeineCacheStore"]
+    Caffeine["Caffeine Cache Regions"]
     FileStore["FileSystemBlobStore"]
     EditorDB["~/.catnib-poc/editor.db<br>(SQLite)"]
     TMDB["~/.catnib-poc/tm.db<br>(SQLite)"]
@@ -164,7 +164,7 @@ flowchart TB
 1. **Use Case First Architecture** — "Screaming Architecture" where use cases are top-level citizens (one class per use case), keeping controllers thin and domain logic isolated
 2. **Relay Pattern** — Infrastructure adapters (like `TmGrpcClient`) expose functional interfaces (`Function<Request, Response>`) that use cases depend on, enabling testability and providing a seam for cross-cutting concerns (auth propagation, tracing) 
 3. **Specifications Pattern** — Query logic is database-agnostic via Spring Data `JpaSpecificationExecutor`
-4. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants. Profile-switched components: EventBus, CacheStore, gRPC server runner, Security config. Storage uses `@ConditionalOnProperty` for granular control.
+4. **Conditional DI** — `@Conditional(DesktopCondition.class)` and `@Conditional(SaasCondition.class)` using `ProfileNames` constants. Profile-switched components: EventBus, cache region factory, gRPC server runner, Security config. Storage uses `@ConditionalOnProperty` for granular control.
 5. **Protobuf Event Bus** — Type-safe events using Protocol Buffers instead of `Map<String, Object>`; topics derived from event class names; JSON serialization (now), binary with schema registry (future)
 6. **Security-Context-Driven Multi-Tenancy** — Tenant/user extracted from `SecurityContextHolder` instead of manual ThreadLocal; `SecurityTenantResolver` and `SecurityAuditorAware` read from JWT or `DesktopAuthentication`
 7. **Desktop Flyway Initialization** — `DesktopFlywayInitializer` runs multi-context SQLite migrations before JPA
@@ -195,7 +195,7 @@ flowchart TB
 32. **Two-Layer Rate Limiting** — Traefik applies coarse per-IP edge throttling, while services enforce identity-based distributed limits through `DistributedRateLimiter` for REST and WebSocket flows
 33. **Shared Authorization Seams** — `common-infrastructure` defines reusable authorization primitives (`ResourceAction`, `AccessDecision`, `AuthorityBypassPolicy`) so services share one decision vocabulary
 34. **Strict TM-Scoped TU Mutations** — TranslationUnit update/delete require both TM path scoping (`{tmId}`) and app-layer authorization; any missing/out-of-scope ID fails the whole request with 404
-35. **Action-Aware Authz Cache Keys** — Realtime authorization cache keys include action (`authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`) to support precise prefix invalidation and typed cached decisions
+35. **Action-Aware Authz Cache Keys + Tagged Invalidation** — Realtime authorization cache keys include action (`authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`), while invalidation uses resource and resource-user cache tags to stale all affected action variants without prefix scans
 36. **Sanitized Runtime Error Responses** — REST runtime 500 responses always use a generic message; app-layer `AccessDeniedException` maps to stable `403` + `AUTH_FORBIDDEN`
 37. **Service-Owned Generic Role Bindings** — Each resource-owning service persists authorization bindings in a single `resource_role_bindings` table (service-local ownership, not global/shared)
 38. **Shared Resource Authorization Engine** — `ResourceAuthorizer` + `RolePermissionMatrix` enforce one canonical decision order: global bypass -> owner -> role binding -> deny
@@ -230,21 +230,21 @@ proof-of-concept/
 │   │   │   │   ├── AccessDecision.java              # Shared allow/deny decision shape
 │   │   │   │   └── AuthorityBypassPolicy.java       # Global bypass rules (admin/system)
 │   │   │   ├── cache/
-│   │   │   │   ├── CacheStore.java                  # Cache interface (single/bulk/loader/strong ops)
+│   │   │   │   ├── CacheRegion.java                 # Typed cache region contract
+│   │   │   │   ├── CacheRegionDefinition.java       # Region id, type binding, TTL policy
+│   │   │   │   ├── CacheRegionFactory.java          # Backend-neutral region creation seam
+│   │   │   │   ├── CacheLookup.java                 # Hit / KnownMissing / Miss
+│   │   │   │   ├── CacheValue.java                  # Present / KnownMissing write payload
 │   │   │   │   ├── exception/
 │   │   │   │   │   ├── CacheException.java          # Base cache exception
 │   │   │   │   │   ├── CacheConnectionException.java # Connection failures
-│   │   │   │   │   ├── CacheLoadException.java      # Loader timeout/cancel/rejection failures
-│   │   │   │   │   ├── CacheReplicationException.java # WAIT failed (replicas not reached)
 │   │   │   │   │   └── CacheSerializationException.java # JSON ser/deser errors
-│   │   │   │   ├── internal/
-│   │   │   │   │   ├── CacheNullCodec.java          # Shared null-sentinel encode/decode helpers
-│   │   │   │   │   └── CacheNullSentinel.java       # In-memory sentinel singleton
 │   │   │   │   ├── model/
-│   │   │   │   │   └── CacheWriteOptions.java       # TTL, cacheNulls options
+│   │   │   │   │   ├── CacheWriteRequest.java       # Optional TTL + cache tags
+│   │   │   │   │   └── CacheTag.java                # Logical invalidation scope
 │   │   │   │   └── redis/
-│   │   │   │       ├── RedisCacheStore.java         # @Conditional(SaasCondition.class)
-│   │   │   │       ├── RedisCacheProperties.java    # defaultTtl, strongWrite*, prefix-invalidation*, loader* config
+│   │   │   │       ├── RedisCacheRegionFactory.java # @Conditional(SaasCondition.class)
+│   │   │   │       ├── RedisTagVersionStore.java    # Region/tag invalidation metadata
 │   │   │   │       └── RedisCommandSupport.java     # Standardized Redis command failure mapping
 │   │   │   ├── config/
 │   │   │   │   └── CommonInfrastructureAutoConfiguration.java  # Manual ObjectMapper bean
@@ -568,7 +568,7 @@ proof-of-concept/
 │   │   │   │   └── RealtimePayload.java               # Typed payload families
 │   │   │   └── usecase/
 │   │   │       ├── CachedAuthzDecision.java          # Structured cached authz decision (`authz:v2:`)
-│   │   │       ├── CheckResourceAccess.java           # Cached authz checks (typed cache reads + prefix invalidation)
+│   │   │       ├── CheckResourceAccess.java           # Cached authz checks (typed region reads + tag invalidation)
 │   │   │       └── AuthzResult.java                   # Authorization result (ALLOWED/DENIED/ERROR)
 │   │   └── src/main/resources/
 │   │       ├── META-INF/spring/
@@ -579,7 +579,8 @@ proof-of-concept/
 │       ├── src/main/java/com/catnib/poc/desktop/
 │       │   ├── DesktopBundleApplication.java        # Scans desktop only; common + service modules arrive via Boot metadata
 │       │   ├── cache/
-│       │   │   └── CaffeineCacheStore.java          # @Conditional(DesktopCondition.class)
+│       │   │   ├── CaffeineCacheProperties.java     # Typed desktop cache config
+│       │   │   └── CaffeineCacheRegionFactory.java  # @Conditional(DesktopCondition.class)
 │       │   ├── config/
 │       │   │   ├── DesktopFlywayInitializer.java    # Pre-JPA SQLite migrations
 │       │   │   ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/ directory
@@ -600,8 +601,10 @@ proof-of-concept/
 │       │   ├── ModuleDependencyRulesTest.java        # ArchUnit dependency enforcement
 │       │   └── NullSafetyConfigurationTest.java     # JSpecify null-safety validation
 │       ├── src/test/java/.../cache/
-│       │   ├── CaffeineCacheStoreTest.java           # Unit tests with YAML config binding
-│       │   └── CaffeineCacheStoreNullCachingContractTest.java  # Null-caching contract
+│       │   ├── CaffeineCacheRegionFactoryTest.java   # Unit tests for TTL, metrics, and tag invalidation
+│       │   ├── CaffeineCachePropertiesTest.java      # Typed property binding/validation
+│       │   ├── CaffeineCacheRegionKnownMissingContractTest.java # Known-missing contract
+│       │   └── CaffeineCacheTagInvalidationContractTest.java   # Tag invalidation contract
 │       ├── src/test/java/.../event/
 │       │   ├── InMemoryEventBusTest.java             # Bounded queue + caller-runs behavior
 │       │   └── InMemoryEventBusPropertiesTest.java   # Property defaults/binding
@@ -991,7 +994,7 @@ sequence. Do not skip steps.
 7. **Preserve cache/invalidation invariants**
    - Keep action-aware cache key: `authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`.
    - User-specific invalidation must clear all actions for that resource/user tuple.
-   - Tenant-wide invalidation must use prefix invalidation for the tuple.
+   - Tenant-wide invalidation must invalidate the resource tag for the tuple.
 
 8. **Update local-dev ingress and debugger wiring**
    - If authz is served by a new service, add Traefik gRPC ingress for that upstream.
@@ -1697,99 +1700,81 @@ Entities use a `@Version` field for optimistic locking.
 >
 > Native `JdbcTemplate` updates bypass optimistic locking checks. You must manually include `version = version + 1` in the SET clause and `AND version = ?` in the WHERE clause, then verify that the update count is 1. If 0, throw `ObjectOptimisticLockingFailureException`.
 
-#### Cache Abstraction (`CacheStore`)
+#### Cache Regions
 
-The `CacheStore` interface provides a unified caching API with profile-specific implementations:
+The shared cache contract is now the typed region model. It keeps region typing, TTL policy, and
+logical invalidation scope explicit instead of exposing backend-specific load-through, WAIT, or
+prefix-scan semantics.
 
-**Interface Design**
+**Core API**
 
 ```java
-public interface CacheStore<V> {
-    // Single-key operations
-    Optional<V> getIfPresent(String key);
-    <T> Optional<T> getIfPresent(String key, TypeReference<T> typeRef);
-    void put(String key, @Nullable V value, CacheWriteOptions options);
-    void invalidate(String key);
+public sealed interface CacheLookup<V> {
+  record Hit<V>(V value) implements CacheLookup<V> {}
+  record KnownMissing<V>() implements CacheLookup<V> {}
+  record Miss<V>() implements CacheLookup<V> {}
+}
 
-    // Bulk operations (MGET/MSET for Redis, loops for Caffeine)
-    Map<String, V> getAllPresent(Collection<String> keys);
-    <T> Map<String, T> getAllPresent(Collection<String> keys, TypeReference<T> typeRef);
-    void putAll(Map<String, V> entries, CacheWriteOptions options);
-    void invalidateAll(Collection<String> keys);
-    void invalidateByPrefix(String keyPrefix);
+public sealed interface CacheValue<V> {
+  record Present<V>(V value) implements CacheValue<V> {}
+  record KnownMissing<V>() implements CacheValue<V> {}
+}
 
-    // Loader operations (compute-if-absent)
-    V get(String key, Function<String, V> loader, CacheWriteOptions options);
-    Map<String, V> getAll(Collection<String> keys,
-                          Function<Collection<String>, Map<String, V>> loader,
-                          CacheWriteOptions options);
+public interface CacheRegion<V> {
+  CacheLookup<V> getIfPresent(String key);
+  Map<String, CacheLookup<V>> getAllPresent(Collection<String> keys);
 
-    // Strong-consistency operations (Redis: WAIT command, Caffeine: no-op)
-    void putStrong(String key, @Nullable V value, CacheWriteOptions options);
-    void putAllStrong(Map<String, V> entries, CacheWriteOptions options);
-    Optional<V> getStrong(String key);
-    <T> Optional<T> getStrong(String key, TypeReference<T> typeRef);
+  void put(String key, CacheValue<V> value, CacheWriteRequest request);
+  void putAll(Map<String, CacheValue<V>> values, CacheWriteRequest request);
+
+  void invalidate(String key);
+  void invalidateAll(Collection<String> keys);
+  void invalidateTag(CacheTag tag);
+  void invalidateRegion();
 }
 ```
 
-**CacheWriteOptions Record**
+**Design rules**
 
-```java
-public record CacheWriteOptions(
-    @Nullable Duration ttl,    // Custom TTL (null = use default)
-    boolean cacheNulls         // Cache known-missing values via internal sentinel
-) {
-    public static final CacheWriteOptions DEFAULT = new CacheWriteOptions(null, false);
-    public static CacheWriteOptions withTtl(Duration ttl) { ... }
-}
-```
-
-Null-caching behavior:
-- `cacheNulls=true` stores an internal sentinel (Redis marker envelope / Caffeine sentinel object)
-- Optional-returning APIs still return `Optional.empty()` for cached-null values
-- `getAllPresent(...)` omits cached-null entries
-- loader paths (`get` / `getAll`) treat cached-null entries as hits and skip recomputation
-- shared implementation lives in `CacheNullCodec` / `CacheNullSentinel` to keep Redis and Caffeine semantics identical
+- Type binding lives in `CacheRegionDefinition<V>`, not in per-read `TypeReference<T>` calls.
+- Known-missing state is explicit (`KnownMissing`), not hidden behind `Optional.empty()`.
+- Shared load-through is intentionally not part of the base cache API.
+- Shared strong-write / replica-ack semantics are intentionally not part of the base cache API.
+- Realtime invalidation is tag-based:
+  - resource tag: `{tenant}:{resourceType}:{resourceId}`
+  - resource-user tag: `{tenant}:{resourceType}:{resourceId}:{userId}`
 
 **Implementations**
 
 | Implementation | Profile | Backend | Features |
 |----------------|---------|---------|----------|
-| `RedisCacheStore` | saas | Redis via Lettuce | MGET/MSET bulk ops, UNLINK async delete, WAIT for strong writes, JSON serialization, bounded loader executor + timeout safeguards |
-| `CaffeineCacheStore` | desktop | Caffeine in-memory | Local JVM cache, loop-based bulk ops, no network overhead |
+| `RedisCacheRegionFactory` | saas | Redis via Lettuce | Typed JSON envelopes, per-key TTL writes, region/tag version invalidation, Spring-managed `StringRedisTemplate` |
+| `CaffeineCacheRegionFactory` | desktop | Caffeine in-memory | Typed in-process regions, bounded region/tag version state, per-entry TTL, tag invalidation parity |
 
-**Redis Implementation (`RedisCacheStore`)**
+**Redis Backend**
 
-- Uses Spring Boot's auto-configured `LettuceConnectionFactory`
-- Uses `StringRedisTemplate` operation boundaries with `RedisCommandSupport` exception mapping
-- JSON serialization via Jackson `ObjectMapper`
-- Strong-consistency via `WAIT` command (configurable replicas/timeout)
-- Prefix invalidation via SCAN + batched UNLINK with configurable safety cap
-- Loader-path hardening:
-  - bounded lazy executor (`loader-max-threads`, `loader-queue-capacity`)
-  - timeout (`loader-timeout`)
-  - timeout/cancellation/rejection surfaced as `CacheLoadException`
-  - timeout count metric: `catnib.cache.redis.loader-timeouts`
-- Conditional on both `SaasCondition` and `LettuceConnectionFactory` bean presence
-- No constructor-time Redis socket connect (backend failures are handled at operation boundaries)
+- Activated only when SaaS mode, `LettuceConnectionFactory`, and `StringRedisTemplate` are present
+- Preserves `catnib.cache.redis.enabled` as the explicit opt-out used by shared SaaS tests
+- Uses JSON envelopes that store:
+  - `PRESENT` vs `KNOWN_MISSING`
+  - region version snapshot
+  - tag version snapshots
+- `putAll(...)` writes each key with its TTL on the same command path; no split `MSET` + `EXPIRE`
+  contract remains
+- Region/tag invalidation is version-based via `RedisTagVersionStore`; no scan-based key invalidation
+- No reflective WAIT path and no constructor-time Redis connect
 
-```java
-@Service
-@Conditional(SaasCondition.class)
-@ConditionalOnBean(LettuceConnectionFactory.class)
-```
+**Desktop Backend**
 
-**Caffeine Implementation (`CaffeineCacheStore`)**
-
-- Uses Caffeine's native `Cache<String, Object>` directly
-- Parses Spring's `spring.cache.caffeine.spec` format
-- Strong-consistency methods delegate to regular methods (in-process cache is inherently consistent)
-- Supports `invalidateByPrefix(...)` via in-memory key-prefix filtering
-- Simple loop-based bulk operations (no network overhead)
+- Uses typed `catnib.cache.caffeine.*` config instead of the legacy Spring cache spec string
+- Supports `maximum-size` and optional `expire-after-access`
+- Stores bounded region/tag version state in Caffeine caches with expiry tied to each region's max TTL
+- Uses the same tri-state lookup and tag invalidation model as Redis
 
 **Configuration**
 
-SaaS mode (`application.yml`):
+SaaS base config:
+
 ```yaml
 spring:
   data:
@@ -1800,87 +1785,44 @@ spring:
 catnib:
   cache:
     redis:
-      default-ttl: PT1H
-      strong-write-min-replicas: 1
-      strong-write-timeout: PT5S
-      prefix-invalidation-scan-count: 500
-      prefix-invalidation-unlink-batch-size: 250
-      prefix-invalidation-max-keys: 100000
-      loader-timeout: PT5S
-      loader-max-threads: 4
-      loader-queue-capacity: 256
+      enabled: true
 ```
 
-Prefix invalidation tuning controls `CacheStore.invalidateByPrefix(...)` behavior in Redis:
-- `prefix-invalidation-scan-count`: SCAN `COUNT` hint per iteration
-- `prefix-invalidation-unlink-batch-size`: batch size for `UNLINK`
-- `prefix-invalidation-max-keys`: safety cap for one invalidation operation (prevents unbounded scans)
+Desktop base config:
 
-Loader-path tuning controls bounded asynchronous cache loads:
-- `loader-timeout`: timeout per cache-loader execution
-- `loader-max-threads`: max loader worker threads
-- `loader-queue-capacity`: bounded queue size before rejections
-
-Desktop mode (`application.yml`):
 ```yaml
-spring:
+catnib:
   cache:
-    type: caffeine
-    cache-names: default
     caffeine:
-      spec: maximumSize=10000,expireAfterWrite=3600s
+      maximum-size: 10000
+      expire-after-access: false
 ```
 
-**Exception Hierarchy**
+**Metrics**
 
-| Exception | Cause |
-|-----------|-------|
-| `CacheException` | Base class for all cache errors |
-| `CacheConnectionException` | Redis connection failed |
-| `CacheLoadException` | Loader timeout/cancellation/executor saturation failures |
-| `CacheReplicationException` | Redis WAIT command failed to reach required replicas |
-| `CacheSerializationException` | JSON serialization/deserialization failed |
+Both backends emit the same metric families:
 
-**Usage Pattern**
+- `catnib.cache.requests`
+  - tags: `backend`, `region`, `op`, `outcome`
+- `catnib.cache.invalidation`
+  - tags: `backend`, `region`, `scope`, `outcome`
 
-```java
-@Autowired CacheStore<Object> cacheStore;
+**Current production regions**
 
-// Simple get/put
-Optional<Object> cached = cacheStore.getIfPresent("user:123");
-cacheStore.put("user:123", userDto, CacheWriteOptions.withTtl(Duration.ofMinutes(30)));
-
-// Compute-if-absent with loader
-Object user = cacheStore.get("user:123", 
-    key -> userRepository.findById(key).orElse(null),
-    CacheWriteOptions.DEFAULT);
-
-// Bulk operations
-Map<String, Object> users = cacheStore.getAllPresent(List.of("user:1", "user:2"));
-
-// Strong-consistency write (waits for replica acknowledgment)
-cacheStore.putStrong("session:abc", sessionData, CacheWriteOptions.DEFAULT);
-```
-
-**Important Notes**
-
-> [!WARNING]
-> **Strong-Writes Require Replicas**
->
-> The `putStrong` and `putAllStrong` methods use Redis `WAIT` command, which requires at least one replica to be configured. With standalone Redis (no replicas), these methods will throw `CacheReplicationException` if `strong-write-min-replicas > 0`. Set to `0` for development with standalone Redis.
-
-> [!NOTE]
-> **Bean Auto-Loading**
->
-> `RedisCacheStore` is annotated with `@ConditionalOnBean(LettuceConnectionFactory.class)`, so it only loads when Redis is configured. Tests that don't configure Redis will not have a cache bean injected. This is intentional — cache is optional infrastructure.
+- `realtime-authz` for `CachedAuthzDecision`
+- `blob-transfer-multipart-session` for `MultipartBlobTransferSession`
 
 **Testing**
 
-- `CacheStoreNullCachingContractTest` — shared cache null-caching contract fixture
-- `RedisCacheStoreIntegrationTest` — Uses Testcontainers with `redis:8.4.0`
-- `RedisCacheStoreNullCachingContractTest` — Redis null-caching contract behavior
-- `CaffeineCacheStoreTest` — Pure unit tests (no Spring context needed)
-- `CaffeineCacheStoreNullCachingContractTest` — Caffeine null-caching contract behavior
+- `CacheRegionKnownMissingContractTest` — shared tri-state cache contract
+- `CacheTagInvalidationContractTest` — shared tag invalidation contract
+- `RedisCacheRegionFactoryIntegrationTest` — Redis TTL, tag invalidation, and metric coverage
+- `RedisCacheRegionKnownMissingContractTest` — Redis tri-state contract behavior
+- `RedisCacheTagInvalidationContractTest` — Redis tag invalidation behavior
+- `CaffeineCacheRegionFactoryTest` — desktop TTL, metrics, and config validation
+- `CaffeineCachePropertiesTest` — typed desktop cache property binding
+- `CaffeineCacheRegionKnownMissingContractTest` — desktop tri-state contract behavior
+- `CaffeineCacheTagInvalidationContractTest` — desktop tag invalidation behavior
 
 **Docker Compose**
 
@@ -2491,7 +2433,7 @@ When a client sends a STOMP `SUBSCRIBE` frame:
 11. **Caching**: Only ALLOWED and DENIED results are cached (default TTL: 5 minutes). ERROR results are NOT cached to allow retry on transient failures.
    - Key format: `authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`
 12. **Active Invalidation**: When permissions change (resource create/delete/binding mutations), owning service publishes `ResourcePermissionsChangedEvent` after transaction commit -> realtime-hub invalidates affected cache entries immediately
-   - Empty `affected_user_ids`: tenant-wide prefix invalidation for that resource
+   - Empty `affected_user_ids`: tenant-wide resource-tag invalidation for that resource
    - Non-empty `affected_user_ids`: per-user invalidation across all `ResourceAction` variants
 
 **Why gRPC for authz?** Domain services own authorization logic. Hub only orchestrates.
@@ -2649,7 +2591,7 @@ private void handlePermissionsChangedWithContext(ResourcePermissionsChangedEvent
 durability but remains bounded at-least-once, so duplicate client-visible messages are still
 possible after ambiguous send failures.
 
-**No database dependencies**: Hub is stateless. Authorization caching uses `CacheStore`,
+**No database dependencies**: Hub is stateless. Authorization caching uses typed cache regions,
 active-session ownership uses `ConnectionLeaseStore`, and distributed rate limits use
 `DistributedRateLimiter` (Redis in SaaS, in-memory fallback in desktop/tests).
 
@@ -2858,31 +2800,15 @@ catnib:
 
 #### Caffeine Cache
 
-The `CaffeineCacheStore` is activated by `@Conditional(DesktopCondition.class)` and provides in-process caching:
+Desktop uses `CaffeineCacheRegionFactory` to create typed in-process cache regions.
 
-```java
-@Service
-@Conditional(DesktopCondition.class)
-public class CaffeineCacheStore implements CacheStore<Object> {
-    // Parses spring.cache.caffeine.spec format
-    // maximumSize, expireAfterWrite, expireAfterAccess
-}
-```
+Highlights:
 
-**Configuration (`application.yml`):**
-```yaml
-spring:
-  cache:
-    type: caffeine
-    cache-names: default
-    caffeine:
-      spec: maximumSize=10000,expireAfterWrite=3600s
-```
-
-> [!NOTE]
-> **Per-Entry TTL Support:** Per-entry TTL via `CacheWriteOptions.ttl()` is fully supported using Caffeine's VarExpiration policy. Entries without a custom TTL expire according to the global `spec` configuration.
-
-**Strong-Consistency:** The `putStrong`, `getStrong`, and `putAllStrong` methods delegate directly to regular methods since in-process caching is inherently consistent.
+- typed config via `catnib.cache.caffeine.maximum-size`
+- optional access-based expiry via `catnib.cache.caffeine.expire-after-access`
+- per-entry TTL enforced by region definition / write request
+- bounded region/tag version state for tag invalidation parity with Redis
+- no legacy Spring cache spec string or Spring Cache runtime dependency
 
 #### Architecture Tests
 

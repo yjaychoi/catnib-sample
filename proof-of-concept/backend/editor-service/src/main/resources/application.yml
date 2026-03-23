@@ -80,8 +80,3 @@ catnib:
       bucket-name: catnib-blobs
       endpoint: http://localhost:4566
       region: us-east-1
-  cache:
-    redis:
-      default-ttl: PT1H
-      strong-write-min-replicas: 1
-      strong-write-timeout: PT5S

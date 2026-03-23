@@ -13,8 +13,6 @@ dependencies {
     implementation project(':realtime-hub')
     implementation 'org.xerial:sqlite-jdbc'
 
-    // Cache (Caffeine for Desktop) - Spring Boot auto-configures Caffeine when spring.cache.type=caffeine
-    implementation 'org.springframework.boot:spring-boot-starter-cache'
     implementation 'com.github.ben-manes.caffeine:caffeine'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'

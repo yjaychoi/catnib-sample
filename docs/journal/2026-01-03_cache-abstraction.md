@@ -4,6 +4,11 @@
 **Purpose:** Design and implementation of profile-specific caching abstraction  
 **Status:** Implementation Complete - Production Ready
 
+> [!IMPORTANT]
+> **Historical note (2026-03-23):** This document records the pre-P20 cache design and is kept
+> for historical context. The active cache contract is documented in
+> `docs/journal/2026-03-20_p20-cache-backend-parity-hardening-plan.md`.
+
 ---
 
 ## Executive Summary

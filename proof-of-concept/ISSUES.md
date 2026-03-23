@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 30 | 🟠 |
+| Medium Priority | 24 | 🟠 |
 | Minor (Nitpicks) | 16 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **56** | — |
-| Resolved / Closed | 103 | ✅ |
+| **Total Open** | **50** | — |
+| Resolved / Closed | 109 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -104,7 +104,7 @@ Issues: _(resolved on 2026-03-23)_ `B59`, `B80`
 
 ### P20. Cache Backend Parity + Hardening
 
-Issues: `B35`, `B60`, `B67`, `B79`, `B56`, `B26`
+Issues: _(resolved on 2026-03-23)_ `B35`, `B60`, `B67`, `B79`, `B56`, `B26`
 
 ### P21. Rate-Limit Policy + Fallback Lifecycle
 
@@ -455,6 +455,13 @@ runtime, exactly where authorization should be hardest to drift.
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
 
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):** Replaced `RedisCacheStore` with `RedisCacheRegionFactory` and moved
+bulk writes onto per-key value+TTL writes in the typed region backend. `putAll(...)` now persists
+each entry with its TTL on the supported write path, so the cache surface no longer has an `MSET`
++ follow-up `EXPIRE` split.
+
 **Issue:** `putAll(...)` performs one `MSET` and then loops `EXPIRE` for each key. If the process,
 thread, or Redis command path fails between those steps, some entries are written without their TTL.
 The implementation also turns one bulk write into N+1 Redis round-trips.
@@ -692,6 +699,12 @@ builder/customizer path instead of instantiating a standalone mapper manually.
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
 
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):** Removed the shared strong-write / `WAIT` surface from the supported
+cache contract as part of the typed region rewrite. The new Redis backend has no reflective native
+driver access and no replica-ack cache API.
+
 **Issue:** `RedisCacheStore.waitForReplication()` reaches through Spring Data Redis to the native
 Lettuce connection and reflectively invokes `waitForReplication(int,long)`. That is not a stable
 Spring or public abstraction boundary; it is a best-effort probe into driver internals.
@@ -802,6 +815,12 @@ fail application startup on invalid limiter configuration instead of degrading t
 ### B67. **Cache Load Protection Disappears on Bulk Redis Reads and Desktop Cache Misses**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
+
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):** Removed shared load-through from the supported cache contract. The
+repository now uses synchronous presence-only typed cache regions, so Redis and Caffeine no longer
+claim one common loader/backpressure model that diverges by backend or by single-vs-bulk path.
 
 **Issue:** Only Redis single-key `get(...)` uses the bounded loader executor plus `inFlight`
 stampede protection. Redis `getAll(...)` calls the loader directly for the entire miss set, and the
@@ -932,6 +951,12 @@ has not changed. This is overcomplicated for what should be a narrow context-wra
 ### B79. **RedisCacheStore Rebuilds Its Own StringRedisTemplate Instead of Using a Container-Managed Bean**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):** The Redis cache backend is now `RedisCacheRegionFactory`, which
+injects the container-managed `StringRedisTemplate` and `LettuceConnectionFactory` instead of
+constructing a private template instance.
 
 **Issue:** `RedisCacheStore` constructs `new StringRedisTemplate(connectionFactory)` and calls
 `afterPropertiesSet()` inside the service instead of injecting a Spring-managed template/operations
@@ -1569,6 +1594,13 @@ parity issue; it is an unsupported-runtime clarity issue.
 
 **Location:** `desktop-bundle/.../CaffeineCacheStore.java`
 
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):** Replaced `CaffeineCacheStore` with `CaffeineCacheRegionFactory` and
+typed `CaffeineCacheProperties`. Desktop cache config now uses `catnib.cache.caffeine.*`, the
+legacy Spring cache spec string is gone, and `spring-boot-starter-cache` has been removed from the
+desktop runtime.
+
 **Issue:** `CaffeineCacheStore` manually parses `spring.cache.caffeine.spec` instead of delegating
 to Caffeine's own parser. It only understands `maximumSize`, `expireAfterWrite`, and
 `expireAfterAccess`, and silently ignores every other valid spec key.
@@ -1646,6 +1678,16 @@ not drift away from the code.
 ### B56. **Redis Cache Loader Metrics Use Generic Names That Hide the Backend**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+
+**Status:** ✅ Resolved (2026-03-23)
+
+**Resolution (2026-03-23):** Replaced the old loader metric names with the shared cache metric
+families:
+- `catnib.cache.requests`
+- `catnib.cache.invalidation`
+
+Both emit explicit `backend` and `region` tags, so Redis and desktop telemetry are
+self-describing under the new typed region contract.
 
 **Issue:** Redis loader metrics are emitted under generic names such as
 `catnib.cache.loader.timeouts` and `catnib.cache.loader.queue-depth`. Once multiple cache backends
@@ -1781,10 +1823,11 @@ broker stacks instead of reproducing failures in the same environment the tests 
 
 ### B94. **Several Backend Tests Still Depend on Wall-Clock Sleeps for Correctness**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`, `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`, `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresJpaAuditTest.java`, `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketLeaseTtlRefreshIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteJpaAuditTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
+**Location:** `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresJpaAuditTest.java`, `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketLeaseTtlRefreshIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheRegionFactoryTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/event/InMemoryEventBusTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteJpaAuditTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
 
-**Issue:** Several backend tests still use fixed `Thread.sleep(...)` delays as part of their
-assertion contract or setup invariants: waiting for TTL expiry, Redis replication, lease expiry,
+**Issue:** P20 removed the old Redis/Caffeine `CacheStore` tests that used fixed sleep-based cache
+timing, but several backend tests still use `Thread.sleep(...)` as part of their assertion
+contract or setup invariants: waiting for cache expiry, async event delivery, lease expiry,
 timestamp changes, or deterministic sort ordering. Those tests assume scheduler fairness, timer
 precision, and machine speed instead of synchronizing on observable state transitions.
 
@@ -1793,10 +1836,11 @@ granularity differences can make these tests fail intermittently even when the p
 correct.
 
 **Fix:** Replace assertion-critical sleep timing with deterministic coordination where feasible:
-1. poll explicit conditions for Redis replication/async visibility instead of waiting fixed
-   intervals,
+1. poll explicit conditions for async visibility or completion instead of waiting fixed intervals,
 2. use injectable clocks or coarser invariant assertions for audit/TTL behavior,
-3. stop manufacturing deterministic ordering via sleeps when stable fixtures or explicit sort keys
+3. replace sleep-driven cache-expiry assertions with deterministic expiry/sweep seams or test
+   clocks where available,
+4. stop manufacturing deterministic ordering via sleeps when stable fixtures or explicit sort keys
    would express the intent more reliably.
 
 ---

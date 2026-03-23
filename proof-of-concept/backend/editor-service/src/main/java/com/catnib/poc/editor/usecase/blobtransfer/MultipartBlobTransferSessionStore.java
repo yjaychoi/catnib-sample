@@ -1,35 +1,45 @@
 package com.catnib.poc.editor.usecase.blobtransfer;
 
-import com.catnib.poc.common.cache.CacheStore;
-import com.catnib.poc.common.cache.model.CacheWriteOptions;
+import com.catnib.poc.common.cache.CacheLookup;
+import com.catnib.poc.common.cache.CacheRegion;
+import com.catnib.poc.common.cache.CacheRegionDefinition;
+import com.catnib.poc.common.cache.CacheRegionFactory;
+import com.catnib.poc.common.cache.CacheValue;
+import com.catnib.poc.common.cache.model.CacheWriteRequest;
 import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.transfer.BlobTransferProperties;
 import com.catnib.poc.editor.domain.project.Project;
 import com.fasterxml.jackson.core.type.TypeReference;
+import java.time.Duration;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** Cache-backed multipart session store used for opaque transfer continuation tokens. */
 @Service
 class MultipartBlobTransferSessionStore {
 
-  private static final TypeReference<MultipartBlobTransferSession> SESSION_TYPE =
-      new TypeReference<>() {};
+  private final @Nullable CacheRegion<MultipartBlobTransferSession> cacheRegion;
 
-  private final ObjectProvider<CacheStore<Object>> cacheStoreProvider;
-  private final BlobTransferProperties properties;
+  @Autowired
+  MultipartBlobTransferSessionStore(
+      @Nullable CacheRegion<MultipartBlobTransferSession> cacheRegion,
+      ObjectProvider<CacheRegionFactory> cacheRegionFactoryProvider,
+      BlobTransferProperties properties) {
+    this(resolveCacheRegion(cacheRegion, cacheRegionFactoryProvider.getIfAvailable(), properties));
+  }
 
   MultipartBlobTransferSessionStore(
-      ObjectProvider<CacheStore<Object>> cacheStoreProvider, BlobTransferProperties properties) {
-    this.cacheStoreProvider = cacheStoreProvider;
-    this.properties = properties;
+      @Nullable CacheRegion<MultipartBlobTransferSession> cacheRegion) {
+    this.cacheRegion = cacheRegion;
   }
 
   boolean supported() {
-    return cacheStoreProvider.getIfAvailable() != null;
+    return cacheRegion != null;
   }
 
   String createPendingSession(Project project, UUID userId, BlobKey blobKey, String contentType) {
@@ -37,7 +47,8 @@ class MultipartBlobTransferSessionStore {
     MultipartBlobTransferSession session =
         new MultipartBlobTransferSession(
             project.getTenantId(), project.getId(), userId, blobKey.value(), contentType, null);
-    requireCacheStore().put(sessionKey(sessionToken), session, sessionWriteOptions());
+    requireCacheRegion()
+        .put(sessionKey(sessionToken), CacheValue.present(session), CacheWriteRequest.DEFAULT);
     return sessionToken;
   }
 
@@ -47,8 +58,11 @@ class MultipartBlobTransferSessionStore {
       throw new PublicBadRequestException(
           "Multipart session is already bound to a different uploadId");
     }
-    requireCacheStore()
-        .put(sessionKey(sessionToken), session.bindUploadId(uploadId), sessionWriteOptions());
+    requireCacheRegion()
+        .put(
+            sessionKey(sessionToken),
+            CacheValue.present(session.bindUploadId(uploadId)),
+            CacheWriteRequest.DEFAULT);
   }
 
   MultipartBlobTransferSession requireBoundSession(
@@ -63,30 +77,46 @@ class MultipartBlobTransferSessionStore {
 
   private MultipartBlobTransferSession requireSession(
       UUID projectId, UUID userId, String sessionToken) {
+    CacheLookup<MultipartBlobTransferSession> lookup =
+        requireCacheRegion().getIfPresent(sessionKey(sessionToken));
     MultipartBlobTransferSession session =
-        requireCacheStore()
-            .getIfPresent(sessionKey(sessionToken), SESSION_TYPE)
-            .orElseThrow(
-                () -> new ResourceNotFoundException("Multipart transfer session not found"));
+        switch (lookup) {
+          case CacheLookup.Hit<MultipartBlobTransferSession> hit -> hit.value();
+          case CacheLookup.KnownMissing<MultipartBlobTransferSession> ignored ->
+              throw new ResourceNotFoundException("Multipart transfer session not found");
+          case CacheLookup.Miss<MultipartBlobTransferSession> ignored ->
+              throw new ResourceNotFoundException("Multipart transfer session not found");
+        };
     if (!session.projectId().equals(projectId) || !session.userId().equals(userId)) {
       throw new ResourceNotFoundException("Multipart transfer session not found");
     }
     return session;
   }
 
-  private CacheWriteOptions sessionWriteOptions() {
-    return CacheWriteOptions.withTtl(properties.resolvedMultipartSessionTtl());
-  }
-
   private String sessionKey(String sessionToken) {
     return "blob-transfer:multipart:session:" + sessionToken;
   }
 
-  private CacheStore<Object> requireCacheStore() {
-    CacheStore<Object> cacheStore = cacheStoreProvider.getIfAvailable();
-    if (cacheStore == null) {
+  private CacheRegion<MultipartBlobTransferSession> requireCacheRegion() {
+    if (cacheRegion == null) {
       throw new ResourceNotFoundException("Multipart transfers are not supported");
     }
-    return cacheStore;
+    return cacheRegion;
+  }
+
+  private static @Nullable CacheRegion<MultipartBlobTransferSession> resolveCacheRegion(
+      @Nullable CacheRegion<MultipartBlobTransferSession> cacheRegion,
+      @Nullable CacheRegionFactory cacheRegionFactory,
+      BlobTransferProperties properties) {
+    if (cacheRegion != null) {
+      return cacheRegion;
+    }
+    if (cacheRegionFactory == null) {
+      return null;
+    }
+    Duration ttl = properties.resolvedMultipartSessionTtl();
+    return cacheRegionFactory.createRegion(
+        new CacheRegionDefinition<>(
+            "blob-transfer-multipart-session", new TypeReference<>() {}, ttl, ttl));
   }
 }

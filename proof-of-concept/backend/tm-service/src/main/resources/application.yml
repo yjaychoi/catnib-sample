@@ -66,8 +66,3 @@ catnib:
     server-port: 50051
     deadline-default: 5s
     shutdown-timeout: 5s
-  cache:
-    redis:
-      default-ttl: PT1H
-      strong-write-min-replicas: 1
-      strong-write-timeout: PT5S

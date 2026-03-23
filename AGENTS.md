@@ -183,7 +183,7 @@ public final class EntityNameSpecifications {
 
 Spring Boot 4's `JacksonAutoConfiguration` only creates beans for **Jackson 3.x** (`tools.jackson.databind.json.JsonMapper`). It **does not** create a bean for **Jackson 2.x** (`com.fasterxml.jackson.databind.ObjectMapper`).
 
-Since our codebase still relies on Jackson 2.x, relying solely on default auto-configuration leaves us without an `ObjectMapper` bean, causing `UnsatisfiedDependencyException` in services that depend on it (like `RedisCacheStore` and `KafkaEventBus`).
+Since our codebase still relies on Jackson 2.x, relying solely on default auto-configuration leaves us without an `ObjectMapper` bean, causing `UnsatisfiedDependencyException` in services that depend on it (like `RedisCacheRegionFactory` and `KafkaEventBus`).
 
 ### The Solution: Manual ObjectMapper + Boot-Owned Common Scanning
 
@@ -194,22 +194,21 @@ Since our codebase still relies on Jackson 2.x, relying solely on default auto-c
 2.  **Boot-Owned Shared Component Scanning**:
     *   `CommonInfrastructureAutoConfiguration` owns the shared `com.catnib.poc.common` component scan.
     *   Service application entry points scan only their own local packages, preserve Spring Boot's `TypeExcludeFilter`, and exclude `@AutoConfiguration` classes.
-    *   Infrastructure beans such as `RedisCacheStore`, `KafkaEventBus`, `SecurityTenantResolver`, and `SecurityAuditorAware` are still regular `@Service` / `@Component` beans; they are just discovered from the shared auto-configuration boundary instead of from every runtime entry point.
+    *   Most shared infrastructure beans are still regular `@Service` / `@Component` beans discovered from the shared auto-configuration boundary instead of from every runtime entry point.
+    *   When a shared bean depends on auto-configured infrastructure that may not have bean definitions available during component-scan condition evaluation (for example Redis connection/template beans), declare that bean with an explicit `@Bean` method in `CommonInfrastructureAutoConfiguration` instead of relying on `@ConditionalOnBean` on a component-scanned class.
 
 ### Correct Pattern for Infrastructure Beans
 
-Do **NOT** try to move infrastructure beans into auto-configuration classes to "fix" ordering. The ordering issue is solved by the `@AutoConfigureBefore` on the config class that provides the `ObjectMapper`.
+Do **NOT** move ordinary infrastructure beans into auto-configuration classes just to "fix"
+`ObjectMapper` ordering. The Jackson ordering issue is solved by the `@AutoConfigureBefore` on the
+config class that provides the `ObjectMapper`.
 
-**Correct Bean Definition:**
+Use these rules instead:
 
-```java
-@Service // ✅ Discovered via component scanning
-@Conditional(SaasCondition.class)
-public class RedisCacheStore {
-  // Dependencies (like ObjectMapper) are injected normally
-  public RedisCacheStore(ObjectMapper objectMapper) { ... }
-}
-```
+- keep ordinary shared infrastructure beans as component-scanned `@Service` / `@Component` beans
+- if a shared bean is conditional on other auto-configured infrastructure beans, prefer an
+  explicit `@Bean` method in `CommonInfrastructureAutoConfiguration` so condition evaluation
+  happens at the auto-configuration seam instead of during component scanning
 
 **Correct Configuration:**
 
@@ -226,6 +225,14 @@ public class CommonInfrastructureAutoConfiguration {
   @ConditionalOnMissingBean
   ObjectMapper objectMapper() {
     // ... manual Jackson 2.x setup
+  }
+
+  @Bean
+  @ConditionalOnBean(LettuceConnectionFactory.class)
+  @ConditionalOnProperty(name = "catnib.cache.redis.enabled", havingValue = "true", matchIfMissing = true)
+  CacheRegionFactory redisCacheRegionFactory(
+      StringRedisTemplate redisTemplate, ObjectMapper objectMapper, MeterRegistry meterRegistry) {
+    return new RedisCacheRegionFactory(redisTemplate, objectMapper, meterRegistry);
   }
 }
 ```
@@ -439,7 +446,7 @@ Authorization role bindings are service-owned and stored in a **single generic t
 - Permission-change events (`ResourcePermissionsChangedEvent`) must be published **after commit**
   (never inside an uncommitted branch).
 - `affected_user_ids=[]` means tenant-wide invalidation for the resource tuple and must be handled
-  by prefix invalidation in realtime.
+  by resource-tag invalidation in realtime.
 
 ---
 
@@ -552,7 +559,7 @@ updates. This section is mandatory; treating it as optional will cause auth/rout
 
 1. Keep action-aware cache key: `authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`.
 2. User-specific invalidation must clear all actions for that resource tuple.
-3. Tenant-wide invalidation must use prefix invalidation for that tuple.
+3. Tenant-wide invalidation must invalidate the resource tag for that tuple.
 
 ### Step 8: Local-Dev gRPC Ingress and VS Code Wiring (MANDATORY)
 
@@ -2289,47 +2296,51 @@ Authorization cache conventions:
 - Cache key format is action-aware and tenant/resource-first:
   - `authz:v2:{tenantId}:{resourceType}:{resourceId}:{action}:{userId}`
 - Empty `affected_user_ids` means tenant-wide invalidation for that resource:
-  - invalidate by prefix `authz:v2:{tenantId}:{resourceType}:{resourceId}:`
+  - invalidate cache tag `{tenantId}:{resourceType}:{resourceId}`
 - Specific-user invalidation must clear **all action variants** for that user/resource tuple.
-- `CacheStore` implementations must support prefix invalidation (`invalidateByPrefix`):
-  - Redis: SCAN + batched UNLINK with safety cap
-  - Caffeine: key-prefix filter + bulk invalidate
+  - invalidate cache tag `{tenantId}:{resourceType}:{resourceId}:{userId}`
 
-Redis prefix invalidation tuning (`catnib.cache.redis.*`):
+### Cache Region Contract
 
-- `prefix-invalidation-scan-count` (default `500`)
-- `prefix-invalidation-unlink-batch-size` (default `250`)
-- `prefix-invalidation-max-keys` (default `100000`, hard safety cap per operation)
+The shared cache surface is the typed region model.
 
-Footguns:
+Core types:
 
-- Never call `invalidateByPrefix` with an empty prefix (would target the entire cache namespace).
-- For per-user invalidation, iterate `ResourceAction.values()` and invalidate each action key; do
-  not assume a single action key exists.
-- Treat `SCAN COUNT` as a hint, not an exact batch size.
+- `CacheRegion<V>` for synchronous presence reads/writes/invalidation only
+- `CacheRegionDefinition<V>` for binding region id, type, and TTL policy once
+- `CacheLookup<V>` for explicit `Hit`, `KnownMissing`, and `Miss`
+- `CacheValue<V>` for explicit `Present` / `KnownMissing` writes
+- `CacheWriteRequest` for optional TTL and tag assignment
+- `CacheTag` for logical invalidation scopes
+- `CacheRegionFactory` for runtime/backend region creation
 
-### Cache Null-Caching and Loader Hardening
+Required semantics:
 
-`CacheWriteOptions.cacheNulls=true` means known-missing values are cached via internal sentinels:
-- Redis stores a marker envelope (`{"__catnib_cache_null__": true}`)
-- Caffeine stores an in-memory sentinel object
-- Optional-returning APIs still return `Optional.empty()` for cached-null values
-- `getAllPresent(...)` omits cached-null entries
-- Loader paths (`get` / `getAll`) treat cached-null as a cache hit and skip recomputation
-- Shared helpers (`CacheNullCodec`, `CacheNullSentinel`) are mandatory for cross-adapter parity.
-- New cache adapters MUST extend `CacheStoreNullCachingContractTest` (or equivalent shared contract)
-  to prove null-caching parity before merge.
+- Known-missing state is explicit; do **not** collapse it back into `Optional.empty()` semantics.
+- Shared load-through is not part of the base cache API.
+- Shared strong-write / replica-ack semantics are not part of the base cache API.
+- Realtime authz invalidation is tag-based, not prefix-based:
+  - resource tag: `{tenantId}:{resourceType}:{resourceId}`
+  - resource-user tag: `{tenantId}:{resourceType}:{resourceId}:{userId}`
+- New cache adapters MUST extend the shared known-missing and tag-invalidation contracts:
+  - `CacheRegionKnownMissingContractTest`
+  - `CacheTagInvalidationContractTest`
 
 Redis cache/ratelimiter hardening rules:
-- `RedisCacheStore` must stay conditional on `LettuceConnectionFactory` bean presence.
+- `RedisCacheRegionFactory` must stay conditional on `LettuceConnectionFactory` bean presence.
+- Preserve the explicit Redis opt-out contract (`catnib.cache.redis.enabled`) unless the shared
+  SaaS test bases are updated in the same change set.
 - Use `StringRedisTemplate` operation boundaries + `RedisCommandSupport` for exception mapping.
-- Do **not** do constructor-time Redis `connect()` in `RedisCacheStore` or
+- Do **not** do constructor-time Redis `connect()` in `RedisCacheRegionFactory` or
   `RedisDistributedRateLimiter`.
-- Loader timeout/cancellation/rejection must surface as `CacheLoadException` (not generic
-  `RuntimeException`).
-- Keep loader path bounded via `catnib.cache.redis.loader-timeout`,
-  `catnib.cache.redis.loader-max-threads`, and `catnib.cache.redis.loader-queue-capacity`.
-- Keep loader timeout metric wired: `catnib.cache.redis.loader-timeouts`.
+- Do **not** reintroduce reflective WAIT/native-driver access for cache writes.
+- Redis region/tag version metadata must be bounded by TTL and refreshed on invalidation bumps.
+- Shared cache metrics must use:
+  - `catnib.cache.requests`
+  - `catnib.cache.invalidation`
+  with explicit `backend` and `region` tags.
+- Desktop cache config must use typed `catnib.cache.caffeine.*` properties, not the legacy Spring
+  cache spec key.
 - `RedisDistributedRateLimiter` must keep fail-open behavior on backend failures and must not own
   native client lifecycle directly.
 

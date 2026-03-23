@@ -2,8 +2,13 @@ package com.catnib.poc.realtime.usecase;
 
 import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.cache.CacheStore;
-import com.catnib.poc.common.cache.model.CacheWriteOptions;
+import com.catnib.poc.common.cache.CacheLookup;
+import com.catnib.poc.common.cache.CacheRegion;
+import com.catnib.poc.common.cache.CacheRegionDefinition;
+import com.catnib.poc.common.cache.CacheRegionFactory;
+import com.catnib.poc.common.cache.CacheValue;
+import com.catnib.poc.common.cache.model.CacheTag;
+import com.catnib.poc.common.cache.model.CacheWriteRequest;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
@@ -15,6 +20,8 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -30,38 +37,47 @@ public class CheckResourceAccess {
 
   private static final Logger log = LoggerFactory.getLogger(CheckResourceAccess.class);
   private static final String CACHE_KEY_PREFIX = "authz:v2:";
-  private static final TypeReference<CachedAuthzDecision> CACHED_AUTHZ_DECISION_TYPE =
-      new TypeReference<>() {};
 
   private final Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck;
   private final Function<ResourceAccessRequest, AccessResponse> editorAuthorizationCheck;
-  private final @Nullable CacheStore<Object> authzCacheStore;
+  private final @Nullable CacheRegion<CachedAuthzDecision> authzCacheRegion;
   private final PrincipalContext principalContext;
-  private final int authzCacheTtlSeconds;
 
   /**
    * Creates a CheckResourceAccess use case.
    *
    * @param tmAuthorizationCheck TM authorization client function
    * @param editorAuthorizationCheck editor authorization client function
-   * @param authzCacheStore optional cache store for authorization results
+   * @param authzCacheRegion optional cache region for authorization results
    */
+  @Autowired
   public CheckResourceAccess(
       @Qualifier("tmAuthorizationCheck")
           Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck,
       @Qualifier("editorAuthorizationCheck")
           Function<ResourceAccessRequest, AccessResponse> editorAuthorizationCheck,
-      @Nullable CacheStore<Object> authzCacheStore,
-      PrincipalContext principalContext,
-      @Value("${catnib.authz.cache-ttl-seconds:300}") int authzCacheTtlSeconds) {
+      @Nullable CacheRegion<CachedAuthzDecision> authzCacheRegion,
+      ObjectProvider<CacheRegionFactory> cacheRegionFactoryProvider,
+      @Value("${catnib.authz.cache-ttl-seconds:300}") int authzCacheTtlSeconds,
+      PrincipalContext principalContext) {
+    this(
+        tmAuthorizationCheck,
+        editorAuthorizationCheck,
+        resolveAuthzCacheRegion(
+            authzCacheRegion, cacheRegionFactoryProvider.getIfAvailable(), authzCacheTtlSeconds),
+        principalContext);
+  }
+
+  CheckResourceAccess(
+      Function<ResourceAccessRequest, AccessResponse> tmAuthorizationCheck,
+      Function<ResourceAccessRequest, AccessResponse> editorAuthorizationCheck,
+      @Nullable CacheRegion<CachedAuthzDecision> authzCacheRegion,
+      PrincipalContext principalContext) {
     this.tmAuthorizationCheck = tmAuthorizationCheck;
     this.editorAuthorizationCheck = editorAuthorizationCheck;
-    this.authzCacheStore = authzCacheStore;
+    this.authzCacheRegion = authzCacheRegion;
     this.principalContext = principalContext;
-    this.authzCacheTtlSeconds = authzCacheTtlSeconds;
-    log.info(
-        "Authorization cache {}",
-        authzCacheStore != null ? "enabled (TTL: " + authzCacheTtlSeconds + "s)" : "disabled");
+    log.info("Authorization cache {}", authzCacheRegion != null ? "enabled" : "disabled");
   }
 
   /**
@@ -93,11 +109,11 @@ public class CheckResourceAccess {
     String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId, action);
 
     // Check cache first
-    if (authzCacheStore != null) {
-      var cached = authzCacheStore.getIfPresent(cacheKey, CACHED_AUTHZ_DECISION_TYPE);
-      if (cached.isPresent()) {
+    if (authzCacheRegion != null) {
+      CacheLookup<CachedAuthzDecision> cached = authzCacheRegion.getIfPresent(cacheKey);
+      if (cached instanceof CacheLookup.Hit<CachedAuthzDecision> hit) {
         log.debug("Authorization cache hit for {}", cacheKey);
-        CachedAuthzDecision decision = cached.get();
+        CachedAuthzDecision decision = hit.value();
         return decision.allowed() ? AuthzResult.allow() : AuthzResult.deny(decision.reason());
       }
     }
@@ -120,11 +136,13 @@ public class CheckResourceAccess {
                 callAuthzService(authzClient, tenantId, userId, resourceType, resourceId, action));
 
     // Only cache successful results (ALLOWED or DENIED), not ERRORs
-    if (authzCacheStore != null && !result.isError()) {
-      authzCacheStore.put(
+    if (authzCacheRegion != null && !result.isError()) {
+      authzCacheRegion.put(
           cacheKey,
-          CachedAuthzDecision.from(result),
-          CacheWriteOptions.withTtl(Duration.ofSeconds(authzCacheTtlSeconds)));
+          CacheValue.present(CachedAuthzDecision.from(result)),
+          CacheWriteRequest.withTags(
+              resourceTag(tenantId, resourceType, resourceId),
+              resourceUserTag(tenantId, userId, resourceType, resourceId)));
     }
 
     return result;
@@ -140,11 +158,8 @@ public class CheckResourceAccess {
    */
   public void invalidateAuthzCache(
       String tenantId, String userId, ResourceType resourceType, String resourceId) {
-    if (authzCacheStore != null) {
-      for (ResourceAction action : ResourceAction.values()) {
-        String cacheKey = buildCacheKey(tenantId, userId, resourceType, resourceId, action);
-        authzCacheStore.invalidate(cacheKey);
-      }
+    if (authzCacheRegion != null) {
+      authzCacheRegion.invalidateTag(resourceUserTag(tenantId, userId, resourceType, resourceId));
     }
   }
 
@@ -157,9 +172,8 @@ public class CheckResourceAccess {
    */
   public void invalidateAuthzCacheForTenantResource(
       String tenantId, ResourceType resourceType, String resourceId) {
-    if (authzCacheStore != null) {
-      authzCacheStore.invalidateByPrefix(
-          buildTenantResourcePrefix(tenantId, resourceType, resourceId));
+    if (authzCacheRegion != null) {
+      authzCacheRegion.invalidateTag(resourceTag(tenantId, resourceType, resourceId));
     }
   }
 
@@ -255,8 +269,27 @@ public class CheckResourceAccess {
         + userId;
   }
 
-  private String buildTenantResourcePrefix(
-      String tenantId, ResourceType resourceType, String resourceId) {
-    return CACHE_KEY_PREFIX + tenantId + ":" + resourceType.wireValue() + ":" + resourceId + ":";
+  private CacheTag resourceTag(String tenantId, ResourceType resourceType, String resourceId) {
+    return CacheTag.of(tenantId + ":" + resourceType.wireValue() + ":" + resourceId);
+  }
+
+  private CacheTag resourceUserTag(
+      String tenantId, String userId, ResourceType resourceType, String resourceId) {
+    return CacheTag.of(tenantId + ":" + resourceType.wireValue() + ":" + resourceId + ":" + userId);
+  }
+
+  private static @Nullable CacheRegion<CachedAuthzDecision> resolveAuthzCacheRegion(
+      @Nullable CacheRegion<CachedAuthzDecision> authzCacheRegion,
+      @Nullable CacheRegionFactory cacheRegionFactory,
+      int authzCacheTtlSeconds) {
+    if (authzCacheRegion != null) {
+      return authzCacheRegion;
+    }
+    if (cacheRegionFactory == null) {
+      return null;
+    }
+    Duration ttl = Duration.ofSeconds(authzCacheTtlSeconds);
+    return cacheRegionFactory.createRegion(
+        new CacheRegionDefinition<>("realtime-authz", new TypeReference<>() {}, ttl, ttl));
   }
 }

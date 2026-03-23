@@ -30,11 +30,6 @@ spring:
       required: false
       # optional: explicitly list supported versions once v2 exists
       # supported: 1.0,2.0
-  cache:
-    type: caffeine
-    cache-names: default
-    caffeine:
-      spec: maximumSize=10000,expireAfterWrite=3600s
 
 server:
   port: 8085
@@ -47,6 +42,10 @@ springdoc:
     enabled: true
 
 catnib:
+  cache:
+    caffeine:
+      maximum-size: 10000
+      expire-after-access: false
   grpc:
     deadline-default: 5s
     shutdown-timeout: 5s
