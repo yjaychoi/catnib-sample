@@ -699,7 +699,9 @@ modules, and future service-level Jackson customizers never flow into the runtim
 
 **Impact:** REST, WebSocket, cache, and Kafka serialization can drift away from configured Jackson
 behavior just as the application adds richer DTOs and metadata that depend on consistent
-serialization rules.
+serialization rules. After P18, that risk also covers the shared generic realtime envelope,
+enum-backed resource contracts, and structured authz-cache payloads that now cross multiple runtime
+boundaries.
 
 **Fix:** Keep the early Boot 4 bridge timing, but build the mapper through Spring's Jackson
 builder/customizer path instead of instantiating a standalone mapper manually.
@@ -1066,7 +1068,9 @@ fully exercised.
 **Impact:** Large parts of the integration suite are green without proving that production SaaS
 wiring actually boots or behaves correctly. Kafka publication paths, gRPC health indicators,
 authorization client failures, and other startup/runtime regressions can be masked by the shared
-fixture instead of being caught where the code claims they are covered.
+fixture instead of being caught where the code claims they are covered. After P16 added shared
+OpenAPI public-contract fixtures plus thin service wrappers, this masking problem now affects a
+broader and more representative slice of the suite.
 
 **Fix:** Make these test doubles opt-in instead of ambient:
 1. stop publishing unconditional `@Primary` replacements from the shared base fixture,
@@ -1077,15 +1081,17 @@ fixture instead of being caught where the code claims they are covered.
 
 ---
 
-### B87. **Core Project and TM Aggregates Still Rely on Transport DTO Validation for Invariants**
+### B87. **Core Project, Document, and TM Aggregates Still Rely on Transport DTO Validation for Invariants**
 
-**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/Project.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitVariant.java`
+**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/Project.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/document/Document.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitVariant.java`
 
 **Issue:** The aggregate constructors and mutators mostly assign fields directly and trust REST DTO
 validation to reject blank names, blank source segments, empty/invalid language collections, and
 other illegal states. That means any internal caller such as seeders, tests, future gRPC handlers,
 batch jobs, or admin tooling can construct and persist domain objects that violate the same rules
-the API claims are mandatory.
+the API claims are mandatory. After P18 introduced a real editor `Document` aggregate for authz and
+realtime ownership, the same invariant gap now exists across project, document, and TM domain
+surfaces rather than only the pre-P18 aggregates.
 
 **Impact:** Domain correctness depends on one entry surface instead of the model itself. The codebase
 gets an anemic domain model, internal write paths are free to bypass invariants, and persistence
@@ -1359,8 +1365,9 @@ driver/provider message happens to contain one of those generic tokens. That hid
 faults behind the wrong HTTP status and makes regex error handling sensitive to vendor wording.
 
 **Fix:** Key regex-failure detection off a narrower, explicit signal: vendor-specific SQL state,
-known function/driver exception types, or another controlled parser boundary. Keep unrelated DB
-failures on the server-error path, and add regression tests for overlapping non-regex failures.
+known function/driver exception types, or another controlled parser boundary. Map only that narrow
+client-failure path to the explicit public bad-request surface and keep unrelated DB failures on
+the server-error path. Add regression tests for overlapping non-regex failures.
 
 ---
 
@@ -1436,11 +1443,14 @@ to an explicitly ordered collection type.
 **Issue:** The desktop stdio protocol documentation says the JVM should emit `READY` only after the
 secret has been received and installed, but `DesktopSecretNegotiator.onApplicationReady()` emits
 `READY` immediately and continues secret negotiation asynchronously. In strict mode this creates a
-race where Electron or local tooling can start making HTTP/WebSocket requests as soon as `READY`
-arrives and still hit `401 Unauthorized: Desktop secret not negotiated`.
+race where Electron or local tooling can start making protected HTTP/WebSocket requests as soon as
+`READY` arrives and still hit the desktop auth path before the secret is installed. Public docs
+routes are already public after P16, so the remaining race is specifically on protected traffic.
 
 **Impact:** Flaky desktop startup and a misleading readiness contract for any frontend or wrapper
-that treats `READY` as "safe to start API traffic".
+that treats `READY` as "safe to start protected API traffic". Because P17 now charges invalid
+websocket auth attempts to distributed failure buckets, a premature websocket connect after `READY`
+can also consume auth-failure limiter budget before desktop auth is actually ready.
 
 **Fix:** Either:
 1. change the protocol so `READY` means "socket is listening, auth may still be pending" and add a
@@ -1657,7 +1667,8 @@ rely on these implementations.
 **Issue:** Several core Javadocs still describe obsolete behavior: `SecurityAuditorAware`
 documents a default-user fallback even though the implementation now fails closed, `TranslationMemory`
 still claims desktop storage uses MapDB n-gram indexing, and `RealtimeHubApplication` still says
-authorization is routed through tm-service only.
+authorization is routed through tm-service only even though project/document realtime authorization
+now routes through editor-service after P18.
 
 **Impact:** These comments are now misleading design inputs for future work, especially around CAT
 storage, auth, and realtime ownership boundaries.
@@ -1711,8 +1722,9 @@ coerced pagination instead of returning a validation error.
 API contract becomes inconsistent with the stricter validation already applied to enums, search
 targets, and bulk-operation sizes.
 
-**Fix:** Validate pagination bounds at the API boundary and return `400` for invalid values rather
-than silently rewriting the request.
+**Fix:** Validate pagination bounds at the API boundary and return an explicit typed `400`
+(`PublicBadRequestException` or equivalent public-boundary path) for invalid values rather than
+silently rewriting the request.
 
 ---
 

@@ -3,14 +3,14 @@
 **Date:** 2026-03-21  
 **Type:** Implementation Plan  
 **Status:** Ready for Approval  
-**Scope:** Strengthen event-publication durability and realtime retry-scheduler ownership for the existing TM fan-out path without changing protobuf contracts, database schema, or the bounded at-least-once delivery model.  
+**Scope:** Strengthen event-publication durability and realtime retry-scheduler ownership for the existing TM fan-out path while preserving the P18 generic realtime envelope/dead-letter contract and without changing protobuf contracts, database schema, or the bounded at-least-once delivery model.  
 **Target Issues:** B59, B80
 
 ## Executive Summary
 
 This workstream fixes two durability gaps that are already visible in the current codebase and already documented as open issues. First, the SaaS `KafkaEventBus` currently treats `kafkaTemplate.send(...)` submission as success even though broker acknowledgement happens later, so post-commit event publication can silently fail after the database commit has already become durable. Second, the realtime fan-out retry helper owns a private `ScheduledThreadPoolExecutor`, which hides concurrency, sizing, shutdown, and instrumentation outside Spring’s managed runtime.
 
-The plan is to make `KafkaEventBus.publish(...)` block on producer completion using a bounded Kafka producer delivery window, and to move realtime fan-out retry scheduling onto a dedicated Spring-managed `ThreadPoolTaskScheduler` bean that is explicitly configured, instrumented, and isolated from unrelated scheduled work. This keeps the existing `TransactionalEventPublisher` contract, keeps the current bounded at-least-once fan-out semantics, and avoids an outbox/schema/protobuf expansion in P19.
+The plan is to make `KafkaEventBus.publish(...)` block on producer completion using a bounded Kafka producer delivery window, and to move realtime fan-out retry scheduling onto a dedicated Spring-managed `ThreadPoolTaskScheduler` bean that is explicitly configured, instrumented, and isolated from unrelated scheduled work. This keeps the existing `TransactionalEventPublisher` contract, keeps the current bounded at-least-once fan-out semantics, preserves the already-landed P18 generic realtime contract, and avoids an outbox/schema/protobuf expansion in P19.
 
 ## Context and Problem Statement
 
@@ -43,7 +43,8 @@ The result is a mismatch between documented guarantees and observed runtime trut
 
 - No outbox table, outbox worker, replay mechanism, or exactly-once delivery design.
 - No protobuf contract changes in [realtime_events.proto](../../proof-of-concept/backend/contracts/src/main/proto/realtime_events.proto).
-- No change to the current dead-letter payload schema or timestamp field types.
+- No change to the current generic dead-letter payload schema (`RealtimeFanoutDeadLetterEvent`
+  carrying `RealtimeEnvelope`) or protobuf timestamp field types.
 - No change to the EventBus interface shape in [EventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/EventBus.java).
 - No change to frontend behavior, websocket topic contracts, or authz routing.
 - No general repository-wide test-flake cleanup beyond tests touched by P19.
@@ -67,6 +68,11 @@ Validation was performed from the repository state already reviewed for this tas
   - sets remove-on-cancel and delayed-task shutdown flags directly
   - manages shutdown with `@PreDestroy`
   - uses `maxInflightRetries` to cap scheduled retry volume
+- [realtime_events.proto](../../proof-of-concept/backend/contracts/src/main/proto/realtime_events.proto) now defines the P18 generic contract:
+  - `RealtimeEnvelope`
+  - `RealtimeFanoutDeadLetterEvent`
+  - protobuf `Timestamp` fields for `first_failure_at` / `last_failure_at`
+- The same TM fan-out path in [TranslationUnitFanoutDeliveryService.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java) already maps `TranslationUnitCreatedEvent` into that generic envelope/dead-letter shape. P19 therefore changes durability and scheduler ownership only; it must not narrow the shared contract back to TM-specific protobufs.
 - [TranslationUnitFanoutProperties.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutProperties.java) does not currently expose scheduler pool size or shutdown timeout.
 - [RealtimeHubApplication.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java) already has `@EnableScheduling`, and [ActiveSessionLeaseRefresher.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/session/ActiveSessionLeaseRefresher.java) already uses `@Scheduled`. This means reusing the default scheduling path would couple fan-out retry load to connection-lease maintenance.
 - Repository-wide search found no existing production `TaskScheduler`, `ThreadPoolTaskScheduler`, or `SchedulingConfigurer` bean. In the current state, `@Scheduled` lease refresh therefore relies on Spring's default scheduler infrastructure. Adding exactly one managed scheduler bean for fan-out would be a footgun because Spring could then start using that same bean for `@Scheduled` tasks unless scheduler ownership is made explicit.
@@ -98,9 +104,9 @@ After this work:
 - The realtime hub remains stateless and must not absorb business logic or an outbox/persistence role.
 - The EventBus contract remains protobuf-only and interface-compatible.
 - No new repo-tracked database migrations are permitted for P19.
-- P19 is sequentially downstream of P18. If P18 lands first, P19 must preserve the then-current
-  realtime envelope and dead-letter contract shape and must not reintroduce TM-specific contract
-  assumptions while changing only durability/scheduler mechanics.
+- P19 is sequentially downstream of completed P18. It must preserve the current
+  `RealtimeEnvelope` / `RealtimeFanoutDeadLetterEvent` contract shape and must not reintroduce
+  TM-specific contract assumptions while changing only durability/scheduler mechanics.
 - The fix for `B80` must not route retry work onto the same shared scheduling pool used by [ActiveSessionLeaseRefresher.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/session/ActiveSessionLeaseRefresher.java).
 - The fix for `B80` must also avoid accidentally making the fan-out scheduler the implicit default executor for `@Scheduled` methods. Scheduler ownership must be explicit.
 - The fix for `B59` must not reinterpret post-commit publish failure as a request-level rollback trigger.
@@ -156,6 +162,8 @@ Rejected.
 - Do not rethrow post-commit publish failure into HTTP/gRPC request semantics after commit.
 - Do not reuse the default `@Scheduled` scheduler for fan-out retry tasks.
 - Do not remove or weaken `maxInflightRetries` just because the scheduler becomes managed.
+- Do not narrow the current P18 generic realtime/dead-letter protobuf contract back to TM-specific
+  message types while touching the TM fan-out implementation.
 - Do not broaden this work into protobuf schema changes, outbox design, or generic realtime contract redesign.
 - Do not add sleep-based tests for scheduler timing when latches, futures, or bounded polling can prove behavior directly.
 - Do not forget the documentation-update requirement in [AGENTS.md](../../AGENTS.md) when changing an architectural pattern.
