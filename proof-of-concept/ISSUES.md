@@ -705,8 +705,11 @@ serialization rules. After P18, that risk also covers the shared generic realtim
 enum-backed resource contracts, and structured authz-cache payloads that now cross multiple runtime
 boundaries.
 
-**Fix:** Keep the early Boot 4 bridge timing, but build the mapper through Spring's Jackson
-builder/customizer path instead of instantiating a standalone mapper manually.
+**Fix:** Remove first-party reliance on the manual Jackson 2 bridge. The preferred long-term
+resolution is to migrate first-party backend JSON code to Jackson 3 and delete the bridge
+entirely. If a short-lived interim step is needed during implementation sequencing, keep the early
+Boot 4 timing but move any remaining Jackson 2 path onto Spring's builder/customizer pipeline
+instead of instantiating a standalone mapper manually.
 
 ---
 
