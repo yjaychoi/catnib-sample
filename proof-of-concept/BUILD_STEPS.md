@@ -167,10 +167,10 @@ Desktop runtime wiring guardrails:
    `ModulePrefixedBeanNameGenerator`
 4. `DesktopFlywayInitializer` runs Flyway migrations before Spring context (`ApplicationContextInitializer`)
 5. `FlywayJpaDependencyConfig` adds Flyway→EMF dependency ordering (`BeanDefinitionRegistryPostProcessor`)
-6. `SqleanRegexLoader` extracts native sqlean regex extension from classpath
-7. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` and `PlatformTransactionManager` beans
+6. `SqleanRegexLoader` verifies SHA-256 checksums and extracts the bundled sqlean regex extension for supported desktop platforms
+7. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` and `PlatformTransactionManager` beans and wires regex-enabled SQLite slices through `ConnectionInitializingDataSource`
 8. `DesktopTransactionAttributeSourceConfig` routes transactions to correct manager based on package
-9. `FtsFilteringDataSource` wraps TM DataSource to hide FTS tables from Hibernate validator
+9. `DesktopSqliteSchemaManagementTool` filters FTS virtual/shadow tables during Hibernate schema validation for slices with `filterFtsVirtualTables=true`
 10. `DesktopSecurityFilter` initializes in strict mode by default (packaged runtime expects stdin
    secret negotiation; local-dev permissive mode is explicit)
 11. `InProcessServerNameProvider` generates unique gRPC server names (e.g., `tm-service-a1b2c3d4`, `editor-service-a1b2c3d4`)
@@ -1156,18 +1156,20 @@ Check routing configuration:
 
 ### "Hibernate schema validation failed" (SQLite FTS tables)
 
-If Hibernate fails to validate FTS virtual tables, ensure `FtsFilteringDataSource` is wrapping the TM DataSource. Check that the TM DataSource bean in `DesktopPersistenceConfig` includes:
-```java
-return FtsFilteringDataSource.wrap(dataSource);
-```
+If Hibernate fails to validate FTS virtual tables, inspect
+`DesktopSqliteSchemaManagementTool` and confirm the owning desktop persistence slice still declares
+`filterFtsVirtualTables=true`. The desktop runtime no longer wraps the datasource with a global
+JDBC proxy stack for this case.
 
 ### "SQLean extension not found" or "Failed to load regex extension"
 
 The sqlean regex extension is bundled in resources. If loading fails:
 1. Check that `native/sqlean/` resources exist in the classpath
 2. Verify the platform is supported (Windows x64, macOS x64, macOS ARM64)
-3. Check temp directory permissions (`/tmp` or system temp)
-4. Linux support is not bundled — you must compile sqlean manually
+3. Check the checksum entries in `native/sqlean/SQLEAN_VERSION`
+4. Check temp directory permissions (`/tmp` or system temp)
+5. Linux startup now fails fast for regex-enabled desktop SQLite slices because bundled SQLean
+   binaries are not provided there
 
 ### "Invalid regex pattern" (HTTP 400)
 

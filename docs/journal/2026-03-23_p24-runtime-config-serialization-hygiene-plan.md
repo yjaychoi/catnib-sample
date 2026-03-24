@@ -19,7 +19,7 @@ blast radius:
 2. baseline runtime `application.yml` files still hard-code the active profile,
 3. realtime-hub and desktop-bundle still disable Boot auto-configuration through YAML FQCN
    strings instead of typed application-class exclusions,
-4. the desktop SQLean extraction path still throws an untyped `RuntimeException` on a production
+4. the desktop SQLean extraction path still throws untyped runtime startup exceptions on a production
    startup boundary.
 
 The current system works, but it works by relying on conventions that are harder to scale safely:
@@ -86,11 +86,11 @@ Third, realtime-hub and desktop-bundle still store critical Boot exclusions as r
 `spring.autoconfigure.exclude`. This is exactly the wrong place to keep string-only package names
 in a codebase whose own `AGENTS.md` warns about Boot 4 package moves as a major footgun.
 
-Fourth, the desktop SQLean extraction path is still typed too weakly. The current code returns
-`null` for unsupported platforms, which is acceptable for now because Linux support is explicitly
-out of scope, but on supported platforms it still throws raw `RuntimeException` for extraction I/O
-failures. That loses semantic precision on an infrastructure startup boundary that should be
-diagnosable and testable.
+Fourth, the desktop SQLean extraction path is still typed too weakly. After P23, the loader now
+fails fast for unsupported Linux and verifies bundled checksums, but the supported-platform
+resource/manifest/extraction failures still surface as generic `IllegalStateException` startup
+errors rather than one explicit desktop exception type. That still loses semantic precision on an
+infrastructure startup boundary that should be diagnosable and testable.
 
 There is also a broader Jackson-specific reality that the original narrower draft did not capture:
 
@@ -166,7 +166,7 @@ The implementation plan addresses every issue currently assigned to `P24` in
   - remove committed runtime `spring.profiles.active` defaults and keep explicit ownership in launch
     surfaces/tooling overrides.
 - `B81`
-  - replace the remaining desktop SQLean raw `RuntimeException` with a typed
+  - replace the remaining desktop SQLean generic startup failures with a typed
     `SqleanExtensionLoadException`.
 - `B82`
   - move runtime Boot exclusions from YAML strings to typed application-class exclusions.
@@ -354,7 +354,7 @@ Why this matters:
 - P24 should not over-scope `B82` into every test property string in the repo,
 - the runtime applications are the mandatory fix surface for this bucket.
 
-### 11. The Desktop SQLean Loader Still Throws Raw `RuntimeException`
+### 11. The Desktop SQLean Loader Still Uses Untyped `IllegalStateException` Startup Failures
 
 Observed file:
 
@@ -362,14 +362,14 @@ Observed file:
 
 Observed behavior:
 
-- unsupported platforms return `null`,
-- supported-platform extraction failures throw
-  `new RuntimeException("Failed to extract SQLean extension", e)`.
+- unsupported Linux now fails fast with a deterministic startup error,
+- supported-platform resource, manifest, checksum, and extraction failures still throw generic
+  `IllegalStateException`.
 
 Why this matters:
 
-- the unsupported-platform path is a separate design issue,
-- but the supported-platform extraction path is still weakly typed and should be corrected now.
+- P23 already fixed the unsupported-platform behavior and checksum verification,
+- but the supported-platform failure path is still weakly typed and should be corrected now.
 
 ### 12. The SQLean Loader Is on a Real Production Startup Path
 
@@ -752,7 +752,7 @@ Decision:
 8. Do not keep runtime `spring.autoconfigure.exclude` FQCN strings when typed application-class
    excludes are available.
 9. Do not broaden P24 into a cleanup of every test property string in the repository.
-10. Do not leave the SQLean extraction path on raw `RuntimeException`.
+10. Do not leave the SQLean extraction path on generic `IllegalStateException`.
 11. Do not change unsupported Linux behavior under the guise of typing the supported-platform
     failure path.
 12. Do not update `proof-of-concept/ISSUES.md` before implementation and verification are done.
@@ -987,7 +987,7 @@ Verification gate:
 ### Desktop SQLean
 
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java`
-  - replace raw `RuntimeException` with `SqleanExtensionLoadException`.
+  - replace generic supported-platform startup failures with `SqleanExtensionLoadException`.
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanExtensionLoadException.java`
   - add the typed desktop startup exception.
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/SqleanRegexLoaderTest.java`
@@ -1151,8 +1151,8 @@ rg -n "Manual ObjectMapper|Jackson 2.x compatibility|manual Jackson 2 bridge" \
   proof-of-concept/README.md \
   proof-of-concept/VSCODE_DEBUGGING.md
 
-rg -n "RuntimeException\\(\"Failed to extract SQLean extension\"" \
-  proof-of-concept/backend/desktop-bundle/src/main/java
+rg -n "SqleanExtensionLoadException" \
+  proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config
 ```
 
 Expected final result:
@@ -1161,7 +1161,7 @@ Expected final result:
 - no first-party backend source still uses a raw repo-owned Jackson 2 bridge workaround,
 - no runnable-module baseline runtime YAML still hard-codes `saas` or `desktop`,
 - no runtime YAML exclusion strings remain in realtime-hub or desktop-bundle,
-- no raw SQLean extraction `RuntimeException` remains,
+- no generic supported-platform SQLean startup failures remain in `SqleanRegexLoader`,
 - no durable repo doc still teaches the manual Jackson 2 bridge as current architecture.
 
 ### Command-Level Verification

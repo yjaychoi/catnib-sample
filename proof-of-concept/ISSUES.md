@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-03-23
+**Last Updated:** 2026-03-24
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 16 | 🟠 |
+| Medium Priority | 9 | 🟠 |
 | Minor (Nitpicks) | 15 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **41** | — |
-| Resolved / Closed | 118 | ✅ |
+| **Total Open** | **34** | — |
+| Resolved / Closed | 125 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -116,7 +116,7 @@ Issues: _(resolved on 2026-03-24)_ `B18`, `B68`, `B85`, `B90`, `B97`
 
 ### P23. Desktop SQLite / Bootstrap Internals
 
-Issues: `B25`, `B46`, `B47`, `B53`, `B57`, `B78`, `B103`
+Issues: _(resolved on 2026-03-24)_ `B25`, `B46`, `B47`, `B53`, `B57`, `B78`, `B103`
 
 ### P24. Runtime Config / Serialization Hygiene
 
@@ -599,6 +599,14 @@ limits and nobody notices until behavior is already inconsistent in production.
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java`
 
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Regex-enabled desktop SQLite slices now create an underlying
+`SQLiteDataSource` with extension loading enabled, wrap it in `ConnectionInitializingDataSource`,
+and execute `select load_extension(?, ?)` through a prepared statement before Hikari pools the
+physical connection. The old `setConnectionInitSql(...)` string-concatenation path was removed,
+and `AGENTS.md` now documents the driver/callback pattern explicitly.
+
 **Issue:** SQLite extension loading is wired through `setConnectionInitSql("SELECT
 load_extension('" + safePath + "', 'sqlite3_regexp_init')")`. Replacing backslashes is not enough:
 the path is still injected into SQL by string concatenation and will break on legitimate paths that
@@ -623,6 +631,12 @@ should be used instead.
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java`, `proof-of-concept/backend/desktop-bundle/src/main/resources/native/sqlean/SQLEAN_VERSION`, `proof-of-concept/backend/desktop-bundle/src/main/resources/native/sqlean/*`
 
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** `SqleanRegexLoader` now verifies the bundled binary against
+authoritative SHA-256 values stored in `SQLEAN_VERSION` before extraction/loading. The loader fails
+fast on manifest/resource/checksum errors instead of trusting packaged native binaries implicitly.
+
 **Issue:** `SqleanRegexLoader` extracts and loads native binaries purely by resource path. The
 repository carries a version note in `SQLEAN_VERSION`, but the runtime does not verify checksums,
 signatures, or any other integrity metadata before loading the vendored DLL/dylib.
@@ -641,6 +655,13 @@ spot in a codebase that already needs stronger dependency-verification guardrail
 ### B53. **Desktop Flyway Initializer Creates Throwaway DataSources and Never Closes Them**
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** `DesktopFlywayInitializer` now builds a non-pooled
+`DriverManagerDataSource` helper wrapped in an explicit closeable adapter for each migration run.
+Desktop Flyway no longer creates transient pooled datasources before the real runtime datasources
+exist.
 
 **Issue:** The initializer builds a fresh `DataSource` for every configured context, runs
 `Flyway.migrate()`, and then drops the reference without closing the datasource. On a classpath
@@ -677,6 +698,13 @@ and future TM ingestion can still create invalid aggregates and fail late at flu
 ### B57. **Desktop FTS Compatibility Depends on a Deep JDBC Proxy Stack**
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/FtsFilteringDataSource.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Deleted `FtsFilteringDataSource` and replaced it with
+`DesktopSqliteSchemaManagementTool`, a Hibernate-side schema-management customization whose
+filtering extractor hides `_fts` virtual/shadow tables only during metadata extraction and schema
+validation.
 
 **Issue:** SQLite FTS compatibility is implemented by wrapping `DataSource`, `Connection`,
 `DatabaseMetaData`, and `ResultSet` with nested JDK dynamic proxies that hide `_fts` tables by
@@ -964,6 +992,13 @@ handler:
 ### B78. **Tenant-Aware DB Health Wiring Mirrors Spring Boot Internals Instead of Composing a Small Wrapper**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Replaced the mirrored datasource-health auto-configuration with a
+thin BeanPostProcessor that decorates Boot-managed `dbHealthIndicator` / `dbHealthContributor`
+beans recursively. The wrapper now adds `PrincipalContext.withSystemContext(...)` without copying
+datasource candidate discovery or routing contributor assembly.
 
 **Issue:** The custom RLS-aware datasource health auto-configuration copies a large slice of Spring
 Boot’s datasource-health assembly logic instead of decorating a smaller public seam. It reaches
@@ -1327,6 +1362,13 @@ existing target instead of using `REPLACE_EXISTING` after a separate existence c
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java`
 
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** `EmfBuildPhaseConfig` now adds a context-close cleanup listener in
+addition to the normal post-initialization exit path, so failed refreshes clear stale EMF
+validation state on the bootstrap thread. New regression tests prove that failed initialization no
+longer leaves `SecurityTenantResolver` in validation mode.
+
 **Issue:** `EmfBuildPhaseConfig` calls `SecurityTenantResolver.enterEmfBuild(...)` from
 `postProcessBeforeInitialization(...)`, but it only calls `exitEmfBuild(...)` from
 `postProcessAfterInitialization(...)`. If an `AbstractEntityManagerFactoryBean` fails during
@@ -1636,6 +1678,12 @@ strings and trust lockfiles" policy.
 
 **Location:** `desktop-bundle/.../SqleanRegexLoader.java`, `desktop-bundle/src/main/resources/native/sqlean/*`, `tm-service/.../SqliteTranslationUnitRepository.java`
 
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** `SqleanRegexLoader` now throws one deterministic startup error for
+unsupported Linux or other unsupported platform/architecture combinations when regex-backed SQLite
+search is enabled. The desktop docs were updated to state the supported platform matrix explicitly.
+
 **Issue:** SQLite regex search depends on loading the bundled SQLean regexp extension, but the
 desktop bundle only ships macOS and Windows binaries. Linux support is intentionally out of scope,
 yet the current runtime shape still matters: on Linux, `SqleanRegexLoader` returns `null` while the
@@ -1827,26 +1875,28 @@ edges rather than in the protobuf schema itself.
 
 ---
 
-### B81. **Desktop SQLean Extraction Still Throws Raw RuntimeException on a Production Failure Path**
+### B81. **Desktop SQLean Extraction Still Uses Generic Startup Exceptions on a Production Failure Path**
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java`
 
-**Status:** Partially Resolved (2026-03-23)
+**Status:** Partially Resolved (2026-03-24)
 
-**Resolution update (2026-03-23):** The Kafka side of this issue was resolved by P19.
+**Resolution update (2026-03-24):** The Kafka side of this issue was resolved by P19.
 `KafkaEventBus.publish(...)` now throws typed `EventBusPublishException` on serialization,
-interruption, and broker-send failure. The remaining open scope is the desktop SQLean extraction
-path.
+interruption, and broker-send failure. P23 also hardened the desktop SQLean loader so the old raw
+`RuntimeException` path is gone; the remaining open scope is replacing the current generic SQLean
+startup `IllegalStateException` failures with one typed desktop exception.
 
-**Issue:** `SqleanRegexLoader` still throws plain `RuntimeException` for extraction/load failures.
-This remains a core infrastructure boundary that should use an explicit typed exception rather than
-an unclassified runtime failure.
+**Issue:** After P23, `SqleanRegexLoader` now fails deterministically with
+`IllegalStateException` for supported-platform resource, manifest, checksum, and extraction
+failures. That is better than the old raw `RuntimeException` path, but it is still a generic
+startup exception on a core infrastructure boundary that should use one explicit typed exception.
 
 **Impact:** Desktop startup failures on the regex-extension path still lose typed failure semantics
 right at an important infrastructure boundary. That keeps downstream handling and diagnosis more
 message-based than the rest of the codebase’s exception model.
 
-**Fix:** Replace the remaining raw `RuntimeException` in `SqleanRegexLoader` with a
+**Fix:** Replace the remaining generic SQLean startup failures in `SqleanRegexLoader` with a
 domain-specific typed exception so the desktop native-extension failure path matches the rest of
 the infrastructure exception vocabulary.
 

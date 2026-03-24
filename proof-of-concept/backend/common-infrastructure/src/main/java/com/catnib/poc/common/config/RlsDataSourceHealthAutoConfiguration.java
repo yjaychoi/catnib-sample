@@ -1,24 +1,13 @@
 package com.catnib.poc.common.config;
 
 import com.catnib.poc.common.security.PrincipalContext;
-import java.sql.SQLException;
-import java.util.Collection;
-import java.util.Map;
-import java.util.Objects;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.InitializingBean;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
-import org.springframework.beans.factory.support.SimpleAutowireCandidateResolver;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.health.autoconfigure.contributor.ConditionalOnEnabledHealthIndicator;
 import org.springframework.boot.health.contributor.CompositeHealthContributor;
 import org.springframework.boot.health.contributor.Health;
@@ -26,118 +15,54 @@ import org.springframework.boot.health.contributor.HealthContributor;
 import org.springframework.boot.health.contributor.HealthContributors;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.jdbc.autoconfigure.health.DataSourceHealthContributorAutoConfiguration;
-import org.springframework.boot.jdbc.autoconfigure.health.DataSourceHealthIndicatorProperties;
-import org.springframework.boot.jdbc.health.DataSourceHealthIndicator;
-import org.springframework.boot.jdbc.metadata.CompositeDataSourcePoolMetadataProvider;
-import org.springframework.boot.jdbc.metadata.DataSourcePoolMetadata;
-import org.springframework.boot.jdbc.metadata.DataSourcePoolMetadataProvider;
 import org.springframework.context.annotation.Bean;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
-import org.springframework.util.Assert;
 
 /**
- * Tenant-aware DataSource health contributor that runs checks under SYSTEM context.
+ * Wraps Boot-managed {@code db} health contributors so checks run under SYSTEM context.
  *
- * <p>RLS-protected datasources require a TenantContext to obtain a connection. The default
- * DataSourceHealthIndicator does not set any context, so it fails after the RLS hardening. This
- * auto-configuration mirrors Spring Boot's DataSourceHealthContributorAutoConfiguration but wraps
- * each indicator to execute within {@link PrincipalContext#withSystemContext}.
+ * <p>RLS-protected datasources require a tenant context to obtain a connection. Boot already owns
+ * datasource candidate discovery and contributor assembly, so this configuration only decorates the
+ * container-managed {@code dbHealthIndicator} / {@code dbHealthContributor} beans instead of
+ * recreating them.
  */
-@AutoConfiguration(before = DataSourceHealthContributorAutoConfiguration.class)
+@AutoConfiguration(after = DataSourceHealthContributorAutoConfiguration.class)
 @ConditionalOnClass({
-  JdbcTemplate.class,
-  AbstractRoutingDataSource.class,
+  HealthIndicator.class,
+  CompositeHealthContributor.class,
   ConditionalOnEnabledHealthIndicator.class
 })
-@ConditionalOnBean(DataSource.class)
+@ConditionalOnBean(PrincipalContext.class)
 @ConditionalOnEnabledHealthIndicator("db")
-@EnableConfigurationProperties(DataSourceHealthIndicatorProperties.class)
-public class RlsDataSourceHealthAutoConfiguration implements InitializingBean {
-
-  private final Collection<DataSourcePoolMetadataProvider> metadataProviders;
-
-  @SuppressWarnings("NullAway.Init")
-  private DataSourcePoolMetadataProvider poolMetadataProvider;
-
-  public RlsDataSourceHealthAutoConfiguration(
-      ObjectProvider<DataSourcePoolMetadataProvider> metadataProviders) {
-    this.metadataProviders = metadataProviders.orderedStream().toList();
-  }
-
-  @Override
-  public void afterPropertiesSet() {
-    this.poolMetadataProvider = new CompositeDataSourcePoolMetadataProvider(this.metadataProviders);
-  }
+public class RlsDataSourceHealthAutoConfiguration {
 
   @Bean
-  @ConditionalOnMissingBean(name = {"dbHealthIndicator", "dbHealthContributor"})
-  HealthContributor dbHealthContributor(
-      ConfigurableListableBeanFactory beanFactory,
-      DataSourceHealthIndicatorProperties dataSourceHealthIndicatorProperties,
+  static BeanPostProcessor dbHealthContributorWrappingPostProcessor(
       PrincipalContext principalContext) {
-    Map<String, DataSource> dataSources =
-        SimpleAutowireCandidateResolver.resolveAutowireCandidates(
-            beanFactory, DataSource.class, false, true);
-    if (dataSourceHealthIndicatorProperties.isIgnoreRoutingDataSources()) {
-      Map<String, DataSource> filteredDatasources =
-          dataSources.entrySet().stream()
-              .filter((entry) -> !isRoutingDataSource(entry.getValue()))
-              .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-      return createContributor(filteredDatasources, principalContext);
-    }
-    return createContributor(dataSources, principalContext);
+    return new BeanPostProcessor() {
+      @Override
+      public Object postProcessAfterInitialization(Object bean, String beanName)
+          throws BeansException {
+        if (!"dbHealthIndicator".equals(beanName) && !"dbHealthContributor".equals(beanName)) {
+          return bean;
+        }
+        return wrapContributor(bean, principalContext);
+      }
+    };
   }
 
-  private HealthContributor createContributor(
-      Map<String, DataSource> beans, PrincipalContext principalContext) {
-    Assert.notEmpty(beans, "'beans' must not be empty");
-    if (beans.size() == 1) {
-      return createContributor(beans.values().iterator().next(), principalContext);
+  private static Object wrapContributor(Object bean, PrincipalContext principalContext) {
+    if (bean instanceof PrincipalContextHealthIndicator
+        || bean instanceof PrincipalContextCompositeHealthContributor) {
+      return bean;
     }
-    return CompositeHealthContributor.fromMap(
-        beans, (dataSource) -> createContributor(dataSource, principalContext));
-  }
-
-  private HealthContributor createContributor(
-      DataSource source, PrincipalContext principalContext) {
-    if (isRoutingDataSource(source)) {
-      return new RoutingDataSourceHealthContributor(
-          extractRoutingDataSource(source),
-          (dataSource) -> createContributor(dataSource, principalContext));
+    if (bean instanceof CompositeHealthContributor compositeHealthContributor) {
+      return new PrincipalContextCompositeHealthContributor(
+          compositeHealthContributor, principalContext);
     }
-    DataSourceHealthIndicator delegate =
-        new DataSourceHealthIndicator(source, getValidationQuery(source));
-    return new PrincipalContextHealthIndicator(delegate, principalContext);
-  }
-
-  private @Nullable String getValidationQuery(DataSource source) {
-    DataSourcePoolMetadata poolMetadata =
-        this.poolMetadataProvider.getDataSourcePoolMetadata(source);
-    return (poolMetadata != null) ? poolMetadata.getValidationQuery() : null;
-  }
-
-  private static boolean isRoutingDataSource(DataSource dataSource) {
-    if (dataSource instanceof AbstractRoutingDataSource) {
-      return true;
+    if (bean instanceof HealthIndicator healthIndicator) {
+      return new PrincipalContextHealthIndicator(healthIndicator, principalContext);
     }
-    try {
-      return dataSource.isWrapperFor(AbstractRoutingDataSource.class);
-    } catch (SQLException ex) {
-      return false;
-    }
-  }
-
-  private static AbstractRoutingDataSource extractRoutingDataSource(DataSource dataSource) {
-    if (dataSource instanceof AbstractRoutingDataSource routingDataSource) {
-      return routingDataSource;
-    }
-    try {
-      return dataSource.unwrap(AbstractRoutingDataSource.class);
-    } catch (SQLException ex) {
-      throw new IllegalStateException(
-          "Failed to unwrap AbstractRoutingDataSource from " + dataSource, ex);
-    }
+    return bean;
   }
 
   private static final class PrincipalContextHealthIndicator implements HealthIndicator {
@@ -156,36 +81,34 @@ public class RlsDataSourceHealthAutoConfiguration implements InitializingBean {
     }
   }
 
-  /**
-   * {@link CompositeHealthContributor} used for {@link AbstractRoutingDataSource} beans where the
-   * overall health is composed of a {@link DataSourceHealthIndicator} for each routed datasource.
-   */
-  static class RoutingDataSourceHealthContributor implements CompositeHealthContributor {
-
-    private static final String UNNAMED_DATASOURCE_KEY = "unnamed";
+  private static final class PrincipalContextCompositeHealthContributor
+      implements CompositeHealthContributor {
 
     private final CompositeHealthContributor delegate;
+    private final PrincipalContext principalContext;
 
-    RoutingDataSourceHealthContributor(
-        AbstractRoutingDataSource routingDataSource,
-        Function<DataSource, HealthContributor> contributorFunction) {
-      Map<String, DataSource> routedDataSources =
-          routingDataSource.getResolvedDataSources().entrySet().stream()
-              .collect(
-                  Collectors.toMap(
-                      (entry) -> Objects.toString(entry.getKey(), UNNAMED_DATASOURCE_KEY),
-                      Map.Entry::getValue));
-      this.delegate = CompositeHealthContributor.fromMap(routedDataSources, contributorFunction);
+    private PrincipalContextCompositeHealthContributor(
+        CompositeHealthContributor delegate, PrincipalContext principalContext) {
+      this.delegate = delegate;
+      this.principalContext = principalContext;
     }
 
     @Override
     public @Nullable HealthContributor getContributor(String name) {
-      return this.delegate.getContributor(name);
+      HealthContributor contributor = delegate.getContributor(name);
+      return contributor != null
+          ? (HealthContributor) wrapContributor(contributor, principalContext)
+          : null;
     }
 
     @Override
     public Stream<HealthContributors.Entry> stream() {
-      return this.delegate.stream();
+      return delegate.stream()
+          .map(
+              entry ->
+                  new HealthContributors.Entry(
+                      entry.name(),
+                      (HealthContributor) wrapContributor(entry.contributor(), principalContext)));
     }
   }
 }

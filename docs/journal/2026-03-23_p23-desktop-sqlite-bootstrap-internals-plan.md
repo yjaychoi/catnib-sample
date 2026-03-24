@@ -1,14 +1,15 @@
 # Implementation Plan: P23 Desktop SQLite / Bootstrap Internals Hardening
 
 **Date:** 2026-03-23
-**Type:** Implementation Plan
-**Status:** Ready for Approval
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Replace the current desktop SQLite bootstrap shortcuts and mirrored DB-health wiring with smaller, idiomatic bootstrap seams that fail clearly, preserve supported-platform behavior, and keep desktop/SaaS startup verification deterministic.
 **Target Issues:** B25, B46, B47, B53, B57, B78, B103
 
 ## Executive Summary
 
-P23 addresses seven related bootstrap and internal-infrastructure issues concentrated in the
+Implemented on 2026-03-24. P23 addresses seven related bootstrap and
+internal-infrastructure issues concentrated in the
 desktop SQLite runtime and the shared RLS-aware database health path. The current implementation
 works, but it does so by relying on patterns that the rest of the codebase is already trying to
 avoid:
@@ -752,70 +753,70 @@ Verification gate:
 
 ### Desktop Bootstrap and SQLite Runtime
 
-- [ ] [SqleanRegexLoader.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java)
+- [x] [SqleanRegexLoader.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java)
   - replace implicit Linux `null` path with deterministic failure,
   - add checksum verification,
   - keep supported platform resolution explicit.
-- [ ] [SQLEAN_VERSION](../../proof-of-concept/backend/desktop-bundle/src/main/resources/native/sqlean/SQLEAN_VERSION)
+- [x] [SQLEAN_VERSION](../../proof-of-concept/backend/desktop-bundle/src/main/resources/native/sqlean/SQLEAN_VERSION)
   - add per-asset SHA-256 metadata.
-- [ ] [DesktopPersistenceConfig.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java)
+- [x] [DesktopPersistenceConfig.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java)
   - remove `connectionInitSql` load-extension path,
   - wire regex-enabled slices through a connection initializer,
   - wire FTS-filtered slices through the new schema-management tool property.
-- [ ] new
+- [x] new
   [ConnectionInitializingDataSource.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/ConnectionInitializingDataSource.java)
   - apply prepared-statement initialization to physical SQLite connections.
-- [ ] [DesktopFlywayInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java)
+- [x] [DesktopFlywayInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java)
   - switch to non-pooled migration datasource helper,
   - close temporary datasources explicitly.
 
 ### Hibernate Metadata / Schema Validation
 
-- [ ] delete
+- [x] delete
   [FtsFilteringDataSource.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/FtsFilteringDataSource.java)
-- [ ] new
+- [x] new
   [DesktopSqliteSchemaManagementTool.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSqliteSchemaManagementTool.java)
   - implement the custom schema-management / extraction seam for FTS filtering.
 
 ### Shared RLS Health and EMF Lifecycle
 
-- [ ] [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java)
+- [x] [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java)
   - remove mirrored Boot assembly,
   - replace with contributor wrapping only.
-- [ ] [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java)
+- [x] [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java)
   - add failed-initialization cleanup path.
-- [ ] [SecurityTenantResolver.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java)
+- [x] [SecurityTenantResolver.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java)
   - keep resolver semantics, but align cleanup assumptions with the new lifecycle.
 
 ### Tests
 
-- [ ] [DesktopFlywayInitializerTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopFlywayInitializerTest.java)
+- [x] [DesktopFlywayInitializerTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopFlywayInitializerTest.java)
   - extend to cover non-pooled migration datasource helper behavior.
-- [ ] new
+- [x] new
   [SqleanRegexLoaderTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/SqleanRegexLoaderTest.java)
-- [ ] new
+- [x] new
   [ConnectionInitializingDataSourceTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/ConnectionInitializingDataSourceTest.java)
-- [ ] new
+- [x] new
   [DesktopSqliteSchemaManagementToolTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopSqliteSchemaManagementToolTest.java)
-- [ ] new
+- [x] new
   [RlsDataSourceHealthAutoConfigurationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfigurationTest.java)
-- [ ] new
+- [x] new
   [EmfBuildPhaseConfigTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfigTest.java)
-- [ ] [SecurityTenantResolverRuntimeTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SecurityTenantResolverRuntimeTest.java)
+- [x] [SecurityTenantResolverRuntimeTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SecurityTenantResolverRuntimeTest.java)
   - extend for failed-bootstrap cleanup regression.
-- [ ] [RlsTenantDataSourceTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/rls/RlsTenantDataSourceTest.java)
+- [x] [RlsTenantDataSourceTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/rls/RlsTenantDataSourceTest.java)
   - keep validation-window behavior green.
-- [ ] new
+- [x] new
   [DbHealthIntegrationTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/DbHealthIntegrationTest.java)
   - lock in `db` health under the wrapper-based contributor.
 
 ### Documentation and Bookkeeping
 
-- [ ] [README.md](../../proof-of-concept/README.md)
-- [ ] [BUILD_STEPS.md](../../proof-of-concept/BUILD_STEPS.md)
-- [ ] [VSCODE_DEBUGGING.md](../../proof-of-concept/VSCODE_DEBUGGING.md)
-- [ ] [AGENTS.md](../../AGENTS.md)
-- [ ] [ISSUES.md](../../proof-of-concept/ISSUES.md)
+- [x] [README.md](../../proof-of-concept/README.md)
+- [x] [BUILD_STEPS.md](../../proof-of-concept/BUILD_STEPS.md)
+- [x] [VSCODE_DEBUGGING.md](../../proof-of-concept/VSCODE_DEBUGGING.md)
+- [x] [AGENTS.md](../../AGENTS.md)
+- [x] [ISSUES.md](../../proof-of-concept/ISSUES.md)
 
 ## Testing and Verification Plan
 
@@ -1044,10 +1045,123 @@ The implementation must update these documents as part of delivery:
   - update desktop-startup breakpoint guidance to the new schema-management and loader seams.
 - [ISSUES.md](../../proof-of-concept/ISSUES.md)
   - mark P23 resolved only after code, tests, and docs are complete,
-  - expected no-concurrency-change issue-count delta is `-7` medium-priority open issues,
-    producing `Medium Priority: 13` and `Total Open: 39`; if other issues move on latest `HEAD`,
-    recalculate from current file state before publishing,
-  - recalculate open/resolved counts from current file state.
+  - at implementation close, recalculated counts are `Medium Priority: 9`, `Total Open: 34`, and
+    `Resolved / Closed: 125`,
+  - recalculate open/resolved counts from current file state before publishing.
+
+## Implementation Report Addendum (2026-03-24)
+
+### What Was Implemented
+
+1. Hardened desktop SQLean loading by replacing the unsupported-platform `null` path with
+   deterministic startup failures, adding manifest-backed SHA-256 verification, and introducing
+   focused unit coverage for supported, unsupported, missing-resource, checksum-mismatch, and
+   extraction scenarios.
+2. Replaced the desktop SQLite `connectionInitSql` load-extension path with an explicit
+   `SQLiteDataSource` + `ConnectionInitializingDataSource` seam that loads the extension through a
+   prepared statement before Hikari pools the physical connection.
+3. Switched desktop Flyway bootstrap to a non-pooled migration helper built around
+   `DriverManagerDataSource`, with explicit close semantics and retained SQLite preflight
+   validation behavior.
+4. Deleted `FtsFilteringDataSource` and replaced it with
+   `DesktopSqliteSchemaManagementTool`, which filters `_fts` virtual/shadow tables inside
+   Hibernate’s schema-management metadata extraction path instead of mutating runtime JDBC
+   metadata globally.
+5. Replaced the mirrored datasource-health auto-configuration with a thin wrapper over Boot-owned
+   `dbHealthIndicator` / `dbHealthContributor` beans, and added failed-refresh cleanup to
+   `EmfBuildPhaseConfig` so EMF validation mode cannot leak after failed initialization.
+6. Updated the focused regression tests, `README.md`, `BUILD_STEPS.md`,
+   `VSCODE_DEBUGGING.md`, `AGENTS.md`, and `ISSUES.md` so the repo now documents the new seams as
+   the intended design.
+
+### File Change Summary
+
+- Added:
+  - [ConnectionInitializingDataSource.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/ConnectionInitializingDataSource.java)
+  - [DesktopSqliteSchemaManagementTool.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSqliteSchemaManagementTool.java)
+  - [SqleanRegexLoaderTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/SqleanRegexLoaderTest.java)
+  - [ConnectionInitializingDataSourceTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/ConnectionInitializingDataSourceTest.java)
+  - [DesktopSqliteSchemaManagementToolTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopSqliteSchemaManagementToolTest.java)
+  - [RlsDataSourceHealthAutoConfigurationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfigurationTest.java)
+  - [EmfBuildPhaseConfigTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfigTest.java)
+  - [DbHealthIntegrationTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/DbHealthIntegrationTest.java)
+- Deleted:
+  - [FtsFilteringDataSource.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/FtsFilteringDataSource.java)
+- Modified:
+  - [SqleanRegexLoader.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java)
+  - [DesktopPersistenceConfig.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java)
+  - [DesktopFlywayInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java)
+  - [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java)
+  - [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java)
+  - [SQLEAN_VERSION](../../proof-of-concept/backend/desktop-bundle/src/main/resources/native/sqlean/SQLEAN_VERSION)
+  - [DesktopFlywayInitializerTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopFlywayInitializerTest.java)
+  - [SecurityTenantResolverRuntimeTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SecurityTenantResolverRuntimeTest.java)
+  - [README.md](../../proof-of-concept/README.md)
+  - [BUILD_STEPS.md](../../proof-of-concept/BUILD_STEPS.md)
+  - [VSCODE_DEBUGGING.md](../../proof-of-concept/VSCODE_DEBUGGING.md)
+  - [AGENTS.md](../../AGENTS.md)
+  - [ISSUES.md](../../proof-of-concept/ISSUES.md)
+
+### Implementation Deviations from Plan
+
+1. [SecurityTenantResolver.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java)
+   did not require a production code change. The lifecycle hardening was completed in
+   [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java),
+   and the resolver semantics were preserved and re-verified by the runtime and unit regression
+   tests.
+2. [DbHealthIntegrationTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/DbHealthIntegrationTest.java)
+   verifies the authenticated `/actuator/health` payload rather than `/actuator/health/db` or a
+   `components.db` subtree. In this Boot 4 test profile the endpoint exposes top-level health plus
+   health groups only; the actual `db` contributor wrapping behavior is locked by the focused
+   [RlsDataSourceHealthAutoConfigurationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfigurationTest.java)
+   coverage.
+
+### Verification Snapshot
+
+Focused verification commands run from `proof-of-concept/backend`:
+
+```bash
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.config.RlsDataSourceHealthAutoConfigurationTest" --tests "com.catnib.poc.common.jpa.EmfBuildPhaseConfigTest" --tests "com.catnib.poc.common.rls.RlsTenantDataSourceTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.config.SqleanRegexLoaderTest" --tests "com.catnib.poc.desktop.config.ConnectionInitializingDataSourceTest" --tests "com.catnib.poc.desktop.config.DesktopFlywayInitializerTest" --tests "com.catnib.poc.desktop.config.DesktopSqliteSchemaManagementToolTest" --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest" --tests "com.catnib.poc.desktop.integration.FlywayEmfOrderingTest"
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.config.RlsDataSourceHealthAutoConfigurationTest" --tests "com.catnib.poc.common.jpa.EmfBuildPhaseConfigTest" --tests "com.catnib.poc.common.rls.RlsTenantDataSourceTest" :editor-service:test --tests "com.catnib.poc.editor.DbHealthIntegrationTest" --tests "com.catnib.poc.editor.SecurityTenantResolverRuntimeTest"
+./gradlew :editor-service:test --tests "com.catnib.poc.editor.DbHealthIntegrationTest"
+./gradlew test
+```
+
+Outcomes:
+
+- All focused verification commands passed.
+- `./gradlew test` passed for the full backend suite (`BUILD SUCCESSFUL` in 8m 29s).
+- Repository grep checks passed with no matches for the removed proxy path, string-built
+  load-extension SQL, mirrored Boot datasource-health assembly, Linux `null` fallback, or stale
+  doc references:
+
+```bash
+rg -n "FtsFilteringDataSource" proof-of-concept/backend
+rg -n "setConnectionInitSql\\(|load_extension\\('" proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config
+rg -n "SimpleAutowireCandidateResolver.resolveAutowireCandidates|CompositeDataSourcePoolMetadataProvider|RoutingDataSourceHealthContributor" proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config
+rg -n "return null" proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java
+rg -n "FtsFilteringDataSource|setConnectionInitSql\\(|load_extension\\('|Linux support is not bundled|compile sqlean manually" proof-of-concept/README.md proof-of-concept/BUILD_STEPS.md proof-of-concept/VSCODE_DEBUGGING.md AGENTS.md
+```
+
+### Operational Readiness Notes
+
+1. No public REST, gRPC, WebSocket, OpenAPI, schema, or runtime configuration contracts changed in
+   P23.
+2. Desktop regex-enabled SQLite slices now support only macOS x64, macOS ARM64, and Windows x64.
+   Unsupported Linux fails during startup instead of degrading later at query time.
+3. Bundled SQLean asset changes now require a matching `SQLEAN_VERSION` checksum update in the same
+   change set.
+4. Desktop Flyway still runs before EMF bootstrap, but the migration datasource path is now
+   explicitly non-pooled and closeable.
+5. Boot still owns datasource-health contributor discovery and assembly. The common wrapper is now
+   limited to system-context decoration, which lowers upgrade coupling.
+
+### Known Gaps / Remaining Work
+
+- No remaining gaps were left inside the approved P23 scope.
+- Adjacent follow-up work remains tracked outside this slice in other buckets, including
+  `B58`, `B65`, `B81`, and `B82`.
 
 ## References
 

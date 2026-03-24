@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.cfg.SchemaToolingSettings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanClassLoaderAware;
@@ -31,6 +32,7 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.util.StringUtils;
+import org.sqlite.SQLiteDataSource;
 
 /**
  * Registers desktop persistence beans for every declared desktop persistence slice.
@@ -169,27 +171,32 @@ class DesktopPersistenceConfig
 
   private DataSource buildDataSource(DesktopPersistenceSliceDescriptor slice) {
     DataSourceProperties properties = resolveDataSourceProperties(slice);
-    DataSource dataSource;
-    if (slice.loadSqleanRegex()) {
-      HikariDataSource hikariDataSource =
-          properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
-      hikariDataSource.addDataSourceProperty("enable_load_extension", "true");
-      SqleanRegexLoader regexLoader = beanFactory().getBean(SqleanRegexLoader.class);
-      String extensionPath = regexLoader.getExtensionPath();
-      if (extensionPath != null) {
-        String safePath = extensionPath.replace('\\', '/');
-        hikariDataSource.setConnectionInitSql(
-            "SELECT load_extension('" + safePath + "', 'sqlite3_regexp_init')");
-      }
-      dataSource = hikariDataSource;
-    } else {
-      dataSource = properties.initializeDataSourceBuilder().build();
-    }
+    return slice.loadSqleanRegex()
+        ? buildRegexEnabledSqliteDataSource(properties)
+        : properties.initializeDataSourceBuilder().build();
+  }
 
-    if (slice.filterFtsVirtualTables()) {
-      return FtsFilteringDataSource.wrap(dataSource);
-    }
-    return dataSource;
+  private DataSource buildRegexEnabledSqliteDataSource(DataSourceProperties properties) {
+    SQLiteDataSource sqliteDataSource =
+        properties.initializeDataSourceBuilder().type(SQLiteDataSource.class).build();
+    sqliteDataSource.setLoadExtension(true);
+
+    String extensionPath = beanFactory().getBean(SqleanRegexLoader.class).getExtensionPath();
+    HikariDataSource hikariDataSource = new HikariDataSource();
+    hikariDataSource.setDataSource(
+        new ConnectionInitializingDataSource(sqliteDataSource, sqleanInitializer(extensionPath)));
+    return hikariDataSource;
+  }
+
+  static ConnectionInitializingDataSource.ConnectionInitializer sqleanInitializer(
+      String extensionPath) {
+    return connection -> {
+      try (var statement = connection.prepareStatement("select load_extension(?, ?)")) {
+        statement.setString(1, extensionPath);
+        statement.setString(2, "sqlite3_regexp_init");
+        statement.execute();
+      }
+    };
   }
 
   private LocalContainerEntityManagerFactoryBean buildEntityManagerFactory(
@@ -201,11 +208,12 @@ class DesktopPersistenceConfig
     factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
     factoryBean.setPackagesToScan(slice.entityBasePackages().toArray(String[]::new));
     factoryBean.setPersistenceUnitName(slice.beanPrefix());
-    factoryBean.setJpaPropertyMap(determineJpaProperties(tenantResolver));
+    factoryBean.setJpaPropertyMap(determineJpaProperties(slice, tenantResolver));
     return factoryBean;
   }
 
-  private Map<String, Object> determineJpaProperties(SecurityTenantResolver tenantResolver) {
+  private Map<String, Object> determineJpaProperties(
+      DesktopPersistenceSliceDescriptor slice, SecurityTenantResolver tenantResolver) {
     Map<String, Object> props = new HashMap<>();
     String dialect = environment().getProperty("spring.jpa.database-platform");
     if (StringUtils.hasText(dialect)) {
@@ -216,6 +224,10 @@ class DesktopPersistenceConfig
       props.put("hibernate.hbm2ddl.auto", ddlAuto);
     }
     props.put(AvailableSettings.MULTI_TENANT_IDENTIFIER_RESOLVER, tenantResolver);
+    if (slice.filterFtsVirtualTables()) {
+      props.put(
+          SchemaToolingSettings.SCHEMA_MANAGEMENT_TOOL, DesktopSqliteSchemaManagementTool.class);
+    }
     return props;
   }
 

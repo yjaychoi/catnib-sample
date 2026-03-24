@@ -587,11 +587,12 @@ proof-of-concept/
 │       │   │   ├── DesktopFlywayInitializer.java    # Pre-JPA SQLite migrations
 │       │   │   ├── DesktopDataDirInitializer.java   # Creates configured catnib.desktop.data-dir
 │       │   │   ├── DesktopPersistenceConfig.java    # Descriptor-driven datasource/EMF/TM registrar
+│       │   │   ├── ConnectionInitializingDataSource.java # Physical SQLite connection initializer seam
 │       │   │   ├── DesktopTransactionAttributeSourceConfig.java  # Descriptor-driven multi-TM resolution
 │       │   │   ├── DesktopSecretNegotiator.java     # stdin secret protocol (strict runtime default)
 │       │   │   ├── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
-│       │   │   ├── FtsFilteringDataSource.java      # Hides FTS tables from Hibernate
-│       │   │   └── SqleanRegexLoader.java           # SQLite regex extension loader
+│       │   │   ├── DesktopSqliteSchemaManagementTool.java # Hibernate-side FTS metadata filtering
+│       │   │   └── SqleanRegexLoader.java           # Verified SQLite regex extension loader
 │       │   ├── event/
 │       │   │   ├── InMemoryEventBus.java             # @Conditional(DesktopCondition.class)
 │       │   │   └── InMemoryEventBusProperties.java   # pool-size, queue-capacity, shutdown-timeout
@@ -2692,8 +2693,10 @@ The desktop bundle has a specific startup sequence to ensure components initiali
    initialization
 6. **DesktopTransactionAttributeSourceConfig** — enables transaction management and routes plain
    `@Transactional` methods to the correct manager from descriptor metadata
-7. **SqleanRegexLoader** — extracts the native sqlean regex extension from the classpath when a
-   slice opts into regex loading
+7. **SqleanRegexLoader** — verifies and extracts the bundled sqlean regex extension for supported
+   desktop platforms when a slice opts into regex loading
+8. **DesktopSqliteSchemaManagementTool** — filters FTS virtual/shadow tables inside Hibernate’s
+   schema-management metadata extraction path for slices that opt into FTS filtering
 
 #### Descriptor-Driven Persistence Slices
 
@@ -2748,16 +2751,32 @@ letting Boot build a competing default `dataSource` / `entityManagerFactory`.
 
 Several components provide SQLite-specific functionality:
 
-**FtsFilteringDataSource** — A proxy DataSource that hides FTS virtual tables from Hibernate's schema validator:
+**ConnectionInitializingDataSource** — Initializes physical SQLite connections before Hikari pools
+them for regex-enabled slices:
 
 ```java
-// Prevents Hibernate from crashing when parsing FTS5 table metadata
-DataSource wrapped = FtsFilteringDataSource.wrap(originalDataSource);
+DataSource wrapped =
+    new ConnectionInitializingDataSource(
+        sqliteDataSource,
+        connection -> {
+          try (PreparedStatement statement =
+              connection.prepareStatement("select load_extension(?, ?)")) {
+            statement.setString(1, extensionPath);
+            statement.setString(2, "sqlite3_regexp_init");
+            statement.execute();
+          }
+        });
 ```
 
-Tables containing `_fts` in their name are filtered from `DatabaseMetaData.getTables()` results.
+This keeps runtime extension loading off Hikari `connectionInitSql` and avoids concatenating the
+extension path into SQL text.
 
-**SqleanRegexLoader** — Extracts the bundled sqlean `regexp` extension for the current platform:
+**DesktopSqliteSchemaManagementTool** — Filters FTS virtual/shadow tables from Hibernate’s
+schema-management metadata extraction path. The runtime no longer wraps the whole
+`DataSource`/`Connection`/`DatabaseMetaData` stack just to hide `_fts` tables during validation.
+
+**SqleanRegexLoader** — Verifies SHA-256 checksums and extracts the bundled sqlean `regexp`
+extension for supported platforms:
 
 | Platform | Extension |
 |----------|----------|
@@ -2765,7 +2784,9 @@ Tables containing `_fts` in their name are filtered from `DatabaseMetaData.getTa
 | macOS x64 | `native/sqlean/macos-x64/regexp.dylib` |
 | macOS ARM64 | `native/sqlean/macos-arm64/regexp.dylib` |
 
-The extension is loaded via SQLite's `load_extension()` function in the connection init SQL.
+Unsupported Linux now fails fast during desktop startup when regex-backed SQLite search is enabled.
+The extension is loaded through the connection-initializer seam beneath Hikari pooling, not through
+`connectionInitSql`.
 
 #### In-Memory Event Bus
 

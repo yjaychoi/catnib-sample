@@ -1167,14 +1167,24 @@ connection.createStatement().execute("SELECT 1"); // fixed SQL only
 ```
 
 ```java
-// ❌ Wrong: runtime path/value concatenated into SQL
-dataSource.setConnectionInitSql("SELECT load_extension('" + path + "', 'sqlite3_regexp_init')");
+// ❌ Wrong: runtime path/value concatenated into framework-owned SQL init text
+String sql = "SELECT some_extension(\"" + path + "\")";
+dataSourceConfigurer.useInitSql(sql);
 ```
 
 ```java
 // ✅ Right principle: pass runtime values through driver/callback APIs, not SQL concatenation
-connectionCustomizer.loadExtension(path);
+try (PreparedStatement statement = connection.prepareStatement("select load_extension(?, ?)")) {
+  statement.setString(1, path);
+  statement.setString(2, "sqlite3_regexp_init");
+  statement.execute();
+}
 ```
+
+For desktop SQLite schema-validation issues, prefer Hibernate-side schema-management /
+metadata-extraction seams over broad JDBC proxy stacks. Do not "fix" FTS metadata problems by
+wrapping the runtime `DataSource`, `Connection`, or `DatabaseMetaData` path unless there is no
+narrower Hibernate integration seam available.
 
 ### SearchClause Pattern for Complex Queries
 

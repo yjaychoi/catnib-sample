@@ -64,4 +64,14 @@ class SecurityTenantResolverRuntimeTest {
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("tenant_id");
   }
+
+  @Test
+  void cleanupRemovesEmfValidationFallback() {
+    SecurityTenantResolver.enterEmfBuild("testEmf", "validate");
+    SecurityTenantResolver.clearEmfBuildPhase();
+
+    assertThatThrownBy(resolver::resolveCurrentTenantIdentifier)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("No tenant context");
+  }
 }

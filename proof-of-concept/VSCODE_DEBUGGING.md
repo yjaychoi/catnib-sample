@@ -534,11 +534,12 @@ for direct REST authentication.
 To debug startup issues in the desktop bundle:
 1. **Data directory creation:** Set a breakpoint in `DesktopDataDirInitializer.postProcessBeanFactory()` to verify `catnib.desktop.data-dir` creation (default `~/.catnib-poc/`)
 2. **Flyway migrations:** Set breakpoint in `DesktopFlywayInitializer.initialize()` to trace per-service migration execution
-3. **SQLite regex extension:** Set breakpoint in `SqleanRegexLoader.getExtensionPath()` to verify native library extraction
-4. **FTS filtering:** Set breakpoint in `FtsFilteringDataSource.invoke()` to trace Hibernate metadata filtering
-5. **Persistence config:** Set breakpoints in `DesktopPersistenceConfig.buildEmf()` to trace dual EMF creation
-6. **Transaction routing:** Set breakpoints in `PackageAwareTransactionAttributeSource.getTransactionAttribute()` to see transaction manager resolution
-7. **Bean name generation:** Set breakpoint in `ModulePrefixedBeanNameGenerator.generateBeanName()` to observe module prefix addition
+3. **SQLite regex extension:** Set breakpoint in `SqleanRegexLoader.getExtensionPath()` to verify checksum validation plus native library extraction
+4. **Connection initialization:** Set breakpoints in `DesktopPersistenceConfig.sqleanInitializer(...)` or `ConnectionInitializingDataSource.getConnection()` to trace prepared-statement extension loading on physical SQLite connections
+5. **FTS filtering:** Set breakpoints in `DesktopSqliteSchemaManagementTool.FilteringInformationExtractor.processTableResultSet(...)` to trace Hibernate metadata filtering
+6. **Persistence config:** Set breakpoints in `DesktopPersistenceConfig.buildEmf()` to trace dual EMF creation
+7. **Transaction routing:** Set breakpoints in `PackageAwareTransactionAttributeSource.getTransactionAttribute()` to see transaction manager resolution
+8. **Bean name generation:** Set breakpoint in `ModulePrefixedBeanNameGenerator.generateBeanName()` to observe module prefix addition
 
 ---
 

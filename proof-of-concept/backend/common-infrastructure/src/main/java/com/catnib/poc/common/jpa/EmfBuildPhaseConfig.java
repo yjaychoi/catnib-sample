@@ -7,8 +7,10 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.config.SmartInstantiationAwareBeanPostProcessor;
 import org.springframework.boot.jpa.autoconfigure.JpaProperties;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.orm.jpa.AbstractEntityManagerFactoryBean;
 
 /**
@@ -60,17 +62,28 @@ public class EmfBuildPhaseConfig {
   }
 
   /**
-   * Destruction callback to clean up ThreadLocal on context close.
+   * Cleanup listener to clear EMF build tracking on both normal close and failed refresh paths.
    *
-   * <p>Prevents memory leaks in test scenarios with multiple context reloads.
+   * <p>Refresh failures close the context before {@code postProcessAfterInitialization(...)} runs,
+   * so this listener is the safety net that prevents validation-mode state from leaking into the
+   * next bootstrap attempt on the same thread.
    */
   @Bean
-  DisposableBean emfBuildPhaseCleanup() {
-    return () -> {
+  static ApplicationListener<ContextClosedEvent> emfBuildPhaseCleanupListener() {
+    return event -> {
       if (SecurityTenantResolver.isEmfBuildPhase()) {
         log.warn("EMF build phase still active at context close - clearing");
         SecurityTenantResolver.clearEmfBuildPhase();
       }
     };
+  }
+
+  /**
+   * Destruction callback retained as a secondary cleanup path when the context shuts down after a
+   * fully successful refresh.
+   */
+  @Bean
+  DisposableBean emfBuildPhaseCleanup() {
+    return SecurityTenantResolver::clearEmfBuildPhase;
   }
 }

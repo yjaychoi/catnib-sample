@@ -14,6 +14,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 class DesktopFlywayInitializerTest {
 
@@ -109,5 +111,22 @@ class DesktopFlywayInitializerTest {
     } finally {
       Files.setPosixFilePermissions(readOnlyDir, originalPermissions);
     }
+  }
+
+  @Test
+  void createMigrationDataSource_usesNonPooledDriverManagerHelper() {
+    DataSourceProperties properties = new DataSourceProperties();
+    properties.setDriverClassName("org.sqlite.JDBC");
+    properties.setUrl("jdbc:sqlite:" + tempDir.resolve("tm.db"));
+
+    DesktopFlywayInitializer.CloseableMigrationDataSource dataSource =
+        initializer.createMigrationDataSource(properties);
+    try {
+      assertThat(dataSource.getTargetDataSource()).isInstanceOf(DriverManagerDataSource.class);
+      assertThat(dataSource.isClosed()).isFalse();
+    } finally {
+      dataSource.close();
+    }
+    assertThat(dataSource.isClosed()).isTrue();
   }
 }

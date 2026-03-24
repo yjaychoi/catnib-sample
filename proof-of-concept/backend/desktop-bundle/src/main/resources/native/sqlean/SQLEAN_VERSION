@@ -2,4 +2,7 @@ sqlean_version=0.28.0
 download_date=2025-12-18
 source_url=https://github.com/nalgeon/sqlean/releases
 assets=sqlean-macos-arm64.zip, sqlean-macos-x64.zip, sqlean-win-x64.zip
+macos_arm64_sha256=aa208aa71ed9e2908f4b7ef6cc8ab6d38b4c99de973490b8c5609b6a3f279ef6
+macos_x64_sha256=eb7f56da2ec8bbd071c89cfc7452edfc4b42c4741761a7d3b7601790e92f7003
+win_x64_sha256=2364e280988ed180290a34c5abb35f8f9a4c796e79d9c9e570020935b6b64692
 notes=Using version 0.28.0 for all platforms (macOS ARM64/x64, Windows x64).

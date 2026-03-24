@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.jspecify.annotations.Nullable;
@@ -20,6 +21,8 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
@@ -138,26 +141,36 @@ public class DesktopFlywayInitializer
       EffectiveFlywaySettings flywaySettings, DataSourceProperties dsProps) {
     ensureSqliteDirectoryExists(dsProps.getUrl());
 
-    DataSource dataSource = dsProps.initializeDataSourceBuilder().build();
+    try (CloseableMigrationDataSource dataSource = createMigrationDataSource(dsProps)) {
+      var flywayConfig =
+          Flyway.configure()
+              .dataSource(dataSource)
+              .locations(toLocations(flywaySettings.locations()))
+              .baselineOnMigrate(flywaySettings.baselineOnMigrate());
 
-    var flywayConfig =
-        Flyway.configure()
-            .dataSource(dataSource)
-            .locations(toLocations(flywaySettings.locations()))
-            .baselineOnMigrate(flywaySettings.baselineOnMigrate());
+      if (!CollectionUtils.isEmpty(flywaySettings.schemas())) {
+        flywayConfig.schemas(flywaySettings.schemas().toArray(String[]::new));
+      }
+      if (StringUtils.hasText(flywaySettings.table())) {
+        flywayConfig.table(flywaySettings.table());
+      }
+      if (!CollectionUtils.isEmpty(flywaySettings.ignoreMigrationPatterns())) {
+        flywayConfig.ignoreMigrationPatterns(
+            flywaySettings.ignoreMigrationPatterns().toArray(String[]::new));
+      }
 
-    if (!CollectionUtils.isEmpty(flywaySettings.schemas())) {
-      flywayConfig.schemas(flywaySettings.schemas().toArray(String[]::new));
+      flywayConfig.load().migrate();
     }
-    if (StringUtils.hasText(flywaySettings.table())) {
-      flywayConfig.table(flywaySettings.table());
-    }
-    if (!CollectionUtils.isEmpty(flywaySettings.ignoreMigrationPatterns())) {
-      flywayConfig.ignoreMigrationPatterns(
-          flywaySettings.ignoreMigrationPatterns().toArray(String[]::new));
-    }
+  }
 
-    flywayConfig.load().migrate();
+  CloseableMigrationDataSource createMigrationDataSource(DataSourceProperties dsProps) {
+    DriverManagerDataSource dataSource = new DriverManagerDataSource();
+    dataSource.setDriverClassName(
+        Objects.requireNonNull(dsProps.getDriverClassName(), "driverClassName"));
+    dataSource.setUrl(dsProps.getUrl());
+    dataSource.setUsername(dsProps.getUsername());
+    dataSource.setPassword(dsProps.getPassword());
+    return new CloseableMigrationDataSource(dataSource);
   }
 
   void ensureSqliteDirectoryExists(@Nullable String url) {
@@ -241,4 +254,23 @@ public class DesktopFlywayInitializer
       List<String> ignoreMigrationPatterns,
       String table,
       boolean baselineOnMigrate) {}
+
+  static final class CloseableMigrationDataSource extends DelegatingDataSource
+      implements AutoCloseable {
+
+    private boolean closed;
+
+    CloseableMigrationDataSource(DataSource targetDataSource) {
+      super(targetDataSource);
+    }
+
+    @Override
+    public void close() {
+      this.closed = true;
+    }
+
+    boolean isClosed() {
+      return closed;
+    }
+  }
 }
