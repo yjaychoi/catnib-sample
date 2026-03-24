@@ -1,7 +1,9 @@
 package com.catnib.poc.desktop.config;
 
 import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
+import com.catnib.poc.common.desktop.DesktopPathSecurity;
 import com.catnib.poc.common.desktop.DesktopPersistenceSliceDescriptor;
+import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -63,7 +65,10 @@ public class DesktopFlywayInitializer
     for (DesktopPersistenceSliceDescriptor slice : slices) {
       runFlywayForSlice(
           effectiveFlywaySettings(slice, flywayOverrides.get(slice.contextId()), env),
-          effectiveDataSourceProperties(slice, datasourceOverrides.get(slice.contextId())));
+          effectiveDataSourceProperties(
+              slice,
+              datasourceOverrides.get(slice.contextId()),
+              DesktopRuntimeProperties.bind(env)));
     }
   }
 
@@ -111,10 +116,12 @@ public class DesktopFlywayInitializer
   }
 
   private DataSourceProperties effectiveDataSourceProperties(
-      DesktopPersistenceSliceDescriptor slice, @Nullable DataSourceProperties override) {
+      DesktopPersistenceSliceDescriptor slice,
+      @Nullable DataSourceProperties override,
+      DesktopRuntimeProperties desktopRuntimeProperties) {
     DataSourceProperties properties = override != null ? override : new DataSourceProperties();
     if (!StringUtils.hasText(properties.getUrl())) {
-      properties.setUrl(defaultSqliteUrl(slice.defaultSqliteDbFile()));
+      properties.setUrl(defaultSqliteUrl(slice.defaultSqliteDbFile(), desktopRuntimeProperties));
     }
     if (!StringUtils.hasText(properties.getDriverClassName())) {
       properties.setDriverClassName("org.sqlite.JDBC");
@@ -122,8 +129,9 @@ public class DesktopFlywayInitializer
     return properties;
   }
 
-  private String defaultSqliteUrl(String defaultSqliteDbFile) {
-    return "jdbc:sqlite:" + System.getProperty("user.home") + "/.catnib-poc/" + defaultSqliteDbFile;
+  String defaultSqliteUrl(
+      String defaultSqliteDbFile, DesktopRuntimeProperties desktopRuntimeProperties) {
+    return SQLITE_URL_PREFIX + desktopRuntimeProperties.sqliteDbPath(defaultSqliteDbFile);
   }
 
   private void runFlywayForSlice(
@@ -175,7 +183,7 @@ public class DesktopFlywayInitializer
     }
 
     try {
-      Files.createDirectories(parent);
+      DesktopPathSecurity.ensureOwnerOnlyDirectory(parent);
     } catch (Exception ex) {
       throw sqlitePreflightFailure("Failed to create SQLite parent directory", url, parent, ex);
     }

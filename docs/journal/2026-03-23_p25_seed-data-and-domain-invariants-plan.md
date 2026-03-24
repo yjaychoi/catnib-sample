@@ -284,7 +284,8 @@ Observed file:
 
 Observed behavior:
 
-- the shared desktop integration annotation already sets temp SQLite URLs and permissive desktop auth,
+- the shared desktop integration annotation already sets a temp `catnib.desktop.data-dir` root and
+  permissive desktop auth,
 - but it does not currently set `catnib.seed.enabled=false`.
 
 Why this matters:

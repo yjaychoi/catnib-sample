@@ -1,6 +1,8 @@
 package com.catnib.poc.realtime.event;
 
 import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.desktop.DesktopPathSecurity;
+import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
 import com.google.protobuf.util.JsonFormat;
 import java.io.IOException;
@@ -9,12 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFileAttributeView;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
 
@@ -27,17 +25,18 @@ public class DesktopFileFanoutDeadLetterSink implements FanoutDeadLetterSink {
 
   private static final JsonFormat.Printer JSON_PRINTER =
       JsonFormat.printer().omittingInsignificantWhitespace();
-  private static final Set<PosixFilePermission> DIRECTORY_PERMISSIONS =
-      PosixFilePermissions.fromString("rwx------");
-  private static final Set<PosixFilePermission> FILE_PERMISSIONS =
-      PosixFilePermissions.fromString("rw-------");
 
   private final Path deadLetterPath;
   private final long maxBytes;
   private final int maxRecords;
 
-  public DesktopFileFanoutDeadLetterSink(TranslationUnitFanoutProperties properties) {
-    this.deadLetterPath = properties.getDesktopDeadLetterPath().toAbsolutePath();
+  public DesktopFileFanoutDeadLetterSink(
+      TranslationUnitFanoutProperties properties,
+      DesktopRuntimeProperties desktopRuntimeProperties) {
+    this.deadLetterPath =
+        properties.getDesktopDeadLetterPath() != null
+            ? properties.getDesktopDeadLetterPath().toAbsolutePath().normalize()
+            : desktopRuntimeProperties.realtimeFanoutDeadLetterPath();
     this.maxBytes = properties.getDesktopDeadLetterMaxBytes();
     this.maxRecords = properties.getDesktopDeadLetterMaxRecords();
   }
@@ -46,8 +45,7 @@ public class DesktopFileFanoutDeadLetterSink implements FanoutDeadLetterSink {
   public synchronized void publish(RealtimeFanoutDeadLetterEvent event) throws Exception {
     Path parent = deadLetterPath.toAbsolutePath().getParent();
     if (parent != null) {
-      Files.createDirectories(parent);
-      applyOwnerOnlyPermissions(parent, DIRECTORY_PERMISSIONS);
+      DesktopPathSecurity.ensureOwnerOnlyDirectory(parent);
     }
 
     List<String> records = new ArrayList<>();
@@ -92,20 +90,11 @@ public class DesktopFileFanoutDeadLetterSink implements FanoutDeadLetterSink {
           StandardCharsets.UTF_8,
           StandardOpenOption.TRUNCATE_EXISTING,
           StandardOpenOption.WRITE);
-      applyOwnerOnlyPermissions(tempFile, FILE_PERMISSIONS);
+      DesktopPathSecurity.hardenOwnerOnlyFile(tempFile);
       Files.move(tempFile, deadLetterPath, StandardCopyOption.REPLACE_EXISTING);
-      applyOwnerOnlyPermissions(deadLetterPath, FILE_PERMISSIONS);
+      DesktopPathSecurity.hardenOwnerOnlyFile(deadLetterPath);
     } finally {
       Files.deleteIfExists(tempFile);
-    }
-  }
-
-  private static void applyOwnerOnlyPermissions(Path path, Set<PosixFilePermission> permissions)
-      throws IOException {
-    PosixFileAttributeView attributeView =
-        Files.getFileAttributeView(path, PosixFileAttributeView.class);
-    if (attributeView != null) {
-      Files.setPosixFilePermissions(path, permissions);
     }
   }
 }

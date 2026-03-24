@@ -1,8 +1,10 @@
 package com.catnib.poc.desktop.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
@@ -49,6 +51,31 @@ class DesktopFlywayInitializerTest {
   }
 
   @Test
+  void defaultSqliteUrl_derivesFromConfiguredDesktopDataDir() {
+    DesktopRuntimeProperties properties = new DesktopRuntimeProperties();
+    properties.setDataDir(tempDir.resolve("desktop-root"));
+
+    assertThat(initializer.defaultSqliteUrl("editor.db", properties))
+        .isEqualTo("jdbc:sqlite:" + tempDir.resolve("desktop-root").resolve("editor.db"));
+  }
+
+  @Test
+  void ensureSqliteDirectoryExists_hardensCreatedParentDirectoryOnPosix() throws Exception {
+    Assumptions.assumeTrue(
+        Files.getFileStore(tempDir).supportsFileAttributeView(PosixFileAttributeView.class),
+        "POSIX permissions are required for this test");
+
+    Path sqliteParent = tempDir.resolve("desktop-root").resolve("sqlite");
+    initializer.ensureSqliteDirectoryExists("jdbc:sqlite:" + sqliteParent.resolve("editor.db"));
+
+    assertThat(Files.getPosixFilePermissions(sqliteParent))
+        .containsExactlyInAnyOrder(
+            PosixFilePermission.OWNER_READ,
+            PosixFilePermission.OWNER_WRITE,
+            PosixFilePermission.OWNER_EXECUTE);
+  }
+
+  @Test
   void ensureSqliteDirectoryExists_failsWhenParentPathIsAFile() throws Exception {
     Path parentAsFile = Files.writeString(tempDir.resolve("blocked"), "x");
     String jdbcUrl = "jdbc:sqlite:" + parentAsFile.resolve("desktop.db");
@@ -61,7 +88,7 @@ class DesktopFlywayInitializerTest {
   }
 
   @Test
-  void ensureSqliteDirectoryExists_failsWhenParentDirectoryIsNotWritable() throws Exception {
+  void ensureSqliteDirectoryExists_rehardensExistingParentDirectoryOnPosix() throws Exception {
     Assumptions.assumeTrue(
         Files.getFileStore(tempDir).supportsFileAttributeView(PosixFileAttributeView.class),
         "POSIX permissions are required for this test");
@@ -71,15 +98,14 @@ class DesktopFlywayInitializerTest {
     Files.setPosixFilePermissions(
         readOnlyDir, EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_EXECUTE));
     try {
-      Assumptions.assumeFalse(
-          Files.isWritable(readOnlyDir), "Filesystem still reports writable; skipping");
-
       String jdbcUrl = "jdbc:sqlite:" + readOnlyDir.resolve("desktop.db");
-      assertThatThrownBy(() -> initializer.ensureSqliteDirectoryExists(jdbcUrl))
-          .isInstanceOf(IllegalStateException.class)
-          .hasMessageContaining("SQLite parent directory is not writable")
-          .hasMessageContaining("jdbcUrl=" + jdbcUrl)
-          .hasMessageContaining("parent=" + readOnlyDir.toAbsolutePath().normalize());
+      assertThatCode(() -> initializer.ensureSqliteDirectoryExists(jdbcUrl))
+          .doesNotThrowAnyException();
+      assertThat(Files.getPosixFilePermissions(readOnlyDir))
+          .containsExactlyInAnyOrder(
+              PosixFilePermission.OWNER_READ,
+              PosixFilePermission.OWNER_WRITE,
+              PosixFilePermission.OWNER_EXECUTE);
     } finally {
       Files.setPosixFilePermissions(readOnlyDir, originalPermissions);
     }

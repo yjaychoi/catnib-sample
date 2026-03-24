@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
@@ -20,9 +21,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <p>The secret is negotiated at startup via stdio with the Electron wrapper:
  *
  * <ol>
- *   <li>Electron generates a cryptographically random secret
+ *   <li>Electron generates a cryptographically random 32-byte secret encoded as 64 lowercase hex
  *   <li>Electron writes "SECRET:{secret}" to JVM stdin
- *   <li>JVM stores secret and writes "READY" to stdout
+ *   <li>JVM validates and stores the secret, then writes "READY" to stdout only after strict auth
+ *       is armed
  *   <li>All HTTP requests must include X-Catnib-Desktop-Auth header with the secret
  * </ol>
  *
@@ -34,6 +36,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class DesktopSecurityFilter extends OncePerRequestFilter {
 
   private static final String AUTH_HEADER = "X-Catnib-Desktop-Auth";
+  private static final Pattern SECRET_PATTERN = Pattern.compile("^[0-9a-f]{64}$");
 
   private final DesktopAuthMode authMode;
   private final AuthErrorResponseWriter authErrorResponseWriter;
@@ -41,15 +44,14 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
 
   public DesktopSecurityFilter(
       @Value("${catnib.desktop.auth.mode:STRICT}") DesktopAuthMode authMode,
+      @Value("${catnib.desktop.auth.expected-secret:#{null}}") @Nullable String configuredSecret,
       AuthErrorResponseWriter authErrorResponseWriter) {
     this.authMode = authMode;
     this.authErrorResponseWriter = authErrorResponseWriter;
+    this.expectedSecret = normalizeConfiguredSecret(configuredSecret);
   }
 
-  /**
-   * Set the expected secret for header validation. Called by Electron integration during startup
-   * negotiation.
-   */
+  /** Set the expected secret for header validation after successful startup negotiation. */
   public void setExpectedSecret(String secret) {
     this.expectedSecret = secret;
   }
@@ -122,5 +124,16 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
         || uri.startsWith("/v3/api-docs")
         || uri.startsWith("/swagger-ui")
         || uri.equals("/swagger-ui.html");
+  }
+
+  private static @Nullable String normalizeConfiguredSecret(@Nullable String configuredSecret) {
+    if (configuredSecret == null || configuredSecret.isBlank()) {
+      return null;
+    }
+    if (!SECRET_PATTERN.matcher(configuredSecret).matches()) {
+      throw new IllegalArgumentException(
+          "catnib.desktop.auth.expected-secret must be exactly 64 lowercase hex characters");
+    }
+    return configuredSecret;
   }
 }

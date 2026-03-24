@@ -1,6 +1,8 @@
 package com.catnib.poc.desktop.storage;
 
 import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.common.desktop.DesktopPathSecurity;
+import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import com.catnib.poc.common.storage.BlobStore;
 import com.catnib.poc.common.storage.exception.BlobAlreadyExistsException;
 import com.catnib.poc.common.storage.exception.BlobNotFoundException;
@@ -69,20 +71,21 @@ public class FileSystemBlobStore implements BlobStore {
   private final Path metadataRoot;
   private final Path metadataTempDir;
 
-  public FileSystemBlobStore(FileSystemStorageProperties properties) {
-    this.root = properties.resolvedRoot();
+  public FileSystemBlobStore(
+      FileSystemStorageProperties properties, DesktopRuntimeProperties desktopRuntimeProperties) {
+    this.root = properties.resolvedRoot(desktopRuntimeProperties);
     this.tempDir = root.resolve(".tmp");
-    this.metadataRoot = properties.resolvedMetadataRoot();
+    this.metadataRoot = properties.resolvedMetadataRoot(desktopRuntimeProperties);
     this.metadataTempDir = metadataRoot.resolve(".tmp");
   }
 
   @PostConstruct
   public void ensureDirectories() {
     try {
-      Files.createDirectories(root);
-      Files.createDirectories(tempDir);
-      Files.createDirectories(metadataRoot);
-      Files.createDirectories(metadataTempDir);
+      DesktopPathSecurity.ensureOwnerOnlyDirectory(root);
+      DesktopPathSecurity.ensureOwnerOnlyDirectories(root, tempDir);
+      DesktopPathSecurity.ensureOwnerOnlyDirectory(metadataRoot);
+      DesktopPathSecurity.ensureOwnerOnlyDirectories(metadataRoot, metadataTempDir);
     } catch (IOException e) {
       throw new StorageException("Failed to create storage directories", e);
     }
@@ -202,7 +205,7 @@ public class FileSystemBlobStore implements BlobStore {
     Path target = resolvePath(key);
     StagedWrite stagedWrite = stageWrite(source, metadata);
     try {
-      Files.createDirectories(target.getParent());
+      DesktopPathSecurity.ensureOwnerOnlyDirectories(root, requireParent(target));
       try {
         createLink(target, stagedWrite.payloadPath());
         cleanupTempPath(stagedWrite.payloadPath());
@@ -211,6 +214,7 @@ public class FileSystemBlobStore implements BlobStore {
       } catch (java.nio.file.FileAlreadyExistsException e) {
         throw new BlobAlreadyExistsException(key);
       }
+      DesktopPathSecurity.hardenOwnerOnlyFile(target);
       persistMetadataSidecarOrRollback(key, target, null, metadata, stagedWrite.etag());
     } catch (BlobAlreadyExistsException e) {
       cleanupTempPath(stagedWrite.payloadPath());
@@ -417,7 +421,7 @@ public class FileSystemBlobStore implements BlobStore {
 
     Path tempFile = metadataTempDir.resolve(UUID.randomUUID().toString());
     try {
-      Files.createDirectories(metadataPath.getParent());
+      DesktopPathSecurity.ensureOwnerOnlyDirectories(metadataRoot, requireParent(metadataPath));
       try (OutputStream outputStream =
           Files.newOutputStream(
               tempFile, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
@@ -426,11 +430,13 @@ public class FileSystemBlobStore implements BlobStore {
       try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.WRITE)) {
         channel.force(true);
       }
+      DesktopPathSecurity.hardenOwnerOnlyFile(tempFile);
       Files.move(
           tempFile,
           metadataPath,
           StandardCopyOption.ATOMIC_MOVE,
           StandardCopyOption.REPLACE_EXISTING);
+      DesktopPathSecurity.hardenOwnerOnlyFile(metadataPath);
     } catch (IOException e) {
       cleanupTempPath(tempFile);
       throw new StorageException("Failed to write blob metadata sidecar", e);
@@ -458,11 +464,12 @@ public class FileSystemBlobStore implements BlobStore {
   private void writeAtomically(Path target, StagedWrite stagedWrite, BlobKey key) {
     Path backupPayload = null;
     try {
-      Files.createDirectories(target.getParent());
+      DesktopPathSecurity.ensureOwnerOnlyDirectories(root, requireParent(target));
       if (Files.exists(target)) {
         backupPayload = backupExistingPayload(target);
       }
       replaceTarget(stagedWrite.payloadPath(), target);
+      DesktopPathSecurity.hardenOwnerOnlyFile(target);
       persistMetadataSidecarOrRollback(
           key, target, backupPayload, stagedWrite.metadata(), stagedWrite.etag());
       if (backupPayload != null) {
@@ -498,6 +505,7 @@ public class FileSystemBlobStore implements BlobStore {
       try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.WRITE)) {
         channel.force(true);
       }
+      DesktopPathSecurity.hardenOwnerOnlyFile(tempFile);
       return new StagedWrite(tempFile, metadata, quoteEtag(md.digest()));
     } catch (IOException e) {
       cleanupTempPath(tempFile);
@@ -568,6 +576,7 @@ public class FileSystemBlobStore implements BlobStore {
     try (FileChannel channel = FileChannel.open(target, StandardOpenOption.WRITE)) {
       channel.force(true);
     }
+    DesktopPathSecurity.hardenOwnerOnlyFile(target);
   }
 
   private void replaceTarget(Path source, Path target) throws IOException {
@@ -584,6 +593,7 @@ public class FileSystemBlobStore implements BlobStore {
     Files.deleteIfExists(target);
     Files.move(
         backupPayload, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    DesktopPathSecurity.hardenOwnerOnlyFile(target);
   }
 
   private void restoreFromBackupQuietly(
@@ -729,6 +739,14 @@ public class FileSystemBlobStore implements BlobStore {
     } catch (IOException cleanupException) {
       log.debug("Ignoring cleanup failure for temporary blob path {}", tempPath, cleanupException);
     }
+  }
+
+  private Path requireParent(Path path) {
+    Path parent = path.getParent();
+    if (parent == null) {
+      throw new IllegalStateException("Path must have a parent: " + path);
+    }
+    return parent;
   }
 
   /** InputStream that limits bytes read. */

@@ -6,11 +6,15 @@ const http = require("http");
 const {
   classifyBackendExit,
   consumeRetryBudget,
+  createLineBufferedProcessor,
+  isReadySignalLine,
   readBackendLifecycleConfig,
+  waitForStartupReadiness,
 } = require("./backend-lifecycle.cjs");
 
 const isDev = process.env.NODE_ENV === "development";
 const lifecycleConfig = readBackendLifecycleConfig(process.env);
+const STRICT_LOCAL_DEV_SECRET_PATTERN = /^[0-9a-f]{64}$/;
 
 let backendProcess = null;
 let sharedSecret = null;
@@ -20,6 +24,17 @@ let failedStartAttempts = 0;
 
 function generateSecret() {
   return crypto.randomBytes(32).toString("hex");
+}
+
+function configuredStrictLocalDevSecret() {
+  const secret = process.env.CATNIB_DESKTOP_SHARED_SECRET;
+  if (!secret) {
+    return null;
+  }
+  if (!STRICT_LOCAL_DEV_SECRET_PATTERN.test(secret)) {
+    throw new Error("CATNIB_DESKTOP_SHARED_SECRET must be exactly 64 lowercase hex characters");
+  }
+  return secret;
 }
 
 function sleep(ms) {
@@ -44,7 +59,7 @@ async function waitForBackend(url, timeoutMs, intervalMs = 500) {
           reject(new Error("timeout"));
         });
       });
-      console.log("Backend is ready");
+      console.log("Backend health endpoint is ready");
       return;
     } catch {
       await sleep(intervalMs);
@@ -72,9 +87,7 @@ function spawnBackendProcess() {
     stdio: ["pipe", "pipe", "pipe"],
   });
 
-  child.stdout.on("data", (data) => {
-    console.log(`[backend] ${data}`);
-  });
+  const readyPromise = attachBackendStdout(child);
 
   child.stderr.on("data", (data) => {
     console.error(`[backend] ${data}`);
@@ -83,7 +96,7 @@ function spawnBackendProcess() {
   child.stdin.write(`SECRET:${sharedSecret}\n`);
   child.stdin.end();
 
-  return child;
+  return { child, readyPromise };
 }
 
 function attachRuntimeLifecycleHandlers(child) {
@@ -112,7 +125,7 @@ function attachRuntimeLifecycleHandlers(child) {
 }
 
 async function startBackendOnce() {
-  const child = spawnBackendProcess();
+  const { child, readyPromise } = spawnBackendProcess();
   backendProcess = child;
 
   let cleanupStartupWatchers = () => {};
@@ -138,10 +151,18 @@ async function startBackendOnce() {
 
   try {
     await Promise.race([
-      waitForBackend("http://localhost:8085/actuator/health", lifecycleConfig.startupTimeoutMs),
+      waitForStartupReadiness({
+        healthPromise: waitForBackend(
+          "http://localhost:8085/actuator/health",
+          lifecycleConfig.startupTimeoutMs
+        ),
+        readyPromise,
+        timeoutMs: lifecycleConfig.startupTimeoutMs,
+      }),
       startupLifecycle,
     ]);
 
+    console.log("Backend authenticated-ready");
     cleanupStartupWatchers();
     attachRuntimeLifecycleHandlers(child);
   } catch (error) {
@@ -214,8 +235,12 @@ function showFatalBackendError(message, error) {
 
 async function startBackend() {
   if (isDev) {
-    sharedSecret = generateSecret();
-    console.log("Dev mode: using generated secret for local testing");
+    sharedSecret = configuredStrictLocalDevSecret() ?? generateSecret();
+    if (process.env.CATNIB_DESKTOP_SHARED_SECRET) {
+      console.log("Dev mode: using configured strict local-dev desktop secret");
+    } else {
+      console.log("Dev mode: using generated secret for local testing");
+    }
     return;
   }
 
@@ -254,8 +279,32 @@ function createWindow() {
   }
 }
 
+function attachBackendStdout(child) {
+  let readySeen = false;
+  let resolveReady;
+  const readyPromise = new Promise((resolve) => {
+    resolveReady = resolve;
+  });
+  const processor = createLineBufferedProcessor((line) => {
+    console.log(`[backend] ${line}`);
+    if (!readySeen && isReadySignalLine(line)) {
+      readySeen = true;
+      resolveReady();
+    }
+  });
+
+  child.stdout.on("data", (data) => {
+    processor.pushChunk(data);
+  });
+  child.stdout.on("end", () => {
+    processor.flushRemainder();
+  });
+
+  return readyPromise;
+}
+
 function installDesktopAuthHeaderInjection() {
-  if (isDev || !sharedSecret) {
+  if (!sharedSecret) {
     return;
   }
 

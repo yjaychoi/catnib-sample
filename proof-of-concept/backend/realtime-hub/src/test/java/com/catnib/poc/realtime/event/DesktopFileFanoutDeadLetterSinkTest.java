@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catnib.poc.common.authz.ResourceType;
+import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import com.catnib.poc.contracts.events.RealtimeEnvelope;
 import com.catnib.poc.contracts.events.RealtimeEventType;
 import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
@@ -25,7 +26,8 @@ class DesktopFileFanoutDeadLetterSinkTest {
   void appendsJsonlDeadLetterRecords() throws Exception {
     Path path = tempDir.resolve("fanout-dead-letter.jsonl");
     DesktopFileFanoutDeadLetterSink sink =
-        new DesktopFileFanoutDeadLetterSink(properties(path, 16_384L, 10));
+        new DesktopFileFanoutDeadLetterSink(
+            properties(path, 16_384L, 10), desktopRuntimeProperties(tempDir));
 
     sink.publish(deadLetterEvent("tm-1", "tu-1", "first"));
     sink.publish(deadLetterEvent("tm-2", "tu-2", "second"));
@@ -42,7 +44,8 @@ class DesktopFileFanoutDeadLetterSinkTest {
   void trimsOldestRecordsWhenRecordCapIsExceeded() throws Exception {
     Path path = tempDir.resolve("fanout-dead-letter.jsonl");
     DesktopFileFanoutDeadLetterSink sink =
-        new DesktopFileFanoutDeadLetterSink(properties(path, 16_384L, 2));
+        new DesktopFileFanoutDeadLetterSink(
+            properties(path, 16_384L, 2), desktopRuntimeProperties(tempDir));
 
     sink.publish(deadLetterEvent("tm-1", "tu-1", "first"));
     sink.publish(deadLetterEvent("tm-2", "tu-2", "second"));
@@ -60,7 +63,8 @@ class DesktopFileFanoutDeadLetterSinkTest {
   void rejectsSingleRecordLargerThanConfiguredFileCap() {
     Path path = tempDir.resolve("fanout-dead-letter.jsonl");
     DesktopFileFanoutDeadLetterSink sink =
-        new DesktopFileFanoutDeadLetterSink(properties(path, 32L, 10));
+        new DesktopFileFanoutDeadLetterSink(
+            properties(path, 32L, 10), desktopRuntimeProperties(tempDir));
 
     assertThatThrownBy(
             () ->
@@ -73,11 +77,30 @@ class DesktopFileFanoutDeadLetterSinkTest {
         .hasMessageContaining("exceeds configured max size");
   }
 
+  @Test
+  void usesCanonicalDesktopDataDirWhenNoExplicitDeadLetterPathIsConfigured() throws Exception {
+    TranslationUnitFanoutProperties properties = new TranslationUnitFanoutProperties();
+    DesktopRuntimeProperties desktopRuntimeProperties =
+        desktopRuntimeProperties(tempDir.resolve("desktop-root"));
+    DesktopFileFanoutDeadLetterSink sink =
+        new DesktopFileFanoutDeadLetterSink(properties, desktopRuntimeProperties);
+
+    sink.publish(deadLetterEvent("tm-1", "tu-1", "fallback"));
+
+    assertThat(desktopRuntimeProperties.realtimeFanoutDeadLetterPath()).exists();
+  }
+
   private TranslationUnitFanoutProperties properties(Path path, long maxBytes, int maxRecords) {
     TranslationUnitFanoutProperties properties = new TranslationUnitFanoutProperties();
     properties.setDesktopDeadLetterPath(path);
     properties.setDesktopDeadLetterMaxBytes(maxBytes);
     properties.setDesktopDeadLetterMaxRecords(maxRecords);
+    return properties;
+  }
+
+  private DesktopRuntimeProperties desktopRuntimeProperties(Path dataDir) {
+    DesktopRuntimeProperties properties = new DesktopRuntimeProperties();
+    properties.setDataDir(dataDir);
     return properties;
   }
 

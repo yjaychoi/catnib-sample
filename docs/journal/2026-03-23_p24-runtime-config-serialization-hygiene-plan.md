@@ -1203,6 +1203,9 @@ Explicit runtime boot verification:
 ./gradlew :desktop-bundle:bootRun \
   --args='--spring.profiles.active=desktop --catnib.desktop.auth.mode=PERMISSIVE --catnib.desktop.secret-negotiation.enabled=false'
 
+./gradlew :desktop-bundle:bootRun \
+  --args='--spring.profiles.active=desktop --catnib.desktop.auth.mode=STRICT --catnib.desktop.secret-negotiation.enabled=false --catnib.desktop.auth.expected-secret=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 ./gradlew :realtime-hub:bootRun --args='--spring.profiles.active=saas'
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
@@ -1221,9 +1224,11 @@ Manual scenarios to verify:
 1. desktop bundle still boots only when an explicit desktop profile is supplied,
 2. each SaaS service still boots only when an explicit SaaS profile is supplied,
 3. packaged Electron still launches the backend with an explicit desktop profile,
-4. runtime docs no longer imply that baseline YAML chooses the environment,
-5. representative JSON outputs remain stable after the Jackson 3 migration,
-6. desktop integration tests no longer depend on a Jackson 2-only test-support model.
+4. supported local-dev launch surfaces still keep desktop profile ownership explicit across both
+   permissive and strict local-dev lanes,
+5. runtime docs no longer imply that baseline YAML chooses the environment,
+6. representative JSON outputs remain stable after the Jackson 3 migration,
+7. desktop integration tests no longer depend on a Jackson 2-only test-support model.
 
 ## Rollout Plan
 

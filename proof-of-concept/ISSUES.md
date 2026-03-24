@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 20 | 🟠 |
-| Minor (Nitpicks) | 16 | 🟢 |
+| Medium Priority | 16 | 🟠 |
+| Minor (Nitpicks) | 15 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **46** | — |
-| Resolved / Closed | 113 | ✅ |
+| **Total Open** | **41** | — |
+| Resolved / Closed | 118 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -112,7 +112,7 @@ Issues: _(resolved on 2026-03-23)_ `B40`, `B44`, `B66`, `B45`
 
 ### P22. Desktop Secret + Data-Root Runtime Hardening
 
-Issues: `B18`, `B68`, `B85`, `B90`, `B97`
+Issues: _(resolved on 2026-03-24)_ `B18`, `B68`, `B85`, `B90`, `B97`
 
 ### P23. Desktop SQLite / Bootstrap Internals
 
@@ -869,6 +869,14 @@ bulk path.
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
 
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Tightened the desktop stdio parser to accept only 64 lowercase hex
+characters after `SECRET:`, reject/log malformed payloads without installing auth state, and emit
+`READY` only after a valid secret is installed in `DesktopSecurityFilter`. Added focused Java tests
+plus packaged-Electron stdout-handshake tests for malformed-input rejection and the tightened
+readiness contract.
+
 **Issue:** The desktop stdio protocol documents a cryptographically random 32-byte hex secret, but
 `DesktopSecretNegotiator` accepts any non-empty string after `SECRET:` and installs it as the
 expected auth secret without validating length or hex encoding.
@@ -1052,6 +1060,14 @@ which list endpoint is queried. That is both a correctness bug and an unnecessar
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopDataDirInitializer.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemStorageProperties.java`, `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`, `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
 
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Added shared `DesktopRuntimeProperties` with canonical
+`catnib.desktop.data-dir` (default `~/.catnib-poc`), moved default SQLite/blob/metadata/dead-letter
+derivation onto that one contract, simplified desktop test infrastructure to override only the
+canonical root, and updated runtime/docs/tooling to reference the new property instead of repeating
+independent `user.home/.catnib-poc` fallbacks.
+
 **Issue:** The desktop data root is still derived independently in multiple codepaths and config
 files: base-dir creation, default SQLite URLs, filesystem blob defaults, and dead-letter paths all
 spell out `~/.catnib-poc` separately. The desktop runtime therefore has no single canonical
@@ -1122,6 +1138,14 @@ can accumulate rows that downstream logic assumes are impossible.
 ### B90. **Desktop Data and Blob Directories Depend on Ambient Umask Instead of Explicit Hardening**
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopDataDirInitializer.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Added shared `DesktopPathSecurity` owner-only hardening and applied it
+to the configured desktop data root, SQLite parent directories, blob roots/temp roots, metadata
+roots/temp roots, nested blob/metadata parents, and the desktop dead-letter sink. POSIX-capable
+filesystems now use `0700` for directories and `0600` for files, while unsupported filesystems log
+explicitly and continue without pretending the policy was enforced.
 
 **Issue:** Desktop startup and storage paths create `~/.catnib-poc`, SQLite parent directories,
 blob roots, and metadata roots with plain `Files.createDirectories(...)` and no explicit permission
@@ -1203,6 +1227,13 @@ even reached.
 ### B97. **Desktop Secret Negotiation Owns Unmanaged Concurrency Outside Spring Lifecycle**
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Moved desktop secret negotiation onto managed single-thread executor
+and scheduler beans in `DesktopSecretNegotiationTaskConfig`, removed the negotiator’s raw stdin
+thread/private scheduler ownership, and updated tests to exercise the managed startup path instead
+of the old ad-hoc concurrency.
 
 **Issue:** `DesktopSecretNegotiator` creates and manages its own daemon stdin reader thread plus a
 private scheduled executor instead of using container-managed task infrastructure. That leaves this
@@ -1454,6 +1485,14 @@ to an explicitly ordered collection type.
 ### B18. **Desktop Secret Negotiation Signals READY Before Auth Is Actually Ready**
 
 **Location:** `desktop-bundle/.../DesktopSecretNegotiator.java`, `common-infrastructure/.../DesktopSecurityFilter.java`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** `DesktopSecretNegotiator` no longer emits `READY` on
+`ApplicationReadyEvent`. It now emits `READY` only after a valid 64-hex secret is accepted,
+installed in `DesktopSecurityFilter`, and timeout monitoring is canceled. Packaged Electron was
+updated in the same slice to parse backend stdout line-by-line and require both `/actuator/health`
+and the exact `READY` line before it opens the window.
 
 **Issue:** The desktop stdio protocol documentation says the JVM should emit `READY` only after the
 secret has been received and installed, but `DesktopSecretNegotiator.onApplicationReady()` emits

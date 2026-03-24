@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.realtime.dto.RealtimeMessage;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;
-import com.catnib.poc.realtime.event.TranslationUnitFanoutProperties;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand;
@@ -77,7 +76,6 @@ class RealtimeFanoutDurabilityIntegrationTest {
   @Autowired private TranslationMemoryRepository tmRepository;
   @Autowired private CreateTranslationUnits createTranslationUnits;
   @Autowired private ObjectMapper objectMapper;
-  @Autowired private TranslationUnitFanoutProperties fanoutProperties;
 
   @SuppressWarnings("UnusedVariable")
   @MockitoSpyBean
@@ -90,12 +88,7 @@ class RealtimeFanoutDurabilityIntegrationTest {
 
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
-    registry.add(
-        "catnib.datasource.contexts.editor-service.url",
-        () -> "jdbc:sqlite:" + tempDir.resolve("editor.db"));
-    registry.add(
-        "catnib.datasource.contexts.tm-service.url",
-        () -> "jdbc:sqlite:" + tempDir.resolve("tm.db"));
+    registry.add("catnib.desktop.data-dir", () -> tempDir.toString());
     registry.add(
         "catnib.realtime.fanout.desktop-dead-letter-path", () -> deadLetterPath().toString());
   }
@@ -193,7 +186,7 @@ class RealtimeFanoutDurabilityIntegrationTest {
     assertThat(payload.sourceSeg()).isEqualTo("retry-success");
     verify(messagingTemplate, timeout(5_000).times(2))
         .convertAndSend(eq(destination), isA(RealtimeMessage.class));
-    assertThat(Files.exists(fanoutProperties.getDesktopDeadLetterPath())).isFalse();
+    assertThat(Files.exists(deadLetterPath())).isFalse();
   }
 
   @Test

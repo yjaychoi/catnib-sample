@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.nio.file.Path;
 import java.time.Duration;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -37,9 +38,7 @@ public class TranslationUnitFanoutProperties {
 
   @NotNull private Duration retrySchedulerShutdownTimeout = Duration.ofSeconds(5);
 
-  @NotNull
-  private Path desktopDeadLetterPath =
-      Path.of(System.getProperty("user.home"), ".catnib-poc", "realtime-fanout-dead-letter.jsonl");
+  private @Nullable Path desktopDeadLetterPath;
 
   @Positive private long desktopDeadLetterMaxBytes = 1_048_576L;
 
@@ -149,11 +148,11 @@ public class TranslationUnitFanoutProperties {
     this.retrySchedulerShutdownTimeout = retrySchedulerShutdownTimeout;
   }
 
-  public Path getDesktopDeadLetterPath() {
+  public @Nullable Path getDesktopDeadLetterPath() {
     return desktopDeadLetterPath;
   }
 
-  public void setDesktopDeadLetterPath(Path desktopDeadLetterPath) {
+  public void setDesktopDeadLetterPath(@Nullable Path desktopDeadLetterPath) {
     this.desktopDeadLetterPath = desktopDeadLetterPath;
   }
 

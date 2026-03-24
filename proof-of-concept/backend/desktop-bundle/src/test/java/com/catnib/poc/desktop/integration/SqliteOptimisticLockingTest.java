@@ -27,12 +27,7 @@ class SqliteOptimisticLockingTest {
 
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
-    registry.add(
-        "catnib.datasource.contexts.editor-service.url",
-        () -> "jdbc:sqlite:" + tempDir.resolve("editor.db"));
-    registry.add(
-        "catnib.datasource.contexts.tm-service.url",
-        () -> "jdbc:sqlite:" + tempDir.resolve("tm.db"));
+    registry.add("catnib.desktop.data-dir", () -> tempDir.toString());
   }
 
   @Autowired ProjectRepository repository;

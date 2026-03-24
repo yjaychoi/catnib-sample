@@ -2,6 +2,7 @@ package com.catnib.poc.desktop.config;
 
 import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
 import com.catnib.poc.common.desktop.DesktopPersistenceSliceDescriptor;
+import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import com.catnib.poc.common.jpa.SecurityTenantResolver;
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.HashMap;
@@ -162,7 +163,8 @@ class DesktopPersistenceConfig
   }
 
   private String defaultSqliteUrl(String defaultSqliteDbFile) {
-    return "jdbc:sqlite:" + System.getProperty("user.home") + "/.catnib-poc/" + defaultSqliteDbFile;
+    return "jdbc:sqlite:"
+        + DesktopRuntimeProperties.bind(environment()).sqliteDbPath(defaultSqliteDbFile);
   }
 
   private DataSource buildDataSource(DesktopPersistenceSliceDescriptor slice) {

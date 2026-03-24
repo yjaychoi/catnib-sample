@@ -135,8 +135,8 @@ flowchart TB
     MemBus["InMemoryEventBus<br>(bounded async pub/sub)"]
     Caffeine["Caffeine Cache Regions"]
     FileStore["FileSystemBlobStore"]
-    EditorDB["~/.catnib-poc/editor.db<br>(SQLite)"]
-    TMDB["~/.catnib-poc/tm.db<br>(SQLite)"]
+    EditorDB["${catnib.desktop.data-dir}/editor.db<br>(default: ~/.catnib-poc/editor.db)<br>(SQLite)"]
+    TMDB["${catnib.desktop.data-dir}/tm.db<br>(default: ~/.catnib-poc/tm.db)<br>(SQLite)"]
 
     DesktopBundle --> EditorComp
     DesktopBundle --> TMComp
@@ -585,7 +585,7 @@ proof-of-concept/
 │       │   │   └── CaffeineCacheRegionFactory.java  # @Conditional(DesktopCondition.class)
 │       │   ├── config/
 │       │   │   ├── DesktopFlywayInitializer.java    # Pre-JPA SQLite migrations
-│       │   │   ├── DesktopDataDirInitializer.java   # Creates ~/.catnib-poc/ directory
+│       │   │   ├── DesktopDataDirInitializer.java   # Creates configured catnib.desktop.data-dir
 │       │   │   ├── DesktopPersistenceConfig.java    # Descriptor-driven datasource/EMF/TM registrar
 │       │   │   ├── DesktopTransactionAttributeSourceConfig.java  # Descriptor-driven multi-TM resolution
 │       │   │   ├── DesktopSecretNegotiator.java     # stdin secret protocol (strict runtime default)
@@ -1081,7 +1081,8 @@ Realtime fan-out durability contract:
   - `saas`: publish `RealtimeFanoutDeadLetterEvent` to
     `catnib.events.translation-unit-fanout-dead-letter`
   - `desktop`: append bounded JSONL records at
-    `${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl`
+    `${catnib.desktop.data-dir}/realtime-fanout-dead-letter.jsonl`
+    (default `${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl`)
 - Metrics:
   - `catnib.realtime.fanout.attempts`
   - `catnib.realtime.fanout.retries`
@@ -2678,7 +2679,8 @@ class; the descriptor no longer duplicates scan-package metadata that the runtim
 
 The desktop bundle has a specific startup sequence to ensure components initialize correctly:
 
-1. **DesktopDataDirInitializer** — `BeanFactoryPostProcessor` ensuring `~/.catnib-poc/` exists before any beans
+1. **DesktopDataDirInitializer** — `BeanFactoryPostProcessor` ensuring `catnib.desktop.data-dir`
+   exists before any beans (default: `~/.catnib-poc`)
 2. **Desktop module descriptor loading** — service-owned `Desktop*AutoConfiguration` classes are
    discovered from `AutoConfiguration.imports`
 3. **DesktopFlywayInitializer** — `ApplicationContextInitializer` runs per-slice SQLite migrations
@@ -2715,8 +2717,8 @@ Current production slices:
 
 | Module | Slice | Default DB | Flyway Locations |
 |-------|-------|------------|------------------|
-| `editor-service` | `editor` | `~/.catnib-poc/editor.db` | `classpath:db/migration/sqlite/editor` |
-| `tm-service` | `tm` | `~/.catnib-poc/tm.db` | `classpath:db/migration/sqlite/tm` |
+| `editor-service` | `editor` | `${catnib.desktop.data-dir}/editor.db` (default `~/.catnib-poc/editor.db`) | `classpath:db/migration/sqlite/editor` |
+| `tm-service` | `tm` | `${catnib.desktop.data-dir}/tm.db` (default `~/.catnib-poc/tm.db`) | `classpath:db/migration/sqlite/tm` |
 | `realtime-hub` | stateless | — | — |
 
 > [!IMPORTANT]
@@ -2984,8 +2986,8 @@ BlobTransferDescriptor descriptor = response.descriptor();
 
 **Features:**
 - Atomic writes (`temp file -> fsync -> atomic move`)
-- Storage root: `~/.catnib-poc/blobs/`
-- Metadata sidecars: `~/.catnib-poc/.blobs-metadata/` in a hidden sibling root outside blob
+- Storage root: `${catnib.desktop.data-dir}/blobs/` (default `~/.catnib-poc/blobs/`)
+- Metadata sidecars: `${catnib.desktop.data-dir}/.blobs-metadata/` in a hidden sibling root outside blob
   key-space, with additive canonical `etag` persistence for desktop read/write parity
 - Encoded desktop transfer paths so opaque blob keys remain URI-safe
 - Hidden `BlobController` transport endpoint for `GET`/`HEAD`/`PUT`
@@ -3001,17 +3003,20 @@ BlobTransferDescriptor descriptor = response.descriptor();
 **Configuration (`application.yml`):**
 ```yaml
 catnib:
+  desktop:
+    data-dir: ${user.home}/.catnib-poc
   storage:
     transfer:
       descriptor-ttl: 15m
       multipart-session-ttl: 30m
-    fs:
-      root: ${user.home}/.catnib-poc/blobs
+    # Optional explicit override. If omitted, desktop blob roots derive from catnib.desktop.data-dir.
+    # fs:
+    #   root: /custom/path/blobs
 ```
 
 **Directory Structure:**
 ```
-~/.catnib-poc/
+${catnib.desktop.data-dir}/   # default: ~/.catnib-poc/
 ├── blobs/
 │   ├── tenants/
 │   │   └── {tenantId}/...
@@ -3859,7 +3864,8 @@ class MyDesktopTest {
 **Notes:**
 - `@BaseDesktopIntegrationTest` runs `DesktopFlywayInitializer` before context refresh so SQLite
   migrations run before Hibernate validation.
-- Desktop test data paths are redirected to temp locations to avoid touching `~/.catnib-poc`.
+- Desktop test data paths are redirected to a temp `catnib.desktop.data-dir` so tests never touch
+  the default `~/.catnib-poc` root.
 - Do **not** manually run Flyway or change `spring.jpa.hibernate.ddl-auto` in desktop tests.
 - Desktop runtime keeps `spring.main.allow-bean-definition-overriding=false`; the base test
   annotation enables overriding only for test fixtures and mocks.
@@ -3950,23 +3956,24 @@ workflow.
 cd proof-of-concept/backend
 ./gradlew :desktop-bundle:bootJar
 JAR=$(find desktop-bundle/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1)
-printf 'SECRET:dev-mode\n' | java -jar "$JAR" --spring.profiles.active=desktop
+SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+printf 'SECRET:%s\n' "$SECRET" | java -jar "$JAR" --spring.profiles.active=desktop
 ```
 
 Expected behavior while that process is running:
 
 ```bash
-# Actuator health/info stay open
+# Backend prints READY only after the 64-hex secret is accepted and strict auth is armed
 curl http://localhost:8085/actuator/health
 
 # Protected REST fails closed without the negotiated header
 curl -i http://localhost:8085/api/projects
 
 # Matching header succeeds
-curl -i -H 'X-Catnib-Desktop-Auth: dev-mode' http://localhost:8085/api/projects
+curl -i -H "X-Catnib-Desktop-Auth: $SECRET" http://localhost:8085/api/projects
 
 # WebSocket handshake also requires the header in strict mode
-wscat -c ws://localhost:8085/ws --headers='X-Catnib-Desktop-Auth: dev-mode'
+wscat -c ws://localhost:8085/ws --headers="X-Catnib-Desktop-Auth: $SECRET"
 ```
 
 **Lane 2: Packaged/prod-like Electron check**
@@ -3988,7 +3995,10 @@ Expected behavior:
 - The Electron main process injects `X-Catnib-Desktop-Auth` on localhost HTTP/WebSocket requests at
   the session layer, so renderer traffic succeeds without manually setting headers.
 - This lane validates the strict packaged flow. It is different from the VS Code compound launch,
-  which runs the backend separately in explicit permissive mode.
+  which can now run either:
+  - permissive local dev (`PoC: Full Stack (Desktop, Permissive Dev)`)
+  - strict local dev with a fixed shared secret (`PoC: Full Stack (Desktop, Strict Local Dev)`)
+  Neither VS Code lane exercises stdin secret delivery end-to-end.
 
 **Lane 3: Explicit permissive local development**
 
@@ -3996,6 +4006,16 @@ Expected behavior:
 - Those flows intentionally set `catnib.desktop.auth.mode=PERMISSIVE` and
   `catnib.desktop.secret-negotiation.enabled=false`.
 - They are convenient for browser/Vite iteration, but they do **not** validate stdin negotiation.
+
+**Lane 4: Strict local development without stdin negotiation**
+
+- Use the VS Code launch `PoC: Full Stack (Desktop, Strict Local Dev)` or the pair:
+  `PoC: Backend Desktop Bundle (Strict Local Dev)` + `PoC: Electron Main (Strict Local Dev)`.
+- That lane keeps `catnib.desktop.auth.mode=STRICT`, disables stdin negotiation, and shares one
+  fixed 64-hex secret from `.vscode/settings.json` (`poc.desktop.strictLocalSecret`) between the
+  backend launch, the strict Vite proxy path for `/api` and `/ws`, and Electron header injection.
+- This is useful for local strict-auth debugging, but it still does **not** validate stdin
+  negotiation.
 
 **WebSocket Connection (via STOMP.js):**
 
@@ -4047,7 +4067,8 @@ kill -9 <PID>
 
 #### "Flyway migration failed"
 
-Delete the SQLite database files and restart:
+Delete the SQLite database files under `catnib.desktop.data-dir` (default `~/.catnib-poc`) and
+restart:
 ```bash
 rm -rf ~/.catnib-poc/*.db
 ```

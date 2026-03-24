@@ -3,6 +3,7 @@ package com.catnib.poc.desktop.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import com.catnib.poc.common.storage.BlobStore;
 import com.catnib.poc.common.storage.BlobStoreContractTest;
 import com.catnib.poc.common.storage.exception.StorageException;
@@ -37,9 +38,21 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
   @Override
   protected BlobStore createBlobStore() {
     var properties = new FileSystemStorageProperties(tempDir);
-    var store = new FileSystemBlobStore(properties);
+    var store = new FileSystemBlobStore(properties, desktopRuntimeProperties(tempDir));
     store.ensureDirectories(); // PostConstruct doesn't run in tests
     return store;
+  }
+
+  @Test
+  void derivesDefaultRootsFromDesktopDataDir() {
+    DesktopRuntimeProperties runtimeProperties =
+        desktopRuntimeProperties(tempDir.resolve("desktop-root"));
+    FileSystemStorageProperties properties = new FileSystemStorageProperties(null);
+
+    assertThat(properties.resolvedRoot(runtimeProperties))
+        .isEqualTo(tempDir.resolve("desktop-root").resolve("blobs"));
+    assertThat(properties.resolvedMetadataRoot(runtimeProperties))
+        .isEqualTo(tempDir.resolve("desktop-root").resolve(".blobs-metadata"));
   }
 
   /** Override: Multipart uploads are not supported on desktop. */
@@ -183,7 +196,8 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
   @Test
   void put_rollsBackBlobWhenMetadataSidecarPersistenceFails() {
     FileSystemBlobStore store =
-        new FailingSidecarBlobStore(new FileSystemStorageProperties(tempDir));
+        new FailingSidecarBlobStore(
+            new FileSystemStorageProperties(tempDir), desktopRuntimeProperties(tempDir));
     store.ensureDirectories();
     BlobKey key = BlobKey.of("broken/blob.txt");
     byte[] content = "rollback".getBytes(StandardCharsets.UTF_8);
@@ -203,7 +217,8 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
   @Test
   void putIfMatch_restoresExistingBlobWhenMetadataPersistenceFails() throws Exception {
     FileSystemBlobStore seedStore =
-        new FileSystemBlobStore(new FileSystemStorageProperties(tempDir));
+        new FileSystemBlobStore(
+            new FileSystemStorageProperties(tempDir), desktopRuntimeProperties(tempDir));
     seedStore.ensureDirectories();
     BlobKey key = BlobKey.of("existing/blob.txt");
     byte[] original = "original".getBytes(StandardCharsets.UTF_8);
@@ -212,7 +227,8 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
     String expectedEtag = Objects.requireNonNull(seedStore.head(key).etag());
 
     FileSystemBlobStore failingStore =
-        new FailingSidecarBlobStore(new FileSystemStorageProperties(tempDir));
+        new FailingSidecarBlobStore(
+            new FileSystemStorageProperties(tempDir), desktopRuntimeProperties(tempDir));
     failingStore.ensureDirectories();
 
     assertThatThrownBy(
@@ -233,7 +249,8 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
   @Test
   void putIfAbsent_fallbackWithoutHardlinksStillFailsWithoutOverwriting() throws Exception {
     FileSystemBlobStore seedStore =
-        new FileSystemBlobStore(new FileSystemStorageProperties(tempDir));
+        new FileSystemBlobStore(
+            new FileSystemStorageProperties(tempDir), desktopRuntimeProperties(tempDir));
     seedStore.ensureDirectories();
     BlobKey key = BlobKey.of("existing/no-hardlink.txt");
     byte[] original = "original".getBytes(StandardCharsets.UTF_8);
@@ -241,7 +258,8 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
         key, new WriteSource.FromBytes(original), BlobMetadata.of(original.length, "text/plain"));
 
     FileSystemBlobStore noHardlinkStore =
-        new NoHardLinkBlobStore(new FileSystemStorageProperties(tempDir));
+        new NoHardLinkBlobStore(
+            new FileSystemStorageProperties(tempDir), desktopRuntimeProperties(tempDir));
     noHardlinkStore.ensureDirectories();
 
     assertThatThrownBy(
@@ -276,8 +294,9 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
 
   private static final class FailingSidecarBlobStore extends FileSystemBlobStore {
 
-    FailingSidecarBlobStore(FileSystemStorageProperties properties) {
-      super(properties);
+    FailingSidecarBlobStore(
+        FileSystemStorageProperties properties, DesktopRuntimeProperties desktopRuntimeProperties) {
+      super(properties, desktopRuntimeProperties);
     }
 
     @Override
@@ -289,13 +308,20 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
 
   private static final class NoHardLinkBlobStore extends FileSystemBlobStore {
 
-    NoHardLinkBlobStore(FileSystemStorageProperties properties) {
-      super(properties);
+    NoHardLinkBlobStore(
+        FileSystemStorageProperties properties, DesktopRuntimeProperties desktopRuntimeProperties) {
+      super(properties, desktopRuntimeProperties);
     }
 
     @Override
     protected void createLink(Path target, Path existing) {
       throw new UnsupportedOperationException("hardlinks disabled for test");
     }
+  }
+
+  private DesktopRuntimeProperties desktopRuntimeProperties(Path dataDir) {
+    DesktopRuntimeProperties properties = new DesktopRuntimeProperties();
+    properties.setDataDir(dataDir);
+    return properties;
   }
 }

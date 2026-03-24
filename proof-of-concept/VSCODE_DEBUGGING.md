@@ -43,8 +43,10 @@ All launch configurations are in `.vscode/launch.json`.
 | `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (HTTP 8081, gRPC server 50051) |
 | `PoC: Realtime Hub (SaaS)` | Java | Debug realtime-hub with `saas` profile (HTTP 8082, WebSocket /ws, gRPC clients via Traefik 50052/50053) |
 | `PoC: Backend Desktop Bundle (Permissive Dev)` | Java | Debug desktop-bundle with `desktop` profile plus explicit permissive local-dev overrides (port 8085, includes all services) |
+| `PoC: Backend Desktop Bundle (Strict Local Dev)` | Java | Debug desktop-bundle with strict desktop auth and a fixed shared secret from `.vscode/settings.json` (port 8085, includes all services) |
 | `PoC: Web Client (Vite)` | Chrome | Debug React app via Chrome DevTools |
 | `PoC: Electron Main` | Node | Debug Electron main process |
+| `PoC: Electron Main (Strict Local Dev)` | Node | Debug Electron main process against an externally launched strict desktop backend using the shared secret from `.vscode/settings.json` |
 
 ### Launch VM Args Contract (gRPC)
 
@@ -71,6 +73,7 @@ Local SaaS debug intentionally uses `transport-mode=PLAINTEXT` for Traefik h2c i
 | Configuration | Components | Use Case |
 |---------------|------------|----------|
 | `PoC: Full Stack (Desktop, Permissive Dev)` | Desktop Bundle + Electron | Full desktop app debugging with explicit permissive local-dev overrides (includes realtime hub) |
+| `PoC: Full Stack (Desktop, Strict Local Dev)` | Desktop Bundle + Electron | Full desktop app debugging with strict desktop auth and a fixed local shared secret (includes realtime hub) |
 | `PoC: Full Stack (SaaS)` | TM Service + Realtime Hub + Editor Service + Web Client | Full SaaS stack debugging |
 
 ---
@@ -123,6 +126,7 @@ All tasks are defined in `.vscode/tasks.json`.
 |------|-------------|
 | `PoC: Vite (web-client)` | Strict bounded readiness wait (SaaS + Traefik, max 600s) → Generate Orval clients → Start Vite (fails prelaunch if not ready) |
 | `PoC: Vite (desktop-renderer)` | Bounded readiness wait (desktop bundle, max 120s) → Generate Orval clients if ready → Start renderer (fallback starts with existing generated clients) |
+| `PoC: Vite (desktop-renderer, Strict Local Dev)` | Desktop renderer task that also passes the shared strict local-dev secret into the Vite proxy so `/api` and `/ws` dev traffic stays authenticated |
 | `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients from OpenAPI specs |
 | `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
 
@@ -145,12 +149,13 @@ desktop bundle imports it from `AutoConfiguration.imports`.
 #### Option A: Single Backend + Vite (Recommended)
 
 1. **Start the desktop bundle:**
-   - Press `F5` → Select **`PoC: Backend Desktop Bundle (Permissive Dev)`**
+   - Press `F5` → Select **`PoC: Backend Desktop Bundle (Permissive Dev)`** for browser-first permissive iteration
+   - Or select **`PoC: Backend Desktop Bundle (Strict Local Dev)`** for Electron-driven strict local development with the fixed secret in `.vscode/settings.json`
    - Wait for "Started DesktopBundleApplication" in console
    - Look for both authz server logs:
      - `In-process gRPC server started with name: tm-service-<uuid>`
      - `Editor in-process gRPC server started with name: editor-service-<uuid>`
-   - WebSocket endpoint available at `ws://localhost:8085/ws`
+   - Desktop runtime still serves WebSocket at `ws://localhost:8085/ws`
    - Desktop in-process gRPC uses bounded `grpcExecutor` settings from
      `desktop-bundle` `catnib.grpc.desktop-executor.*` (not per-service SaaS YAML)
    - Production runtime guardrails remain enabled in config:
@@ -160,7 +165,9 @@ desktop bundle imports it from `AutoConfiguration.imports`.
      service modules arrive through Boot metadata rather than broad package scanning
 
 2. **Start the frontend:**
-   - Run task: `PoC: Vite (desktop-renderer)` (`Cmd+Shift+P` → "Tasks: Run Task")
+   - Run task: `PoC: Vite (desktop-renderer)` for the permissive lane
+   - Or run task: `PoC: Vite (desktop-renderer, Strict Local Dev)` for the strict local-dev lane
+     so the Vite proxy adds the shared desktop auth header on proxied `/api` and `/ws` traffic
    - Or manually:
      ```bash
      cd proof-of-concept/frontend/web-client
@@ -199,7 +206,8 @@ Set breakpoints at:
 
 #### Option B: Full Stack with Electron
 
-1. Press `F5` → Select **`PoC: Full Stack (Desktop, Permissive Dev)`**
+1. Press `F5` → Select **`PoC: Full Stack (Desktop, Permissive Dev)`** for permissive browser/Vite iteration
+   or **`PoC: Full Stack (Desktop, Strict Local Dev)`** for a strict Electron local-dev flow
 2. Wait for all processes to start (backend + Vite + Electron)
 3. Electron window opens automatically
 4. Set breakpoints in Java, React, or Electron main process
@@ -296,7 +304,9 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
    - `catnib.realtime.fanout.dead-letter-failures`
    - `catnib.realtime.fanout.retry-scheduler.active-threads`
    - `catnib.realtime.fanout.retry-scheduler.queue-depth`
-   - desktop dead-letter file: `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`
+   - desktop dead-letter file:
+     `${catnib.desktop.data-dir}/realtime-fanout-dead-letter.jsonl`
+     (default `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`)
 
 **Protobuf Event Bus (SaaS):**
 1. Set breakpoints in `TransactionalEventPublisher.publishAfterCommit()`, `KafkaEventBus.publish()`, `parseJson()`, and `handleRecord()`
@@ -337,7 +347,8 @@ entrypoints. Non-local ingress targets must be configured with `transport-mode=T
    - lease refresh stays on the separate `leaseRefreshTaskScheduler` path
    - eventual retry success still reaches the websocket client
    - persistent failure appends a JSONL record under
-     `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`
+     `${catnib.desktop.data-dir}/realtime-fanout-dead-letter.jsonl`
+     (default `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`)
    - metrics move: `catnib.realtime.fanout.retries`,
      `catnib.realtime.fanout.dead-letter-published`,
      `catnib.realtime.fanout.dead-letter-failures`
@@ -459,7 +470,10 @@ for direct REST authentication.
 
 **Blob Store (Desktop - FileSystem):**
 1. Set breakpoints in `DesktopBlobTransferIssuer`, `FileSystemBlobStore.put()`, `writeMetadataSidecar()`, `getRange()`, `BlobController.getBlob()`, or `BlobController.getRangeResponse()`
-2. Check both storage roots: `~/.catnib-poc/blobs/` for payloads and `~/.catnib-poc/.blobs-metadata/` for hidden sidecars
+2. Check both storage roots:
+   `${catnib.desktop.data-dir}/blobs/` for payloads and
+   `${catnib.desktop.data-dir}/.blobs-metadata/` for hidden sidecars
+   (default root `~/.catnib-poc/`)
 3. Upload an extensionless key with an explicit `Content-Type` and confirm `HEAD /blobs/...` returns the persisted type instead of a filename-derived probe
 4. Verify the desktop strong ETag contract stays aligned across `head()`, `get()`, `getRange()`, and `putIfMatch()` (sidecars now persist additive canonical `etag` state)
 5. Send `Range: bytes=...` requests and step through `BlobController` to verify `206`, `400`, and `416` desktop responses
@@ -491,16 +505,21 @@ for direct REST authentication.
 4. Verify audit fields populated correctly
 
 **Desktop Secret Negotiation (when enabled):**
-1. Use `PoC: Backend Desktop Bundle (Permissive Dev)` or `PoC: Full Stack (Desktop, Permissive Dev)` only for browser/Vite iteration
-2. Those launch configs force `catnib.desktop.auth.mode=PERMISSIVE` and `catnib.desktop.secret-negotiation.enabled=false`
-3. For real stdin-protocol validation, build the jar and run it directly:
+1. Use `PoC: Backend Desktop Bundle (Permissive Dev)` or `PoC: Full Stack (Desktop, Permissive Dev)` for browser/Vite iteration without desktop auth enforcement
+2. Use `PoC: Backend Desktop Bundle (Strict Local Dev)` or `PoC: Full Stack (Desktop, Strict Local Dev)` when you want local Electron development with strict desktop auth but without stdin negotiation
+3. The strict local-dev launches share one fixed 64-hex secret via `.vscode/settings.json` key `poc.desktop.strictLocalSecret`
+4. `PoC: Vite (desktop-renderer, Strict Local Dev)` passes that secret into the Vite proxy, so
+   browser/Electron dev requests to `/api` and `/ws` stay authenticated even though stdin
+   negotiation is disabled
+5. For real stdin-protocol validation, build the jar and run it directly:
    `cd proof-of-concept/backend && ./gradlew :desktop-bundle:bootJar`
-4. Pipe a deterministic secret to the jar:
+6. Pipe a deterministic secret to the jar:
    `JAR=$(find desktop-bundle/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1)`
-   `printf 'SECRET:dev-mode\n' | java -jar "$JAR" --spring.profiles.active=desktop`
-5. Set breakpoints in `DesktopSecretNegotiator.readSecretFromStdin()` and `DesktopSecurityFilter.doFilterInternal()`
-6. In packaged Electron mode, the main process sends `SECRET:<hex>` over stdin and injects `X-Catnib-Desktop-Auth` for localhost requests at the session layer
-7. The VS Code desktop compound does **not** exercise stdin secret delivery end-to-end
+   `SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`
+   `printf 'SECRET:%s\n' "$SECRET" | java -jar "$JAR" --spring.profiles.active=desktop`
+7. Set breakpoints in `DesktopSecretNegotiator.readSecretFromStdin()` and `DesktopSecurityFilter.doFilterInternal()`
+8. In packaged Electron mode, the main process sends `SECRET:<hex>` over stdin and injects `X-Catnib-Desktop-Auth` for localhost requests at the session layer
+9. The strict local-dev VS Code launches exercise strict desktop auth with a fixed secret, but they still do **not** exercise stdin secret delivery end-to-end
 
 **Traefik Gateway Routing (SaaS):**
 1. Start Traefik: `docker compose -f proof-of-concept/docker-compose.yml up -d traefik`
@@ -513,7 +532,7 @@ for direct REST authentication.
 
 **Desktop Bundle Initialization:**
 To debug startup issues in the desktop bundle:
-1. **Data directory creation:** Set breakpoint in `DesktopDataDirInitializer.ensureDataDir()` to verify `~/.catnib-poc/` creation
+1. **Data directory creation:** Set a breakpoint in `DesktopDataDirInitializer.postProcessBeanFactory()` to verify `catnib.desktop.data-dir` creation (default `~/.catnib-poc/`)
 2. **Flyway migrations:** Set breakpoint in `DesktopFlywayInitializer.initialize()` to trace per-service migration execution
 3. **SQLite regex extension:** Set breakpoint in `SqleanRegexLoader.getExtensionPath()` to verify native library extraction
 4. **FTS filtering:** Set breakpoint in `FtsFilteringDataSource.invoke()` to trace Hibernate metadata filtering
@@ -541,7 +560,7 @@ The `PoC: Vite (web-client)` task automatically:
 2. Runs `npm run generate:api` to regenerate Orval clients
 3. Starts the Vite dev server only if both readiness and generation succeed
 
-**Full Stack launches (`PoC: Full Stack (Desktop, Permissive Dev)`, `PoC: Full Stack (SaaS)`) handle generation automatically.**
+**Full Stack launches (`PoC: Full Stack (Desktop, Permissive Dev)`, `PoC: Full Stack (Desktop, Strict Local Dev)`, `PoC: Full Stack (SaaS)`) handle generation automatically.**
 
 ### Manual Regeneration
 
@@ -906,6 +925,13 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
    - "Editor in-process gRPC server started with name: editor-service-<uuid>"
 3. Task → PoC: Vite (desktop-renderer)
 4. Browser → http://localhost:5173
+```
+
+### Strict Local Development (Desktop)
+```
+1. F5 → PoC: Full Stack (Desktop, Strict Local Dev)
+2. Wait for Electron window to open
+3. Renderer traffic stays strict via the fixed secret in .vscode/settings.json
 ```
 
 ### Full Desktop Experience (Electron)

@@ -150,9 +150,9 @@ Desktop runtime wiring guardrails:
 | Aspect | Configuration |
 |--------|---------------|
 | **HTTP Port** | 8085 |
-| **Data Directory** | `~/.catnib-poc/` |
-| **Editor Database** | `~/.catnib-poc/editor.db` (SQLite) |
-| **TM Database** | `~/.catnib-poc/tm.db` (SQLite) |
+| **Data Directory** | `${catnib.desktop.data-dir}` (default `~/.catnib-poc/`) |
+| **Editor Database** | `${catnib.desktop.data-dir}/editor.db` (default `~/.catnib-poc/editor.db`) |
+| **TM Database** | `${catnib.desktop.data-dir}/tm.db` (default `~/.catnib-poc/tm.db`) |
 | **Event Bus** | InMemoryEventBus (bounded async, caller-runs backpressure) |
 | **gRPC Transport** | In-Process (no network ports) |
 | **Flyway Tables** | `flyway_schema_history_editor`, `flyway_schema_history_tm` |
@@ -160,7 +160,7 @@ Desktop runtime wiring guardrails:
 | **FTS** | SQLite FTS5 with trigram tokenizer |
 
 **What happens on startup:**
-1. `DesktopDataDirInitializer` ensures `~/.catnib-poc/` exists (`BeanFactoryPostProcessor`)
+1. `DesktopDataDirInitializer` ensures `catnib.desktop.data-dir` exists (`BeanFactoryPostProcessor`)
 2. Spring Boot imports `CommonInfrastructureAutoConfiguration` for shared common beans and imports
    service-owned desktop auto-configurations from `AutoConfiguration.imports`
 3. Service-owned `Desktop*AutoConfiguration` classes perform explicit module scans with
@@ -178,7 +178,7 @@ Desktop runtime wiring guardrails:
 13. gRPC clients create in-process channels to the TM/editor server names as needed
 14. `CaffeineCacheRegionFactory` initializes typed in-process cache regions from `catnib.cache.caffeine.*`
 15. `InMemoryEventBus` provides bounded async pub/sub (caller-runs on saturation) with protobuf messages
-16. `FileSystemBlobStore` initializes blob data at `~/.catnib-poc/blobs/` and metadata sidecars at `~/.catnib-poc/.blobs-metadata/`
+16. `FileSystemBlobStore` initializes blob data at `${catnib.desktop.data-dir}/blobs/` and metadata sidecars at `${catnib.desktop.data-dir}/.blobs-metadata/`
 17. `WebSocketConfig` registers STOMP endpoint at `/ws`
 18. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out and delegates
     translation-unit delivery to the bounded retry/dead-letter reliability path
@@ -715,31 +715,31 @@ curl http://localhost:8085/v3/api-docs
 
 # Desktop hidden transport metadata/range parity
 curl -X PUT \
-  -H 'X-Catnib-Desktop-Auth: dev-mode' \
+  -H 'X-Catnib-Desktop-Auth: <negotiated-64-hex-secret>' \
   -H 'Content-Type: application/vnd.catnib.blob' \
   --data-binary 'Hello from metadata parity' \
   http://localhost:8085/blobs/smoke/custom/blob
 
 curl -I \
-  -H 'X-Catnib-Desktop-Auth: dev-mode' \
+  -H 'X-Catnib-Desktop-Auth: <negotiated-64-hex-secret>' \
   http://localhost:8085/blobs/smoke/custom/blob
 # → 200 with Content-Type: application/vnd.catnib.blob, Accept-Ranges: bytes, and a canonical
 #   strong ETag that matches desktop BlobStore read/conditional-write semantics
 
 curl -i \
-  -H 'X-Catnib-Desktop-Auth: dev-mode' \
+  -H 'X-Catnib-Desktop-Auth: <negotiated-64-hex-secret>' \
   -H 'Range: bytes=6-13' \
   http://localhost:8085/blobs/smoke/custom/blob
 # → 206 with Content-Range: bytes 6-13/26 and body "from met"
 
 curl -i \
-  -H 'X-Catnib-Desktop-Auth: dev-mode' \
+  -H 'X-Catnib-Desktop-Auth: <negotiated-64-hex-secret>' \
   -H 'Range: bytes=999-1000' \
   http://localhost:8085/blobs/smoke/custom/blob
 # → 416 with Content-Range: bytes */26
 
 curl -i \
-  -H 'X-Catnib-Desktop-Auth: dev-mode' \
+  -H 'X-Catnib-Desktop-Auth: <negotiated-64-hex-secret>' \
   -H 'Range: bytes=abc' \
   http://localhost:8085/blobs/smoke/custom/blob
 # → 400 {"code":"BAD_REQUEST","message":"Invalid Range header",...}
@@ -798,7 +798,8 @@ psql "postgresql://app_owner:owner_password@localhost:5432/catnib_poc" \
     - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.retry-scheduler.queue-depth`
     - `curl http://localhost:8085/actuator/metrics/catnib.realtime.fanout.retry-scheduler.pool-size`
   - desktop terminal failures append JSONL records at
-    `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`
+    `${catnib.desktop.data-dir}/realtime-fanout-dead-letter.jsonl`
+    (default `~/.catnib-poc/realtime-fanout-dead-letter.jsonl`)
   - semantics remain bounded at-least-once; retry success can still produce duplicates after
     ambiguous send failures
 
@@ -841,7 +842,7 @@ The `App.tsx` component includes an integration test UI.
 npm install -g wscat
 
 # Strict desktop lane: handshake requires the negotiated header
-wscat -c ws://localhost:8085/ws --headers="X-Catnib-Desktop-Auth: dev-mode"
+wscat -c ws://localhost:8085/ws --headers="X-Catnib-Desktop-Auth: <negotiated-64-hex-secret>"
 # Or SaaS via Traefik (Realtime Hub)
 wscat -c ws://localhost:8888/realtime/ws
 
@@ -859,16 +860,18 @@ wscat -c ws://localhost:8888/realtime/ws
 cd proof-of-concept/backend
 ./gradlew :desktop-bundle:bootJar
 JAR=$(find desktop-bundle/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1)
-printf 'SECRET:dev-mode\n' | java -jar "$JAR" --spring.profiles.active=desktop
+SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+printf 'SECRET:%s\n' "$SECRET" | java -jar "$JAR" --spring.profiles.active=desktop
 ```
 
 Expected follow-up checks:
 
 ```bash
+# Backend prints READY only after the 64-hex secret is accepted and strict auth is armed
 curl http://localhost:8085/actuator/health
 curl -i http://localhost:8085/api/projects
-curl -i -H 'X-Catnib-Desktop-Auth: dev-mode' http://localhost:8085/api/projects
-wscat -c ws://localhost:8085/ws --headers='X-Catnib-Desktop-Auth: dev-mode'
+curl -i -H "X-Catnib-Desktop-Auth: $SECRET" http://localhost:8085/api/projects
+wscat -c ws://localhost:8085/ws --headers="X-Catnib-Desktop-Auth: $SECRET"
 ```
 
 For browser/Vite iteration, use the explicit permissive workflow instead:
@@ -879,6 +882,17 @@ For browser/Vite iteration, use the explicit permissive workflow instead:
 
 Those flows set `catnib.desktop.auth.mode=PERMISSIVE` and
 `catnib.desktop.secret-negotiation.enabled=false`. They do not validate stdin negotiation.
+
+For strict local Electron development without stdin negotiation, use:
+
+- `PoC: Full Stack (Desktop, Strict Local Dev)` in VS Code
+- or `PoC: Backend Desktop Bundle (Strict Local Dev)` plus
+  `PoC: Electron Main (Strict Local Dev)`
+
+That lane keeps `catnib.desktop.auth.mode=STRICT`, disables negotiation, and shares one fixed
+64-hex secret from `.vscode/settings.json` (`poc.desktop.strictLocalSecret`) between the backend
+launch, the strict Vite proxy path for `/api` and `/ws`, and Electron header injection. It is
+useful for local strict-auth debugging, but it still does not validate stdin negotiation.
 
 ---
 
@@ -977,9 +991,9 @@ Output: `dist/` contains platform-specific installers.
 | Desktop Bundle JAR | `backend/desktop-bundle/build/libs/desktop-bundle-*.jar` |
 | Frontend Build | `frontend/web-client/dist/` |
 | Electron Build | `frontend/desktop/dist/` |
-| SQLite Databases | `~/.catnib-poc/editor.db`, `~/.catnib-poc/tm.db` |
-| Blob Storage (Desktop) | `~/.catnib-poc/blobs/` |
-| Blob Metadata Sidecars (Desktop) | `~/.catnib-poc/.blobs-metadata/` |
+| SQLite Databases | `${catnib.desktop.data-dir}/editor.db`, `${catnib.desktop.data-dir}/tm.db` |
+| Blob Storage (Desktop) | `${catnib.desktop.data-dir}/blobs/` |
+| Blob Metadata Sidecars (Desktop) | `${catnib.desktop.data-dir}/.blobs-metadata/` |
 
 ---
 
@@ -994,7 +1008,7 @@ kill -9 <PID>  # Kill it
 
 ### "Database locked" (SQLite)
 
-Delete the SQLite files and restart:
+Delete the SQLite files under `catnib.desktop.data-dir` (default `~/.catnib-poc`) and restart:
 ```bash
 rm -rf ~/.catnib-poc/*.db
 ```

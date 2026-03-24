@@ -3,6 +3,7 @@ package com.catnib.poc.desktop.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import com.catnib.poc.common.exception.PublicBadRequestException;
 import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.common.security.RequireWriteScope;
@@ -40,9 +41,15 @@ class BlobControllerTest {
   @BeforeEach
   void setUp() {
     var properties = new FileSystemStorageProperties(tempDir);
-    blobStore = new FileSystemBlobStore(properties);
+    blobStore = new FileSystemBlobStore(properties, desktopRuntimeProperties());
     blobStore.ensureDirectories();
     controller = new BlobController(blobStore);
+  }
+
+  private DesktopRuntimeProperties desktopRuntimeProperties() {
+    DesktopRuntimeProperties properties = new DesktopRuntimeProperties();
+    properties.setDataDir(tempDir);
+    return properties;
   }
 
   @Test

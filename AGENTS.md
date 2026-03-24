@@ -710,9 +710,9 @@ Do NOT manually configure `@SpringBootTest(classes = DesktopBundleApplication.cl
 
 **Why**: `@BaseDesktopIntegrationTest` ensures `DesktopFlywayInitializer` runs before the
 ApplicationContext refresh so SQLite migrations execute before Hibernate validation. It also
-overrides desktop data paths to temp locations so tests never touch `~/.catnib-poc`. The
-meta-annotation also resets `${java.io.tmpdir}/catnib-tests` before context initialization to avoid
-stale Flyway checksum state after migration edits.
+overrides `catnib.desktop.data-dir` to a temp location so tests never touch the default
+`~/.catnib-poc` root. The meta-annotation also resets `${java.io.tmpdir}/catnib-tests` before
+context initialization to avoid stale Flyway checksum state after migration edits.
 
 > [!IMPORTANT]
 > Desktop tests should **not** run Flyway manually or change `spring.jpa.hibernate.ddl-auto`.
@@ -1035,7 +1035,7 @@ hidden from the public OpenAPI surface and must not be treated as a feature-faci
 | **Conditional GET** | ✅ If-None-Match → 304 | ✅ Via `BlobController` |
 
 Desktop metadata sidecars must live outside blob key-space under a hidden sibling metadata root
-(for example `~/.catnib-poc/.blobs-metadata/` for the default desktop path). Do not place sidecars
+(for example `${catnib.desktop.data-dir}/.blobs-metadata/`, default `~/.catnib-poc/.blobs-metadata/`). Do not place sidecars
 under the blob root or rely on `list(...)` filtering to hide them after the fact. Desktop HTTP
 range handling is intentionally single-range only: malformed or multi-range requests return `400`,
 and unsatisfiable ranges return `416` with `Content-Range: bytes */<full-size>`.
@@ -2053,8 +2053,9 @@ public void subscribeToEvents() {
   - SaaS: publish `RealtimeFanoutDeadLetterEvent` (`realtime_events.proto`) back onto
     EventBus/Kafka.
   - Desktop: append bounded JSONL records to
-    `${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl` with owner-only permissions when
-    supported.
+    `${catnib.desktop.data-dir}/realtime-fanout-dead-letter.jsonl`
+    (default `${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl`) with owner-only
+    permissions when supported.
 - Fan-out durability metrics:
   - `catnib.realtime.fanout.attempts`
   - `catnib.realtime.fanout.retries`
@@ -2393,12 +2394,17 @@ Traefik injects the JWT via the `inject-default-jwt` middleware.
 > headers as a fallback.
 
 **Desktop Mode:** Uses `X-Catnib-Desktop-Auth` header with strict secret enforcement by default
-(same as REST endpoints). Local browser/Electron development must opt into
+(same as REST endpoints). `READY` now means a valid 64-lowercase-hex secret has been accepted and
+strict auth is armed. Local browser development must still opt into
 `catnib.desktop.auth.mode=PERMISSIVE` and `catnib.desktop.secret-negotiation.enabled=false`
-explicitly when stdin negotiation is not part of the flow. Packaged Electron remains strict by
-default and injects the negotiated header at the session layer for localhost HTTP/WebSocket
-requests. Browsers cannot set this header in the handshake; do not treat the VS Code permissive
-desktop launch as stdin-protocol end-to-end validation.
+when stdin negotiation is not part of the flow. Local Electron development may also run in strict
+mode without stdin negotiation by sharing one fixed 64-hex secret between the backend launch, the
+local Vite proxy, and Electron header injection. Packaged Electron remains strict by default and
+injects the negotiated header at the session layer for localhost HTTP/WebSocket requests. Browsers
+cannot set this header in the handshake directly; strict browser local-dev flows must proxy `/api`
+and `/ws` through a dev server that adds the shared secret. Do not treat the VS Code local-dev
+lanes as stdin-protocol end-to-end validation unless the backend is actually receiving
+`SECRET:<hex>` over stdin.
 
 > [!IMPORTANT]
 > **No SaaS dev-mode fallback**: unauthenticated sessions cannot subscribe. If handshake is
@@ -2628,6 +2634,8 @@ public class NewServiceGrpcClient {  // Must end with "GrpcClient"
   - explicit secondary constructor with `@Nullable` parameters is test-only seam
 - `DesktopSecretNegotiator` runtime config (for example secret timeout) must be constructor-injected
   and immutable.
+- `DesktopSecretNegotiator` must only emit `READY` after it validates a 64-lowercase-hex secret,
+  installs it in `DesktopSecurityFilter`, and cancels timeout monitoring.
 - `DesktopSecretNegotiatorTest` fixtures must be constructor-based; do not mutate production fields
   via `ReflectionTestUtils.setField(...)`.
 

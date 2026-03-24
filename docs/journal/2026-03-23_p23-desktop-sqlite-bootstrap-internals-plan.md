@@ -63,8 +63,9 @@ infrastructure shortcuts that are brittle under failure, difficult to reason abo
 and inconsistent with the rest of the repo’s conventions on JDBC safety and Boot-internal
 coupling.
 
-This slice must stay narrowly scoped. The plan does **not** widen into adjacent open issues such as
-desktop data-root consolidation ([B85 in ISSUES.md](../../proof-of-concept/ISSUES.md)),
+This slice must stay narrowly scoped. The plan does **not** widen into adjacent workstreams such as
+the already-landed P22 desktop data-root consolidation
+([B85 in ISSUES.md](../../proof-of-concept/ISSUES.md)),
 manual Jackson-bridge cleanup ([B58 in ISSUES.md](../../proof-of-concept/ISSUES.md)),
 runtime profile-default cleanup ([B65 in ISSUES.md](../../proof-of-concept/ISSUES.md)),
 or YAML class-name exclusion cleanup ([B82 in ISSUES.md](../../proof-of-concept/ISSUES.md)).
@@ -164,9 +165,9 @@ Observed facts:
    ```
 
 4. Backslash replacement is the only escaping step.
-5. The same class also duplicates the desktop data-root default with
-   `System.getProperty("user.home") + "/.catnib-poc/" + defaultSqliteDbFile`, which reinforces
-   why this slice should not expand into B85 data-root work accidentally.
+5. Before P22 landed, the same class also duplicated the desktop data-root default directly.
+   That path has since been moved onto the canonical `catnib.desktop.data-dir` helper contract,
+   which reinforces why this slice should not regress into re-owning B85/P22 data-root work.
 
 Why this matters:
 

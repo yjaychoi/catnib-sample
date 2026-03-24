@@ -4,6 +4,7 @@ import com.catnib.poc.common.CommonPackageMarker;
 import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.common.cache.CacheRegionFactory;
 import com.catnib.poc.common.cache.redis.RedisCacheRegionFactory;
+import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import com.catnib.poc.common.storage.transfer.BlobTransferProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -39,7 +40,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
  */
 @AutoConfiguration
 @AutoConfigureBefore(JacksonAutoConfiguration.class)
-@EnableConfigurationProperties(BlobTransferProperties.class)
+@EnableConfigurationProperties({BlobTransferProperties.class, DesktopRuntimeProperties.class})
 @ComponentScan(
     basePackageClasses = CommonPackageMarker.class,
     excludeFilters = {

@@ -1,6 +1,7 @@
 package com.catnib.poc.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
@@ -11,6 +12,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
@@ -133,7 +135,31 @@ class DesktopSecurityFilterTest {
     assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
   }
 
+  @Test
+  void constructorAcceptsConfiguredStrictLocalDevSecret() {
+    DesktopSecurityFilter filter =
+        createFilter(
+            DesktopAuthMode.STRICT,
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+
+    assertThat(filter.getExpectedSecret())
+        .isEqualTo("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+  }
+
+  @Test
+  void constructorRejectsInvalidConfiguredStrictLocalDevSecret() {
+    assertThatThrownBy(() -> createFilter(DesktopAuthMode.STRICT, "dev-mode"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("catnib.desktop.auth.expected-secret");
+  }
+
   private DesktopSecurityFilter createFilter(DesktopAuthMode authMode) {
-    return new DesktopSecurityFilter(authMode, new AuthErrorResponseWriter(objectMapper));
+    return createFilter(authMode, null);
+  }
+
+  private DesktopSecurityFilter createFilter(
+      DesktopAuthMode authMode, @Nullable String configuredExpectedSecret) {
+    return new DesktopSecurityFilter(
+        authMode, configuredExpectedSecret, new AuthErrorResponseWriter(objectMapper));
   }
 }

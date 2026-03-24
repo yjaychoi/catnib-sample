@@ -18,6 +18,30 @@ import { resolve } from "path";
  */
 export default defineConfig((): UserConfig => {
   const proxyConfig: Record<string, ProxyOptions> = {};
+  const desktopAuthSecret = process.env.CATNIB_DESKTOP_SHARED_SECRET;
+
+  const withDesktopAuth = (proxyOptions: ProxyOptions): ProxyOptions => ({
+    ...proxyOptions,
+    headers:
+      desktopAuthSecret && desktopAuthSecret.length > 0
+        ? {
+            ...proxyOptions.headers,
+            "X-Catnib-Desktop-Auth": desktopAuthSecret,
+          }
+        : proxyOptions.headers,
+    configure(proxy, options) {
+      proxyOptions.configure?.(proxy, options);
+      if (!desktopAuthSecret) {
+        return;
+      }
+      proxy.on("proxyReq", (proxyReq) => {
+        proxyReq.setHeader("X-Catnib-Desktop-Auth", desktopAuthSecret);
+      });
+      proxy.on("proxyReqWs", (proxyReq) => {
+        proxyReq.setHeader("X-Catnib-Desktop-Auth", desktopAuthSecret);
+      });
+    },
+  });
 
   // Check for single-backend mode (desktop bundle or unified gateway)
   const apiUrl = process.env.VITE_API_URL;
@@ -25,7 +49,15 @@ export default defineConfig((): UserConfig => {
 
   if (isDesktopMode) {
     // Desktop mode: route all to one backend
-    proxyConfig["/api"] = { target: apiUrl, changeOrigin: true };
+    proxyConfig["/api"] = withDesktopAuth({
+      target: apiUrl,
+      changeOrigin: true,
+    });
+    proxyConfig["/ws"] = withDesktopAuth({
+      target: apiUrl,
+      changeOrigin: true,
+      ws: true,
+    });
   } else {
     // SaaS local dev: route API requests through Traefik gateway
     const traefik = process.env.VITE_TRAEFIK_URL || "http://localhost:8888";

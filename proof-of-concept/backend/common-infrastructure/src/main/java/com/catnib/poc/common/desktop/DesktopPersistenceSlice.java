@@ -24,7 +24,7 @@ public @interface DesktopPersistenceSlice {
   /** Package prefixes that should route to this slice's transaction manager. */
   String[] transactionalPackagePrefixes();
 
-  /** Default SQLite database filename under {@code ~/.catnib-poc/}. */
+  /** Default SQLite database filename under {@code catnib.desktop.data-dir}. */
   String defaultSqliteDbFile();
 
   /** Default Flyway migration locations for this slice. */

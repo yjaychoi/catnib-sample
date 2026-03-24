@@ -74,9 +74,14 @@ function App() {
 
   // Setup STOMP connection
   useEffect(() => {
-    // Desktop mode: connect directly to desktop-bundle
+    // Desktop dev mode: route WebSocket through Vite so the proxy can add strict desktop auth
+    // when configured. Packaged/prod desktop still talks directly to the bundled backend.
     // SaaS mode: connect through Traefik gateway
-    const brokerURL = isDesktopMode ? "ws://localhost:8085/ws" : "ws://localhost:8888/realtime/ws";
+    const brokerURL = isDesktopMode
+      ? import.meta.env.DEV
+        ? `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws`
+        : "ws://localhost:8085/ws"
+      : "ws://localhost:8888/realtime/ws";
 
     const client = new Client({
       brokerURL,

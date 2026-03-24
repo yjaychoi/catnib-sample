@@ -6,6 +6,12 @@
 **Scope:** Harden desktop blob pagination input handling, SQLite startup preflight diagnostics, Electron backend startup/lifecycle resilience, and secret-negotiation startup latency behavior.
 **Target Issues:** A27, A30, A35, A36, A42
 
+> [!IMPORTANT]
+> **Addendum (2026-03-24):** P22 intentionally supersedes the A42 compromise recorded in this
+> plan. `READY` is no longer an immediate/non-blocking process-start signal. The shipped desktop
+> protocol now emits `READY` only after a valid 64-lowercase-hex secret is accepted and installed,
+> and packaged Electron waits for that authenticated-ready signal in addition to health.
+
 ## Executive Summary
 
 This plan resolves desktop bucket P8 in one delivery slice: deterministic blob list token validation (A27), fail-fast SQLite directory preflight during desktop Flyway initialization (A30), configurable Electron backend startup timeout (A35), bounded backend crash recovery in Electron (A36), and non-blocking secret-negotiation readiness semantics (A42). Validation against current wiring confirmed that strict fail-closed desktop secret enforcement is not executable in this slice because desktop debug mode does not propagate the negotiated secret into renderer HTTP requests. The selected approach fixes the targeted resilience issues now, keeps desktop behavior backward compatible, and defers strict secret enforcement to a dedicated follow-up.

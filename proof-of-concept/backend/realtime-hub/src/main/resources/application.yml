@@ -88,7 +88,6 @@ catnib:
       max-inflight-retries: 256
       retry-scheduler-pool-size: 2
       retry-scheduler-shutdown-timeout: 5s
-      desktop-dead-letter-path: ${user.home}/.catnib-poc/realtime-fanout-dead-letter.jsonl
       desktop-dead-letter-max-bytes: 1048576
       desktop-dead-letter-max-records: 1000
   grpc:

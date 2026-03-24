@@ -2,7 +2,7 @@
 
 **Date:** 2026-03-23
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** ✅ Implemented (2026-03-24)
 **Scope:** Close P22 by making strict desktop readiness/auth semantics truthful, validating the negotiated secret format, moving secret-negotiation concurrency onto managed runtime infrastructure, centralizing desktop data-root derivation, and enforcing owner-only filesystem hardening across desktop runtime paths.
 **Target Issues:** B18, B68, B85, B90, B97
 
@@ -37,6 +37,56 @@ The plan mitigates those risks by:
 - reusing the already-established dead-letter owner-only policy rather than inventing a second one,
 - and adding focused Java, Node, integration, and static verification before any issue closure or
   packaged-runtime sign-off.
+
+## Implementation Update (2026-03-24)
+
+This plan was executed on 2026-03-24.
+
+Delivered changes:
+
+- added shared `DesktopRuntimeProperties` and canonical `catnib.desktop.data-dir` derivation for
+  default SQLite, blob, metadata, and desktop dead-letter paths
+- added shared `DesktopPathSecurity` and applied owner-only hardening across desktop data
+  directories/files where the runtime creates private state
+- moved desktop secret negotiation onto managed executor/scheduler beans and tightened the
+  negotiation contract to exact 64-lowercase-hex secrets
+- changed backend `READY` semantics to authenticated-ready only after `DesktopSecurityFilter` is
+  armed
+- updated packaged Electron startup to require both `/actuator/health` and the exact `READY`
+  stdout line before opening the app window
+- simplified desktop integration tests around one temp `catnib.desktop.data-dir` override
+- updated README/build/debug/agent docs, the historical A42 plan, and `ISSUES.md` together
+
+Executed verification:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.security.DesktopSecurityFilterTest" \
+  :realtime-hub:test --tests "com.catnib.poc.realtime.event.DesktopFileFanoutDeadLetterSinkTest" \
+  --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutPropertiesTest" \
+  --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest" \
+  :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest" \
+  --tests "com.catnib.poc.desktop.config.DesktopDataDirInitializerTest" \
+  --tests "com.catnib.poc.desktop.config.DesktopFlywayInitializerTest" \
+  --tests "com.catnib.poc.desktop.storage.FileSystemBlobStoreTest" \
+  --tests "com.catnib.poc.desktop.storage.BlobControllerTest"
+
+cd ../frontend/desktop
+PATH=/opt/homebrew/opt/node@22/bin:${PATH} /opt/homebrew/opt/node@22/bin/npm run test:electron-main
+
+cd ../web-client
+PATH=/opt/homebrew/opt/node@22/bin:${PATH} /opt/homebrew/opt/node@22/bin/npm test
+
+cd ../../backend
+./gradlew test
+```
+
+Verification results:
+
+- focused backend regression suite passed
+- Electron main-process test suite passed
+- web-client test suite passed
+- backend full Gradle test suite passed (`BUILD SUCCESSFUL` on 2026-03-24)
 
 ## Context and Problem Statement
 

@@ -37,12 +37,7 @@ class TranslationUnitFanoutPropertiesTest {
           assertThat(properties.getRetrySchedulerPoolSize()).isEqualTo(2);
           assertThat(properties.getRetrySchedulerShutdownTimeout())
               .isEqualTo(Duration.ofSeconds(5));
-          assertThat(properties.getDesktopDeadLetterPath())
-              .isEqualTo(
-                  Path.of(
-                      System.getProperty("user.home"),
-                      ".catnib-poc",
-                      "realtime-fanout-dead-letter.jsonl"));
+          assertThat(properties.getDesktopDeadLetterPath()).isNull();
           assertThat(properties.getDesktopDeadLetterMaxBytes()).isEqualTo(1_048_576L);
           assertThat(properties.getDesktopDeadLetterMaxRecords()).isEqualTo(1_000);
         });

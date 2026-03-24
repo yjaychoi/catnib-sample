@@ -9,7 +9,7 @@
     "backend": "cd ../../backend && ./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop --catnib.desktop.auth.mode=PERMISSIVE --catnib.desktop.secret-negotiation.enabled=false'",
     "renderer": "cd ../web-client && npm run dev",
     "electron": "wait-on http://localhost:8085 && cross-env NODE_ENV=development electron ./electron/main.cjs",
-    "test:electron-main": "node --test ./electron/backend-lifecycle.test.cjs",
+    "test:electron-main": "node --test ./electron/backend-lifecycle.test.cjs ./electron/backend-stdio-handshake.test.cjs",
     "electron:build": "electron-builder",
     "format": "prettier --config ../../../.prettierrc --ignore-path ../../../.prettierignore --write \"electron/**/*.{js,cjs,json}\"",
     "format:check": "prettier --config ../../../.prettierrc --ignore-path ../../../.prettierignore --check \"electron/**/*.{js,cjs,json}\""

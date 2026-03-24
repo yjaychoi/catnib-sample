@@ -53,12 +53,73 @@ function consumeRetryBudget(currentAttempts, maxAttempts) {
   };
 }
 
+function createLineBufferedProcessor(onLine) {
+  let buffer = "";
+
+  function flushCompleteLines() {
+    let newlineIndex = buffer.indexOf("\n");
+    while (newlineIndex !== -1) {
+      let line = buffer.slice(0, newlineIndex);
+      if (line.endsWith("\r")) {
+        line = line.slice(0, -1);
+      }
+      onLine(line);
+      buffer = buffer.slice(newlineIndex + 1);
+      newlineIndex = buffer.indexOf("\n");
+    }
+  }
+
+  return {
+    pushChunk(chunk) {
+      buffer += Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
+      flushCompleteLines();
+    },
+    flushRemainder() {
+      if (buffer.length === 0) {
+        return;
+      }
+      let line = buffer;
+      if (line.endsWith("\r")) {
+        line = line.slice(0, -1);
+      }
+      onLine(line);
+      buffer = "";
+    },
+  };
+}
+
+function isReadySignalLine(line) {
+  return line === "READY";
+}
+
+function waitForStartupReadiness({ healthPromise, readyPromise, timeoutMs }) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      reject(new Error(`Backend failed to start within ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    Promise.all([healthPromise, readyPromise]).then(
+      () => {
+        clearTimeout(timeout);
+        resolve();
+      },
+      (error) => {
+        clearTimeout(timeout);
+        reject(error);
+      }
+    );
+  });
+}
+
 module.exports = {
   DEFAULT_BACKEND_STARTUP_TIMEOUT_MS,
   DEFAULT_BACKEND_RESTART_MAX_ATTEMPTS,
   DEFAULT_BACKEND_RESTART_DELAY_MS,
+  createLineBufferedProcessor,
+  isReadySignalLine,
   parsePositiveInt,
   readBackendLifecycleConfig,
   classifyBackendExit,
   consumeRetryBudget,
+  waitForStartupReadiness,
 };
