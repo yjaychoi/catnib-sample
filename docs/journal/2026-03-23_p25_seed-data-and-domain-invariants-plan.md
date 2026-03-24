@@ -1,50 +1,48 @@
-# Implementation Plan: P25 Seed Data + Domain Invariants
+# Implementation Plan: P25 System Bootstrap Data + Domain Invariants
 
-**Date:** 2026-03-23  
+**Date:** 2026-03-24  
 **Type:** Implementation Plan  
 **Status:** Ready for Approval  
-**Scope:** Disable implicit demo seeding, make TM seed data deterministic and parent-scoped, and move core name/language/variant invariants into the aggregate/value-object layer without changing public routes or OpenAPI schemas.  
+**Scope:** Replace the current demo/dev seeder mechanism with always-on required system bootstrap
+data, keep the inserted rows equal to the current demo content for now, mark that temporary content
+with TODO comments for later replacement, and move core name/language/variant invariants into the
+aggregate/value-object layer without changing public routes or OpenAPI schemas.  
 **Target Issues:** B41, B42, B54, B87, B36
 
 ## Executive Summary
 
-P25 fixes two kinds of debt that now conflict with each other. First, demo seed data is still
-enabled implicitly in normal runtime boots, which is the wrong default for a production-grade SaaS
-and desktop stack. Second, core domain correctness still depends too heavily on transport DTO
-validation rather than on aggregate and value-object invariants. The result is a stack that can
-boot with synthetic rows unless every runtime disables them, while still allowing internal callers
-such as seeders, tests, and future jobs to construct invalid domain state directly.
+P25 still fixes the same two buckets of debt as before, but the seed-data direction is now
+different.
 
-The plan makes seed activation explicit and opt-in, aligns TM/TU seeding with the deterministic
-pattern already established in the editor project seeder, and moves invariant enforcement into
-`Project`, `Document`, `TranslationMemory`, `TranslationUnit`, and `TranslationUnitVariant`. The
-plan also resolves the ordering drift in canonical language-tag helpers by making helper behavior
-honest and outward-facing aggregate output deterministic. No REST routes, OpenAPI schema shapes, or
-Flyway migrations change in this bucket.
+First, the current runtime still uses ad-hoc demo/dev seeders whose activation and reconciliation
+rules are wrong for any data that matters operationally. Second, core domain correctness still
+depends too heavily on transport DTO validation rather than on aggregate and value-object
+invariants.
 
-The main implementation risks are:
+The revised plan does **not** move toward "seed-off by default plus local opt-in demo data".
+Instead, it removes the current demo/dev seeder mechanism and replaces it with an always-on
+**required system bootstrap data** mechanism implemented through application bootstrap, not
+Flyway. The rows inserted in this P25 slice remain the same demo rows that exist today, but they
+are treated explicitly as a temporary placeholder payload for the required system bootstrap path.
+Each such bootstrap definition must carry a nearby `TODO` comment stating that the temporary demo
+content must later be replaced with the real required system bootstrap data.
 
-1. seed-dependent local workflows and tests breaking when the baseline flips from implicit-on to
-   explicit-off,
-2. internal tests and call sites breaking once constructors/mutators reject invalid state,
-3. deterministic TM/TU seed IDs colliding with legacy local rows,
-4. ordering changes surfacing in API assertions or UI snapshots,
-5. `TranslationUnitVariant` equality changes affecting set behavior unless aggregate-level duplicate
-   detection remains explicit.
-6. current TU create/update paths silently collecting variants into `Set` before aggregate
-   normalization, which would otherwise collapse duplicate canonical target languages before the
-   aggregate can reject them explicitly.
+The plan also formalizes a second, separate concept:
 
-The plan mitigates those risks by:
+1. **Required system bootstrap data**
+   - application-wide, system-owned, required for the app to function
+   - always-on at normal runtime startup
+   - deterministic, idempotent, fail-fast on ambiguity
+2. **Tenant/workspace provisioning data**
+   - tenant-owned or workspace-owned starter data
+   - created from explicit tenant/workspace provisioning flows
+   - not created by global application startup bootstrap
 
-- moving seed-dependent tests and local tooling onto explicit `catnib.seed.enabled=true`,
-- auditing direct constructor call sites before tightening invariants,
-- choosing exact deterministic TM/TU IDs and exact compatibility fallback rules up front,
-- locking the ordering policy in unit and controller integration tests,
-- removing pre-aggregate variant `Set` collapse on create/update and deterministic seed paths so
-  duplicate canonical target languages still fail explicitly at the aggregate boundary,
-- and treating duplicate target-language handling as an explicit aggregate error rather than
-  relying on set collapse or late database failure.
+The domain half of P25 remains unchanged in spirit: aggregate/value-object invariants move into
+`Project`, `Document`, `TranslationMemory`, `TranslationUnit`, and `TranslationUnitVariant`, and
+ordering guarantees become explicit and deterministic.
+
+No REST routes, OpenAPI schema shapes, or Flyway migrations change in this bucket.
 
 ## Context and Problem Statement
 
@@ -58,58 +56,75 @@ The plan mitigates those risks by:
   invariants.
 - `B36`: canonical language-tag helpers claim stable ordering but return unordered sets.
 
-These are not independent cleanups. They reinforce one another:
+Those issues still belong together, but the desired operational outcome is now:
 
-- implicit seed activation means runtime sample data is created through internal code paths more
-  often than intended,
-- those internal code paths currently bypass most public request DTO validation,
-- the affected aggregates do not yet enforce the same invariants themselves,
-- and some helper methods currently claim ordering guarantees that they do not actually preserve.
+- remove the current **demo/dev seeder** model,
+- replace it with **required system bootstrap data** implemented through always-on application
+  bootstrap,
+- keep **tenant/workspace provisioning data** as a separate mechanism,
+- and move final integrity rules into the domain model itself.
 
-That combination creates the wrong operational baseline:
+### Why the prior explicit-off seeding direction is no longer the target
 
-- empty-state behavior is not trustworthy unless a runtime or test explicitly disables seeding,
-- domain correctness depends on the REST path rather than the model,
-- legacy local data can interact unpredictably with heuristic TM/TU seed binding,
-- and ordering of canonicalized language-tag sets can flap across persistence reloads and response
-  rendering.
+The earlier draft of P25 assumed that the correct future state was:
 
-P25 therefore has to solve the seed contract and the invariant contract together, not as unrelated
-follow-ups.
+- `catnib.seed.enabled=false` by default,
+- local sample data opt-in only,
+- and "future production seed data" following the same explicit opt-in seeder pattern.
+
+That is no longer the chosen direction.
+
+The current user decision is:
+
+1. keep **required system bootstrap data**,
+2. keep **tenant/workspace provisioning data**,
+3. do **not** use Flyway for either,
+4. implement required system bootstrap data through **always-on application bootstrap**,
+5. remove the current demo/dev seeder implementation rather than standardizing it as the long-term
+   production mechanism.
+
+P25 therefore must update the seed-data architecture itself, not merely tighten the current seeder
+flags.
 
 ## Scope and Non-Goals
 
 ### In Scope
 
-- Make seed activation explicit in runtime config, test config, and local-dev tooling.
-- Keep editor project seeding deterministic and idempotent while removing implicit default-on
-  behavior.
-- Replace TM/TU `count()==0` and `findAll().get(0)` seed heuristics with deterministic seed
-  catalogs and explicit parent binding.
-- Choose exact stable IDs for TM and TU seed rows.
+- Replace the current `catnib.seed.enabled`-style demo/dev seeder model with always-on required
+  system bootstrap data.
+- Keep the currently inserted demo rows for now, but carry them explicitly as temporary required
+  system bootstrap content with nearby `TODO` comments to replace them later.
+- Preserve deterministic IDs and deterministic parent/child relationships for the current project,
+  TM, and TU bootstrap rows.
+- Replace TM/TU `count()==0` and `findAll().get(0)` heuristics with deterministic
+  record-by-record bootstrap reconciliation.
+- Define and document the distinction between:
+  - required system bootstrap data,
+  - tenant/workspace provisioning data.
 - Add aggregate/value-object invariant enforcement for blank/null/empty and duplicate-language
   cases.
 - Align `TranslationUnitVariant` value semantics with the actual aggregate uniqueness rule.
 - Make canonical language-tag helper output honest and aggregate/API output deterministic.
-- Add or update automated tests for seed-off, seed-on, idempotency, compatibility guards,
-  constructor/mutator invariants, and ordering.
-- Update runtime/docs/standards files that currently describe sample data as automatic.
+- Update tests for always-on bootstrap, idempotency, compatibility guards, constructor/mutator
+  invariants, and ordering.
+- Update durable docs so they comprehensively explain required system bootstrap data,
+  tenant/workspace provisioning data, and the temporary use of the former for current demo rows.
 
 ### Non-Goals
 
 - No REST route changes.
 - No OpenAPI schema type changes for `targetLangs` or `variants`.
 - No Flyway migration or persistence-schema change in this bucket.
-- No redesign of TM read-model DTOs or query ports beyond what is needed for seed compatibility
-  lookups.
-- No change to authorization, realtime, or cache behavior outside seed-data side effects.
+- No redesign of TM read-model DTOs or query ports beyond what is needed for deterministic
+  bootstrap lookup/reconciliation.
+- No change to authorization, realtime, or cache behavior outside bootstrap-data side effects.
 - No new custom public exception hierarchy for domain invariant failures in this bucket.
 
 ## Validated Current State
 
 This section records the observed repo state the revised P25 plan is based on.
 
-### 1. Seed Activation Is Still Implicit Across Runtime Paths
+### 1. The runtime still uses demo/dev seeders rather than a required bootstrap mechanism
 
 Observed files:
 
@@ -119,93 +134,61 @@ Observed files:
 
 Observed behavior:
 
-- all three seed initializers still use
-  `@ConditionalOnProperty(name = "catnib.seed.enabled", havingValue = "true", matchIfMissing = true)`,
-- there is currently no baseline runtime config that sets `catnib.seed.enabled=false`,
-- there is currently no baseline test config that sets `catnib.seed.enabled=false`,
-- only the two OpenAPI integration tests disable seeds explicitly.
+- all three initializers are still framed as seeders,
+- editor already uses deterministic IDs and explicit `TransactionTemplate`,
+- TM/TU still use global-count and first-row heuristics,
+- the inserted rows are still plain demo content (`Project A`, `Mobile App Localization`,
+  `Product Manual`, `UI Strings`, and three sample TUs).
 
 Why this matters:
 
-- demo data is still the default unless a runtime or test explicitly remembers to turn it off,
-- that is backwards for production-like runtime behavior,
-- and it makes empty-state testing and local issue reproduction less trustworthy.
+- the current runtime behavior still looks like "ambient demo seeding",
+- but the chosen future direction is not "keep demo seeding and tune the flags",
+- it is "replace this with required system bootstrap data".
 
-### 2. The repository standards already require explicit runtime seeding and deterministic seeder
-resolution
+### 2. The current inserted content is demo content, not yet true required bootstrap content
 
-Observed file:
+Observed current content:
 
-- `AGENTS.md`
-
-Observed behavior:
-
-- the "Disabling Seeders in Lightweight Tests" section already documents `catnib.seed.enabled=false`
-  for tests that do not require seed data,
-- the mandatory seeder transaction pattern already says runtime/default seeding must be explicit,
-  must not use `matchIfMissing = true`, and should use deterministic IDs plus compatibility fallback
-  instead of `count()==0` gates.
-
-Why this matters:
-
-- P25 is bringing code and docs back into the repository's already-declared standard,
-- the plan should treat the current seeder behavior as drift from `AGENTS.md`, not as a new policy
-  choice being introduced for the first time.
-
-### 3. Editor Project Seeding Is Already the Standard the TM Side Should Follow
-
-Observed file:
-
-- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`
-
-Observed behavior:
-
-- uses deterministic IDs:
-  - `00000000-0000-0000-0000-000000000101`
-  - `00000000-0000-0000-0000-000000000102`
-- uses `TransactionTemplate` explicitly,
-- keeps `PrincipalContext.withSystemUserForTenant(...)` as the outer scope,
-- checks `existsById(...)` first,
-- falls back to an exact legacy name guard,
-- tolerates duplicate-key races only when the collision is verified as the deterministic seed row.
-
-Why this matters:
-
-- P25 should standardize on this pattern, not invent a second seeding model,
-- the TM seeders are the outliers now, not the editor side.
-
-### 4. TM and TU Seeders Still Use Heuristic Global Gates and Arbitrary Parent Binding
-
-Observed files:
-
-- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
-- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
-
-Observed behavior:
-
-- `TranslationMemoryDataInitializer` seeds only when `repository.count() == 0`,
-- `TranslationUnitDataInitializer` seeds only when `tuRepository.count() == 0`,
-- the TU seeder binds children to `tmRepository.findAll().get(0)`,
-- the TM seed definitions are still embedded directly in the initializer,
-- the TU seed definitions are still embedded directly in the initializer.
-
-Observed current seed content:
-
-- TM seeds:
+- projects:
+  - `Project A`
+  - `Mobile App Localization`
+- translation memories:
   - `Product Manual` / `en-US` / `["es", "fr"]`
   - `UI Strings` / `en-US` / `["ja", "ko"]`
-- TU seeds currently all bind to the first TM and use:
+- translation units:
   - `Hello, World!`
   - `Welcome to our application.`
   - `Please enter your username.`
 
 Why this matters:
 
-- partial local data can suppress required seed rows because the global counts are non-zero,
-- an arbitrary first TM row is not a stable parent contract,
-- seed behavior becomes order-dependent and legacy-data-sensitive instead of deterministic.
+- this content is not being reclassified as "permanent production reference data",
+- it is only being carried temporarily by the required system bootstrap mechanism,
+- so the implementation must make that temporary status explicit with nearby `TODO` comments and
+  durable documentation.
 
-### 5. Aggregate Invariants Still Mostly Live at the DTO Boundary
+### 3. TM bootstrap logic still uses heuristic reconciliation
+
+Observed files:
+
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
+
+Observed behavior:
+
+- `TranslationMemoryDataInitializer` still uses `repository.count() == 0`,
+- `TranslationUnitDataInitializer` still uses `tuRepository.count() == 0`,
+- TU rows still bind to `tmRepository.findAll().get(0)`,
+- the seed catalog is still implicit in the initializer bodies.
+
+Why this matters:
+
+- required system bootstrap data cannot be reconciled by global counts,
+- parent/child required rows cannot bind through arbitrary first-row selection,
+- startup bootstrap must be deterministic and fail fast on ambiguity.
+
+### 4. Core aggregate invariants still mostly live at the DTO boundary
 
 Observed files:
 
@@ -221,42 +204,16 @@ Observed files:
 
 Observed behavior:
 
-- DTOs already validate blank names, language tags, collection emptiness, and canonical duplicate
-  target languages for the public REST path,
-- `Project` constructor accepts `name` without rejecting blank values,
-- `Project.rename(...)` is raw assignment,
-- `Document` rejects nulls but not blank names,
-- `TranslationMemory` accepts `name`, `sourceLang`, and `targetLangs` without blank/empty checks,
-- `TranslationUnit` constructor and mutators copy incoming state without aggregate-level duplicate
-  or blank checks,
-- `TranslationUnitVariant` validates nothing.
+- DTOs already catch many public-request errors,
+- aggregates/value objects still allow illegal internal state too easily,
+- seeders/bootstrap code and tests already construct these objects directly.
 
 Why this matters:
 
-- internal callers are still free to create invalid domain objects,
-- seeders are one of those internal callers today,
-- future gRPC handlers, jobs, or admin tools would inherit the same hole.
+- required system bootstrap data will be created by internal application code,
+- so aggregate invariants must hold independently of the REST DTO path.
 
-### 6. Variant Value Semantics Still Disagree with the Aggregate Uniqueness Rule
-
-Observed file:
-
-- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitVariant.java`
-
-Observed behavior:
-
-- `equals(...)` and `hashCode()` use both `targetLang` and `targetSeg`,
-- database uniqueness is by target language only,
-- current DTO validation catches duplicate canonical target languages only for the REST path.
-
-Why this matters:
-
-- the in-memory model still describes a different uniqueness rule than the persisted aggregate,
-- a plain `Set<TranslationUnitVariant>` can still hold two different segments for the same target
-  language when DTO validation is bypassed,
-- the failure is therefore late and database-driven instead of immediate and aggregate-driven.
-
-### 7. Canonical Language-Tag Helpers Currently Claim Ordering Guarantees They Do Not Keep
+### 5. Canonical language-tag ordering drift still exists
 
 Observed files:
 
@@ -265,83 +222,15 @@ Observed files:
 
 Observed behavior:
 
-- both methods build `LinkedHashSet`,
-- both return `Set.copyOf(...)`,
-- `LanguageTagCanonicalizer.canonicalizeAll(...)` Javadoc says it preserves insertion order,
-- the current return shape discards that guarantee.
+- helpers build ordered sets and then discard the ordering guarantee with `Set.copyOf(...)`,
+- aggregate/API outward ordering is under-specified.
 
 Why this matters:
 
-- helper behavior is currently self-contradictory,
-- target-language ordering can flap in contexts that reuse those helpers directly,
-- and aggregate/API output remains under-specified.
+- once bootstrap data is always present, unstable language ordering becomes a steady-state runtime
+  behavior rather than an opt-in demo-path quirk.
 
-### 8. Desktop shared integration tests still have no explicit seed-off baseline
-
-Observed file:
-
-- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
-
-Observed behavior:
-
-- the shared desktop integration annotation already sets a temp `catnib.desktop.data-dir` root and
-  permissive desktop auth,
-- but it does not currently set `catnib.seed.enabled=false`.
-
-Why this matters:
-
-- if P25 wants test baselines to be explicit-off rather than relying on removed
-  `matchIfMissing = true` behavior, the shared desktop test baseline has to participate too,
-- otherwise editor/TM test profiles would be explicit while desktop integration tests would still
-  rely on property absence as an implicit behavior.
-
-### 9. Translation-unit write paths currently collapse variants into `Set` before aggregate
-normalization
-
-Observed files:
-
-- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
-- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
-
-Observed behavior:
-
-- both write paths canonicalize variants and collect them with `Collectors.toSet()` before passing
-  them into `TranslationUnit`,
-- duplicate canonical target languages are therefore still visible only because DTO validation runs
-  first today.
-
-Why this matters:
-
-- if `TranslationUnitVariant.equals/hashCode()` change to canonical `targetLang` without changing
-  these callers, duplicate variants will be silently collapsed instead of failing explicitly,
-- P25 therefore needs to remove pre-aggregate `Set` collapse in these paths, not just change
-  equality semantics.
-
-### 10. Internal callers already construct these aggregates directly across a broad production and
-test surface
-
-Observed repository search:
-
-- editor production and test code construct `new Project(...)` directly in DTOs and tests,
-- TM production and test code construct `new TranslationMemory(...)`,
-  `new TranslationUnit(...)`, and `new TranslationUnitVariant(...)` directly in seeders, use
-  cases, repository hydration, and tests.
-- representative existing lanes already doing this include:
-  - `TranslationUnitRepositoryIntegrationTest`,
-  - `SqliteTranslationUnitRepositoryTest`,
-  - `TranslationMemoryControllerIntegrationTest`,
-  - `TranslationUnitControllerIntegrationTest`,
-  - `RealtimeEventFlowIntegrationTest`,
-  - `RealtimeFanoutDurabilityIntegrationTest`.
-
-Why this matters:
-
-- moving invariants into the domain model is not speculative future-proofing,
-- it will immediately affect real internal call sites that already bypass DTO validation,
-- and the verification plan needs to keep those constructor-heavy existing lanes green, not only new
-  invariant unit tests.
-
-### 11. Durable docs and runbooks still imply automatic sample data
+### 6. Durable docs still describe the current rows as sample/demo startup data
 
 Observed files:
 
@@ -351,42 +240,53 @@ Observed files:
 
 Observed behavior:
 
-- build/run docs still describe sample data as part of normal startup flow,
-- smoke-test examples still assume non-empty project/TM pages without an explicit seed opt-in,
-- the seeding guidance in `AGENTS.md` is therefore already out of sync with the public runbooks.
+- build/run docs still describe sample rows as part of startup,
+- they do not define required system bootstrap data vs tenant/workspace provisioning data,
+- they do not explain that the current rows must later be replaced.
 
 Why this matters:
 
-- P25 must update durable docs in the same slice or the repo will keep teaching automatic sample
-  data after the runtime flips to explicit-off by default.
+- after this plan, the rows still appear automatically,
+- but the **reason** they appear and the future replacement contract must be documented correctly.
 
 ## Target State
 
 The final P25 target state is fixed as follows.
 
-### 1. Seed Activation Contract
+### 1. Two supported data-creation mechanisms only
 
-- `catnib.seed.enabled` defaults to `false` in main runtime baselines.
-- editor-service and tm-service test baselines set `catnib.seed.enabled=false` in
-  `application-test.yml`.
-- the shared desktop integration baseline sets `catnib.seed.enabled=false` in
-  `@BaseDesktopIntegrationTest`.
-- Seed-dependent local-dev flows opt in explicitly.
-- The exact local-dev opt-in surfaces are:
-  - `.vscode/launch.json`
-    - `PoC: Editor Service (SaaS)`
-    - `PoC: TM Service (SaaS)`
-    - `PoC: Backend Desktop Bundle (Permissive Dev)`
-  - `proof-of-concept/frontend/desktop/package.json`
-    - `backend` script
-- Realtime Hub is unchanged because it has no seeders.
-- Seed-specific integration tests opt in explicitly at class level rather than relying on ambient
-  runtime defaults.
+P25 standardizes exactly two categories:
 
-### 2. Deterministic Seed Catalog
+#### Required system bootstrap data
 
-P25 will choose exact TM/TU seed identities instead of leaving them implicit:
+- application-wide, system-owned records required for normal app function,
+- implemented through always-on application bootstrap,
+- runs in every normal runtime boot where the owning persistence slice exists,
+- deterministic, idempotent, and fail-fast on ambiguity,
+- **not** implemented through Flyway,
+- **not** gated by `catnib.seed.enabled`,
+- currently carries the same demo rows as today only as a temporary placeholder,
+- every temporary placeholder bootstrap definition must carry a nearby `TODO` comment that it must
+  be replaced with the real required system bootstrap data later.
 
+#### Tenant/workspace provisioning data
+
+- tenant-owned or workspace-owned starter data,
+- created from the tenant/workspace provisioning flow,
+- not created by global runtime startup bootstrap,
+- scoped to the provisioned tenant/workspace identity,
+- documented as separate from required system bootstrap data.
+
+### 2. Current demo rows move under required system bootstrap data temporarily
+
+P25 intentionally keeps the inserted content unchanged **for now**, but re-homes it under the
+required system bootstrap mechanism.
+
+The current deterministic identities remain:
+
+- Projects:
+  - `00000000-0000-0000-0000-000000000101` -> `Project A`
+  - `00000000-0000-0000-0000-000000000102` -> `Mobile App Localization`
 - Translation memories:
   - `00000000-0000-0000-0000-000000000201` -> `Product Manual`
   - `00000000-0000-0000-0000-000000000202` -> `UI Strings`
@@ -395,55 +295,58 @@ P25 will choose exact TM/TU seed identities instead of leaving them implicit:
   - `00000000-0000-0000-0000-000000000302` -> `Welcome to our application.`
   - `00000000-0000-0000-0000-000000000303` -> `Please enter your username.`
 
-Seed definitions remain under `TenantIds.DEFAULT_TENANT` and `UserIds.SYSTEM`.
+These bootstrap rows remain under `TenantIds.DEFAULT_TENANT` and `UserIds.SYSTEM`.
 
-The seed catalog stores raw ordered seed-definition records, including variant definitions, instead
-of prebuilt aggregate `Set` state. Aggregate normalization remains the owner of final duplicate and
-ordering rules.
+Each project/TM/TU bootstrap definition must carry a nearby `TODO` comment with this meaning:
 
-### 3. Exact Seeder Resolution Rules
+> TODO: Replace this temporary demo placeholder bootstrap data with the real required system
+> bootstrap data.
 
-#### Project Seeder
+### 3. Exact bootstrap reconciliation rules
 
-- keep the current deterministic-ID model,
-- remove only the implicit default-on activation.
+#### Project bootstrap
 
-#### TranslationMemory Seeder
+- keep deterministic-ID behavior,
+- keep explicit `TransactionTemplate`,
+- keep compatibility fallback for legacy rows,
+- fail clearly on ambiguous legacy compatibility,
+- remove the "demo seeder" framing and treat this as required system bootstrap.
 
-For each TM seed:
+#### Translation memory bootstrap
+
+For each TM bootstrap definition:
 
 1. run inside one explicit `TransactionTemplate` boundary,
 2. check deterministic ID first,
-3. if not found, look for legacy-compatible row by exact seed identity:
+3. if not found, look for one exact legacy-compatible row by:
    - exact `name`,
    - exact canonical `sourceLang`,
    - exact canonical target-language set equality,
-4. if one exact compatibility match exists, treat the seed as already satisfied,
-5. if more than one compatibility match exists, fail startup with an explicit
+4. if one exact compatibility match exists, treat the bootstrap row as already satisfied,
+5. if more than one compatibility match exists, fail startup with explicit
    `IllegalStateException`,
-6. otherwise insert the deterministic seed row.
+6. otherwise insert the deterministic bootstrap row.
 
-#### TranslationUnit Seeder
+#### Translation unit bootstrap
 
-For each TU seed:
+For each TU bootstrap definition:
 
 1. resolve the parent TM by deterministic TM ID first,
-2. if the deterministic TM does not exist, use the TM seeder's exact legacy-compatible parent
-   resolution rule,
+2. if the deterministic TM does not exist, use the TM bootstrap compatibility rule,
 3. if parent resolution is ambiguous, fail startup,
-4. run one explicit `TransactionTemplate` boundary per TU seed,
+4. run one explicit `TransactionTemplate` boundary per TU bootstrap row,
 5. check deterministic TU ID first,
 6. if not found, look for one exact compatibility match under the resolved parent:
    - exact canonical `sourceLang`,
    - exact `sourceSeg`,
-   - exact canonical variant target-language to target-segment mapping,
-7. if one exact compatibility match exists, treat the seed as already satisfied,
+   - exact canonical target-language -> target-segment mapping,
+7. if one exact compatibility match exists, treat the bootstrap row as already satisfied,
 8. if more than one compatibility match exists, fail startup,
-9. otherwise insert the deterministic TU seed row.
+9. otherwise insert the deterministic TU bootstrap row.
 
-No `count()==0` or arbitrary first-row selection survives in the final design.
+No `count()==0` and no `findAll().get(0)` survive in the final design.
 
-### 4. Aggregate and Value-Object Invariant Rules
+### 4. Aggregate and value-object invariant rules
 
 #### `Project`
 
@@ -465,7 +368,7 @@ No `count()==0` or arbitrary first-row selection survives in the final design.
 - `targetLangs` must be non-null, non-empty, canonicalized, and duplicate-free,
 - outward-facing `getTargetLangs()` returns deterministic lexicographic order by canonical
   language tag,
-- deterministic-ID factory support exists for seeders.
+- deterministic-ID factory support exists for bootstrap paths.
 
 #### `TranslationUnitVariant`
 
@@ -488,13 +391,13 @@ No `count()==0` or arbitrary first-row selection survives in the final design.
   `targetLang`,
 - `setSourceSeg(...)`, `setVariants(...)`, and `update(...)` route through the same validation and
   normalization helper,
-- create/update/seeder callers keep raw variant inputs until that normalization helper runs; no
+- create/update/bootstrap callers keep raw variant inputs until that normalization helper runs; no
   pre-aggregate `Collectors.toSet()` collapse survives on those paths,
-- deterministic-ID factory support exists for seeders.
+- deterministic-ID factory support exists for bootstrap paths.
 
-### 5. Ordering Policy
+### 5. Ordering policy
 
-P25 chooses two different, explicit ordering rules:
+P25 chooses two explicit ordering rules:
 
 1. helper-level canonicalization preserves first-seen order where the helper says it does,
 2. aggregate/API outward-facing getters use deterministic lexicographic order where persistence
@@ -509,15 +412,19 @@ Concretely:
 - `TranslationUnit.getVariants()` returns an unmodifiable ordered set sorted by canonical target
   language.
 
-### 6. Public Compatibility and Failure Semantics
+### 6. Documentation target state
 
-- REST DTO types remain unchanged.
-- Public API validation remains in place and continues to produce early client-friendly 400
-  responses for request-shape issues.
-- Domain constructor/mutator failures are internal invariant failures, not a new public contract in
-  this bucket.
-- Use-case language membership checks continue to use explicit `InvalidLanguageCodeException`
-  behavior where they already do today.
+The durable documentation updated by P25 must describe:
+
+1. what **required system bootstrap data** is,
+2. what **tenant/workspace provisioning data** is,
+3. why they are separate mechanisms,
+4. that P25 currently uses the required system bootstrap mechanism to carry the existing demo rows
+   only temporarily,
+5. that each such placeholder row is marked with a `TODO` comment to replace it later with real
+   required system bootstrap data,
+6. that this temporary placeholder content is intentionally automatic because it is traveling
+   through the required system bootstrap path, not because demo/dev seeding remains the design.
 
 ## Constraints and Invariants
 
@@ -525,10 +432,15 @@ The implementation must preserve these constraints.
 
 ### Architectural Constraints
 
-- Shared seeder rules and invariant ownership updates must stay aligned with `AGENTS.md`.
-- Seed logic remains service-owned; no new cross-service seed orchestrator is introduced.
+- Shared bootstrap/provisioning rules and invariant ownership updates must stay aligned with
+  `AGENTS.md`.
+- Required system bootstrap data remains service-owned; no new cross-service bootstrap orchestrator
+  is introduced.
+- Tenant/workspace provisioning remains separate from global bootstrap.
 - SaaS/Desktop conditional architecture remains intact.
-- Project/TM/TU seeding still runs only under `TenantIds.DEFAULT_TENANT`.
+- Project/TM/TU bootstrap still runs only under `TenantIds.DEFAULT_TENANT` in this PoC.
+- Required system bootstrap data in this slice must use always-on application bootstrap, not
+  Flyway SQL/Java migrations.
 
 ### Domain Constraints
 
@@ -538,190 +450,159 @@ The implementation must preserve these constraints.
 - Public API shape remains `Set<String>` / `Set<TranslationUnitVariant>` in this bucket.
 - Canonical language-tag ordering must be deterministic where outward-facing responses depend on it.
 
-### Seeder Constraints
+### Bootstrap Constraints
 
-- No `matchIfMissing = true` on runtime seeders.
-- No `count()==0` seed gates.
+- No `catnib.seed.enabled` gate on required system bootstrap paths.
+- No `matchIfMissing = true` on required bootstrap initializers.
+- No `count()==0` bootstrap gates.
 - No `findAll().get(0)` or equivalent first-row parent resolution.
 - No `@Transactional` on `@Bean CommandLineRunner` as the sole transactional boundary.
 - Duplicate-key race handling remains convergent no-op only when the collision is verified as the
-  deterministic seed identity.
+  deterministic bootstrap identity.
+- Temporary demo placeholder bootstrap rows must carry nearby `TODO` comments for later
+  replacement.
+
+### Provisioning Constraints
+
+- Tenant/workspace provisioning must not piggyback on global startup bootstrap.
+- Provisioning data must be created from explicit tenant/workspace creation flows.
+- Per-tenant starter content must not be modeled as application-wide required bootstrap data.
 
 ### Compatibility Constraints
 
 - No Flyway migration.
 - No OpenAPI schema drift.
 - No route changes.
-- Existing seed sample content remains recognizable; only IDs and activation semantics become
-  deterministic and explicit.
+- Existing sample content remains recognizable for now, but it is reclassified as temporary
+  placeholder content on the required system bootstrap path.
 
 ## Alternatives Considered and Decision Rationale
 
-### Alternative 1: Keep Seeders Default-On and Rely on Production Deployments to Disable Them
+### Alternative 1: Keep the earlier "seed-off by default, local opt-in demo data" plan
 
 Advantages:
 
-- small config diff,
-- local demo flow keeps working without extra flags.
+- would keep empty-state local boots simple,
+- matches the earlier draft of P25.
 
 Disadvantages:
 
-- preserves the wrong runtime default,
-- keeps empty-state and test behavior implicit,
-- directly conflicts with `AGENTS.md` seeder guidance.
+- preserves a dedicated demo/dev seeder mechanism as the main path,
+- does not match the current architectural decision,
+- leaves no single production-shaped application bootstrap path for required rows.
 
 Decision:
 
 - rejected.
 
-### Alternative 2: Keep TM/TU Count Gates but Add Comments Explaining the Risk
+### Alternative 2: Move required bootstrap data into Flyway SQL/Java migrations
 
 Advantages:
 
-- minimal code change.
+- deterministic versioning,
+- conventional for some static reference data.
 
 Disadvantages:
 
-- behavior remains order-dependent,
-- partial local data still suppresses seed rows,
-- arbitrary parent binding still survives.
+- explicitly rejected by current direction,
+- not the chosen ownership boundary for this repository,
+- would split required data creation away from application-level domain/bootstrap logic.
 
 Decision:
 
 - rejected.
 
-### Alternative 3: Keep DTO Validation as the Only Invariant Boundary
+### Alternative 3: Keep the current demo/dev rows but only rename the classes
 
 Advantages:
 
-- no constructor churn,
-- fewer tests to update.
+- small code diff.
 
 Disadvantages:
 
-- seeders, tests, and future non-REST callers remain able to construct invalid aggregates,
-- domain correctness stays transport-bound,
-- P25 would only half-fix the current problem.
+- leaves the old conceptual model intact,
+- does not document required bootstrap vs provisioning clearly,
+- risks keeping "demo seeding" as an undocumented permanent behavior.
 
 Decision:
 
 - rejected.
 
-### Alternative 4: Fix Duplicate Variants by Changing Equality Only
+### Alternative 4: Replace the inserted content immediately with real required bootstrap data
 
 Advantages:
 
-- small surface change,
-- aligns `TranslationUnitVariant` semantics more closely with persisted uniqueness.
+- removes demo placeholders immediately.
 
 Disadvantages:
 
-- silent set collapse would still be possible,
-- callers could still lose conflicting data without a clear failure.
+- not yet possible because the true required application-wide records are not finalized,
+- would block the cleanup on missing future product decisions.
 
 Decision:
 
-- rejected as a complete solution.
+- rejected for this slice.
 
 Chosen direction:
 
-- align value semantics by canonical `targetLang`,
-- and still make the aggregate reject duplicates explicitly before building the set.
-
-### Alternative 5: Change Public DTO Collections from `Set` to `List`
-
-Advantages:
-
-- ordering becomes explicit in API shape.
-
-Disadvantages:
-
-- unnecessary public contract change for an internal cleanup,
-- would force client/schema churn,
-- not needed to make current output deterministic.
-
-Decision:
-
-- rejected.
-
-### Alternative 6: Preserve Insertion Order Everywhere
-
-Advantages:
-
-- consistent with current helper wording.
-
-Disadvantages:
-
-- persistence reloads cannot guarantee insertion order without extra schema/mapping machinery,
-- still leaves outward-facing API order unstable.
-
-Decision:
-
-- rejected as the outward-facing aggregate policy.
-
-Chosen direction:
-
-- preserve first-seen order in helper-level canonicalization,
-- sort outward-facing aggregate output lexicographically by canonical tag.
+- replace the mechanism now,
+- keep the current rows temporarily,
+- mark them with `TODO` comments for later replacement,
+- document the temporary status comprehensively.
 
 ## Anti-Patterns / Footguns to Avoid
 
-1. Do not leave `matchIfMissing = true` on any runtime seeder.
-2. Do not leave TM/TU seeding on global counts.
-3. Do not resolve seed parents by arbitrary first row.
+1. Do not leave `catnib.seed.enabled` as the runtime control plane for required bootstrap data.
+2. Do not leave TM/TU bootstrap on global counts.
+3. Do not resolve bootstrap parents by arbitrary first row.
 4. Do not rely on DTO helper methods as the only source of canonicalization or validation.
 5. Do not use `Set.copyOf(...)` where the code claims to preserve insertion order.
 6. Do not rely on value-object equality alone to collapse duplicate variants silently.
-7. Do not collect write-path or seed-path variants into `Set` before aggregate normalization when
-   explicit duplicate failure is required.
+7. Do not collect write-path or bootstrap-path variants into `Set` before aggregate normalization
+   when explicit duplicate failure is required.
 8. Do not trim or normalize segment text in ways that would alter user content semantics.
-9. Do not update docs to say seeds are disabled by default while leaving local tooling ambiently
-   seeded.
-10. Do not update only editor seeding and leave TM/TU seeding heuristic.
-11. Do not merge the bucket with seed-off defaults unless explicit dev/test opt-ins are already in
-    place.
+9. Do not document the current rows as long-term production reference data.
+10. Do not merge the bucket without `TODO` comments on temporary placeholder bootstrap rows.
+11. Do not blur required system bootstrap data with tenant/workspace provisioning data in docs or
+    code structure.
 
 ## Implementation Plan (Phased)
 
-### Phase 1: Make Seed Activation Explicit
+### Phase 1: Replace demo/dev seeding with required system bootstrap data
 
 Primary files:
 
-- `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
-- `proof-of-concept/backend/tm-service/src/main/resources/application.yml`
-- `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
-- `proof-of-concept/backend/editor-service/src/test/resources/application-test.yml`
-- `proof-of-concept/backend/tm-service/src/test/resources/application-test.yml`
-- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
-- `.vscode/launch.json`
-- `proof-of-concept/frontend/desktop/package.json`
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
+- runtime/test/tooling files that currently mention `catnib.seed.enabled`
 
 Planned work:
 
-1. Add `catnib.seed.enabled=false` to the three runtime `application.yml` files.
-2. Add `catnib.seed.enabled=false` to the shared editor and TM `application-test.yml` files.
-3. Add `catnib.seed.enabled=false` to the shared desktop integration baseline annotation.
-4. Remove `matchIfMissing = true` from all three seed initializers.
-5. Add explicit local-dev seed opt-in flags:
-   - `-Dcatnib.seed.enabled=true` to the editor SaaS launch,
-   - `-Dcatnib.seed.enabled=true` to the TM SaaS launch,
-   - `-Dcatnib.seed.enabled=true` to the desktop bundle launch,
-   - `--catnib.seed.enabled=true` to the frontend desktop backend script.
-6. Do not add the flag to Realtime Hub.
+1. Remove the current demo/dev seeder framing and replace it with required system bootstrap data
+   framing.
+2. Remove runtime bootstrap gating through `catnib.seed.enabled` for these paths.
+3. Keep project/TM/TU bootstrap always-on in normal runtime startup.
+4. Preserve current inserted rows for now, but add nearby `TODO` comments stating that the
+   temporary demo placeholder bootstrap content must later be replaced with real required system
+   bootstrap data.
+5. Remove now-obsolete local-dev "seed opt-in" assumptions from the plan and runtime/tooling
+   direction.
 
 Verification gate:
 
-- baseline runtime/test configs are seed-off,
-- local dev launches that previously relied on sample data now opt in explicitly,
-- no runtime seeder still activates on missing property.
+- no required bootstrap initializer still depends on `catnib.seed.enabled`,
+- bootstrap runs by default in normal editor/TM/desktop runtime boots,
+- current rows still appear because they now travel through required system bootstrap,
+- placeholder bootstrap rows carry TODO comments for later replacement.
 
-### Phase 2: Replace TM/TU Heuristic Seed Logic with Deterministic Catalog-Driven Seeding
+### Phase 2: Replace TM/TU heuristic logic with deterministic bootstrap catalogs
 
 Primary files:
 
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
-- new `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TmSeedCatalog.java`
+- new `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TmBootstrapCatalog.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemoryRepository.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepository.java`
@@ -729,30 +610,31 @@ Primary files:
 
 Planned work:
 
-1. Introduce a TM seed catalog that owns:
+1. Introduce a TM bootstrap catalog that owns:
    - exact TM IDs,
    - exact TU IDs,
    - exact parent-child relationships,
-   - exact seed content,
-   - raw ordered variant definitions so aggregate normalization still owns duplicate handling.
-2. Refactor `TranslationMemoryDataInitializer` to seed one TM definition at a time under explicit
-   `TransactionTemplate`.
+   - exact temporary placeholder content,
+   - raw ordered variant definitions so aggregate normalization still owns duplicate handling,
+   - nearby TODO comments on temporary placeholder content.
+2. Refactor `TranslationMemoryDataInitializer` into deterministic per-row bootstrap reconciliation
+   under explicit `TransactionTemplate`.
 3. Add any exact-match lookup helpers needed to find legacy-compatible TM rows without broad query
    redesign.
-4. Refactor `TranslationUnitDataInitializer` to seed one TU definition at a time under explicit
-   `TransactionTemplate`.
+4. Refactor `TranslationUnitDataInitializer` into deterministic per-row bootstrap reconciliation
+   under explicit `TransactionTemplate`.
 5. Resolve TU parent TM explicitly through deterministic or exact legacy-compatible parent
    resolution before any child insert.
 6. Fail startup on ambiguous legacy compatibility matches rather than selecting arbitrarily.
 
 Verification gate:
 
-- no `count()==0` remains in TM/TU seeding,
-- no `findAll().get(0)` remains in TM/TU seeding,
-- deterministic TM/TU seed IDs are defined in one shared catalog,
+- no `count()==0` remains in TM/TU bootstrap,
+- no `findAll().get(0)` remains in TM/TU bootstrap,
+- deterministic TM/TU IDs live in one shared bootstrap catalog,
 - parent resolution is exact and explicit.
 
-### Phase 3: Move Final Invariants into Aggregates and Value Objects
+### Phase 3: Move final invariants into aggregates and value objects
 
 Primary files:
 
@@ -770,7 +652,7 @@ Planned work:
 
 1. Add name invariant helpers to `Project` and `Document`.
 2. Move TM canonicalization and empty-set checks into `TranslationMemory`.
-3. Add deterministic-ID factory support to `TranslationMemory` and `TranslationUnit`.
+3. Add deterministic-ID factory support to `TranslationMemory` and `TranslationUnit` for bootstrap.
 4. Move variant canonicalization and blank checks into `TranslationUnitVariant`.
 5. Align `TranslationUnitVariant.equals/hashCode()` with canonical `targetLang`.
 6. Add one `TranslationUnit` normalization helper that:
@@ -780,11 +662,11 @@ Planned work:
    - rejects duplicate canonical target languages explicitly,
    - returns deterministic ordered variants.
 7. Route all `TranslationUnit` constructor and mutation paths through that helper.
-8. Refactor `CreateTranslationUnits`, `UpdateTranslationUnits`, and deterministic seed builders so
-   they stop collapsing variants with `Collectors.toSet()` before aggregate normalization runs.
+8. Refactor `CreateTranslationUnits`, `UpdateTranslationUnits`, and deterministic bootstrap builders
+   so they stop collapsing variants with `Collectors.toSet()` before aggregate normalization runs.
 9. Simplify `CreateTranslationMemory` so the aggregate owns final canonicalization.
 10. Keep use-case-level `InvalidLanguageCodeException` membership checks for TM source/target
-   compatibility.
+    compatibility.
 
 Verification gate:
 
@@ -792,7 +674,7 @@ Verification gate:
 - duplicate variants fail before persistence,
 - no current use case depends on DTO canonicalization as the only correctness guard.
 
-### Phase 4: Make Ordering Deterministic and Honest
+### Phase 4: Make ordering deterministic and honest
 
 Primary files:
 
@@ -816,11 +698,11 @@ Verification gate:
 - controller/integration tests prove outward-facing deterministic ordering,
 - no relevant code path still returns unordered set copies where stable order is claimed.
 
-### Phase 5: Tests, Docs, and Bookkeeping
+### Phase 5: Tests, docs, and bookkeeping
 
 Primary files:
 
-- seed/invariant tests in editor-service, tm-service, and desktop-bundle
+- bootstrap/invariant tests in editor-service, tm-service, and desktop-bundle
 - `AGENTS.md`
 - `proof-of-concept/README.md`
 - `proof-of-concept/BUILD_STEPS.md`
@@ -830,58 +712,43 @@ Primary files:
 Planned work:
 
 1. Add domain invariant tests.
-2. Add TM seed integration tests.
-3. Make existing seed-specific tests opt in explicitly.
-4. Add desktop seed opt-in integration coverage.
-5. Update docs so sample data is clearly explicit-off by default and opt-in in dev flows.
-6. Update `AGENTS.md` seeder guidance and add a domain-invariant ownership note.
-7. Mark P25 issues resolved in `ISSUES.md` only after implementation and verification complete.
+2. Add TM bootstrap integration tests.
+3. Add desktop bootstrap integration coverage.
+4. Update docs so they comprehensively explain:
+   - required system bootstrap data,
+   - tenant/workspace provisioning data,
+   - that the former currently carries temporary demo placeholder rows,
+   - that those rows must later be replaced as marked by TODO comments.
+5. Update `AGENTS.md` bootstrap/provisioning guidance and keep the domain-invariant ownership note.
+6. Mark P25 issues resolved in `ISSUES.md` only after implementation and verification complete.
 
 Verification gate:
 
 - tests cover all five P25 issues explicitly,
-- no stale docs still imply automatic sample data boot,
+- no stale docs still describe the current runtime as "demo/dev seeding",
+- docs explain the two supported mechanisms clearly,
 - issue bookkeeping is updated only after code and tests are green.
 
 ## File-by-File Checklist
 
-### Runtime and Tooling Config
-
-- [ ] `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
-  - add `catnib.seed.enabled=false`
-- [ ] `proof-of-concept/backend/tm-service/src/main/resources/application.yml`
-  - add `catnib.seed.enabled=false`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
-  - add `catnib.seed.enabled=false`
-- [ ] `proof-of-concept/backend/editor-service/src/test/resources/application-test.yml`
-  - add `catnib.seed.enabled=false`
-- [ ] `proof-of-concept/backend/tm-service/src/test/resources/application-test.yml`
-  - add `catnib.seed.enabled=false`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
-  - add explicit shared desktop test baseline `catnib.seed.enabled=false`
-- [ ] `.vscode/launch.json`
-  - add explicit `-Dcatnib.seed.enabled=true` only to seed-relevant local dev launches
-- [ ] `proof-of-concept/frontend/desktop/package.json`
-  - add explicit `--catnib.seed.enabled=true` to the backend dev script
-
-### Editor Seeder and Aggregate
+### Bootstrap Mechanism
 
 - [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`
-  - remove implicit activation only
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/Project.java`
-  - enforce name invariant in constructors and `rename(...)`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/document/Document.java`
-  - enforce blank-name invariant in constructors and `rename(...)`
-
-### TM Seed Catalog and Seeders
-
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TmSeedCatalog.java` (new)
-  - centralize deterministic IDs and exact seed definitions
+  - treat as required system bootstrap, not demo/dev seeding
+  - add TODO comments on temporary placeholder content
+- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TmBootstrapCatalog.java` (new)
+  - centralize deterministic IDs and exact bootstrap definitions
   - keep raw ordered variant definitions rather than pre-normalized aggregate sets
+  - add TODO comments on temporary placeholder content
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
-  - replace count gate with deterministic per-seed logic
+  - replace count gate with deterministic bootstrap reconciliation
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
   - replace count gate and first-row parent selection
+- [ ] runtime/test/tooling references to `catnib.seed.enabled`
+  - remove or retire from this mechanism where the references exist only for demo/dev seeding
+
+### TM Repository Lookup Support
+
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemoryRepository.java`
   - add exact-lookup helper only if needed
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`
@@ -891,8 +758,12 @@ Verification gate:
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitSpecifications.java`
   - add exact child-compatibility lookup spec only if needed
 
-### TM Domain and Use Cases
+### Domain and Use Cases
 
+- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/Project.java`
+  - enforce name invariant in constructors and `rename(...)`
+- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/document/Document.java`
+  - enforce blank-name invariant in constructors and `rename(...)`
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`
   - canonicalize and validate final aggregate state
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`
@@ -914,14 +785,18 @@ Verification gate:
 
 ### Tests
 
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectDataInitializerIdempotencyTest.java`
-  - opt in explicitly to seeding
+- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectBootstrapDataIntegrationTest.java` (new or renamed)
+  - deterministic IDs
+  - idempotency
+  - TODO-backed placeholder content still inserted by default
 - [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SeedersSystemUserTest.java`
-  - opt in explicitly to seeding
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/SeedersSystemUserTest.java`
-  - opt in explicitly to seeding
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmSeedDataInitializerIntegrationTest.java` (new)
-  - deterministic IDs, compatibility guards, idempotency, ambiguity behavior
+  - rename/reframe if needed for bootstrap semantics
+- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmBootstrapDataIntegrationTest.java` (new)
+  - deterministic TM/TU IDs
+  - parent-safe insertion
+  - repeated-run idempotency
+  - ambiguity fail-fast
+  - `UserIds.SYSTEM`
 - [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/domain/project/ProjectInvariantTest.java` (new)
 - [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/domain/document/DocumentInvariantTest.java` (new)
 - [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tm/TranslationMemoryInvariantTest.java` (new)
@@ -935,8 +810,8 @@ Verification gate:
   - add deterministic ordering assertions
 - [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
   - add duplicate-variant-before-persistence coverage if not covered in domain tests alone
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/DesktopSeedOptInIntegrationTest.java` (new)
-  - prove desktop sample data appears only when explicitly enabled
+- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/DesktopBootstrapDataIntegrationTest.java` (new)
+  - prove bootstrap rows are present by default in the desktop runtime
 - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
   - keep constructor-heavy SQLite repository coverage green after invariant tightening
 - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java`
@@ -947,13 +822,20 @@ Verification gate:
 ### Documentation and Bookkeeping
 
 - [ ] `AGENTS.md`
-  - update seeder rules and invariant ownership guidance
+  - document required system bootstrap data
+  - document tenant/workspace provisioning data
+  - document that required system bootstrap data is always-on application bootstrap, not Flyway
+  - document temporary demo-placeholder bootstrap content and TODO requirement
 - [ ] `proof-of-concept/README.md`
-  - remove ambient sample-data assumptions
+  - explain required system bootstrap data vs tenant/workspace provisioning data
+  - explain that current startup rows are temporary placeholder bootstrap content, not the final
+    required bootstrap payload
 - [ ] `proof-of-concept/BUILD_STEPS.md`
-  - show seed-off default and explicit opt-in examples
+  - explain that current startup rows come from required system bootstrap data
+  - explain the temporary placeholder/TODO status
 - [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
-  - document which local flows opt in to seed data
+  - explain that current startup rows come from required system bootstrap data and are not a demo
+    opt-in path anymore
 - [ ] `proof-of-concept/ISSUES.md`
   - mark P25 and member issues resolved after verification
 
@@ -994,47 +876,25 @@ Add direct-construction tests for:
 
 ### Integration Tests
 
-#### Seed Activation Contract
+#### Required system bootstrap data
 
-- seed-off by default in editor and TM shared test baselines,
-- seed-off by default in the shared desktop integration baseline,
-- seed-specific test classes opt in explicitly with class-local properties.
+Add integration coverage proving:
 
-#### Editor Seeder
+1. editor bootstrap rows are present by default,
+2. TM/TU bootstrap rows are present by default,
+3. desktop runtime sees the same bootstrap rows by default,
+4. repeated startup/bootstrap invocation is idempotent,
+5. deterministic IDs remain the same,
+6. exact compatibility fallback works,
+7. ambiguity fails startup/bootstrap clearly,
+8. bootstrap rows use `UserIds.SYSTEM`,
+9. temporary placeholder bootstrap content remains explicitly marked by TODO comments in the
+   implementation.
 
-Preserve and update:
-
-- `ProjectDataInitializerIdempotencyTest`
-- `SeedersSystemUserTest`
-
-Add assertions that:
-
-- class-local seed opt-in is required,
-- deterministic IDs remain the same,
-- no duplicate rows appear on repeated or concurrent invocation.
-
-#### TM Seeders
-
-Add `TmSeedDataInitializerIntegrationTest` covering:
-
-1. deterministic TM IDs are inserted,
-2. deterministic TU IDs are inserted under the correct parent TM,
-3. repeated runs are idempotent,
-4. exact legacy-compatible parent rows suppress duplicate deterministic inserts,
-5. ambiguous legacy parent or TU compatibility matches fail startup/runtime seeding clearly,
-6. seed rows use `UserIds.SYSTEM`.
-
-#### Desktop Runtime
-
-Add `DesktopSeedOptInIntegrationTest` covering:
-
-1. no sample data when the desktop bundle boots with seed flag absent,
-2. sample data present when the desktop bundle boots with explicit `catnib.seed.enabled=true`.
-
-#### Existing Constructor-Heavy Lanes To Keep Green
+#### Existing constructor-heavy lanes to keep green
 
 These existing lanes already construct aggregates directly and therefore must remain part of the
-verification story, not just incidental collateral:
+verification story:
 
 - `TranslationUnitRepositoryIntegrationTest`
 - `SqliteTranslationUnitRepositoryTest`
@@ -1045,15 +905,17 @@ verification story, not just incidental collateral:
 
 Why this matters:
 
-- P25 is tightening aggregate constructors and mutators, so these lanes are direct regression guards
-  for the real internal-call-site surface that already bypasses DTO validation today.
+- P25 is tightening aggregate constructors and mutators,
+- these lanes are direct regression guards for the internal call-site surface that already bypasses
+  DTO validation today.
 
-### Regression Cases to Name Explicitly
+### Regression cases to name explicitly
 
 The final implementation must preserve explicit coverage for:
 
 1. `B41`
-   - seeders do not run when `catnib.seed.enabled` is absent.
+   - the old demo/dev seeder mechanism is gone,
+   - the rows now come from required system bootstrap data instead.
 2. `B42`
    - no `count()==0` or first-row binding survives,
    - exact compatibility and ambiguity behavior is tested.
@@ -1070,14 +932,13 @@ The final implementation must preserve explicit coverage for:
 
 ```bash
 ./gradlew :editor-service:test \
-  --tests "com.catnib.poc.editor.ProjectDataInitializerIdempotencyTest" \
+  --tests "com.catnib.poc.editor.ProjectBootstrapDataIntegrationTest" \
   --tests "com.catnib.poc.editor.SeedersSystemUserTest" \
   --tests "com.catnib.poc.editor.domain.project.ProjectInvariantTest" \
   --tests "com.catnib.poc.editor.domain.document.DocumentInvariantTest"
 
 ./gradlew :tm-service:test \
-  --tests "com.catnib.poc.tm.TmSeedDataInitializerIntegrationTest" \
-  --tests "com.catnib.poc.tm.SeedersSystemUserTest" \
+  --tests "com.catnib.poc.tm.TmBootstrapDataIntegrationTest" \
   --tests "com.catnib.poc.tm.language.LanguageTagCanonicalizerTest" \
   --tests "com.catnib.poc.tm.domain.tm.TranslationMemoryInvariantTest" \
   --tests "com.catnib.poc.tm.domain.tu.TranslationUnitInvariantTest" \
@@ -1087,14 +948,13 @@ The final implementation must preserve explicit coverage for:
   --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"
 
 ./gradlew :desktop-bundle:test \
-  --tests "com.catnib.poc.desktop.integration.DesktopSeedOptInIntegrationTest" \
-  --tests "com.catnib.poc.desktop.config.DesktopProfileConditionsTest" \
+  --tests "com.catnib.poc.desktop.integration.DesktopBootstrapDataIntegrationTest" \
   --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest" \
   --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest" \
   --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest"
 ```
 
-If implementation adds narrower or differently named test classes, the final implementation report
+If implementation uses narrower or differently named test classes, the final implementation report
 must list the exact verification commands actually used.
 
 ### Static / Grep Verification
@@ -1104,32 +964,37 @@ Required repository checks after implementation:
 ```bash
 rg -n "matchIfMissing = true" proof-of-concept/backend/*/src/main/java/com/catnib/poc/**/seed
 rg -n "count\\(\\) == 0|findAll\\(\\)\\.get\\(0\\)" proof-of-concept/backend/*/src/main/java/com/catnib/poc/**/seed
+rg -n "catnib\\.seed\\.enabled" proof-of-concept/backend .vscode proof-of-concept/frontend
 rg -n "Set\\.copyOf\\(canonical|Set\\.copyOf\\(canonicalized\\)" proof-of-concept/backend/tm-service/src/main/java
 rg -n "Collectors\\.toSet\\(\\)" \
   proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java \
   proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java
+rg -n "TODO: Replace this temporary demo placeholder bootstrap data" proof-of-concept/backend
 ```
 
 Expected result in the final merged state:
 
-- no runtime seeder still uses `matchIfMissing = true`,
-- no runtime seeder still uses global-count or first-row heuristics,
+- no required bootstrap initializer still uses `matchIfMissing = true`,
+- no required bootstrap initializer still uses global-count or first-row heuristics,
+- no runtime/tooling path still depends on `catnib.seed.enabled` for this mechanism,
 - helper methods that claim ordering no longer discard it via `Set.copyOf(...)`,
 - TM create/update write paths no longer collapse variants into `Collectors.toSet()` before
-  aggregate duplicate detection runs.
+  aggregate duplicate detection runs,
+- temporary placeholder bootstrap rows are explicitly marked with TODO comments.
 
 ### Manual Verification
 
-1. Boot editor-service and tm-service in SaaS mode without `catnib.seed.enabled`.
-   - on a clean DB, `GET /api/projects` and `GET /api/translation-memories` return empty pages.
-2. Boot the same local flows with explicit `catnib.seed.enabled=true`.
-   - sample projects, TMs, and TUs appear,
-   - seeded IDs match the chosen deterministic IDs,
-   - restart does not duplicate them.
-3. Boot desktop through the explicit local-dev flow with `catnib.seed.enabled=true`.
-   - sample data appears only in the opt-in case.
+1. Boot editor-service and tm-service in SaaS mode.
+   - project/TM/TU bootstrap rows appear by default.
+2. Restart the same runtimes.
+   - no duplicate rows are created,
+   - deterministic IDs remain unchanged.
+3. Boot desktop.
+   - the same bootstrap rows appear by default there too.
 4. Create and read a TM with multiple target languages.
    - returned target-language order is deterministic across repeated requests.
+5. Inspect the bootstrap catalogs/definitions in code.
+   - temporary placeholder rows carry the required TODO comments.
 
 ## Rollout Plan
 
@@ -1137,43 +1002,47 @@ P25 should land as one cohesive change set.
 
 ### Rollout Sequence
 
-1. Land seed-off baseline config and explicit local-dev opt-ins.
-2. Align TM/TU seeders with deterministic catalog-driven behavior.
+1. Replace the demo/dev seeder mechanism with required system bootstrap framing and TODO-marked
+   temporary placeholder content.
+2. Align TM/TU bootstrap with deterministic catalog-driven behavior.
 3. Tighten aggregate and value-object invariants.
 4. Update ordering helpers/getters and affected tests.
 5. Update docs and issue bookkeeping after code and tests are green.
 
 ### Gating Criteria
 
-- seed-off runtime boot works for editor, TM, and desktop baselines,
-- seed-on local dev flows still work through explicit tooling flags,
-- deterministic TM/TU seeding is idempotent and parent-safe,
+- required system bootstrap works in editor, TM, and desktop runtimes,
+- deterministic TM/TU bootstrap is idempotent and parent-safe,
 - direct aggregate construction tests pass,
 - ordering regression tests pass,
-- grep verification proves the retired seed heuristics are gone,
-- docs no longer describe sample data as an ambient default.
+- grep verification proves the retired heuristic/bootstrap-gate patterns are gone,
+- docs explain required system bootstrap data and tenant/workspace provisioning data clearly,
+- temporary placeholder bootstrap content is explicitly documented and TODO-marked.
 
 ### Safe Stop Point
 
 The only safe stop point before merge is after:
 
-- seed-off defaults are in place,
-- local seed-on tooling is in place,
-- TM/TU heuristic seeding is removed,
+- required system bootstrap is in place,
+- TM/TU heuristic bootstrap is removed,
 - aggregate invariants and tests are updated,
-- docs are updated.
+- docs are updated,
+- temporary placeholder rows are TODO-marked.
 
-There is no acceptable partial merge where runtime defaults are seed-off but local sample-data
-flows are undocumented or broken, or where heuristic TM/TU seed logic still survives.
+There is no acceptable partial merge where:
+
+- the old demo/dev seeder mechanism still survives,
+- TM/TU bootstrap still uses heuristic reconciliation,
+- or docs fail to explain the bootstrap/provisioning split and temporary placeholder status.
 
 ## Rollback Plan
 
 If implementation must be rolled back:
 
 1. revert the full P25 change set,
-2. restore the old implicit seed activation and heuristic TM/TU seed behavior,
+2. restore the old demo/dev seeder mechanism,
 3. restore pre-P25 constructor/mutator behavior,
-4. restore docs to the pre-change seed/invariant model.
+4. restore docs to the pre-change model.
 
 Rollback characteristics:
 
@@ -1183,44 +1052,48 @@ Rollback characteristics:
 
 Rollback triggers:
 
-- unacceptable local-dev breakage from seed-off defaults,
+- unacceptable runtime breakage from the required system bootstrap path,
+- deterministic TM/TU compatibility rules prove too brittle in local/dev verification,
 - aggregate invariant tightening breaks critical internal callers in a way not fixed inside the
-  workstream,
-- deterministic TM/TU compatibility rules prove too brittle in local/dev verification.
+  workstream.
 
 ## Risks and Mitigations
 
 | Risk | Why it matters | Mitigation | Residual Risk |
 |------|----------------|------------|---------------|
-| Seed-off defaults break local demos/tests | many current flows likely assume sample data | add explicit tool/test opt-ins in the same change set, update docs at the same time | medium |
-| Deterministic TM/TU IDs collide with legacy local rows | local developer databases may already contain old demo data | exact compatibility fallback, ambiguity fail-fast, no arbitrary first-row binding | medium |
-| Constructor/mutator validation breaks existing internal call sites | tests and seeders already construct aggregates directly | audit direct constructor use, add domain tests, update affected fixtures with valid values | medium |
+| Required system bootstrap now inserts temporary demo content automatically | current rows are still not the final true required payload | TODO-mark every placeholder definition and document the temporary status clearly | medium |
+| Deterministic TM/TU IDs collide with legacy local rows | local developer databases may already contain old rows | exact compatibility fallback, ambiguity fail-fast, no arbitrary first-row binding | medium |
+| Constructor/mutator validation breaks existing internal call sites | tests and bootstrap paths already construct aggregates directly | audit direct constructor use, add domain tests, update affected fixtures with valid values | medium |
 | Equality change on `TranslationUnitVariant` alters set behavior | value semantics are used inside collections and tests | keep explicit aggregate duplicate detection, add value-semantics tests, avoid silent merge-only behavior | medium |
 | TU create/update paths silently drop duplicates before invariants run | current write paths collect variants into `Set` before the aggregate sees them | remove pre-aggregate `Collectors.toSet()` collapse and keep constructor-heavy integration lanes in verification | medium |
-| Ordering changes surface in API or UI assertions | outward target-language and variant order becomes deterministic instead of incidental | choose one explicit policy, lock it in controller/integration tests, update docs | low |
+| Docs blur required bootstrap and tenant/workspace provisioning | future contributors may reintroduce the wrong mechanism | add comprehensive documentation in `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, and `VSCODE_DEBUGGING.md` | medium |
 
 ## Acceptance Criteria
 
 P25 is complete only when all of the following are true.
 
-1. No runtime seeder is enabled by default on missing `catnib.seed.enabled`.
-2. Local dev flows that need sample data opt in explicitly and are documented.
-3. TM/TU seed definitions use stable deterministic IDs chosen in this plan.
-4. TM/TU seeders no longer use `count()==0`.
-5. TM/TU seeders no longer use `findAll().get(0)` or any arbitrary parent-row selection.
-6. Exact compatibility fallback rules exist for legacy TM/TU seed rows and fail clearly on
-   ambiguity.
-7. `Project`, `Document`, `TranslationMemory`, `TranslationUnit`, and `TranslationUnitVariant`
+1. The old demo/dev seeder mechanism is removed from the runtime path.
+2. Project/TM/TU startup rows are created through required system bootstrap data instead.
+3. The current inserted rows remain the same as today for now.
+4. Those temporary placeholder rows are marked with nearby TODO comments to replace them later.
+5. TM/TU bootstrap definitions use stable deterministic IDs chosen in this plan.
+6. TM/TU bootstrap no longer uses `count()==0`.
+7. TM/TU bootstrap no longer uses `findAll().get(0)` or any arbitrary parent-row selection.
+8. Exact compatibility fallback rules exist for legacy TM/TU rows and fail clearly on ambiguity.
+9. `Project`, `Document`, `TranslationMemory`, `TranslationUnit`, and `TranslationUnitVariant`
    reject illegal internal state in constructors/mutators.
-8. Duplicate canonical variant target languages fail before persistence.
-9. `TranslationUnitVariant` value semantics align with canonical target-language uniqueness.
-10. No create/update or seeding path silently collapses duplicate canonical target languages before
-    aggregate normalization runs.
-11. `LanguageTagCanonicalizer.canonicalizeAll(...)` no longer lies about ordering.
-12. Outward-facing TM target-language and TU variant output is deterministic.
-13. No REST route or OpenAPI schema shape changes are introduced.
-14. README, build docs, debug docs, and `AGENTS.md` no longer describe sample data as an automatic
-    runtime default.
+10. Duplicate canonical variant target languages fail before persistence.
+11. `TranslationUnitVariant` value semantics align with canonical target-language uniqueness.
+12. No create/update or bootstrap path silently collapses duplicate canonical target languages
+    before aggregate normalization runs.
+13. `LanguageTagCanonicalizer.canonicalizeAll(...)` no longer lies about ordering.
+14. Outward-facing TM target-language and TU variant output is deterministic.
+15. No REST route or OpenAPI schema shape changes are introduced.
+16. `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, and `VSCODE_DEBUGGING.md` comprehensively explain:
+    - required system bootstrap data,
+    - tenant/workspace provisioning data,
+    - and that the former currently carries temporary placeholder demo rows marked for later
+      replacement.
 
 ## Open Questions and Decisions
 
@@ -1233,40 +1106,46 @@ contract direction.
 
 ### Resolved Decisions
 
-- `catnib.seed.enabled` becomes explicit-off by default in runtime baselines, editor/tm test
-  profiles, and the shared desktop integration baseline.
-- Local sample data remains available only through explicit opt-in tooling/test configuration.
+- Required system bootstrap data is always-on application bootstrap.
+- Required system bootstrap data in this bucket is **not** implemented through Flyway.
+- Tenant/workspace provisioning data remains a separate mechanism.
+- The current project/TM/TU rows stay the same for now as temporary placeholder content.
+- Temporary placeholder bootstrap content must be marked with nearby TODO comments to replace it
+  later with real required system bootstrap data.
 - TM seeds use exact deterministic IDs:
   - `...201`, `...202`
 - TU seeds use exact deterministic IDs:
   - `...301`, `...302`, `...303`
 - TM/TU legacy compatibility uses exact identity matching and fails fast on ambiguity.
-- `LanguageTagCanonicalizer.canonicalizeAll(...)` preserves first-seen order after canonicalization.
+- `LanguageTagCanonicalizer.canonicalizeAll(...)` preserves first-seen order after
+  canonicalization.
 - Outward-facing aggregate/API ordering uses deterministic lexicographic order by canonical target
   language.
 - Duplicate target-language handling is explicit aggregate failure, not silent set collapse.
-- Domain invariant failures in this bucket use ordinary argument/null contract exceptions rather than
-  introducing a new public exception family.
+- Domain invariant failures in this bucket use ordinary argument/null contract exceptions rather
+  than introducing a new public exception family.
 
 ## Documentation Impacts
 
 The implementation must update these docs as part of delivery:
 
 - `AGENTS.md`
-  - extend the seeder section with deterministic parent/child seed-resolution rules,
-  - add a domain-invariant ownership rule clarifying that DTO validation is not the sole integrity
-    boundary,
+  - define required system bootstrap data,
+  - define tenant/workspace provisioning data,
+  - state that required system bootstrap uses always-on application bootstrap, not Flyway,
+  - require nearby TODO comments when temporary placeholder demo rows are carried by the bootstrap
+    mechanism,
   - document the chosen language-tag ordering rules where relevant.
 - `proof-of-concept/README.md`
-  - remove wording that implies sample data appears automatically,
-  - document explicit seed opt-in for local demo flows,
-  - adjust sample-response examples that currently assume seeded data is always present.
+  - explain required system bootstrap data vs tenant/workspace provisioning data,
+  - explain that current startup rows are temporary placeholder bootstrap content rather than the
+    final required bootstrap payload.
 - `proof-of-concept/BUILD_STEPS.md`
-  - show seed-off as the default runtime behavior,
-  - add explicit `catnib.seed.enabled=true` examples for demo data.
+  - explain that current startup rows come from required system bootstrap data,
+  - explain the temporary placeholder/TODO status.
 - `proof-of-concept/VSCODE_DEBUGGING.md`
-  - state which launch/package flows opt into demo seed data,
-  - keep the baseline runtime behavior clear.
+  - explain that the same startup rows are bootstrap-driven and not a local demo opt-in path,
+  - explain the bootstrap/provisioning split.
 
 Post-implementation bookkeeping only:
 
@@ -1277,7 +1156,9 @@ Post-implementation bookkeeping only:
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 - `proof-of-concept/ISSUES.md`
 - `AGENTS.md`
-- `docs/journal/2026-03-20_p20-cache-backend-parity-hardening-plan.md`
+- `proof-of-concept/README.md`
+- `proof-of-concept/BUILD_STEPS.md`
+- `proof-of-concept/VSCODE_DEBUGGING.md`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`

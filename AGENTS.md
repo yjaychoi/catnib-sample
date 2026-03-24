@@ -699,13 +699,18 @@ profile config.
 This avoids exhausting PostgreSQL `max_connections` when many `@DirtiesContext` integration test
 classes keep distinct cached `ApplicationContext` instances alive during the same Gradle test task.
 
-### Disabling Seeders in Lightweight Tests
+### Required Bootstrap Data in Tests
 
-For tests that don't require DB seed data (e.g., OpenAPI-only contexts), disable seeders:
+Required system bootstrap data is part of the normal runtime contract. Do **not** add or rely on a
+global opt-out flag for standard integration tests.
 
-```
-catnib.seed.enabled=false
-```
+For DB-free lightweight tests (for example OpenAPI-only contexts), avoid bootstrapping by keeping
+those tests on no-DataSource / no-JPA contexts instead of introducing a separate
+`catnib.seed.enabled`-style toggle for required runtime data.
+
+Tenant/workspace provisioning data is different: tests that need provisioned tenant/workspace state
+should create it explicitly through the provisioning path or focused fixtures instead of relying on
+application startup bootstrap.
 
 ### Desktop-Specific Tests
 
@@ -1324,22 +1329,46 @@ For domain/invalidation events emitted from transactional write flows:
   `catnib.eventbus.publish-after-commit-failures`; they must not rethrow into request semantics
   after commit.
 
-### Seeder Transaction Pattern (MANDATORY)
+### Required System Bootstrap Data and Provisioning (MANDATORY)
 
-For `CommandLineRunner` seeders:
+There are exactly two supported bootstrap/provisioning categories:
 
-- Do **not** assume `@Transactional` on an `@Bean CommandLineRunner` method wraps lambda runtime
-  execution.
-- Wrap check+insert logic in `TransactionTemplate` (or delegate to a proxied `@Service`) so the
-  whole seed mutation path is one explicit runtime transaction.
+1. **Required system bootstrap data**
+   - application-wide, system-owned records that must exist for the app to function
+   - runs on every normal runtime startup
+   - implemented through always-on application bootstrap
+   - **not** implemented through Flyway SQL/Java migrations
+2. **Tenant/workspace provisioning data**
+   - tenant-owned or workspace-owned starter data
+   - created when the tenant/workspace is provisioned
+   - **not** created by global application startup bootstrap
+
+For application bootstrap initializers (`ApplicationRunner` / `CommandLineRunner`):
+
+- Do **not** assume `@Transactional` on an `@Bean` runner method wraps lambda runtime execution.
+- Wrap check+insert/update logic in `TransactionTemplate` (or delegate to a proxied `@Service`) so
+  the whole bootstrap mutation path is one explicit runtime transaction.
 - Keep `PrincipalContext.withSystemUserForTenant(...)` as the outer scope so one tenant/user context
   wraps the full transactional operation.
-- Runtime/default seeding must be explicit. Do **not** use `matchIfMissing = true` for seeders that
-  would populate real runtime data by default.
-- Use deterministic seed IDs and idempotent guards (`existsById` primary, compatibility fallback for
+- Required system bootstrap data is always-on. Do **not** gate it behind
+  `catnib.seed.enabled`, `matchIfMissing = true`, dev-only profiles, or local-run flags.
+- Use deterministic IDs and idempotent guards (`existsById` primary, compatibility fallback for
   legacy rows) instead of `count()==0` gates.
+- Do **not** resolve parent/child bootstrap relationships by arbitrary first row selection such as
+  `findAll().get(0)`.
 - Handle duplicate-key races as convergent no-op only when collision is verified as the deterministic
-  seed identity; rethrow unrelated integrity violations.
+  bootstrap identity; rethrow unrelated integrity violations.
+- Fail startup clearly if required bootstrap data cannot be reconciled deterministically (for
+  example ambiguous compatibility matches).
+- If temporary demo content is being carried by the required system bootstrap mechanism, add a
+  nearby `TODO` comment stating that the placeholder bootstrap rows must be replaced with real
+  required system bootstrap data later.
+
+For tenant/workspace provisioning:
+
+- Keep provisioning logic out of global startup bootstrap.
+- Provision tenant/workspace starter records explicitly from the tenant/workspace creation flow.
+- Keep tenant/workspace provisioning idempotent and scoped to the owning tenant/workspace identity.
 
 ---
 
@@ -1879,7 +1908,8 @@ All code that accesses tenant-scoped data MUST have tenant context set.
 | gRPC handlers | TenantContextServerInterceptor (from x-tenant-id/x-user-id/x-authority metadata) |
 | Kafka/EventBus handlers | TenantAwareEventHandler.wrapWithSystemUser() (only for handlers that access tenant data) |
 | Background jobs | PrincipalContext.withSystemUserForTenant() or withPrincipal() |
-| Data seeders | PrincipalContext.withSystemUserForTenant(DEFAULT_TENANT, ...) |
+| Required system bootstrap data | PrincipalContext.withSystemUserForTenant(DEFAULT_TENANT, ...) |
+| Tenant/workspace provisioning data | PrincipalContext.withSystemUserForTenant(targetTenant, ...) or caller principal, depending on ownership flow |
 
 ### Runtime Behavior (STRICT)
 

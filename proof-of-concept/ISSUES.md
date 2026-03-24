@@ -500,26 +500,38 @@ normalized API template, not by raw URI and not by method alone.
 
 ---
 
-### B41. **Demo Seeders Are Enabled by Default Across SaaS and Desktop Boot Paths**
+### B41. **Runtime Still Uses Demo/Dev Seeders Instead of Required System Bootstrap Data**
 
 **Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
 
-**Issue:** All three seed initializers use `@ConditionalOnProperty(... matchIfMissing = true)`, so
-seed data is on unless every runtime explicitly disables it. That matters not only for the current
-demo rows, but also for the future standardized seed-data path once these initializers evolve from
-placeholder demo content into production-owned bootstrap data.
+**Issue:** The current runtime still uses demo/dev seeder-style initializers for project, TM, and TU
+startup rows. That is the wrong long-term mechanism for data the application will eventually
+require to exist in the database in order to function. The current rows are still demo content, but
+the architectural problem is no longer just "these should be off by default." The deeper problem is
+that the repository still lacks a clear split between:
 
-**Impact:** Production-like SaaS or desktop runtimes can boot with synthetic projects, TMs, and
-translation units by default. That is backwards for a production-grade stack and conflicts with the
-incoming CAT workflow, which needs predictable empty-state and import-driven document ownership.
-If this seed path later becomes the standard production seed mechanism, the same default-on behavior
-would still be the wrong rollout contract.
+1. **required system bootstrap data**
+   - application-wide, system-owned, required runtime rows,
+2. **tenant/workspace provisioning data**
+   - tenant-owned or workspace-owned starter rows created by provisioning flows.
 
-**Fix:** Make seeding explicitly environment-gated and standardize the contract now:
-1. default `catnib.seed.enabled` to false,
-2. enable demo/dev seeds only in dev/test profiles or explicit local runs,
-3. if production seed data is introduced later, route it through the same deterministic,
-   explicitly-enabled standard instead of a `matchIfMissing=true` fallback.
+As long as the runtime keeps using demo/dev seeder semantics here, future required application-wide
+bootstrap rows will inherit the wrong ownership, reconciliation, and documentation model.
+
+**Impact:** The application has no clean production-shaped startup bootstrap path for required
+system-owned rows. Current placeholder demo rows are also misleading because they appear through a
+"seeding" mechanism even though the future direction is required system bootstrap data. That makes
+the runtime contract harder to reason about and increases the risk that tenant/workspace starter
+data and application-wide required data get blurred together.
+
+**Fix:** Replace the demo/dev seeder model with the actual long-term direction:
+1. remove the current demo/dev seeder mechanism,
+2. implement **required system bootstrap data** through always-on application bootstrap,
+3. keep **tenant/workspace provisioning data** as a separate mechanism,
+4. do **not** use Flyway for this bootstrap-data path,
+5. keep the current inserted project/TM/TU rows temporarily as placeholder bootstrap content only,
+   with nearby `TODO` comments stating that they must later be replaced with the real required
+   system bootstrap data.
 
 ---
 
