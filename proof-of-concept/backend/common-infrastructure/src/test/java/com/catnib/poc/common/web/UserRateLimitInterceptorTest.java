@@ -13,8 +13,6 @@ import com.catnib.poc.common.ratelimit.RateLimitDecision;
 import com.catnib.poc.common.ratelimit.RateLimitErrorCodes;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
 import com.catnib.poc.common.ratelimit.RateLimitScope;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.util.List;
@@ -30,6 +28,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Unit tests for {@link UserRateLimitInterceptor}. */
 @SuppressWarnings("NullAway.Init")
@@ -42,8 +42,7 @@ class UserRateLimitInterceptorTest {
   @BeforeEach
   void setUp() throws NoSuchMethodException {
     limiter = mock(DistributedRateLimiter.class);
-    ObjectMapper objectMapper = new ObjectMapper();
-    objectMapper.registerModule(new JavaTimeModule());
+    ObjectMapper objectMapper = JsonMapper.builder().findAndAddModules().build();
     interceptor =
         new UserRateLimitInterceptor(limiter, objectMapper, new UserRateLimitRouteKeyResolver());
     handlerMethod =
@@ -89,7 +88,7 @@ class UserRateLimitInterceptorTest {
     assertThat(response.getHeader("Retry-After")).isEqualTo("3");
     assertThat(response.getContentType()).startsWith("application/json");
 
-    ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+    ObjectMapper objectMapper = JsonMapper.builder().findAndAddModules().build();
     ErrorResponse body =
         objectMapper.readValue(response.getContentAsByteArray(), ErrorResponse.class);
     assertThat(body.code()).isEqualTo(RateLimitErrorCodes.RATE_LIMIT_EXCEEDED);

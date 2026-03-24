@@ -18,8 +18,6 @@ import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.TranslationUnitInput;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.VariantInput;
 import com.catnib.poc.tm.usecase.tu.CreateTranslationUnits;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -55,6 +53,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @BaseDesktopIntegrationTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,

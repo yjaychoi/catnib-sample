@@ -11,13 +11,13 @@ import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.common.storage.model.BlobKey;
 import com.catnib.poc.common.storage.transfer.BlobTransferProperties;
 import com.catnib.poc.editor.domain.project.Project;
-import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.Duration;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
 
 /** Cache-backed multipart session store used for opaque transfer continuation tokens. */
 @Service

@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.catnib.poc.common.cache.CacheLookup;
 import com.catnib.poc.common.cache.CacheValue;
 import com.catnib.poc.common.cache.model.CacheWriteRequest;
-import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.type.TypeReference;
 
 class CaffeineCacheRegionFactoryTest extends AbstractCaffeineCacheRegionTest {
 

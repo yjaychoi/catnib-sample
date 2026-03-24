@@ -118,6 +118,10 @@ After modifying `.proto` files in `contracts/`:
 
 ### Running Services
 
+Baseline runtime `application.yml` files are profile-neutral. Always select `desktop` or `saas`
+through explicit launch inputs such as `--spring.profiles.active=...`, IDE launch configs, or
+deployment manifests.
+
 #### Desktop Mode (SQLite, Single JVM)
 
 Runs editor + TM + realtime-hub components together in one Spring Boot application with in-process gRPC:

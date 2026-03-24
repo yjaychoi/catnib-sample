@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 9 | 🟠 |
+| Medium Priority | 5 | 🟠 |
 | Minor (Nitpicks) | 15 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **34** | — |
-| Resolved / Closed | 125 | ✅ |
+| **Total Open** | **30** | — |
+| Resolved / Closed | 129 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -120,7 +120,7 @@ Issues: _(resolved on 2026-03-24)_ `B25`, `B46`, `B47`, `B53`, `B57`, `B78`, `B1
 
 ### P24. Runtime Config / Serialization Hygiene
 
-Issues: `B58`, `B65`, `B81`, `B82`
+Issues: _(resolved on 2026-03-24)_ `B58`, `B65`, `B81`, `B82`
 
 ### P25. Seed Data + Domain Invariants
 
@@ -722,6 +722,14 @@ that excludes virtual tables without proxying the whole JDBC metadata path.
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
 
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Removed the manual shared `ObjectMapper` bridge from
+`CommonInfrastructureAutoConfiguration`, switched first-party backend JSON code to
+`tools.jackson.core.*` / `tools.jackson.databind.*`, deleted the old desktop Jackson test-support
+bridge, and added source/bootstrap contract tests. `com.fasterxml.jackson.annotation.*` remains
+only where Jackson 3 still expects annotation imports.
+
 **Issue:** The Boot 4 / Jackson 2 bridge creates the shared `ObjectMapper` with a raw
 `new ObjectMapper()` plus `JavaTimeModule`. That bypasses Spring Boot's normal
 `Jackson2ObjectMapperBuilder` / customizer pipeline, so property-driven mapper settings, discovered
@@ -825,6 +833,13 @@ domain contract.
 ### B65. **Runtime Modules Still Hard-Code `spring.profiles.active` in Baseline `application.yml`**
 
 **Location:** `proof-of-concept/backend/editor-service/src/main/resources/application.yml`, `proof-of-concept/backend/tm-service/src/main/resources/application.yml`, `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`, `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`, `.vscode/launch.json`, `.vscode/tasks.json`, `.vscode/settings.json`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Removed `spring.profiles.active` from all four runnable baseline
+runtime YAML files, added runtime YAML contract tests in each module, and kept profile ownership
+explicit in the existing launch surfaces and docs (`.vscode/launch.json`, Electron, npm scripts,
+and CLI runbooks).
 
 **Issue:** Every runtime module commits `spring.profiles.active` directly in its baseline
 `application.yml` (`saas` or `desktop`). That makes profile activation a packaged code choice rather
@@ -1879,13 +1894,11 @@ edges rather than in the protobuf schema itself.
 
 **Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java`
 
-**Status:** Partially Resolved (2026-03-24)
+**Status:** ✅ Resolved (2026-03-24)
 
-**Resolution update (2026-03-24):** The Kafka side of this issue was resolved by P19.
-`KafkaEventBus.publish(...)` now throws typed `EventBusPublishException` on serialization,
-interruption, and broker-send failure. P23 also hardened the desktop SQLean loader so the old raw
-`RuntimeException` path is gone; the remaining open scope is replacing the current generic SQLean
-startup `IllegalStateException` failures with one typed desktop exception.
+**Resolution (2026-03-24):** Added `SqleanExtensionLoadException` and switched the supported-platform
+SQLean resource, manifest, checksum, and extraction failure paths to that typed startup exception.
+The unsupported-platform fail-fast behavior from P23 remains unchanged.
 
 **Issue:** After P23, `SqleanRegexLoader` now fails deterministically with
 `IllegalStateException` for supported-platform resource, manifest, checksum, and extraction
@@ -1905,6 +1918,13 @@ the infrastructure exception vocabulary.
 ### B82. **Runtime Auto-Configuration Exclusions Are Still Stored as YAML Class-Name Strings**
 
 **Location:** `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`, `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Removed the runtime YAML exclusion lists, added typed
+`@SpringBootApplication(exclude = ...)` ownership to `RealtimeHubApplication` and
+`DesktopBundleApplication`, and locked the new bootstrap contract with reflection-based runtime
+application YAML tests.
 
 **Issue:** Both runtimes disable Spring Boot auto-configurations through raw FQCN strings under
 `spring.autoconfigure.exclude`. The codebase already treats Boot package relocations as an

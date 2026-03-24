@@ -9,11 +9,6 @@ import com.catnib.poc.common.cache.CacheValue;
 import com.catnib.poc.common.cache.exception.CacheSerializationException;
 import com.catnib.poc.common.cache.model.CacheTag;
 import com.catnib.poc.common.cache.model.CacheWriteRequest;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JavaType;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -26,6 +21,11 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Redis-backed typed cache-region factory. */
 public class RedisCacheRegionFactory implements CacheRegionFactory {
@@ -304,7 +304,7 @@ public class RedisCacheRegionFactory implements CacheRegionFactory {
           };
       try {
         return objectMapper.writeValueAsString(envelope);
-      } catch (JsonProcessingException e) {
+      } catch (JacksonException e) {
         throw new CacheSerializationException("Failed to serialize Redis cache entry", e);
       }
     }
@@ -313,7 +313,7 @@ public class RedisCacheRegionFactory implements CacheRegionFactory {
       JsonNode node;
       try {
         node = objectMapper.readTree(json);
-      } catch (JsonProcessingException e) {
+      } catch (JacksonException e) {
         throw new CacheSerializationException("Failed to parse Redis cache entry", e);
       }
       EntryState state = parseState(node.path("state").asText(null));

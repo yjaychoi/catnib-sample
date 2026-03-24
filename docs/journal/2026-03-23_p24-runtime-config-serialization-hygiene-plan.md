@@ -2,12 +2,27 @@
 
 **Date:** 2026-03-23
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Implemented and Verified (2026-03-24)
 **Scope:** Remove runtime bootstrap/configuration footguns in the four runnable applications,
 resolve the repository-owned Jackson split by migrating all first-party backend JSON code to
 Jackson 3 and removing the manual Jackson 2 bridge, and harden SQLean failure typing without
 changing public REST/gRPC/WebSocket contracts.
 **Target Issues:** B58, B65, B81, B82
+
+## Implementation Addendum (2026-03-24)
+
+Implementation completed in one cohesive change set, and the full backend suite passed via
+`cd proof-of-concept/backend && ./gradlew test` on 2026-03-24.
+
+Final implementation notes that refine the original draft:
+
+- first-party backend JSON ownership now lives on `tools.jackson.core.*` and
+  `tools.jackson.databind.*`,
+- `com.fasterxml.jackson.annotation.*` remains an intentional allowed exception because Jackson 3
+  still uses that annotation package,
+- `CommonInfrastructureAutoConfiguration` no longer declares a repo-owned `ObjectMapper` bean or
+  `@AutoConfigureBefore(JacksonAutoConfiguration.class)`,
+- `DesktopTestConfig` was deleted after desktop tests moved onto Boot-owned Jackson 3 wiring.
 
 ## Executive Summary
 
@@ -123,7 +138,9 @@ These are not just style issues:
 ### In Scope
 
 - Resolve the current Jackson split by migrating all first-party backend Java JSON code from
-  `com.fasterxml.jackson.*` to `tools.jackson.*`.
+  `com.fasterxml.jackson.core.*`, `com.fasterxml.jackson.databind.*`, and
+  `com.fasterxml.jackson.datatype.*` to `tools.jackson.*`, while preserving the Jackson 3
+  annotation-package exception for `com.fasterxml.jackson.annotation.*`.
 - Remove the manual Jackson 2 `ObjectMapper` bridge from
   `CommonInfrastructureAutoConfiguration`.
 - Replace repository-owned Jackson 2 customization with Boot 4's native Jackson 3
@@ -511,7 +528,10 @@ The final P24 target state is fixed as follows.
 
 ### 3. First-Party Backend JSON Ownership Is Native Boot 4 / Jackson 3
 
-- No first-party backend production or test/support source imports `com.fasterxml.jackson.*`.
+- No first-party backend production or test/support source imports
+  `com.fasterxml.jackson.core.*`, `com.fasterxml.jackson.databind.*`, or
+  `com.fasterxml.jackson.datatype.*`.
+- `com.fasterxml.jackson.annotation.*` remains an accepted Jackson 3 annotation-package exception.
 - Shared abstractions such as `CacheRegionDefinition` use Jackson 3 types.
 - `CommonInfrastructureAutoConfiguration` no longer provides a permanent manual Jackson 2 bridge.
 - Boot 4 owns the runtime JSON mapper natively.
@@ -565,7 +585,8 @@ The final P24 target state is fixed as follows.
 
 - No raw `RuntimeException` remains on the supported-platform SQLean extraction path.
 - No new hidden runtime defaults are introduced to compensate for removing baseline profile values.
-- No first-party backend code or tests remain on `com.fasterxml.jackson.*` after the migration is
+- No first-party backend code or tests remain on `com.fasterxml.jackson.core.*`,
+  `com.fasterxml.jackson.databind.*`, or `com.fasterxml.jackson.datatype.*` after the migration is
   complete.
 - Runtime docs must remain consistent with the actual launch and bootstrap path after the change.
 
@@ -741,8 +762,10 @@ Decision:
 ## Anti-Patterns / Footguns to Avoid
 
 1. Do not preserve raw `new ObjectMapper()` as the final shared runtime bridge.
-2. Do not keep first-party backend production code on `com.fasterxml.jackson.*`.
-3. Do not keep first-party backend test/support code on `com.fasterxml.jackson.*`.
+2. Do not keep first-party backend production code on `com.fasterxml.jackson.core.*`,
+   `com.fasterxml.jackson.databind.*`, or `com.fasterxml.jackson.datatype.*`.
+3. Do not keep first-party backend test/support code on `com.fasterxml.jackson.core.*`,
+   `com.fasterxml.jackson.databind.*`, or `com.fasterxml.jackson.datatype.*`.
 4. Do not leave shared abstractions like `CacheRegionDefinition` on Jackson 2 types.
 5. Do not rely on third-party transitive Jackson 2 presence as part of the repo's intended
    architecture.
@@ -778,7 +801,8 @@ Planned work:
    - absence of runtime YAML exclusion strings in realtime-hub and desktop-bundle,
    - typed exclusion presence on the runtime application classes,
    - native Boot 4 / Jackson 3 mapper bootstrap,
-   - no first-party backend `com.fasterxml.jackson.*` imports,
+   - no first-party backend `com.fasterxml.jackson.core.*`,
+     `com.fasterxml.jackson.databind.*`, or `com.fasterxml.jackson.datatype.*` imports,
    - representative JSON compatibility surfaces,
    - typed SQLean extraction failures.
 2. Keep these tests narrow and runtime-focused. Do not use them to absorb unrelated OpenAPI
@@ -808,8 +832,9 @@ Planned work:
 1. Remove the current manual Jackson 2 `ObjectMapper` bridge from
    `CommonInfrastructureAutoConfiguration`.
 2. Remove direct repo-owned Jackson 2 dependencies from backend build files.
-3. Migrate shared abstractions and runtime call sites from `com.fasterxml.jackson.*` to
-   `tools.jackson.*`.
+3. Migrate shared abstractions and runtime call sites from
+   `com.fasterxml.jackson.core.*`, `com.fasterxml.jackson.databind.*`, and
+   `com.fasterxml.jackson.datatype.*` to `tools.jackson.*`.
 4. Migrate test support and test utilities from Jackson 2 to Jackson 3.
 5. Use Boot 4's native Jackson 3 seams when shared customization is still required:
    - `JsonMapperBuilderCustomizer`,
@@ -825,7 +850,9 @@ Planned work:
 Verification gate:
 
 - the old raw `new ObjectMapper()` runtime bridge is gone,
-- no first-party backend production or test/support source still imports `com.fasterxml.jackson.*`,
+- no first-party backend production or test/support source still imports
+  `com.fasterxml.jackson.core.*`, `com.fasterxml.jackson.databind.*`, or
+  `com.fasterxml.jackson.datatype.*`,
 - focused Jackson bootstrap and compatibility tests are green.
 
 ### Phase 3: Remove Baseline Profile Ownership From Runtime YAML
@@ -982,7 +1009,8 @@ Verification gate:
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
   - migrate cache-region `TypeReference` usage to Jackson 3.
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/dto/RealtimePayload.java`
-  - migrate annotation imports to Jackson 3 without changing discriminator semantics.
+  - retain `com.fasterxml.jackson.annotation.*` as the expected Jackson 3 annotation-package
+    exception without changing discriminator semantics.
 
 ### Desktop SQLean
 
@@ -1008,7 +1036,9 @@ Verification gate:
     strings,
   - reflectively verify typed excludes on `DesktopBundleApplication`.
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/Jackson3SourceImportContractTest.java`
-  - assert no first-party backend main/test source imports `com.fasterxml.jackson.*`.
+  - assert no first-party backend main/test source imports
+    `com.fasterxml.jackson.core.*`, `com.fasterxml.jackson.databind.*`, or
+    `com.fasterxml.jackson.datatype.*`.
 
 ### Test Support and Test Utilities
 
@@ -1060,7 +1090,8 @@ Add or update tests that prove:
 1. the runtime no longer depends on a manual Jackson 2 bridge,
 2. native Boot 4 / Jackson 3 bootstrap provides the shared runtime mapper,
 3. at least one representative compatibility-sensitive mapper behavior is explicit and verified,
-4. first-party backend runtime/test code no longer imports `com.fasterxml.jackson.*`.
+4. first-party backend runtime/test code no longer imports `com.fasterxml.jackson.core.*`,
+   `com.fasterxml.jackson.databind.*`, or `com.fasterxml.jackson.datatype.*`.
 
 #### Runtime Config Contract
 
@@ -1114,7 +1145,8 @@ The final implementation must add or preserve regression coverage for:
 
 1. `B58`
    - the manual Jackson 2 bridge is gone from first-party runtime ownership,
-   - first-party backend main/test code no longer depends on `com.fasterxml.jackson.*`,
+   - first-party backend main/test code no longer depends on `com.fasterxml.jackson.core.*`,
+     `com.fasterxml.jackson.databind.*`, or `com.fasterxml.jackson.datatype.*`,
    - representative JSON behavior remains compatible.
 2. `B65`
    - no runnable-module baseline runtime YAML owns the active profile,
@@ -1133,7 +1165,7 @@ The final implementation must add or preserve regression coverage for:
 Run these repository checks after implementation:
 
 ```bash
-rg -n "import com\\.fasterxml\\.jackson" \
+rg -n "import com\\.fasterxml\\.jackson\\.(core|databind|datatype)" \
   proof-of-concept/backend
 
 rg -n "new ObjectMapper\\(" \
@@ -1301,8 +1333,10 @@ Rollback triggers:
 
 P24 is complete only when all of the following are true:
 
-1. no first-party backend production source imports `com.fasterxml.jackson.*`,
-2. no first-party backend test/support source imports `com.fasterxml.jackson.*`,
+1. no first-party backend production source imports `com.fasterxml.jackson.core.*`,
+   `com.fasterxml.jackson.databind.*`, or `com.fasterxml.jackson.datatype.*`,
+2. no first-party backend test/support source imports `com.fasterxml.jackson.core.*`,
+   `com.fasterxml.jackson.databind.*`, or `com.fasterxml.jackson.datatype.*`,
 3. no direct repository-owned Jackson 2 dependency remains in backend build files,
 4. no runnable-module baseline `application.yml` contains `spring.profiles.active`,
 5. realtime-hub and desktop-bundle no longer store runtime `spring.autoconfigure.exclude` in YAML,
@@ -1321,13 +1355,12 @@ P24 is complete only when all of the following are true:
 
 ### Open Questions
 
-- Does preserving current wire behavior require enabling a small compatibility flag or customizer in
-  Boot 4's Jackson 3 path, or will package migration plus targeted tests be sufficient?
-- Once the manual bridge is removed, does any remaining reason justify keeping
-  `@AutoConfigureBefore(JacksonAutoConfiguration.class)` on
-  `CommonInfrastructureAutoConfiguration`, or should that annotation disappear with the bridge?
-- Can `DesktopTestConfig` be deleted entirely once desktop tests rely on the native Boot 4 / Jackson
-  3 runtime path, or does one narrow slice still need explicit JSON test support?
+- None. Implementation resolved the pre-merge questions:
+  - package migration plus targeted tests were sufficient to preserve the current wire behavior;
+    no additional Boot Jackson 3 compatibility customizer was required,
+  - `@AutoConfigureBefore(JacksonAutoConfiguration.class)` disappeared with the manual bridge,
+  - `DesktopTestConfig` was deleted after desktop tests moved onto the native Boot 4 / Jackson 3
+    runtime path.
 
 If implementation uncovers a hidden launch surface or a migration edge case that materially changes
 the design, record it as a dated addendum rather than silently changing the plan.
@@ -1338,6 +1371,8 @@ the design, record it as a dated addendum rather than silently changing the plan
   repository.
 - P24 will resolve `B58` by migrating first-party backend JSON code to Jackson 3 and removing the
   manual Jackson 2 bridge, not by preserving a builder-backed Jackson 2 end state.
+- The accepted Jackson 3 end state allows `com.fasterxml.jackson.annotation.*` only, because that
+  package remains the annotation surface used by Jackson 3.
 - Profile selection stays external and explicit rather than moving to another source-controlled
   default.
 - P23 owns the unsupported-platform SQLean contract; P24 only types the remaining post-P23 loader

@@ -177,31 +177,43 @@ public final class EntityNameSpecifications {
 ## Spring Boot Initialization Order & Component Scanning
 
 > [!CAUTION]
-> **CRITICAL ARCHITECTURE**: This project uses a **hybrid initialization strategy** to handle the transition between Spring Boot 4 (Jackson 3.x default) and our current Jackson 2.x usage.
+> **CRITICAL ARCHITECTURE**: This project now uses Spring Boot 4's native Jackson 3 mapper path.
+> Do **not** reintroduce a manual Jackson bridge.
 
-### The Problem: Spring Boot 4 + Jackson 2.x Mismatch
+### Jackson Ownership
 
-Spring Boot 4's `JacksonAutoConfiguration` only creates beans for **Jackson 3.x** (`tools.jackson.databind.json.JsonMapper`). It **does not** create a bean for **Jackson 2.x** (`com.fasterxml.jackson.databind.ObjectMapper`).
+- `CommonInfrastructureAutoConfiguration` must **not** declare a manual `ObjectMapper` bean.
+- Shared mapper ownership stays with Spring Boot's native Jackson 3 auto-configuration
+  (`org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration`).
+- First-party backend JSON code should use:
+  - `tools.jackson.databind.*`
+  - `tools.jackson.core.*`
+- Jackson 3 still depends on the annotations artifact under the Jackson 2 package/group:
+  `com.fasterxml.jackson.annotation.*`
+  That annotation import alone is expected and is **not** a regression to the old Jackson 2
+  bridge.
+- If repo-owned mapper customization is required, use Boot 4's Jackson 3 seams:
+  - `JsonMapperBuilderCustomizer`
+  - `JacksonProperties`
+  - `JacksonModule`
 
-Since our codebase still relies on Jackson 2.x, relying solely on default auto-configuration leaves us without an `ObjectMapper` bean, causing `UnsatisfiedDependencyException` in services that depend on it (like `RedisCacheRegionFactory` and `KafkaEventBus`).
+### Boot-Owned Shared Component Scanning
 
-### The Solution: Manual ObjectMapper + Boot-Owned Common Scanning
-
-1.  **Manual ObjectMapper Bean**: We explicitly define an `ObjectMapper` bean in `CommonInfrastructureAutoConfiguration`.
-    *   **Annotated with**: `@AutoConfigureBefore(JacksonAutoConfiguration.class)` to ensure it exists *before* any consumer tries to use it.
-    *   **Why**: This bridges the gap until we migrate to Jackson 3.x.
-
-2.  **Boot-Owned Shared Component Scanning**:
-    *   `CommonInfrastructureAutoConfiguration` owns the shared `com.catnib.poc.common` component scan.
-    *   Service application entry points scan only their own local packages, preserve Spring Boot's `TypeExcludeFilter`, and exclude `@AutoConfiguration` classes.
-    *   Most shared infrastructure beans are still regular `@Service` / `@Component` beans discovered from the shared auto-configuration boundary instead of from every runtime entry point.
-    *   When a shared bean depends on auto-configured infrastructure that may not have bean definitions available during component-scan condition evaluation (for example Redis connection/template beans), declare that bean with an explicit `@Bean` method in `CommonInfrastructureAutoConfiguration` instead of relying on `@ConditionalOnBean` on a component-scanned class.
+- `CommonInfrastructureAutoConfiguration` owns the shared `com.catnib.poc.common` component scan.
+- Service application entry points scan only their own local packages, preserve Spring Boot's
+  `TypeExcludeFilter`, and exclude `@AutoConfiguration` classes.
+- Most shared infrastructure beans are still regular `@Service` / `@Component` beans discovered
+  from the shared auto-configuration boundary instead of from every runtime entry point.
+- When a shared bean depends on auto-configured infrastructure that may not have bean definitions
+  available during component-scan condition evaluation (for example Redis connection/template
+  beans), declare that bean with an explicit `@Bean` method in
+  `CommonInfrastructureAutoConfiguration` instead of relying on `@ConditionalOnBean` on a
+  component-scanned class.
 
 ### Correct Pattern for Infrastructure Beans
 
 Do **NOT** move ordinary infrastructure beans into auto-configuration classes just to "fix"
-`ObjectMapper` ordering. The Jackson ordering issue is solved by the `@AutoConfigureBefore` on the
-config class that provides the `ObjectMapper`.
+Jackson mapper ordering. The mapper is already owned by Boot.
 
 Use these rules instead:
 
@@ -214,18 +226,11 @@ Use these rules instead:
 
 ```java
 @AutoConfiguration
-@AutoConfigureBefore(JacksonAutoConfiguration.class) // ✅ Ensures ObjectMapper is ready early
 @ComponentScan(
     basePackageClasses = CommonPackageMarker.class,
     excludeFilters =
         @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class))
 public class CommonInfrastructureAutoConfiguration {
-
-  @Bean
-  @ConditionalOnMissingBean
-  ObjectMapper objectMapper() {
-    // ... manual Jackson 2.x setup
-  }
 
   @Bean
   @ConditionalOnBean(LettuceConnectionFactory.class)
@@ -236,6 +241,14 @@ public class CommonInfrastructureAutoConfiguration {
   }
 }
 ```
+
+### Runtime Profile and Exclusion Ownership
+
+- Runnable-module baseline `application.yml` files must stay profile-neutral. Choose `desktop` or
+  `saas` through launch/deployment inputs.
+- Prefer typed `@SpringBootApplication(exclude = ...)` wiring for runtime bootstrap exclusions.
+- Do **not** store runtime Boot exclusion ownership in YAML
+  `spring.autoconfigure.exclude` strings when typed class references are available.
 
 ### Ownership Rule
 

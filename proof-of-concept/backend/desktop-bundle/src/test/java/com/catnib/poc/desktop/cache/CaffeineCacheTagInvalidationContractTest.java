@@ -2,8 +2,8 @@ package com.catnib.poc.desktop.cache;
 
 import com.catnib.poc.common.cache.CacheRegion;
 import com.catnib.poc.common.cache.CacheTagInvalidationContractTest;
-import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.Duration;
+import tools.jackson.core.type.TypeReference;
 
 class CaffeineCacheTagInvalidationContractTest extends CacheTagInvalidationContractTest {
 

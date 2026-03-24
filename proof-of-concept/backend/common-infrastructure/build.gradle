@@ -24,8 +24,6 @@ dependencies {
     api 'org.springframework.boot:spring-boot-starter-actuator'
     api "io.swagger.core.v3:swagger-annotations:${rootProject.versions.swaggerAnnotations}"
     api "org.springdoc:springdoc-openapi-starter-webmvc-ui:${rootProject.versions.springdoc}"
-    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
-
     // Security (for JWT validation and OAuth2 resource server)
     api 'org.springframework.boot:spring-boot-starter-security'
     api 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'

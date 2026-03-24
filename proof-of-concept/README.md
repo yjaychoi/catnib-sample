@@ -247,7 +247,7 @@ proof-of-concept/
 │   │   │   │       ├── RedisTagVersionStore.java    # Region/tag invalidation metadata
 │   │   │   │       └── RedisCommandSupport.java     # Standardized Redis command failure mapping
 │   │   │   ├── config/
-│   │   │   │   └── CommonInfrastructureAutoConfiguration.java  # Manual ObjectMapper bean
+│   │   │   │   └── CommonInfrastructureAutoConfiguration.java  # Shared common scan + runtime infrastructure beans
 │   │   │   ├── desktop/
 │   │   │   │   ├── DesktopModule.java              # Service-owned desktop module annotation
 │   │   │   │   ├── DesktopPersistenceSlice.java    # Service-owned desktop persistence-slice annotation
@@ -773,6 +773,8 @@ Centralizing via `common-infrastructure` eliminates duplicate declarations in `e
 Desktop mode runs everything in a single Spring Boot process with SQLite databases.
 Service modules are discovered through descriptor-driven desktop auto-configurations, so the
 desktop bundle no longer hard-codes the full module list in one central class.
+Baseline runtime `application.yml` files are profile-neutral; supported launches pass
+`--spring.profiles.active=...` explicitly.
 
 ```bash
 # 1. Build the backend
@@ -847,16 +849,18 @@ npm run dev
 
 Shared library providing cross-cutting concerns.
 
-#### Manual ObjectMapper Configuration
+#### Jackson 3 Mapper Bootstrapping
 
 > [!IMPORTANT]
-> `CommonInfrastructureAutoConfiguration` defines a manual `ObjectMapper` bean because Spring Boot 4's auto-configuration only supports Jackson 3.x (`JsonMapper`).
+> Spring Boot 4 now owns the shared Jackson mapper through its native Jackson 3 auto-configuration.
 
-Since the codebase uses Jackson 2.x (`com.fasterxml.jackson.databind.ObjectMapper`), we must provide this bean manually. The configuration runs **before** Jackson auto-configuration and also owns the shared `com.catnib.poc.common` component scan, so service entry points can keep their scans local to their own packages.
+`CommonInfrastructureAutoConfiguration` no longer defines a manual `ObjectMapper` bridge. Spring
+Boot provides the shared `tools.jackson.databind.ObjectMapper` / `JsonMapper` bean, while common
+infrastructure continues to own the shared `com.catnib.poc.common` component scan and any explicit
+conditional infrastructure beans.
 
 ```java
 @AutoConfiguration
-@AutoConfigureBefore(JacksonAutoConfiguration.class)
 @ComponentScan(
     basePackageClasses = CommonPackageMarker.class,
     excludeFilters =
@@ -864,17 +868,17 @@ Since the codebase uses Jackson 2.x (`com.fasterxml.jackson.databind.ObjectMappe
 public class CommonInfrastructureAutoConfiguration {
 
   @Bean
-  @ConditionalOnMissingBean
-  ObjectMapper objectMapper() {
-    ObjectMapper mapper = new ObjectMapper();
-    mapper.registerModule(new JavaTimeModule());
-    mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-    return mapper;
+  @ConditionalOnBean(LettuceConnectionFactory.class)
+  CacheRegionFactory redisCacheRegionFactory(
+      StringRedisTemplate redisTemplate, ObjectMapper objectMapper, MeterRegistry meterRegistry) {
+    return new RedisCacheRegionFactory(redisTemplate, objectMapper, meterRegistry);
   }
 }
 ```
 
-The ordering is enforced with `@AutoConfigureBefore(...)` so the manual bean exists before Jackson auto-config runs.
+First-party backend JSON code now uses `tools.jackson.databind.*` and `tools.jackson.core.*`.
+Jackson 3 still uses `com.fasterxml.jackson.annotation.*` for annotations, so those imports remain
+expected.
 
 #### Authorization Stack (Scope Gate + Resource Authorizer)
 

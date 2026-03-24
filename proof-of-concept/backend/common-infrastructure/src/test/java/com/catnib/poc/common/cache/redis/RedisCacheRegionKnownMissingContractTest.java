@@ -2,8 +2,8 @@ package com.catnib.poc.common.cache.redis;
 
 import com.catnib.poc.common.cache.CacheRegion;
 import com.catnib.poc.common.cache.CacheRegionKnownMissingContractTest;
-import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.Duration;
+import tools.jackson.core.type.TypeReference;
 
 class RedisCacheRegionKnownMissingContractTest extends CacheRegionKnownMissingContractTest {
 

@@ -37,6 +37,9 @@ All launch configurations are in `.vscode/launch.json`.
 
 ### Proof-of-Concept Configurations
 
+Baseline runtime `application.yml` files are profile-neutral. These VS Code launch entries are an
+explicit ownership surface for `spring.profiles.active`.
+
 | Configuration | Type | Description |
 |---------------|------|-------------|
 | `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (HTTP 8083, gRPC server 50054) |
@@ -909,8 +912,9 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
    ```
 2. Run the configuration
 3. Search console output for `CONDITIONS EVALUATION REPORT`
-4. Verify `CommonInfrastructureAutoConfiguration` matched (it provides manual `ObjectMapper` for Jackson 2.x)
-5. Verify `JacksonAutoConfiguration` ran AFTER it
+4. Verify Spring Boot's Jackson 3 auto-configuration matched
+   (`org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration`)
+5. Verify `CommonInfrastructureAutoConfiguration` no longer tries to supply a manual mapper bridge
 6. For Redis-backed beans (`RedisCacheRegionFactory`, `RedisDistributedRateLimiter`), verify
    `LettuceConnectionFactory` is present; these beans are `@ConditionalOnBean(LettuceConnectionFactory.class)`
 

@@ -4,8 +4,6 @@ spring:
   threads:
     virtual:
       enabled: true
-  profiles:
-    active: saas
   datasource:
     url: jdbc:postgresql://localhost:5432/catnib_poc
     username: app_user

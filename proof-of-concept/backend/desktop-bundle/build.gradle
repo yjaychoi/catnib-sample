@@ -12,10 +12,12 @@ dependencies {
     implementation project(':tm-service')
     implementation project(':realtime-hub')
     implementation 'org.xerial:sqlite-jdbc'
+    compileOnly 'org.springframework.boot:spring-boot-data-redis'
 
     implementation 'com.github.ben-manes.caffeine:caffeine'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-data-redis'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
     testImplementation 'org.springframework.boot:spring-boot-starter-websocket'
     testImplementation(testFixtures(project(':common-infrastructure')))

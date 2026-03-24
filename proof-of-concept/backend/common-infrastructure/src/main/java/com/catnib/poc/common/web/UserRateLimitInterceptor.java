@@ -6,7 +6,6 @@ import com.catnib.poc.common.ratelimit.RateLimitErrorCodes;
 import com.catnib.poc.common.ratelimit.RateLimitKey;
 import com.catnib.poc.common.ratelimit.RateLimitScope;
 import com.catnib.poc.common.security.PrincipalIdsExtractor;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -20,6 +19,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
+import tools.jackson.databind.ObjectMapper;
 
 /** Applies always-on per-user REST rate limits after MVC route resolution. */
 @Component

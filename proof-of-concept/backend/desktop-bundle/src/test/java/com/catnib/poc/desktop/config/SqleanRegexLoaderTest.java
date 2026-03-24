@@ -75,7 +75,7 @@ class SqleanRegexLoaderTest {
             (prefix, suffix) -> Files.createTempFile(tempDir, prefix, suffix));
 
     assertThatThrownBy(loader::getExtensionPath)
-        .isInstanceOf(IllegalStateException.class)
+        .isInstanceOf(SqleanExtensionLoadException.class)
         .hasMessageContaining("SQLean resource not found");
   }
 
@@ -96,8 +96,24 @@ class SqleanRegexLoaderTest {
             (prefix, suffix) -> Files.createTempFile(tempDir, prefix, suffix));
 
     assertThatThrownBy(loader::getExtensionPath)
-        .isInstanceOf(IllegalStateException.class)
+        .isInstanceOf(SqleanExtensionLoadException.class)
         .hasMessageContaining("checksum mismatch");
+  }
+
+  @Test
+  void getExtensionPath_failsWithTypedExceptionWhenExtractionFails() {
+    SqleanRegexLoader loader =
+        new SqleanRegexLoader(
+            new SqleanRegexLoader.PlatformInfo("Mac OS X", "arm64"),
+            resourcePath ->
+                SqleanRegexLoaderTest.class.getClassLoader().getResourceAsStream(resourcePath),
+            (prefix, suffix) -> {
+              throw new java.io.IOException("disk full");
+            });
+
+    assertThatThrownBy(loader::getExtensionPath)
+        .isInstanceOf(SqleanExtensionLoadException.class)
+        .hasMessageContaining("Failed to extract verified SQLean extension");
   }
 
   private static SqleanRegexLoader.ResourceStreamProvider resourceProvider(

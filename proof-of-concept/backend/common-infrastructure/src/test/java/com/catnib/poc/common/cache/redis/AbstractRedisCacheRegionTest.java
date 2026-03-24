@@ -2,8 +2,6 @@ package com.catnib.poc.common.cache.redis;
 
 import com.catnib.poc.common.cache.CacheRegion;
 import com.catnib.poc.common.cache.CacheRegionDefinition;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -13,6 +11,9 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @SuppressWarnings({"resource", "NullAway.Init"})
 abstract class AbstractRedisCacheRegionTest {
@@ -32,7 +33,7 @@ abstract class AbstractRedisCacheRegionTest {
     if (!redisContainer.isRunning()) {
       redisContainer.start();
     }
-    objectMapper = new ObjectMapper();
+    objectMapper = JsonMapper.builder().findAndAddModules().build();
     nativeClient =
         RedisClient.create(
             RedisURI.create(redisContainer.getHost(), redisContainer.getMappedPort(REDIS_PORT)));

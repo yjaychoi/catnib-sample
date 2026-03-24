@@ -9,7 +9,6 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.annotation.AliasFor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
@@ -25,7 +24,6 @@ import org.springframework.test.context.TestPropertySource;
  *   <li>{@link ActiveProfiles} - Activates the "desktop" profile (SQLite, In-Memory EventBus)
  *   <li>{@link WithDefaultSecurityContext} - Sets up security context with default user/tenant
  *   <li>{@link TestPropertySource} - Allows bean definition overriding for mocks
- *   <li>{@link Import} - Imports test configuration (e.g., missing beans like ObjectMapper)
  * </ul>
  *
  * <p>Use this for all integration tests in the {@code desktop-bundle} module.
@@ -44,7 +42,6 @@ import org.springframework.test.context.TestPropertySource;
       "catnib.desktop.secret-negotiation.enabled=false"
     })
 @WithDefaultSecurityContext
-@Import(DesktopTestConfig.class)
 public @interface BaseDesktopIntegrationTest {
 
   /**

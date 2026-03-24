@@ -6,8 +6,6 @@ import com.catnib.poc.common.cache.CacheLookup;
 import com.catnib.poc.common.cache.CacheValue;
 import com.catnib.poc.common.cache.model.CacheTag;
 import com.catnib.poc.common.cache.model.CacheWriteRequest;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.Map;
@@ -15,6 +13,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 class RedisCacheRegionFactoryIntegrationTest extends AbstractRedisCacheRegionTest {
 
@@ -28,7 +28,10 @@ class RedisCacheRegionFactoryIntegrationTest extends AbstractRedisCacheRegionTes
     redisTemplate.afterPropertiesSet();
 
     RedisCacheRegionFactory factory =
-        new RedisCacheRegionFactory(redisTemplate, new ObjectMapper(), new SimpleMeterRegistry());
+        new RedisCacheRegionFactory(
+            redisTemplate,
+            JsonMapper.builder().findAndAddModules().build(),
+            new SimpleMeterRegistry());
 
     assertThat(factory).isNotNull();
   }

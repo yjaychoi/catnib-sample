@@ -47,7 +47,7 @@ public class SqleanRegexLoader {
       Files.write(tempFile, extensionBytes);
       return tempFile.toAbsolutePath().toString();
     } catch (IOException e) {
-      throw new IllegalStateException(
+      throw new SqleanExtensionLoadException(
           "Failed to extract verified SQLean extension: " + platform.resourcePath(), e);
     }
   }
@@ -104,11 +104,11 @@ public class SqleanRegexLoader {
   private byte[] readRequiredResource(String resourcePath) {
     try (InputStream inputStream = resourceStreamProvider.open(resourcePath)) {
       if (inputStream == null) {
-        throw new IllegalStateException("SQLean resource not found: " + resourcePath);
+        throw new SqleanExtensionLoadException("SQLean resource not found: " + resourcePath);
       }
       return inputStream.readAllBytes();
     } catch (IOException e) {
-      throw new IllegalStateException("Failed to read SQLean resource: " + resourcePath, e);
+      throw new SqleanExtensionLoadException("Failed to read SQLean resource: " + resourcePath, e);
     }
   }
 
@@ -117,7 +117,7 @@ public class SqleanRegexLoader {
     String expectedChecksum = requiredManifestProperty(manifest, platform.checksumPropertyKey());
     String actualChecksum = sha256Hex(extensionBytes);
     if (!expectedChecksum.equalsIgnoreCase(actualChecksum)) {
-      throw new IllegalStateException(
+      throw new SqleanExtensionLoadException(
           "SQLean checksum mismatch for "
               + platform.displayName()
               + " resource "
@@ -129,19 +129,21 @@ public class SqleanRegexLoader {
     Properties manifest = new Properties();
     try (InputStream inputStream = resourceStreamProvider.open(MANIFEST_RESOURCE_PATH)) {
       if (inputStream == null) {
-        throw new IllegalStateException("SQLean manifest not found: " + MANIFEST_RESOURCE_PATH);
+        throw new SqleanExtensionLoadException(
+            "SQLean manifest not found: " + MANIFEST_RESOURCE_PATH);
       }
       manifest.load(inputStream);
       return manifest;
     } catch (IOException e) {
-      throw new IllegalStateException("Failed to load SQLean manifest", e);
+      throw new SqleanExtensionLoadException("Failed to load SQLean manifest", e);
     }
   }
 
   private static String requiredManifestProperty(Properties manifest, String key) {
     String value = manifest.getProperty(key);
     if (value == null || value.isBlank()) {
-      throw new IllegalStateException("SQLean manifest is missing required property: " + key);
+      throw new SqleanExtensionLoadException(
+          "SQLean manifest is missing required property: " + key);
     }
     return value.trim();
   }
@@ -155,7 +157,7 @@ public class SqleanRegexLoader {
       }
       return hex.toString();
     } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 digest algorithm is unavailable", e);
+      throw new SqleanExtensionLoadException("SHA-256 digest algorithm is unavailable", e);
     }
   }
 

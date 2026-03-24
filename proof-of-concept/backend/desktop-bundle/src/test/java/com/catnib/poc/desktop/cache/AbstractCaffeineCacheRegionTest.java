@@ -2,10 +2,10 @@ package com.catnib.poc.desktop.cache;
 
 import com.catnib.poc.common.cache.CacheRegion;
 import com.catnib.poc.common.cache.CacheRegionDefinition;
-import com.fasterxml.jackson.core.type.TypeReference;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.UUID;
+import tools.jackson.core.type.TypeReference;
 
 abstract class AbstractCaffeineCacheRegionTest {
 

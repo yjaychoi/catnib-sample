@@ -7,6 +7,11 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.health.DataRedisHealthContributorAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.health.DataRedisReactiveHealthContributorAutoConfiguration;
 import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceInitializationAutoConfiguration;
@@ -26,8 +31,9 @@ import org.springframework.context.annotation.FilterType;
  * desktop auto-configurations performing their own explicit component scans. Uses {@link
  * ModulePrefixedBeanNameGenerator} to automatically prefix bean names with their module name,
  * preventing conflicts when multiple modules define classes with the same name. The default
- * single-datasource/JPA auto-configuration path is excluded because desktop persistence is fully
- * owned by descriptor-driven slice registration.
+ * single-datasource/JPA and Redis auto-configuration paths are excluded because desktop persistence
+ * is fully owned by descriptor-driven slice registration and the desktop runtime does not wire
+ * Redis infrastructure.
  *
  * @see DesktopFlywayInitializer for multi-database Flyway setup
  * @see ModulePrefixedBeanNameGenerator for bean naming strategy
@@ -38,7 +44,12 @@ import org.springframework.context.annotation.FilterType;
       DataSourceInitializationAutoConfiguration.class,
       DataSourceTransactionManagerAutoConfiguration.class,
       HibernateJpaAutoConfiguration.class,
-      DataJpaRepositoriesAutoConfiguration.class
+      DataJpaRepositoriesAutoConfiguration.class,
+      DataRedisAutoConfiguration.class,
+      DataRedisReactiveAutoConfiguration.class,
+      DataRedisHealthContributorAutoConfiguration.class,
+      DataRedisReactiveHealthContributorAutoConfiguration.class,
+      DataRedisRepositoriesAutoConfiguration.class
     })
 @ComponentScan(
     nameGenerator = ModulePrefixedBeanNameGenerator.class,

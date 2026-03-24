@@ -10,8 +10,6 @@ import com.catnib.poc.common.test.RlsPolicyAssertions;
 import com.catnib.poc.common.test.SecurityTestUtils;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
@@ -34,6 +32,9 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Integration tests verifying PostgreSQL Row Level Security (RLS) for Translation Memory service.
@@ -471,7 +472,7 @@ class TmServiceRlsTest extends AbstractTmPostgresTest {
                     }
                   });
 
-      ObjectMapper mapper = new ObjectMapper();
+      ObjectMapper mapper = JsonMapper.builder().findAndAddModules().build();
       List<Map<String, Object>> planRoot = mapper.readValue(planJson, new TypeReference<>() {});
       Map<String, Object> planContainer = planRoot.get(0);
       Object plan = Objects.requireNonNull(planContainer.get("Plan"), "Plan");

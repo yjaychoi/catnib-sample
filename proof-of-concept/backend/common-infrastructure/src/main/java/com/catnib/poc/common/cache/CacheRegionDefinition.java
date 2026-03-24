@@ -1,8 +1,8 @@
 package com.catnib.poc.common.cache;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.Duration;
 import java.util.Objects;
+import tools.jackson.core.type.TypeReference;
 
 /**
  * Definition of one typed cache region.
