@@ -822,9 +822,13 @@ TM can trigger an extra select for its target-language set.
 **Impact:** TM list latency and query count scale with row count instead of page size. TM pickers
 and lookup flows will pay that cost immediately as the dataset grows.
 
-**Fix:** Fetch `targetLangs` in the list query via an entity graph/fetch join, or switch the list
-path to an explicit summary projection/native query that returns the target-language data in one
-round trip.
+**Fix:** Keep the current pageable entity query for authz/specification compatibility, but stop
+touching `targetLangs` per row during summary mapping:
+1. page the core `TranslationMemory` rows as today,
+2. batch-load target languages for the returned TM IDs through the existing concrete TM repository
+   classes,
+3. map `TranslationMemorySummary` from the entity plus the batch-loaded target-language set,
+4. avoid pageable collection fetch joins as the fix strategy.
 
 ---
 
@@ -1484,20 +1488,19 @@ and encourages boundary bloat:
 
 **Fix:** Take the middle-ground refactor, not full CQRS and not status quo:
 
-1. Keep `TranslationUnitRepository` centered on entity persistence, specifications, and scoped
-   write-support methods.
-2. Move `listByTm(...)` and `matchIndicesByTm(...)` onto an application-owned read/query port.
-3. Replace REST DTO types at that port with neutral criteria/read-model types (for example list
-   criteria, match criteria, list item, and a shared sort enum).
-4. Pull shared sort/search constants out of REST DTO nesting so request DTOs do not depend on each
+1. Keep `TranslationUnitRepository` as the single repository contract.
+2. Replace the REST-coupled read method signatures on that contract with neutral criteria and
+   neutral read-model types (for example list criteria, match criteria, list item, and a shared
+   sort enum).
+3. Pull shared sort/search constants out of REST DTO nesting so request DTOs do not depend on each
    other for core query semantics.
-5. Let controllers/use cases translate between API DTOs and the neutral query types.
-6. Keep native SQL implementations behind the read/query port and map to API DTOs only at the
-   application/API boundary.
-7. Split or rename the current query-oriented repository tests so write-repository coverage and
-   read-query-port coverage reflect the real ownership boundary.
-8. Do **not** overcorrect into a fully separate CQRS projection stack yet unless a second consumer
-   or materially richer read model actually appears.
+4. Let controllers/use cases translate between API DTOs and the neutral repository types.
+5. Keep native SQL implementations on the existing PostgreSQL/SQLite repository classes and map to
+   API DTOs only at the application/API boundary.
+6. Update the current query-oriented repository tests so they reflect one transport-neutral
+   repository contract instead of REST-shaped signatures.
+7. Do **not** overcorrect into a fully separate CQRS stack or a split query/command repository
+   design unless a second consumer or materially richer read model actually appears.
 
 ---
 

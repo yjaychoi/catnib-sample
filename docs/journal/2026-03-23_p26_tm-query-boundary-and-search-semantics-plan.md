@@ -4,7 +4,7 @@
 **Last Validated:** 2026-03-25
 **Type:** Implementation Plan
 **Status:** Ready for Approval
-**Scope:** Refactor TM translation-unit read boundaries onto an application-owned query port, remove eager/query-coupling and literal-SQL footguns, and align literal search plus regex-error handling across TM and project list endpoints.
+**Scope:** Refactor TM translation-unit read boundaries onto a single transport-neutral repository contract, remove eager/query-coupling and literal-SQL footguns, align literal search plus regex-error handling across TM and project list endpoints, and keep one concrete repository class per `(entity, database_infrastructure)` pair.
 **Target Issues:** B61, B63, B84, B99, B104, B105
 
 ## Executive Summary
@@ -24,9 +24,13 @@ The current `TranslationUnitRepository` already mixes:
 6. regex error mapping that is broad enough to misclassify unrelated DB faults as `400`.
 
 This plan fixes the boundary rather than patching individual symptoms in place. The chosen target is
-an application-owned TM query port with neutral criteria and neutral read-model items. The
-entity repository remains focused on persistence and write-side scoping, while list and
-search-matches become explicit read-model infrastructure owned by the TM application layer.
+a single, transport-neutral `TranslationUnitRepository` contract with neutral criteria and neutral
+read-model items. The repository keeps both persistence/write-support methods and optimized read
+methods, but it must stop importing REST DTOs and stop returning REST response types directly.
+
+P26 must not split the repository contract into separate query and command contracts. For each
+`(entity, database_infrastructure)` pair, keep one repository interface and one concrete repository
+class.
 
 The same workstream also resolves the adjacent semantics gaps that would otherwise remain even after
 the boundary cleanup:
@@ -101,8 +105,8 @@ features and leaves existing search behavior inconsistent across the product.
 
 ### In Scope
 
-- Introduce an application-owned TM translation-unit query port with neutral criteria and neutral
-  read-model item types.
+- Keep `TranslationUnitRepository` as the single repository contract, but replace its REST-coupled
+  read-method types with neutral criteria and neutral read-model item types.
 - Move shared TU sort semantics out of nested REST DTO enums.
 - Remove API DTO imports and API DTO return types from `TranslationUnitRepository`.
 - Change TU list and search use cases to translate between REST DTOs and neutral query contracts.
@@ -124,7 +128,7 @@ features and leaves existing search behavior inconsistent across the product.
 - No new search modes.
 - No pagination-validation rewrite from clamp-to-error behavior.
 - No broader DTO redesign to solve B22 in the same workstream.
-- No full CQRS or projection stack beyond the narrow TU read/query seam.
+- No full CQRS or projection stack beyond the narrow repository-contract cleanup in this workstream.
 - No DB migrations or rollout sequencing tied to schema changes.
 - No change to current authorization semantics on TM, project, or TU list/search paths.
 - No change to already-merged P5/P6 semantics beyond preserving them.
@@ -179,7 +183,7 @@ Observed facts:
 Why this matters:
 
 - The source-breaking migration surface is small and concentrated.
-- Moving the read path behind a new query port is practical in one coordinated workstream.
+- Neutralizing the existing repository contract is practical in one coordinated workstream.
 - There is no evidence of multiple independent consumers that would justify preserving the current
   repository contract as a stability boundary.
 
@@ -317,8 +321,8 @@ Observed files:
 Observed facts:
 
 1. `AGENTS.md` still documents the database-agnostic repository pattern as the place where custom
-   repository methods live, without yet distinguishing transport-neutral read query ports from
-   entity repositories.
+   repository methods live, without yet distinguishing REST-coupled read-method signatures from a
+   transport-neutral single repository contract.
 2. `AGENTS.md` JDBC security guidance already says runtime values must never be concatenated into
    SQL text.
 3. The current TU repository contract and SQLite TU query assembly are therefore both forms of
@@ -368,7 +372,7 @@ Observed facts:
 1. TU repository integration suites already cover search modes, literal wildcard semantics, FTS
    literal behavior, and batched SQLite variant hydration.
 2. `SearchMatchingTranslationUnitIndicesTest` currently mocks `TranslationUnitRepository`, so it
-   will need to move with the new query-port seam.
+   will need to move with the new neutral repository-method signatures.
 3. `TranslationMemoryControllerIntegrationTest` and `ProjectAuthorizationIntegrationTest` cover
    list authorization and pagination, but they do not currently lock literal `%`, `_`, and `\\`
    semantics on top-level name search.
@@ -384,47 +388,36 @@ Why this matters:
 
 The final P26 target state is fixed as follows.
 
-### 1. The Domain Repository Returns to Entity Ownership
+### 1. `TranslationUnitRepository` Returns to a Single Transport-Neutral Contract
 
-`TranslationUnitRepository` remains the domain repository and owns:
+`TranslationUnitRepository` remains the single repository contract and owns:
 
 1. entity persistence,
 2. JPA specification support,
-3. scoped write-support helpers such as `findAllByTmIdAndIdIn(...)`.
+3. scoped write-support helpers such as `findAllByTmIdAndIdIn(...)`,
+4. optimized list/search methods that use neutral criteria and neutral read-model items.
 
 It no longer owns:
 
-1. list-query criteria types,
-2. search-matches criteria types,
-3. read-model result DTOs.
+1. REST DTO imports,
+2. REST DTO return types,
+3. nested DTO sort-enum coupling.
 
-### 2. TU List and Search Move Behind an Application-Owned Query Port
+Neutral supporting types are introduced under:
 
-A new application-owned port under:
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query/`
 
-- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/query/`
-
-owns the optimized read model. The planned public seam is:
-
-- `TranslationUnitQueryRepository`
-
-with neutral supporting types:
-
-- `TranslationUnitSortField`
-- `TranslationUnitListCriteria`
-- `TranslationUnitMatchCriteria`
-- `TranslationUnitListItem`
-
-The target interface is:
+The target repository contract is:
 
 ```java
-public interface TranslationUnitQueryRepository {
+public interface TranslationUnitRepository
+    extends JpaRepository<TranslationUnit, UUID>, JpaSpecificationExecutor<TranslationUnit> {
   PageOf<TranslationUnitListItem> listByTm(UUID tmId, TranslationUnitListCriteria criteria);
   MatchedIndices matchIndicesByTm(UUID tmId, TranslationUnitMatchCriteria criteria);
 }
 ```
 
-These types are application-owned, not REST-owned:
+These types are TM-owned and transport-neutral, not REST-owned:
 
 - no OpenAPI annotations,
 - no nested DTO enum dependencies,
@@ -443,7 +436,16 @@ These types are application-owned, not REST-owned:
 - it does not expose raw SQL column names,
 - concrete PostgreSQL/SQLite implementations map the enum to validated SQL identifiers locally.
 
-### 3. REST DTOs Stay at the API Boundary
+Concrete implementation rule:
+
+- `PostgresTranslationUnitRepository` remains the single concrete class for the
+  `(TranslationUnit, PostgreSQL)` pair.
+- `SqliteTranslationUnitRepository` remains the single concrete class for the
+  `(TranslationUnit, SQLite)` pair.
+- Do not introduce a second repository contract or separate query/command repository contracts for
+  the same entity/database pair.
+
+### 2. REST DTOs Stay at the API Boundary
 
 `ListTranslationUnitsQuery`, `SearchMatchIndicesQuery`, and `TranslationUnitSummary` remain as API
 DTOs. Controllers and use cases translate them to and from the neutral query types.
@@ -457,7 +459,7 @@ This preserves:
 
 ### 4. TU Variants Become Lazy by Default
 
-`TranslationUnit.variants` changes to `FetchType.LAZY`, and the query-port implementations take
+`TranslationUnit.variants` changes to `FetchType.LAZY`, and the repository implementations take
 explicit responsibility for batched variant hydration on list/search read paths.
 
 This keeps:
@@ -498,6 +500,15 @@ The final list path is:
 
 This avoids pageable collection fetch-join footguns and removes per-row collection loading.
 
+Concrete implementation rule:
+
+- `PostgresTranslationMemoryRepository` remains the single concrete class for the
+  `(TranslationMemory, PostgreSQL)` pair.
+- `SqliteTranslationMemoryRepository` remains the single concrete class for the
+  `(TranslationMemory, SQLite)` pair.
+- Add the batch lookup to those existing concrete repository classes instead of creating separate
+  query and command repository classes for the same pair.
+
 ### 8. Top-Level TM and Project Search Is Literal
 
 Project and TM top-level name search will:
@@ -523,18 +534,22 @@ private copies.
 `AGENTS.md` must stop implying that all custom read methods belong on the domain repository
 interface. The updated guidance will distinguish:
 
-1. domain repositories for persistence and write-side support,
-2. application-owned query ports for optimized read models and transport-neutral criteria.
+1. a single repository contract can still own optimized read methods,
+2. those read methods must use transport-neutral criteria and read-model types instead of REST
+   DTOs.
 
 ## Constraints and Invariants
 
 ### Architectural Constraints
 
 - Shared low-level helpers still live in `common-infrastructure`.
-- TM-specific query contracts remain owned by `tm-service`.
+- TM-specific transport-neutral repository support types remain owned by `tm-service`.
 - PostgreSQL and SQLite retain separate concrete implementations.
-- The database-agnostic repository pattern remains valid for entity repositories; the change is that
-  optimized read-model queries move to a separate application-owned port.
+- Concrete repository implementation classes remain one-per `(entity, database_infrastructure)`
+  pair. Do not split a single pair into separate query and command repository contracts or
+  implementation classes.
+- The database-agnostic repository pattern remains valid; the change is that optimized read methods
+  on the repository contract move to transport-neutral criteria/result types instead of REST DTOs.
 
 ### Semantic Constraints
 
@@ -557,7 +572,7 @@ interface. The updated guidance will distinguish:
 - No collection fetch joins on pageable TM list queries.
 - All runtime SQL values must be parameterized; only enum-validated sort identifiers may be
   interpolated.
-- Neutral TU query-port types must not import Swagger/OpenAPI annotations or TM REST DTO packages.
+- Neutral TU repository support types must not import Swagger/OpenAPI annotations or TM REST DTO packages.
 - Neutral TU sort enums must not carry raw SQL column identifiers; persistence implementations map
   them locally.
 - SQLite target-language predicates must continue to include explicit tenant scoping.
@@ -633,7 +648,7 @@ Decision:
 
 Description:
 
-- move list/search behind a query port,
+- keep one repository contract but neutralize its read methods,
 - keep the entity mapping unchanged.
 
 Advantages:
@@ -715,7 +730,7 @@ Decision:
 ## Anti-Patterns / Footguns to Avoid
 
 1. Do not leave REST DTOs imported from `domain/tu/TranslationUnitRepository.java`.
-2. Do not create a "neutral" query port that still depends on OpenAPI-annotated request DTOs.
+2. Do not keep REST DTOs on the repository contract by wrapping them in a second interface layer.
 3. Do not keep shared sort semantics nested under REST DTO types.
 4. Do not interpolate tenant IDs, TM IDs, limits, or offsets into native SQL text.
 5. Do not move SQL column-name accessors onto the new neutral `TranslationUnitSortField`.
@@ -728,10 +743,12 @@ Decision:
    helpers diverging underneath it.
 11. Do not update `ISSUES.md` before code, tests, and docs are all aligned.
 12. Do not forget to update `AGENTS.md`; this workstream changes documented architectural guidance.
+13. Do not introduce a second repository contract or split a single repository into separate query
+    and command contracts or classes for the same `(entity, database_infrastructure)` pair.
 
 ## Implementation Plan (Phased)
 
-### Phase 1: Introduce the Neutral TU Query Port
+### Phase 1: Neutralize the TU Repository Contract
 
 Primary files:
 
@@ -739,27 +756,29 @@ Primary files:
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
 - new files under
-  `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/query/`
+  `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query/`
 
 Planned work:
 
-1. Add a new application-owned query package:
+1. Add a new transport-neutral support-type package:
    - `TranslationUnitSortField`
    - `TranslationUnitListCriteria`
    - `TranslationUnitMatchCriteria`
    - `TranslationUnitListItem`
-   - `TranslationUnitQueryRepository`
+   - this phase adds support types only; it does not add a second repository contract or new
+     DB-specific repository implementation classes
 2. Make the neutral criteria types carry effective/defaulted/normalized values only rather than
    nullable transport semantics.
 3. Move shared TU sort semantics to the new top-level `TranslationUnitSortField` without carrying
    raw SQL column-name accessors on that enum.
 4. Update `ListTranslationUnitsQuery` and `SearchMatchIndicesQuery` to use the new top-level sort
    enum instead of a nested DTO enum.
-5. Remove `listByTm(...)` and `matchIndicesByTm(...)` from `TranslationUnitRepository`.
+5. Change `TranslationUnitRepository.listByTm(...)` and `matchIndicesByTm(...)` to use the neutral
+   criteria/read-model types instead of REST DTOs.
 6. Update `ListTranslationUnits` to translate `ListTranslationUnitsQuery` into
    `TranslationUnitListCriteria` and map `TranslationUnitListItem` back to `TranslationUnitSummary`.
 7. Update `SearchMatchingTranslationUnitIndices` to translate `SearchMatchIndicesQuery` into
-   `TranslationUnitMatchCriteria` and depend on `TranslationUnitQueryRepository`.
+   `TranslationUnitMatchCriteria` while continuing to depend on `TranslationUnitRepository`.
 8. Add `TranslationUnitSummary.fromQueryItem(...)` so API mapping is explicit and local to the API
    boundary.
 
@@ -767,7 +786,7 @@ Verification gate:
 
 - no domain TU repository imports REST DTO types,
 - no REST DTO imports nested shared sort enums from other DTOs,
-- TU list/search use cases compile against the new query port.
+- TU list/search use cases compile against the neutralized repository contract.
 
 ### Phase 2: Refit the Concrete PostgreSQL and SQLite TU Read Implementations
 
@@ -778,8 +797,11 @@ Primary files:
 
 Planned work:
 
-1. Keep the existing concrete classes as the implementation home, but make them implement the new
-   `TranslationUnitQueryRepository` in addition to the entity repository interface.
+1. Keep the existing concrete classes as the implementation home. Do not add separate query and
+   command repository contracts or implementation classes. `PostgresTranslationUnitRepository` and
+   `SqliteTranslationUnitRepository` must remain the single concrete repository classes for the
+   `(TranslationUnit, database_infrastructure)` pairs while implementing the neutralized
+   `TranslationUnitRepository` contract.
 2. Change list/search method signatures to accept neutral criteria and return neutral list items.
 3. Refactor SQL assembly so the implementation has:
    - query-shape helpers,
@@ -794,7 +816,7 @@ Planned work:
 
 Verification gate:
 
-- both DB-specific implementations compile against the neutral query contract,
+- both DB-specific implementations compile against the neutral repository contract,
 - no API DTO type remains in TU read-model persistence signatures,
 - existing TU search semantics remain behaviorally unchanged.
 
@@ -809,7 +831,7 @@ Primary files:
 Planned work:
 
 1. Change `TranslationUnit.variants` from `FetchType.EAGER` to `FetchType.LAZY`.
-2. Keep explicit batch variant hydration in the two query-port implementations.
+2. Keep explicit batch variant hydration in the two repository implementations.
 3. In `SqliteTranslationUnitRepository`, replace runtime UUID hex interpolation with bound
    parameters for:
    - `tm_id`
@@ -856,7 +878,8 @@ Planned work:
 3. Update PostgreSQL and SQLite TU substring branches to use the same shared helper and remove the
    duplicate private `escapeLikePattern(...)` implementations.
 4. Extend `TranslationMemoryRepository` with a batch lookup for target languages keyed by TM ID.
-5. Implement that batch lookup in both concrete TM repositories.
+5. Implement that batch lookup in the existing concrete TM repositories; do not create separate
+   query and command repository contracts or implementation classes for this work.
 6. Update `ListTranslationMemories` to:
    - page core entities exactly as today,
    - batch-load target languages for the returned IDs,
@@ -883,8 +906,8 @@ Primary files:
 
 Planned work:
 
-1. Update or split tests so entity-repository coverage and read-query-port coverage reflect real
-   ownership boundaries.
+1. Update tests so they reflect one transport-neutral repository contract plus API-boundary
+   translation responsibilities.
 2. Add focused coverage for exact regex mapping and top-level literal search semantics.
 3. Update docs and standards guidance so the repository/query-boundary change is explicit.
 4. Update `ISSUES.md` only after implementation and verification are complete.
@@ -917,27 +940,27 @@ Verification gate:
   - map neutral read-model items back to API DTOs
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
   - translate API DTO to neutral match criteria
-  - inject the query port instead of the entity repository for read-model work
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/query/TranslationUnitSortField.java`
+  - keep `TranslationUnitRepository` as the dependency for read-model work
+- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query/TranslationUnitSortField.java`
   - new neutral shared sort contract
   - do not carry raw SQL column-name accessors on this enum
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/query/TranslationUnitListCriteria.java`
+- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query/TranslationUnitListCriteria.java`
   - new neutral list criteria
   - carry effective/defaulted/normalized values only
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/query/TranslationUnitMatchCriteria.java`
+- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query/TranslationUnitMatchCriteria.java`
   - new neutral match criteria
   - carry effective/defaulted/normalized values only
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/query/TranslationUnitListItem.java`
+- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query/TranslationUnitListItem.java`
   - new neutral read-model row
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/query/TranslationUnitQueryRepository.java`
-  - new application-owned query port
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
-  - implement the neutral query port
+  - remain the single concrete repository class for `(TranslationUnit, PostgreSQL)`
+  - implement the neutralized repository contract
   - return neutral read-model items
   - map neutral sort enum values to validated SQL identifiers locally
   - use exact PostgreSQL regex translation
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
-  - implement the neutral query port
+  - remain the single concrete repository class for `(TranslationUnit, SQLite)`
+  - implement the neutralized repository contract
   - parameterize all runtime values
   - return neutral read-model items
   - map neutral sort enum values to validated SQL identifiers locally
@@ -954,8 +977,10 @@ Verification gate:
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemoryRepository.java`
   - add batched target-language lookup contract
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationMemoryRepository.java`
+  - remain the single concrete repository class for `(TranslationMemory, PostgreSQL)`
   - implement batch target-language lookup
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationMemoryRepository.java`
+  - remain the single concrete repository class for `(TranslationMemory, SQLite)`
   - implement batch target-language lookup
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
   - batch-load target languages and stop per-row lazy collection access
@@ -974,16 +999,18 @@ Verification gate:
 
 ### Tests
 
+- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnitsTest.java`
+  - new use-case unit test proving DTO-to-neutral-criteria translation and API summary mapping on
+    the list path
 - [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndicesTest.java`
-  - mock the new query port instead of the entity repository
+  - keep `TranslationUnitRepository` mocked
+  - validate neutral-criteria translation on the repository contract
 - [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemoriesTest.java`
   - new use-case unit test proving one batch target-language lookup call per list execution
 - [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`
-  - reduce to entity-repository responsibilities only, or replace with a narrower scoped-write suite
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitQueryRepositoryIntegrationTest.java`
-  - new or renamed PostgreSQL read-query suite
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitQueryRepositoryTest.java`
-  - new or renamed SQLite read-query suite
+  - continue as the PostgreSQL integration suite for the neutralized repository read methods
+- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
+  - continue as the SQLite integration suite for the neutralized repository read methods
 - [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
   - add invalid-regex `400` coverage
   - preserve existing list/search behavior assertions
@@ -1000,11 +1027,13 @@ Verification gate:
 
 - [ ] `AGENTS.md`
   - update the `Database-Agnostic Repository Pattern` section to distinguish entity repositories
-    from application-owned read query ports
+    from transport-neutral repository support types used by optimized read methods
+  - state explicitly that the repository contract stays single and is not split into query and
+    command contracts
   - document the pageable collection batch-load rule
 - [ ] `proof-of-concept/README.md`
   - document literal `%`, `_`, and `\\` semantics for project/TM name search
-  - describe the TU query-port boundary at a high level where relevant
+  - describe the transport-neutral TU repository contract change at a high level where relevant
 - [ ] `proof-of-concept/BUILD_STEPS.md`
   - add smoke-test examples for literal project/TM name search and invalid-regex verification
 - [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
@@ -1029,9 +1058,9 @@ Add or update unit coverage for:
 2. the new `LikePatternEscaper` helper covering `%`, `_`, `\\`, and mixed strings;
 3. neutral TU criteria translation:
    - defaults/clamping/normalization stay at the REST DTO boundary,
-   - query-port criteria carry only effective values;
+   - repository criteria carry only effective values;
 4. `SearchMatchingTranslationUnitIndicesTest` validating DTO-to-neutral-criteria translation and
-   query-port delegation;
+   repository delegation;
 5. `ListTranslationMemoriesTest` validating one batch target-language lookup call per list
    execution.
 
@@ -1039,12 +1068,12 @@ Add or update unit coverage for:
 
 Required read-path coverage:
 
-1. PostgreSQL TU query-port suite:
-   - list/search/match through the new query port,
+1. PostgreSQL TU repository suite:
+   - list/search/match through the neutralized repository contract,
    - preserved search-mode semantics,
    - invalid regex mapping,
    - non-regex DB faults not misclassified as regex;
-2. SQLite TU query-port suite:
+2. SQLite TU repository suite:
    - parameterized list/count/match behavior,
    - preserved search-mode semantics,
    - invalid regex mapping,
@@ -1070,7 +1099,7 @@ The final implementation must preserve or add coverage for:
 4. SQLite batched variant hydration.
 5. list authz subset filtering for TMs and projects.
 6. exact invalid-regex mapping without server-fault misclassification.
-7. neutral query-port types remain free of Swagger and REST DTO imports.
+7. neutral repository support types remain free of Swagger and REST DTO imports.
 
 ### Static / Grep Verification
 
@@ -1079,8 +1108,8 @@ Required repository checks after implementation:
 ```bash
 rg -n "import com\\.catnib\\.poc\\.tm\\.dto\\.tu\\.(ListTranslationUnitsQuery|SearchMatchIndicesQuery|TranslationUnitSummary)" proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu
 rg -n "ListTranslationUnitsQuery\\.TranslationUnitSortField" proof-of-concept/backend/tm-service/src/main/java
-rg -n "io\\.swagger\\.v3\\.oas|com\\.catnib\\.poc\\.tm\\.dto\\." proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/query
-rg -n "columnName\\(" proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/query
+rg -n "io\\.swagger\\.v3\\.oas|com\\.catnib\\.poc\\.tm\\.dto\\." proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query
+rg -n "columnName\\(" proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query
 rg -n "X'"'"'[0-9a-fA-F]+'|uuidToHex\\(" proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite
 rg -n "message.contains\\(\"pattern\"\\)|message.contains\\(\"regexp\"\\)|message.contains\\(\"PCRE\"\\)" proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence
 rg -n "private String escapeLikePattern" proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence
@@ -1091,7 +1120,7 @@ Expected final result:
 
 1. no REST DTO imports remain in the TU domain repository package,
 2. no nested DTO sort-enum dependency remains,
-3. neutral TU query-port types do not import Swagger or TM REST DTO packages,
+3. neutral TU repository support types do not import Swagger or TM REST DTO packages,
 4. the neutral TU sort enum does not expose raw SQL column-name accessors,
 5. no runtime UUID hex interpolation remains in SQLite TU query assembly,
 6. no broad regex token-scanning remains in the two TU query implementations,
@@ -1116,10 +1145,11 @@ Desktop or direct-service checks:
 Required command set:
 
 ```bash
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.ListTranslationUnitsTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.SearchMatchingTranslationUnitIndicesTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tm.ListTranslationMemoriesTest"
-./gradlew :tm-service:test --tests "com.catnib.poc.tm.domain.tu.TranslationUnitQueryRepositoryIntegrationTest"
-./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitQueryRepositoryTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.domain.tu.TranslationUnitRepositoryIntegrationTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest"
 ./gradlew :editor-service:test --tests "com.catnib.poc.editor.ProjectAuthorizationIntegrationTest"
@@ -1131,13 +1161,14 @@ record the exact commands actually used.
 
 ## Rollout Plan
 
-This workstream must land as one coordinated change because the repository/query boundary,
+This workstream must land as one coordinated change because the repository-contract cleanup,
 search semantics, tests, and docs all move together.
 
 ### Rollout Sequence
 
-1. Introduce the neutral TU query port and migrate the two TU read use cases.
-2. Refit the PostgreSQL and SQLite TU read implementations to the new port.
+1. Neutralize the `TranslationUnitRepository` read method signatures and migrate the two TU read
+   use cases.
+2. Refit the PostgreSQL and SQLite TU read implementations to the neutralized repository contract.
 3. Remove eager TU variant loading and parameterize SQLite runtime values.
 4. Implement exact regex translation.
 5. Add TM batch target-language lookup and literal top-level search semantics.
@@ -1146,8 +1177,8 @@ search semantics, tests, and docs all move together.
 
 ### Gating Criteria
 
-- TU list/search use cases compile and pass against the new query port.
-- PostgreSQL and SQLite TU query suites are green.
+- TU list/search use cases compile and pass against the neutralized repository contract.
+- PostgreSQL and SQLite TU repository suites are green.
 - TM and project top-level literal search tests are green.
 - Static grep checks prove the old boundary and SQL-construction footguns are gone.
 - Full backend suite is green.
@@ -1156,14 +1187,14 @@ search semantics, tests, and docs all move together.
 
 The only safe stop point before merge is after:
 
-1. the new query port is in place,
+1. the neutralized repository contract is in place,
 2. both DB-specific read implementations are migrated,
 3. the old REST-shaped repository methods are removed,
 4. tests and docs are updated,
 5. the full verification set is green.
 
-There is no acceptable partial merge where both the old repository read contract and the new query
-port are treated as supported long-term boundaries.
+There is no acceptable partial merge where both the old REST-shaped repository read contract and
+the new neutral repository signatures are treated as supported long-term boundaries.
 
 ## Rollback Plan
 
@@ -1206,8 +1237,10 @@ P26 is complete only when all of the following are true:
 
 1. `TranslationUnitRepository` no longer imports or returns TU REST DTO types.
 2. `SearchMatchIndicesQuery` no longer imports a nested enum from `ListTranslationUnitsQuery`.
-3. A neutral `TranslationUnitQueryRepository` exists under the TM use-case layer and is the
-   dependency used by TU list/search use cases.
+3. `TranslationUnitRepository` remains the single repository contract, but its list/search methods
+   now use neutral criteria/read-model types instead of REST DTOs, while
+   `PostgresTranslationUnitRepository` and `SqliteTranslationUnitRepository` remain the single
+   concrete repository classes for their `(TranslationUnit, database_infrastructure)` pairs.
 4. The neutral TU criteria types carry effective/defaulted/normalized values only and do not
    reintroduce nullable transport semantics.
 5. `TranslationUnitSortField` is neutral and concrete repositories perform validated SQL identifier
@@ -1218,7 +1251,9 @@ P26 is complete only when all of the following are true:
 8. Invalid regex in `REGEX` mode returns `400 INVALID_REGEX` on both PostgreSQL and SQLite paths.
 9. Non-regex DB faults do not get re-labeled as `INVALID_REGEX`.
 10. TM list uses one batch target-language lookup per returned page instead of per-row collection
-   access, without regressing the current deterministic target-language ordering.
+   access, without regressing the current deterministic target-language ordering, and that batch
+   lookup lives on the existing concrete TM repository classes rather than new split query/command
+   repository contracts or implementation classes.
 11. Project and TM top-level name search treat `%`, `_`, and `\\` literally.
 12. Shared `LikePatternEscaper` usage keeps TU and top-level literal substring semantics aligned.
 13. `AGENTS.md`, README, build/debug docs, and `ISSUES.md` are updated together with the code.
@@ -1235,7 +1270,8 @@ boundary direction.
 
 ### Resolved Decisions
 
-- Use a middle-ground application query port for TU reads, not a full CQRS stack.
+- Keep one repository contract for TU reads and writes, but neutralize the read-method types
+  instead of introducing a second repository contract or a full CQRS stack.
 - Keep REST DTOs as API-boundary types and keep the current public wire shape stable.
 - Use a batched target-language lookup for TM list instead of pageable collection fetch joins.
 - Use exact dialect-aware regex translation instead of broad text heuristics.
