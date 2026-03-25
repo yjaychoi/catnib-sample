@@ -25,4 +25,14 @@ public interface TranslationMemoryRepository
     extends JpaRepository<TranslationMemory, UUID>, JpaSpecificationExecutor<TranslationMemory> {
   // All standard JpaRepository methods (existsById, findById, etc.) are automatically filtered by
   // @TenantId. Final resource authorization is enforced by the owning service use case layer.
+
+  /**
+   * Returns translation memories that exactly match the given name and canonical source language.
+   */
+  default java.util.List<TranslationMemory> findAllByNameAndSourceLang(
+      String name, String sourceLang) {
+    return findAll(
+        TranslationMemorySpecifications.nameEquals(name)
+            .and(TranslationMemorySpecifications.sourceLangEquals(sourceLang)));
+  }
 }

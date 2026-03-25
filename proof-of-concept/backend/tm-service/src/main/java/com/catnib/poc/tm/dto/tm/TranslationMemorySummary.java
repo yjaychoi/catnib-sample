@@ -3,8 +3,12 @@ package com.catnib.poc.tm.dto.tm;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Summary view of a translation memory for API responses.
@@ -41,6 +45,15 @@ public record TranslationMemorySummary(
             description = "When the translation memory was last updated",
             example = "2024-01-16T14:45:00Z")
         Instant updatedAt) {
+
+  public TranslationMemorySummary {
+    targetLangs =
+        Objects.requireNonNull(targetLangs, "targetLangs must not be null").stream()
+            .sorted()
+            .collect(
+                Collectors.collectingAndThen(
+                    Collectors.toCollection(LinkedHashSet::new), Collections::unmodifiableSet));
+  }
 
   /** Creates a summary from a domain entity. */
   public static TranslationMemorySummary from(TranslationMemory entity) {

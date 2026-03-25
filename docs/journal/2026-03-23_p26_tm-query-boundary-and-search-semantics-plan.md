@@ -1,7 +1,7 @@
 # Implementation Plan: P26 TM Query Boundary + Search Semantics
 
 **Date:** 2026-03-23
-**Last Validated:** 2026-03-23
+**Last Validated:** 2026-03-25
 **Type:** Implementation Plan
 **Status:** Ready for Approval
 **Scope:** Refactor TM translation-unit read boundaries onto an application-owned query port, remove eager/query-coupling and literal-SQL footguns, and align literal search plus regex-error handling across TM and project list endpoints.
@@ -44,6 +44,10 @@ is small enough that preserving the current repository contract would keep the e
 that P26 is supposed to remove. There are no schema changes, no API path changes, and no intended
 OpenAPI response-shape changes.
 
+P25 has already established deterministic lexicographic ordering for TM target languages and TU
+variants at the aggregate/API surface. P26 must preserve that behavior while it changes the query
+boundary and TM list loading strategy.
+
 ## Context and Problem Statement
 
 The six P26 issues all stem from one mismatch between architectural ownership and the current code
@@ -84,7 +88,8 @@ At the same time, the surrounding search and loading behavior is still inconsist
 - Both native TU repositories decide regex client-error vs server-error by scanning broad text such
   as `pattern`, `regexp`, and `PCRE`.
 - `ListTranslationMemories` still maps summaries by touching `TranslationMemory.targetLangs`,
-  which can trigger one select per TM.
+  which can trigger one select per TM even though summary output ordering is already deterministic
+  after P25.
 - `TranslationMemorySpecifications.nameContains(...)` and `ProjectSpecifications.nameContains(...)`
   still build raw `%search%` patterns, so `%`, `_`, and `\\` are wildcard syntax on top-level
   search even though TU substring semantics were already hardened to treat them literally.
@@ -106,6 +111,7 @@ features and leaves existing search behavior inconsistent across the product.
   pagination values.
 - Replace broad regex error-message heuristics with narrow dialect-aware regex mapping.
 - Remove TM list `targetLangs` N+1 behavior with an explicit batched target-language lookup.
+- Preserve the current deterministic TM target-language and TU variant ordering introduced by P25.
 - Make top-level TM and project name search literal for `%`, `_`, and `\\`.
 - Update tests, plan references, and runtime documentation as part of the same workstream.
 - Update `AGENTS.md` because this workstream changes the documented repository/query-boundary
@@ -487,7 +493,8 @@ The final list path is:
 1. page core `TranslationMemory` rows as it does today for authz/specification compatibility,
 2. gather the returned page IDs,
 3. load all target-language rows for those IDs in one repository batch query,
-4. map `TranslationMemorySummary` from the entity plus the batch-loaded target-language set.
+4. map `TranslationMemorySummary` from the entity plus the batch-loaded target-language set while
+   preserving the current deterministic lexicographic target-language ordering.
 
 This avoids pageable collection fetch-join footguns and removes per-row collection loading.
 
@@ -541,6 +548,7 @@ interface. The updated guidance will distinguish:
   - literal TU substring semantics.
 - Keep `TranslationUnitSummary` as the outward API DTO for list/create/update responses.
 - Keep `TranslationMemorySummary` as the outward API DTO for TM list/get responses.
+- Keep the current deterministic TM target-language and TU variant ordering introduced by P25.
 
 ### Data and Query Constraints
 
@@ -1210,7 +1218,7 @@ P26 is complete only when all of the following are true:
 8. Invalid regex in `REGEX` mode returns `400 INVALID_REGEX` on both PostgreSQL and SQLite paths.
 9. Non-regex DB faults do not get re-labeled as `INVALID_REGEX`.
 10. TM list uses one batch target-language lookup per returned page instead of per-row collection
-   access.
+   access, without regressing the current deterministic target-language ordering.
 11. Project and TM top-level name search treat `%`, `_`, and `\\` literally.
 12. Shared `LikePatternEscaper` usage keeps TU and top-level literal substring semantics aligned.
 13. `AGENTS.md`, README, build/debug docs, and `ISSUES.md` are updated together with the code.

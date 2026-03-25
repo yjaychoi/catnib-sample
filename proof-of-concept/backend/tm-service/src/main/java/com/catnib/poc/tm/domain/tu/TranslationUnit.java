@@ -2,6 +2,7 @@ package com.catnib.poc.tm.domain.tu;
 
 import com.catnib.poc.common.jpa.BaseEntity;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
+import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -12,9 +13,15 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinColumns;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import java.util.HashSet;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * A translation unit within a translation memory.
@@ -79,7 +86,7 @@ public class TranslationUnit extends BaseEntity {
         @JoinColumn(name = "tu_id", referencedColumnName = "id"),
         @JoinColumn(name = "tenant_id", referencedColumnName = "tenant_id")
       })
-  private Set<TranslationUnitVariant> variants = new HashSet<>();
+  private Set<TranslationUnitVariant> variants = new LinkedHashSet<>();
 
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected TranslationUnit() {}
@@ -88,12 +95,30 @@ public class TranslationUnit extends BaseEntity {
       TranslationMemory translationMemory,
       String sourceLang,
       String sourceSeg,
-      Set<TranslationUnitVariant> variants) {
-    this.translationMemory = translationMemory;
+      Collection<TranslationUnitVariant> variants) {
+    this(UUID.randomUUID(), translationMemory, sourceLang, sourceSeg, variants);
+  }
+
+  public static TranslationUnit withId(
+      UUID id,
+      TranslationMemory translationMemory,
+      String sourceLang,
+      String sourceSeg,
+      Collection<TranslationUnitVariant> variants) {
+    return new TranslationUnit(id, translationMemory, sourceLang, sourceSeg, variants);
+  }
+
+  private TranslationUnit(
+      UUID id,
+      TranslationMemory translationMemory,
+      String sourceLang,
+      String sourceSeg,
+      Collection<TranslationUnitVariant> variants) {
+    this.id = Objects.requireNonNull(id, "id must not be null");
+    this.translationMemory =
+        Objects.requireNonNull(translationMemory, "translationMemory must not be null");
     this.tmId = translationMemory.getId();
-    this.sourceLang = sourceLang;
-    this.sourceSeg = sourceSeg;
-    this.variants = new HashSet<>(variants);
+    applyNormalized(normalizeContent(sourceLang, sourceSeg, variants));
   }
 
   public UUID getId() {
@@ -113,20 +138,74 @@ public class TranslationUnit extends BaseEntity {
   }
 
   public void setSourceSeg(String sourceSeg) {
-    this.sourceSeg = sourceSeg;
+    applyNormalized(normalizeContent(sourceLang, sourceSeg, variants));
   }
 
   public Set<TranslationUnitVariant> getVariants() {
-    return Set.copyOf(variants);
+    return variants.stream()
+        .sorted(Comparator.comparing(TranslationUnitVariant::getTargetLang))
+        .collect(
+            Collectors.collectingAndThen(
+                Collectors.toCollection(LinkedHashSet::new), Collections::unmodifiableSet));
   }
 
-  public void setVariants(Set<TranslationUnitVariant> variants) {
-    this.variants = new HashSet<>(variants);
+  public void setVariants(Collection<TranslationUnitVariant> variants) {
+    applyNormalized(normalizeContent(sourceLang, sourceSeg, variants));
   }
 
   /** Updates the translation unit content and tracks the modifier. */
-  public void update(String sourceSeg, Set<TranslationUnitVariant> variants) {
-    this.sourceSeg = sourceSeg;
-    this.variants = new HashSet<>(variants);
+  public void update(String sourceSeg, Collection<TranslationUnitVariant> variants) {
+    applyNormalized(normalizeContent(sourceLang, sourceSeg, variants));
   }
+
+  private void applyNormalized(NormalizedContent normalizedContent) {
+    this.sourceLang = normalizedContent.sourceLang();
+    this.sourceSeg = normalizedContent.sourceSeg();
+    if (this.variants == null) {
+      this.variants = new LinkedHashSet<>();
+    } else {
+      this.variants.clear();
+    }
+    this.variants.addAll(normalizedContent.variants());
+  }
+
+  private static NormalizedContent normalizeContent(
+      String sourceLang, String sourceSeg, Collection<TranslationUnitVariant> variants) {
+    String canonicalSourceLang = LanguageTagCanonicalizer.canonicalize(sourceLang);
+    String validatedSourceSeg = validateSourceSeg(sourceSeg);
+    Collection<TranslationUnitVariant> rawVariants =
+        Objects.requireNonNull(variants, "variants must not be null");
+    if (rawVariants.isEmpty()) {
+      throw new IllegalArgumentException("variants must not be empty");
+    }
+
+    TreeMap<String, TranslationUnitVariant> variantsByTargetLanguage = new TreeMap<>();
+    for (TranslationUnitVariant variant : rawVariants) {
+      TranslationUnitVariant normalizedVariant =
+          Objects.requireNonNull(variant, "variant must not be null");
+      TranslationUnitVariant existingVariant =
+          variantsByTargetLanguage.putIfAbsent(
+              normalizedVariant.getTargetLang(), normalizedVariant);
+      if (existingVariant != null) {
+        throw new IllegalArgumentException(
+            "Duplicate canonical target language: " + normalizedVariant.getTargetLang());
+      }
+    }
+
+    return new NormalizedContent(
+        canonicalSourceLang,
+        validatedSourceSeg,
+        new LinkedHashSet<>(variantsByTargetLanguage.values()));
+  }
+
+  private static String validateSourceSeg(String sourceSeg) {
+    Objects.requireNonNull(sourceSeg, "sourceSeg must not be null");
+    if (sourceSeg.isBlank()) {
+      throw new IllegalArgumentException("sourceSeg must not be blank");
+    }
+    return sourceSeg;
+  }
+
+  private record NormalizedContent(
+      String sourceLang, String sourceSeg, LinkedHashSet<TranslationUnitVariant> variants) {}
 }

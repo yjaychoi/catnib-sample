@@ -11,8 +11,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.NestedExceptionUtils;
@@ -21,9 +21,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Seeds initial project data for development and testing. */
+/** Initializes required project bootstrap data. */
 @Configuration
-@ConditionalOnProperty(name = "catnib.seed.enabled", havingValue = "true", matchIfMissing = true)
 class ProjectDataInitializer {
 
   private static final Logger log = LoggerFactory.getLogger(ProjectDataInitializer.class);
@@ -34,18 +33,29 @@ class ProjectDataInitializer {
 
   private static final List<SeedProject> DEFAULT_PROJECTS =
       List.of(
+          // TODO: Replace this temporary demo placeholder bootstrap data with the real required
+          // system bootstrap data.
           new SeedProject(PROJECT_A_ID, "Project A"),
+          // TODO: Replace this temporary demo placeholder bootstrap data with the real required
+          // system bootstrap data.
           new SeedProject(MOBILE_APP_LOCALIZATION_ID, "Mobile App Localization"));
 
   @Bean
   @Order(0)
-  CommandLineRunner seedProjects(
-      ProjectRepository repository,
+  CommandLineRunner bootstrapProjects(
+      ObjectProvider<ProjectRepository> repositoryProvider,
       PrincipalContext principalContext,
       Map<String, PlatformTransactionManager> transactionManagers) {
-    TransactionTemplate transactionTemplate =
-        new TransactionTemplate(resolveTransactionManager(transactionManagers));
     return args -> {
+      if (transactionManagers.isEmpty()) {
+        return;
+      }
+      ProjectRepository repository = repositoryProvider.getIfAvailable();
+      if (repository == null) {
+        return;
+      }
+      TransactionTemplate transactionTemplate =
+          new TransactionTemplate(resolveTransactionManager(transactionManagers));
       principalContext.withSystemUserForTenant(
           TenantIds.DEFAULT_TENANT,
           () ->

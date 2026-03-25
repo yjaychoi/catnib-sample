@@ -32,7 +32,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
       "catnib.grpc.server-port=0",
       "catnib.jpa.enabled=false",
       "catnib.storage.enabled=false",
-      "catnib.seed.enabled=false",
       "spring.main.lazy-initialization=true",
       "spring.autoconfigure.exclude="
           + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"

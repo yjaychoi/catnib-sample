@@ -35,8 +35,8 @@ class ProjectDataInitializerIdempotencyTest extends AbstractEditorPostgresTest {
   @Autowired ProjectRepository repository;
 
   @Autowired
-  @Qualifier("seedProjects")
-  CommandLineRunner seedProjects;
+  @Qualifier("bootstrapProjects")
+  CommandLineRunner bootstrapProjects;
 
   @Autowired PlatformTransactionManager transactionManager;
 
@@ -51,8 +51,8 @@ class ProjectDataInitializerIdempotencyTest extends AbstractEditorPostgresTest {
   @Test
   @DisplayName("repeated seed invocations remain idempotent")
   void repeatedInvocationsRemainIdempotent() throws Exception {
-    seedProjects.run();
-    seedProjects.run();
+    bootstrapProjects.run();
+    bootstrapProjects.run();
 
     List<Project> projects = findAllProjects();
     assertThat(projects).hasSize(2);
@@ -72,7 +72,7 @@ class ProjectDataInitializerIdempotencyTest extends AbstractEditorPostgresTest {
             repository.saveAll(
                 List.of(new Project("Project A"), new Project("Mobile App Localization"))));
 
-    seedProjects.run();
+    bootstrapProjects.run();
 
     List<Project> projects = findAllProjects();
     assertThat(projects).hasSize(2);
@@ -101,7 +101,7 @@ class ProjectDataInitializerIdempotencyTest extends AbstractEditorPostgresTest {
                                 if (!start.await(5, TimeUnit.SECONDS)) {
                                   throw new IllegalStateException("seed start gate timed out");
                                 }
-                                seedProjects.run();
+                                bootstrapProjects.run();
                                 return null;
                               }))
               .toList();

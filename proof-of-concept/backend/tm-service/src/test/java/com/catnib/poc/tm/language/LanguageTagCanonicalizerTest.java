@@ -3,6 +3,7 @@ package com.catnib.poc.tm.language;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -15,9 +16,11 @@ class LanguageTagCanonicalizerTest {
   }
 
   @Test
-  void canonicalizeAll_removesCanonicalDuplicates() {
-    Set<String> canonical = LanguageTagCanonicalizer.canonicalizeAll(Set.of("ko-KR", "ko-kr"));
-    assertThat(canonical).containsExactly("ko-KR");
+  void canonicalizeAll_preservesFirstSeenOrderAfterCanonicalization() {
+    Set<String> canonical =
+        LanguageTagCanonicalizer.canonicalizeAll(
+            List.of("ko-KR", "en-US", "ko-kr", "ja-JP", "EN-us"));
+    assertThat(canonical).containsExactly("ko-KR", "en-US", "ja-JP");
   }
 
   @Test

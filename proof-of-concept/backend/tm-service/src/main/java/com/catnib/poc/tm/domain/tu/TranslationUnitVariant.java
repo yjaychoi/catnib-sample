@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.domain.tu;
 
+import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import java.util.Objects;
@@ -23,8 +24,8 @@ public class TranslationUnitVariant {
   protected TranslationUnitVariant() {}
 
   public TranslationUnitVariant(String targetLang, String targetSeg) {
-    this.targetLang = targetLang;
-    this.targetSeg = targetSeg;
+    this.targetLang = LanguageTagCanonicalizer.canonicalize(targetLang);
+    this.targetSeg = validateTargetSeg(targetSeg);
   }
 
   public String getTargetLang() {
@@ -39,11 +40,19 @@ public class TranslationUnitVariant {
   public boolean equals(Object o) {
     if (this == o) return true;
     if (!(o instanceof TranslationUnitVariant that)) return false;
-    return Objects.equals(targetLang, that.targetLang) && Objects.equals(targetSeg, that.targetSeg);
+    return Objects.equals(targetLang, that.targetLang);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(targetLang, targetSeg);
+    return Objects.hash(targetLang);
+  }
+
+  private static String validateTargetSeg(String targetSeg) {
+    Objects.requireNonNull(targetSeg, "targetSeg must not be null");
+    if (targetSeg.isBlank()) {
+      throw new IllegalArgumentException("targetSeg must not be blank");
+    }
+    return targetSeg;
   }
 }

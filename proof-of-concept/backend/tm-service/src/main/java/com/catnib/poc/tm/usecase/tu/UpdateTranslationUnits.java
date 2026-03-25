@@ -15,13 +15,13 @@ import com.catnib.poc.tm.dto.tu.UpdateTranslationUnitsCommand.TranslationUnitUpd
 import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -66,14 +66,18 @@ public class UpdateTranslationUnits {
     Set<String> tmTargets =
         tm.getTargetLangs().stream()
             .map(LanguageTagCanonicalizer::canonicalize)
-            .collect(Collectors.toSet());
+            .collect(java.util.stream.Collectors.toCollection(HashSet::new));
 
     // Fetch all TUs to update
     Set<UUID> ids =
-        command.units().stream().map(TranslationUnitUpdate::id).collect(Collectors.toSet());
+        command.units().stream()
+            .map(TranslationUnitUpdate::id)
+            .collect(java.util.stream.Collectors.toCollection(HashSet::new));
     List<TranslationUnit> existingTus = tuRepository.findAllByTmIdAndIdIn(tmId, ids);
     Map<UUID, TranslationUnit> tuMap =
-        existingTus.stream().collect(Collectors.toMap(TranslationUnit::getId, Function.identity()));
+        existingTus.stream()
+            .collect(
+                java.util.stream.Collectors.toMap(TranslationUnit::getId, Function.identity()));
 
     // Validate all requested TUs exist
     Set<UUID> missingIds = new HashSet<>(ids);
@@ -103,7 +107,7 @@ public class UpdateTranslationUnits {
       newSourceSeg = update.sourceSeg();
     }
 
-    Set<TranslationUnitVariant> newVariants = tu.getVariants();
+    Collection<TranslationUnitVariant> newVariants = tu.getVariants();
     if (update.variants() != null) {
       // Validate target languages
       for (VariantInput v : update.variants()) {
@@ -116,11 +120,8 @@ public class UpdateTranslationUnits {
 
       newVariants =
           update.variants().stream()
-              .map(
-                  v ->
-                      new TranslationUnitVariant(
-                          LanguageTagCanonicalizer.canonicalize(v.targetLang()), v.targetSeg()))
-              .collect(Collectors.toSet());
+              .map(v -> new TranslationUnitVariant(v.targetLang(), v.targetSeg()))
+              .toList();
     }
 
     tu.update(newSourceSeg, newVariants);

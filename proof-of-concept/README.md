@@ -1252,7 +1252,7 @@ The common-infrastructure module provides **discriminator-column multi-tenancy**
 | Constant | UUID | Purpose |
 |----------|------|---------|
 | `TenantIds.UNKNOWN` | `00000000-0000-0000-0000-000000000000` | Database default for uninitialized state |
-| `TenantIds.SYSTEM` | `00000000-0000-0000-0000-000000000001` | System-generated records, seed data |
+| `TenantIds.SYSTEM` | `00000000-0000-0000-0000-000000000001` | System-owned records (not tenant bootstrap content) |
 | `TenantIds.DEFAULT_TENANT` | `00000000-0000-0000-0000-000000000002` | Desktop single-tenant mode |
 
 **Entity Annotation**
@@ -2070,19 +2070,42 @@ transactionalEventPublisher.publishAfterCommit(ResourcePermissionsChangedEvent.n
     .build());
 ```
 
-#### Deterministic Project Seeding
+#### Required System Bootstrap Data
 
-`ProjectDataInitializer` now uses deterministic IDs and idempotent insert logic instead of a
-`count()==0` gate:
+Project/TM/TU startup rows now come from always-on required system bootstrap data, not from a
+demo/dev opt-in seeder path.
 
-- deterministic seed IDs:
+- required system bootstrap data is:
+  - application-wide, system-owned, always-on application bootstrap
+  - not Flyway-managed
+- tenant/workspace provisioning data is separate:
+  - created by explicit tenant/workspace provisioning flows
+  - not created by global runtime startup bootstrap
+- the current project/TM/TU startup rows are still the old demo content, but only as temporary
+  placeholder bootstrap content
+- each placeholder row definition carries a nearby `TODO` comment stating that it must be replaced
+  with the real required system bootstrap data later
+
+`ProjectDataInitializer`, `TranslationMemoryDataInitializer`, and `TranslationUnitDataInitializer`
+now use deterministic IDs and explicit per-row `TransactionTemplate` reconciliation instead of
+global-count or first-row heuristics:
+
+- deterministic project bootstrap IDs:
   - `00000000-0000-0000-0000-000000000101` (`Project A`)
   - `00000000-0000-0000-0000-000000000102` (`Mobile App Localization`)
-- each seed executes under one explicit `TransactionTemplate` boundary (check + insert together)
-- legacy name guard prevents duplicate defaults when older random-ID seed rows already exist
-- duplicate-key races are handled as convergent no-ops when the deterministic seed row already exists
+- deterministic TM/TU bootstrap IDs live in `TmBootstrapCatalog`
+- each bootstrap row executes under one explicit `TransactionTemplate` boundary
+- compatibility fallback is exact:
+  - projects use deterministic ID first, then legacy name compatibility
+  - TMs use deterministic ID first, then exact name + canonical source language + canonical target
+    language-set compatibility
+  - TUs use deterministic ID first, then exact parent + canonical source language + source segment
+    + canonical target-language-to-segment compatibility
+- ambiguous compatibility matches fail startup instead of selecting arbitrarily
+- duplicate-key races are treated as convergent no-ops only when the deterministic bootstrap row
+  already exists
 
-This keeps restarts and overlapping seeder execution idempotent while preserving
+This keeps restarts and overlapping bootstrap execution idempotent while preserving
 `PrincipalContext.withSystemUserForTenant(...)` attribution.
 
 #### gRPC Topology (Editor Service)

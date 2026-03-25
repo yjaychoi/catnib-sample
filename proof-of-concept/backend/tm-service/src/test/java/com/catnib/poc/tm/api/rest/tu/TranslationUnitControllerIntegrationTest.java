@@ -622,7 +622,10 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         {
           "sourceLang": "EN-us",
           "sourceSeg": "Canonical source",
-          "variants": [{"targetLang": "ko-kr", "targetSeg": "정규화"}]
+          "variants": [
+            {"targetLang": "ko-kr", "targetSeg": "정규화"},
+            {"targetLang": "JA-jp", "targetSeg": "順序"}
+          ]
         }
         """;
 
@@ -638,7 +641,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     assertThat(summary.sourceLang()).isEqualTo("en-US");
     assertThat(summary.variants())
         .extracting(TranslationUnitVariant::getTargetLang)
-        .containsExactly("ko-KR");
+        .containsExactly("ja-JP", "ko-KR");
 
     TranslationUnit persisted =
         tuRepository
@@ -647,7 +650,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     assertThat(persisted.getSourceLang()).isEqualTo("en-US");
     assertThat(persisted.getVariants())
         .extracting(TranslationUnitVariant::getTargetLang)
-        .containsExactly("ko-KR");
+        .containsExactly("ja-JP", "ko-KR");
   }
 
   @Test
@@ -661,7 +664,10 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     String json =
         """
         {
-          "variants": [{"targetLang": "JA-jp", "targetSeg": "更新"}]
+          "variants": [
+            {"targetLang": "ko-kr", "targetSeg": "수정"},
+            {"targetLang": "JA-jp", "targetSeg": "更新"}
+          ]
         }
         """;
 
@@ -678,7 +684,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     TranslationUnitSummary summary = Objects.requireNonNull(response.getBody());
     assertThat(summary.variants())
         .extracting(TranslationUnitVariant::getTargetLang)
-        .containsExactly("ja-JP");
+        .containsExactly("ja-JP", "ko-KR");
 
     TranslationUnit persisted =
         tuRepository
@@ -686,7 +692,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
             .orElseThrow(() -> new AssertionError("Expected persisted translation unit"));
     assertThat(persisted.getVariants())
         .extracting(TranslationUnitVariant::getTargetLang)
-        .containsExactly("ja-JP");
+        .containsExactly("ja-JP", "ko-KR");
   }
 
   @Test

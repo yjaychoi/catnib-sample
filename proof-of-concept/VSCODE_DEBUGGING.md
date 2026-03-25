@@ -136,6 +136,11 @@ All tasks are defined in `.vscode/tasks.json`.
 > **Note:** Full Stack launches automatically regenerate Orval clients after backends are healthy.
 > If you modify API contracts while the frontend is running, run `PoC: Generate Orval Clients` manually.
 > Vite's HMR will hot-reload the regenerated client files automatically.
+>
+> When a runtime includes the owning persistence slice, these launches also include the always-on
+> required system bootstrap rows for projects/TMs/TUs. Those rows are not a local demo opt-in
+> mechanism. They are temporary placeholder bootstrap content, and tenant/workspace provisioning
+> data remains a separate explicit flow.
 
 ---
 

@@ -179,7 +179,7 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     TranslationMemorySummary summary = Objects.requireNonNull(response.getBody());
     assertThat(summary.sourceLang()).isEqualTo("en-US");
-    assertThat(summary.targetLangs()).containsExactlyInAnyOrder("ko-KR", "ja-JP");
+    assertThat(summary.targetLangs()).containsExactly("ja-JP", "ko-KR");
 
     ResponseEntity<TranslationMemorySummary> fetched =
         restTemplate.exchange(
@@ -191,7 +191,7 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
     assertThat(fetched.getStatusCode()).isEqualTo(HttpStatus.OK);
     TranslationMemorySummary fetchedBody = Objects.requireNonNull(fetched.getBody());
     assertThat(fetchedBody.sourceLang()).isEqualTo("en-US");
-    assertThat(fetchedBody.targetLangs()).containsExactlyInAnyOrder("ko-KR", "ja-JP");
+    assertThat(fetchedBody.targetLangs()).containsExactly("ja-JP", "ko-KR");
   }
 
   @Test

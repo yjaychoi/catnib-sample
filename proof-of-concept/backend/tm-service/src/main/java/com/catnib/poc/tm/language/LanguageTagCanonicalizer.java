@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.language;
 
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Objects;
@@ -33,6 +34,6 @@ public final class LanguageTagCanonicalizer {
     for (String languageTag : languageTags) {
       canonicalized.add(canonicalize(languageTag));
     }
-    return Set.copyOf(canonicalized);
+    return Collections.unmodifiableSet(canonicalized);
   }
 }

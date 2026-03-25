@@ -1,6 +1,7 @@
 # Implementation Plan: P27 API / Schema Contract Cleanup
 
 **Date:** 2026-03-23
+**Last Validated:** 2026-03-25
 **Type:** Implementation Plan
 **Status:** Ready for Approval
 **Scope:** Clean up public DTO/schema boundaries, list-query validation semantics, audit-column schema drift, and stale reference documentation without changing endpoint topology or authorization policy.
@@ -22,6 +23,10 @@ The implementation direction is intentionally conventional:
 - move all affected list endpoints onto explicit Bean Validation semantics with `400 VALIDATION_ERROR` for invalid pagination bounds;
 - realign PostgreSQL and SQLite audit columns via additive corrective Flyway migrations instead of rewriting migration history;
 - remove duplicate API Javadocs and refresh stale reference docs so repository standards and runtime behavior match again.
+
+P25 has already made TM target-language output and TU variant output deterministic. P27 still
+needs to change the public DTO/type boundary, but it should treat deterministic ordering as an
+existing contract to preserve rather than as net-new behavior to introduce.
 
 This plan is limited to authoring the implementation plan for P27. It does not implement P27 itself.
 
@@ -91,6 +96,8 @@ Impact:
 
 - the REST/OpenAPI surface is coupled to a domain embeddable;
 - native repository summary hydration is shaping API payloads with domain objects;
+- P25 already stabilized emitted variant ordering, so the remaining defect here is type leakage and
+  public collection shape, not nondeterministic ordering;
 - schema evolution at the domain layer risks accidental public API changes.
 
 ### 4.2 API DTO Documentation Is Duplicated
@@ -217,7 +224,8 @@ P27 is complete when the following state is true:
 ### 5.1 API Contract Target State
 
 - TU REST responses expose an API DTO such as `TranslationUnitVariantSummary`, not the domain embeddable `TranslationUnitVariant`.
-- `TranslationUnitSummary.variants` is an ordered API-view collection, not a `Set` of domain embeddables.
+- `TranslationUnitSummary.variants` remains deterministically ordered but becomes an ordered
+  API-view collection, not a `Set` of domain embeddables.
 - if P26 has already landed, `TranslationUnitQueryRepository` and `TranslationUnitListItem`
   remain transport-neutral; API DTO conversion continues to happen in `TranslationUnitSummary`
   mapping helpers rather than in the query-port contract.
@@ -318,13 +326,15 @@ Rationale:
 
 Decision:
 
-- `TranslationUnitSummary.variants` should become an ordered API-view collection, with deterministic ordering.
+- `TranslationUnitSummary.variants` should become an ordered API-view collection while preserving
+  the deterministic ordering already established by P25.
 
 Rationale:
 
 - `Set` semantics are not a good public contract shape when deterministic output matters;
 - OpenAPI and clients benefit from a predictable ordered collection;
-- repository summary builders already control response shaping, so this is the right place to make the contract stable.
+- P25 already stabilized emitted order, so P27 should preserve that rule while changing only the
+  public DTO/collection contract.
 
 ### 8.3 Reject Invalid Pagination Instead of Clamping
 
@@ -447,7 +457,8 @@ Replace the domain-leaking public response shape with an API DTO while preservin
 - Keep PostgreSQL and SQLite TU native read-model implementations transport-neutral after P26;
   they may need assembly tweaks for deterministic ordering, but they should not be changed to
   return API DTOs directly.
-- Ensure a deterministic order for emitted variants, expected to be canonicalized by `targetLang`.
+- Preserve the deterministic variant order already emitted by current runtime behavior, expected to
+  remain canonicalized by `targetLang`.
 
 #### Design Notes
 
@@ -903,7 +914,9 @@ P27 is complete only when all of the following are true:
 
 - TM REST/OpenAPI no longer expose the domain `TranslationUnitVariant`.
 - `variants[*].targetLang` and `variants[*].targetSeg` remain unchanged on the wire.
-- `TranslationUnitSummary.variants` is an ordered API DTO collection, not a `Set` of domain embeddables.
+- `TranslationUnitSummary.variants` is an ordered API DTO collection, not a `Set` of domain
+  embeddables, and it preserves the deterministic variant ordering already established in current
+  runtime behavior.
 - if P26 has already landed, the TU query port remains transport-neutral and API DTO conversion
   still happens only at the API boundary.
 - `/api/projects`, TM list, and TU list endpoints reject invalid pagination bounds with `400 VALIDATION_ERROR` and field-level errors.

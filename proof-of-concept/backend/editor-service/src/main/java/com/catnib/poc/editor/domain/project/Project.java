@@ -58,7 +58,7 @@ public class Project extends BaseEntity {
 
   public Project(UUID id, String name) {
     this.id = Objects.requireNonNull(id, "id must not be null");
-    this.name = name;
+    this.name = validateName(name);
   }
 
   public UUID getId() {
@@ -70,6 +70,14 @@ public class Project extends BaseEntity {
   }
 
   public void rename(String name) {
-    this.name = name;
+    this.name = validateName(name);
+  }
+
+  private static String validateName(String name) {
+    Objects.requireNonNull(name, "name must not be null");
+    if (name.isBlank()) {
+      throw new IllegalArgumentException("name must not be blank");
+    }
+    return name;
   }
 }

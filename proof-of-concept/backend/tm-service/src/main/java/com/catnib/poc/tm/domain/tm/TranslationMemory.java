@@ -1,6 +1,7 @@
 package com.catnib.poc.tm.domain.tm;
 
 import com.catnib.poc.common.jpa.BaseEntity;
+import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -8,9 +9,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
-import java.util.HashSet;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * A translation memory database that stores previously translated segments for reuse.
@@ -42,7 +47,7 @@ import java.util.UUID;
  * <p>TMs use profile-specific storage:
  *
  * <ul>
- *   <li>Desktop: SQLite with MapDB for n-gram indexing
+ *   <li>Desktop: SQLite with FTS5 and sqlean regex support
  *   <li>SaaS: PostgreSQL with pg_trgm for fuzzy search
  * </ul>
  *
@@ -74,15 +79,26 @@ public class TranslationMemory extends BaseEntity {
         @JoinColumn(name = "tenant_id", referencedColumnName = "tenant_id")
       })
   @Column(name = "target_lang")
-  private Set<String> targetLangs = new HashSet<>();
+  private Set<String> targetLangs = new LinkedHashSet<>();
 
   @SuppressWarnings("NullAway.Init") // JPA requires no-arg constructor
   protected TranslationMemory() {}
 
-  public TranslationMemory(String name, String sourceLang, Set<String> targetLangs) {
-    this.name = name;
-    this.sourceLang = sourceLang;
-    this.targetLangs = new HashSet<>(targetLangs);
+  public TranslationMemory(String name, String sourceLang, Collection<String> targetLangs) {
+    this(UUID.randomUUID(), name, sourceLang, targetLangs);
+  }
+
+  public static TranslationMemory withId(
+      UUID id, String name, String sourceLang, Collection<String> targetLangs) {
+    return new TranslationMemory(id, name, sourceLang, targetLangs);
+  }
+
+  private TranslationMemory(
+      UUID id, String name, String sourceLang, Collection<String> targetLangs) {
+    this.id = Objects.requireNonNull(id, "id must not be null");
+    this.name = validateName(name);
+    this.sourceLang = LanguageTagCanonicalizer.canonicalize(sourceLang);
+    this.targetLangs = normalizeTargetLangs(targetLangs);
   }
 
   public UUID getId() {
@@ -98,6 +114,35 @@ public class TranslationMemory extends BaseEntity {
   }
 
   public Set<String> getTargetLangs() {
-    return Set.copyOf(targetLangs);
+    return targetLangs.stream()
+        .sorted()
+        .collect(
+            Collectors.collectingAndThen(
+                Collectors.toCollection(LinkedHashSet::new), Collections::unmodifiableSet));
+  }
+
+  private static String validateName(String name) {
+    Objects.requireNonNull(name, "name must not be null");
+    if (name.isBlank()) {
+      throw new IllegalArgumentException("name must not be blank");
+    }
+    return name;
+  }
+
+  private static Set<String> normalizeTargetLangs(Collection<String> targetLangs) {
+    Collection<String> rawTargetLangs =
+        Objects.requireNonNull(targetLangs, "targetLangs must not be null");
+    if (rawTargetLangs.isEmpty()) {
+      throw new IllegalArgumentException("targetLangs must not be empty");
+    }
+    LinkedHashSet<String> canonicalTargetLangs = new LinkedHashSet<>();
+    for (String targetLang : rawTargetLangs) {
+      String canonicalTargetLang = LanguageTagCanonicalizer.canonicalize(targetLang);
+      if (!canonicalTargetLangs.add(canonicalTargetLang)) {
+        throw new IllegalArgumentException(
+            "Duplicate canonical target language: " + canonicalTargetLang);
+      }
+    }
+    return canonicalTargetLangs;
   }
 }

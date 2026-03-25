@@ -2,12 +2,31 @@
 
 **Date:** 2026-03-24  
 **Type:** Implementation Plan  
-**Status:** Ready for Approval  
+**Status:** Implemented (2026-03-25 verification complete)  
 **Scope:** Replace the current demo/dev seeder mechanism with always-on required system bootstrap
 data, keep the inserted rows equal to the current demo content for now, mark that temporary content
 with TODO comments for later replacement, and move core name/language/variant invariants into the
 aggregate/value-object layer without changing public routes or OpenAPI schemas.  
 **Target Issues:** B41, B42, B54, B87, B36
+
+**Completion Update (2026-03-25):**
+
+- Implemented always-on required system bootstrap data for project/TM/TU startup rows, kept the
+  current demo content only as temporary placeholder bootstrap content, and added the required
+  nearby `TODO` markers.
+- Added deterministic TM/TU bootstrap catalog definitions plus exact compatibility fallback and
+  ambiguity fail-fast behavior.
+- Moved final blank/null/empty/canonicalization/duplicate-language invariants into
+  `Project`, `Document`, `TranslationMemory`, `TranslationUnit`, and `TranslationUnitVariant`.
+- Made helper and outward-facing ordering deterministic according to the plan
+  (first-seen helper order, lexicographic aggregate/API output order).
+- Updated `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, and `ISSUES.md`
+  to reflect the final bootstrap/provisioning contract.
+- Full-suite verification also exposed two implementation-phase adjustments:
+  - bootstrap runners now use provider-based lazy repository lookup so no-JPA OpenAPI contexts stay
+    clean while desktop/runtime bootstrap still executes,
+  - `DesktopSecretNegotiatorTest` was stabilized with condition-based waiting for an existing
+    asynchronous ready-signal race discovered during full-suite verification.
 
 ## Executive Summary
 
@@ -733,113 +752,174 @@ Verification gate:
 
 ### Bootstrap Mechanism
 
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`
   - treat as required system bootstrap, not demo/dev seeding
   - add TODO comments on temporary placeholder content
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TmBootstrapCatalog.java` (new)
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TmBootstrapCatalog.java` (new)
   - centralize deterministic IDs and exact bootstrap definitions
   - keep raw ordered variant definitions rather than pre-normalized aggregate sets
   - add TODO comments on temporary placeholder content
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
   - replace count gate with deterministic bootstrap reconciliation
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
   - replace count gate and first-row parent selection
-- [ ] runtime/test/tooling references to `catnib.seed.enabled`
+- [x] runtime/test/tooling references to `catnib.seed.enabled`
   - remove or retire from this mechanism where the references exist only for demo/dev seeding
 
 ### TM Repository Lookup Support
 
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemoryRepository.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemoryRepository.java`
   - add exact-lookup helper only if needed
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`
   - add exact-compatibility lookup specs only if needed
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepository.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepository.java`
   - add exact child-compatibility lookup helper only if needed
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitSpecifications.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitSpecifications.java`
   - add exact child-compatibility lookup spec only if needed
 
 ### Domain and Use Cases
 
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/Project.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/Project.java`
   - enforce name invariant in constructors and `rename(...)`
-- [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/document/Document.java`
+- [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/document/Document.java`
   - enforce blank-name invariant in constructors and `rename(...)`
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`
   - canonicalize and validate final aggregate state
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`
   - enforce final source/variant invariants and deterministic outward ordering
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitVariant.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitVariant.java`
   - canonicalize, validate, and align value semantics
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/language/LanguageTagCanonicalizer.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/language/LanguageTagCanonicalizer.java`
   - make ordering guarantee real
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tm/CreateTranslationMemoryCommand.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tm/CreateTranslationMemoryCommand.java`
   - remove or reduce duplicate DTO-owned canonicalization logic
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/CreateTranslationMemory.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/CreateTranslationMemory.java`
   - construct aggregate through invariant-owning API
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
   - keep membership checks, rely on aggregate for final invariants
   - remove pre-aggregate `Collectors.toSet()` variant collapse
-- [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
+- [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
   - same as create path
   - remove pre-aggregate `Collectors.toSet()` variant collapse
 
 ### Tests
 
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectBootstrapDataIntegrationTest.java` (new or renamed)
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectDataInitializerIdempotencyTest.java`
   - deterministic IDs
   - idempotency
   - TODO-backed placeholder content still inserted by default
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SeedersSystemUserTest.java`
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SeedersSystemUserTest.java`
   - rename/reframe if needed for bootstrap semantics
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmBootstrapDataIntegrationTest.java` (new)
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmBootstrapDataIntegrationTest.java` (new)
   - deterministic TM/TU IDs
   - parent-safe insertion
   - repeated-run idempotency
   - ambiguity fail-fast
   - `UserIds.SYSTEM`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/domain/project/ProjectInvariantTest.java` (new)
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/domain/document/DocumentInvariantTest.java` (new)
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tm/TranslationMemoryInvariantTest.java` (new)
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitInvariantTest.java` (new)
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitVariantInvariantTest.java` (new)
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/language/LanguageTagCanonicalizerTest.java`
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/domain/project/ProjectInvariantTest.java` (new)
+- [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/domain/document/DocumentInvariantTest.java` (new)
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tm/TranslationMemoryInvariantTest.java` (new)
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitInvariantTest.java` (new)
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitVariantInvariantTest.java` (new)
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/language/LanguageTagCanonicalizerTest.java`
   - update for ordering semantics
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`
   - keep constructor-heavy PostgreSQL repository coverage green after invariant tightening
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java`
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java`
   - add deterministic ordering assertions
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
+- [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
   - add duplicate-variant-before-persistence coverage if not covered in domain tests alone
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/DesktopBootstrapDataIntegrationTest.java` (new)
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/DesktopBootstrapDataIntegrationTest.java` (new)
   - prove bootstrap rows are present by default in the desktop runtime
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
   - keep constructor-heavy SQLite repository coverage green after invariant tightening
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java`
   - keep desktop realtime flow coverage green after invariant tightening
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java`
+- [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java`
   - keep desktop realtime durability coverage green after invariant tightening
 
 ### Documentation and Bookkeeping
 
-- [ ] `AGENTS.md`
+- [x] `AGENTS.md`
   - document required system bootstrap data
   - document tenant/workspace provisioning data
   - document that required system bootstrap data is always-on application bootstrap, not Flyway
   - document temporary demo-placeholder bootstrap content and TODO requirement
-- [ ] `proof-of-concept/README.md`
+- [x] `proof-of-concept/README.md`
   - explain required system bootstrap data vs tenant/workspace provisioning data
   - explain that current startup rows are temporary placeholder bootstrap content, not the final
     required bootstrap payload
-- [ ] `proof-of-concept/BUILD_STEPS.md`
+- [x] `proof-of-concept/BUILD_STEPS.md`
   - explain that current startup rows come from required system bootstrap data
   - explain the temporary placeholder/TODO status
-- [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
+- [x] `proof-of-concept/VSCODE_DEBUGGING.md`
   - explain that current startup rows come from required system bootstrap data and are not a demo
     opt-in path anymore
-- [ ] `proof-of-concept/ISSUES.md`
+- [x] `proof-of-concept/ISSUES.md`
   - mark P25 and member issues resolved after verification
 
 ## Testing and Verification Plan
+
+### Completion Result (2026-03-25)
+
+Implementation completed and verification passed.
+
+Actual verification commands run during implementation:
+
+```bash
+./gradlew :editor-service:classes :tm-service:classes :desktop-bundle:classes
+
+./gradlew :editor-service:test \
+  --tests "com.catnib.poc.editor.domain.project.ProjectInvariantTest" \
+  --tests "com.catnib.poc.editor.domain.document.DocumentInvariantTest" \
+  --tests "com.catnib.poc.editor.ProjectDataInitializerIdempotencyTest" \
+  --tests "com.catnib.poc.editor.SeedersSystemUserTest"
+
+./gradlew :tm-service:test \
+  --tests "com.catnib.poc.tm.language.LanguageTagCanonicalizerTest" \
+  --tests "com.catnib.poc.tm.domain.tm.TranslationMemoryInvariantTest" \
+  --tests "com.catnib.poc.tm.domain.tu.TranslationUnitInvariantTest" \
+  --tests "com.catnib.poc.tm.domain.tu.TranslationUnitVariantInvariantTest" \
+  --tests "com.catnib.poc.tm.TmBootstrapDataIntegrationTest" \
+  --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest" \
+  --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest" \
+  --tests "com.catnib.poc.tm.domain.tu.TranslationUnitRepositoryIntegrationTest"
+
+./gradlew :desktop-bundle:test \
+  --tests "com.catnib.poc.desktop.integration.DesktopBootstrapDataIntegrationTest" \
+  --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest" \
+  --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest" \
+  --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest"
+
+./gradlew :editor-service:test --tests "com.catnib.poc.editor.OpenApiIntegrationTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.OpenApiIntegrationTest"
+
+./gradlew test
+
+cd ../frontend/web-client
+npm test
+```
+
+Actual grep verification run:
+
+```bash
+rg -n "matchIfMissing = true" proof-of-concept/backend/*/src/main/java/com/catnib/poc/**/seed
+rg -n "count\\(\\) == 0|findAll\\(\\)\\.get\\(0\\)" proof-of-concept/backend/*/src/main/java/com/catnib/poc/**/seed
+rg -n "catnib\\.seed\\.enabled" proof-of-concept/backend .vscode proof-of-concept/frontend
+rg -n "Set\\.copyOf\\(canonical|Set\\.copyOf\\(canonicalized\\)" proof-of-concept/backend/tm-service/src/main/java
+rg -n "Collectors\\.toSet\\(\\)" \
+  proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java \
+  proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java
+rg -n "TODO: Replace this temporary demo placeholder bootstrap data" proof-of-concept/backend
+```
+
+Observed result:
+
+- the first five grep commands returned no matches,
+- the TODO grep returned the expected placeholder markers in `ProjectDataInitializer` and
+  `TmBootstrapCatalog`,
+- the fresh full backend suite (`./gradlew test`) passed,
+- the frontend suite (`npm test`) passed.
 
 ### Unit Tests
 
@@ -954,8 +1034,7 @@ The final implementation must preserve explicit coverage for:
   --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest"
 ```
 
-If implementation uses narrower or differently named test classes, the final implementation report
-must list the exact verification commands actually used.
+This plan now records the exact commands actually used in the completion result above.
 
 ### Static / Grep Verification
 
@@ -1069,6 +1148,8 @@ Rollback triggers:
 | Docs blur required bootstrap and tenant/workspace provisioning | future contributors may reintroduce the wrong mechanism | add comprehensive documentation in `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, and `VSCODE_DEBUGGING.md` | medium |
 
 ## Acceptance Criteria
+
+Status on 2026-03-25: satisfied.
 
 P25 is complete only when all of the following are true.
 

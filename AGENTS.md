@@ -1352,10 +1352,15 @@ For application bootstrap initializers (`ApplicationRunner` / `CommandLineRunner
   wraps the full transactional operation.
 - Required system bootstrap data is always-on. Do **not** gate it behind
   `catnib.seed.enabled`, `matchIfMissing = true`, dev-only profiles, or local-run flags.
+- Keep multi-row/bootstrap-relationship definitions in one service-local catalog so deterministic
+  IDs, parent-child wiring, and placeholder content are owned in one place.
 - Use deterministic IDs and idempotent guards (`existsById` primary, compatibility fallback for
   legacy rows) instead of `count()==0` gates.
 - Do **not** resolve parent/child bootstrap relationships by arbitrary first row selection such as
   `findAll().get(0)`.
+- Keep bootstrap definitions raw and ordered until aggregate normalization runs. Do **not** pre-
+  collapse duplicate canonical target languages by collecting bootstrap/write-path values into
+  `Set` before the aggregate sees them.
 - Handle duplicate-key races as convergent no-op only when collision is verified as the deterministic
   bootstrap identity; rethrow unrelated integrity violations.
 - Fail startup clearly if required bootstrap data cannot be reconciled deterministically (for

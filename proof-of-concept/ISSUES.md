@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 1 | 🔴 |
-| Medium Priority | 5 | 🟠 |
+| Medium Priority | 0 | 🟠 |
 | Minor (Nitpicks) | 15 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **30** | — |
-| Resolved / Closed | 129 | ✅ |
+| **Total Open** | **25** | — |
+| Resolved / Closed | 134 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -124,7 +124,7 @@ Issues: _(resolved on 2026-03-24)_ `B58`, `B65`, `B81`, `B82`
 
 ### P25. Seed Data + Domain Invariants
 
-Issues: `B41`, `B42`, `B54`, `B87`, `B36`
+Issues: _(resolved on 2026-03-24)_ `B41`, `B42`, `B54`, `B87`, `B36`
 
 ### P26. TM Query Boundary + Search Semantics
 
@@ -504,6 +504,15 @@ normalized API template, not by raw URI and not by method alone.
 
 **Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
 
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Replaced the old `catnib.seed.enabled`-gated startup path with
+always-on required system bootstrap data that activates only when the owning persistence beans
+exist. Project/TM/TU startup rows now run through explicit bootstrap initializers under
+`PrincipalContext.withSystemUserForTenant(...)`, and the code/docs now distinguish required system
+bootstrap data from tenant/workspace provisioning data. The current rows remain in place only as
+temporary placeholder bootstrap content, each marked with a nearby `TODO` comment.
+
 **Issue:** The current runtime still uses demo/dev seeder-style initializers for project, TM, and TU
 startup rows. That is the wrong long-term mechanism for data the application will eventually
 require to exist in the database in order to function. The current rows are still demo content, but
@@ -538,6 +547,15 @@ data and application-wide required data get blurred together.
 ### B42. **TM Seeders Still Use Global-Count and First-Row Heuristics**
 
 **Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Added `TmBootstrapCatalog` with deterministic TM/TU IDs and explicit
+parent-child ownership, replaced `count()==0` / `findAll().get(0)` behavior with per-row
+`TransactionTemplate` reconciliation, and introduced exact legacy-compatibility fallback with
+ambiguity fail-fast semantics. TM bootstrap now checks deterministic ID first, then exact
+name/source/target-set compatibility; TU bootstrap resolves its parent explicitly and then checks
+exact source/segment/variant-map compatibility before insert.
 
 **Issue:** The TM seeders still gate behavior with `repository.count() == 0` / `tuRepository.count()
 == 0`, and the TU seeder attaches demo units to `tmRepository.findAll().get(0)`. That is global,
@@ -691,6 +709,14 @@ Flyway completes for each context.
 ### B54. **TranslationUnitVariant Value Semantics Still Allow Duplicate Target Languages Internally**
 
 **Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitVariant.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** `TranslationUnitVariant` now canonicalizes `targetLang`, validates
+blank inputs, and aligns equality/hash code with canonical target language. `TranslationUnit`
+normalizes variants through one aggregate-owned helper keyed by canonical target language, rejects
+duplicate canonical languages before persistence, and create/update/bootstrap paths no longer
+collapse variants into `Collectors.toSet()` before aggregate normalization runs.
 
 **Issue:** `TranslationUnitVariant.equals/hashCode` use both `targetLang` and `targetSeg`, while
 the actual aggregate/database uniqueness rule is target language only. A `Set<TranslationUnitVariant>`
@@ -1178,6 +1204,15 @@ broader and more representative slice of the suite.
 
 **Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/Project.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/document/Document.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitVariant.java`
 
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** Final blank/null/empty/canonicalization invariants now live in the
+aggregate and value-object layer. `Project` and `Document` validate names in constructors and
+rename methods; `TranslationMemory` owns canonical source/target language validation and duplicate
+canonical target-language rejection; `TranslationUnit` owns source/segment/variant invariants; and
+`TranslationUnitVariant` owns canonical target-language and target-segment validation. New direct
+construction tests cover these invariants without going through REST DTOs.
+
 **Issue:** The aggregate constructors and mutators mostly assign fields directly and trust REST DTO
 validation to reject blank names, blank source segments, empty/invalid language collections, and
 other illegal states. That means any internal caller such as seeders, tests, future gRPC handlers,
@@ -1538,6 +1573,15 @@ detail in server-side logs only.
 ### B36. **Canonical Language-Tag Helpers Claim Stable Ordering but Return Unordered Sets**
 
 **Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/language/LanguageTagCanonicalizer.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tm/CreateTranslationMemoryCommand.java`
+
+**Status:** ✅ Resolved (2026-03-24)
+
+**Resolution (2026-03-24):** `LanguageTagCanonicalizer.canonicalizeAll(...)` now returns an
+unmodifiable insertion-ordered set instead of discarding order through `Set.copyOf(...)`. Final
+ordering responsibility moved to the domain/API surface: `TranslationMemory.getTargetLangs()`,
+`TranslationUnit.getVariants()`, `TranslationMemorySummary`, and `TranslationUnitSummary` now emit
+deterministic lexicographic ordering by canonical target language. DTO-owned duplicate
+canonicalization helpers were reduced so the aggregate owns final normalization.
 
 **Issue:** Both helpers build a `LinkedHashSet` specifically to preserve insertion order and then
 return `Set.copyOf(...)`, which discards the only ordering guarantee they just established. That

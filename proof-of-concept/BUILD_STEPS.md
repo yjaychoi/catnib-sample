@@ -186,8 +186,11 @@ Desktop runtime wiring guardrails:
 17. `WebSocketConfig` registers STOMP endpoint at `/ws`
 18. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out and delegates
     translation-unit delivery to the bounded retry/dead-letter reliability path
-19. `ProjectDataInitializer` and `TranslationMemoryDataInitializer` seed sample data
-    - project seeds use deterministic IDs and idempotent transaction-wrapped inserts
+19. Project/TM/TU required system bootstrap initializers create the current startup rows
+    - always-on application bootstrap, not a `catnib.seed.enabled` demo toggle
+    - current rows are temporary placeholder bootstrap content with nearby `TODO` markers in code
+    - deterministic IDs + per-row compatibility fallback keep restarts idempotent
+    - tenant/workspace provisioning remains separate from global startup bootstrap
 
 #### SaaS Mode (PostgreSQL + Kafka, Separate Processes)
 

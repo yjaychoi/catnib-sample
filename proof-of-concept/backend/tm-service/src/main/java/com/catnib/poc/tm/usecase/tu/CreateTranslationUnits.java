@@ -17,10 +17,10 @@ import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -81,7 +81,7 @@ public class CreateTranslationUnits {
     Set<String> tmTargets =
         tm.getTargetLangs().stream()
             .map(LanguageTagCanonicalizer::canonicalize)
-            .collect(Collectors.toSet());
+            .collect(java.util.stream.Collectors.toCollection(HashSet::new));
     String tmSource = LanguageTagCanonicalizer.canonicalize(tm.getSourceLang());
 
     List<TranslationUnit> units = new ArrayList<>();
@@ -118,15 +118,11 @@ public class CreateTranslationUnits {
   }
 
   private TranslationUnit toEntity(TranslationMemory tm, TranslationUnitInput input) {
-    Set<TranslationUnitVariant> variants =
+    List<TranslationUnitVariant> variants =
         input.variants().stream()
-            .map(
-                v ->
-                    new TranslationUnitVariant(
-                        LanguageTagCanonicalizer.canonicalize(v.targetLang()), v.targetSeg()))
-            .collect(Collectors.toSet());
-    return new TranslationUnit(
-        tm, LanguageTagCanonicalizer.canonicalize(input.sourceLang()), input.sourceSeg(), variants);
+            .map(v -> new TranslationUnitVariant(v.targetLang(), v.targetSeg()))
+            .toList();
+    return new TranslationUnit(tm, input.sourceLang(), input.sourceSeg(), variants);
   }
 
   private void publishCreatedEvents(UUID tmId, List<TranslationUnit> savedUnits) {

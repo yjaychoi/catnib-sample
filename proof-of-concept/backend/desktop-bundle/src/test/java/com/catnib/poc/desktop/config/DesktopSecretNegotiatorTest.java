@@ -75,7 +75,7 @@ class DesktopSecretNegotiatorTest {
       verify(securityFilter, timeout(1_000)).setExpectedSecret(TEST_SECRET);
       verify(negotiator, timeout(1_000)).onSecretReceived(TEST_SECRET.length());
       verify(negotiator, after(200).never()).onSecretTimeout();
-      assertThat(readySignals.get()).isEqualTo(1);
+      assertThat(awaitValue(readySignals, 1_000)).isEqualTo(1);
     } finally {
       shutdown(negotiator, tasks);
     }
@@ -104,7 +104,7 @@ class DesktopSecretNegotiatorTest {
 
       verify(negotiator, timeout(1_000).times(2)).onMalformedSecret(anyInt());
       verify(securityFilter, timeout(1_000)).setExpectedSecret(TEST_SECRET);
-      assertThat(readySignals.get()).isEqualTo(1);
+      assertThat(awaitValue(readySignals, 1_000)).isEqualTo(1);
     } finally {
       shutdown(negotiator, tasks);
     }
@@ -160,6 +160,23 @@ class DesktopSecretNegotiatorTest {
     negotiator.shutdownTimeoutMonitoring();
     tasks.executor().shutdownNow();
     tasks.scheduler().shutdownNow();
+  }
+
+  private int awaitValue(AtomicInteger value, long timeoutMillis) {
+    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+    while (System.nanoTime() < deadline) {
+      int current = value.get();
+      if (current > 0) {
+        return current;
+      }
+      try {
+        Thread.sleep(10L);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        break;
+      }
+    }
+    return value.get();
   }
 
   private record TestTasks(ExecutorService executor, ScheduledExecutorService scheduler) {

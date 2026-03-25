@@ -29,6 +29,11 @@ public final class TranslationMemorySpecifications {
     return (root, query, cb) -> cb.equal(root.get("name"), name);
   }
 
+  /** Returns translation memories whose canonical source language exactly matches the value. */
+  public static Specification<TranslationMemory> sourceLangEquals(String sourceLang) {
+    return (root, query, cb) -> cb.equal(root.get("sourceLang"), sourceLang);
+  }
+
   /** Returns translation memories where name contains the given substring (case-insensitive). */
   public static Specification<TranslationMemory> nameContains(@Nullable String search) {
     if (search == null || search.isBlank()) {

@@ -4,8 +4,13 @@ import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Summary view of a translation unit for API responses.
@@ -38,6 +43,15 @@ public record TranslationUnitSummary(
             description = "When the translation unit was last updated",
             example = "2024-01-16T14:45:00Z")
         Instant updatedAt) {
+
+  public TranslationUnitSummary {
+    variants =
+        Objects.requireNonNull(variants, "variants must not be null").stream()
+            .sorted(Comparator.comparing(TranslationUnitVariant::getTargetLang))
+            .collect(
+                Collectors.collectingAndThen(
+                    Collectors.toCollection(LinkedHashSet::new), Collections::unmodifiableSet));
+  }
 
   /** Creates a summary from a domain entity. */
   public static TranslationUnitSummary from(TranslationUnit entity) {
