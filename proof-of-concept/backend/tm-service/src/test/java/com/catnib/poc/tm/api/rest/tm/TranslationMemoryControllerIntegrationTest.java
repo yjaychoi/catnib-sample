@@ -11,6 +11,7 @@ import com.catnib.poc.tm.AbstractTmPostgresTest;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import com.catnib.poc.tm.usecase.authz.TmRoleBindingStore;
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,7 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
@@ -297,7 +299,48 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
     assertThat(items.get(1).get("name")).isEqualTo(prefix + "-C");
   }
 
+  @Test
+  @DisplayName("GET /translation-memories should treat %, _, and backslash literally")
+  @SuppressWarnings("unchecked")
+  void shouldTreatWildcardCharactersLiterallyInTopLevelSearch() {
+    String literal = "tm-literal-%_\\\\";
+    createTranslationMemory(literal, OWNER_WRITE_TOKEN);
+    createTranslationMemory("tm-literal-AXX", OWNER_WRITE_TOKEN);
+    URI uri =
+        UriComponentsBuilder.fromUriString(Objects.requireNonNull(restTemplate.getRootUri()))
+            .path("/api/translation-memories")
+            .queryParam("search", literal)
+            .queryParam("offset", 0)
+            .queryParam("limit", 10)
+            .queryParam("sort", "NAME")
+            .queryParam("dir", "ASC")
+            .build()
+            .encode()
+            .toUri();
+
+    ResponseEntity<Map<String, Object>> response =
+        restTemplate.exchange(
+            uri,
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            new ParameterizedTypeReference<>() {});
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    Map<String, Object> body = Objects.requireNonNull(response.getBody());
+    assertThat(body.get("total")).isEqualTo(1);
+    List<Map<String, Object>> items =
+        (List<Map<String, Object>>) Objects.requireNonNull(body.get("items"));
+    assertThat(items)
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.get("name")).isEqualTo(literal);
+              assertThat(item.get("targetLangs")).isEqualTo(List.of("ja-JP", "ko-KR"));
+            });
+  }
+
   private TranslationMemorySummary createTranslationMemory(String name, String token) {
+    String escapedName = name.replace("\\", "\\\\").replace("\"", "\\\"");
     String json =
         """
         {
@@ -306,7 +349,7 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
           "targetLangs": ["ko-KR", "ja-JP"]
         }
         """
-            .formatted(name);
+            .formatted(escapedName);
     ResponseEntity<TranslationMemorySummary> response =
         restTemplate.postForEntity(
             "/api/translation-memories",

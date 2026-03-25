@@ -655,6 +655,9 @@ curl http://localhost:8085/actuator/health
 curl http://localhost:8085/api/projects
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"Sample Project A","createdAt":"..."}]}
 
+# Project name search treats %, _, and \ literally
+curl "http://localhost:8085/api/projects?search=literal_100%25%5C%5Cpath"
+
 # Non-aligned offset window (exact semantics)
 curl "http://localhost:8085/api/projects?offset=1&limit=2&sort=NAME&dir=ASC"
 # → {"offset":1,"limit":2,"total":...,"items":[...]}  # items begin at index 1
@@ -662,6 +665,9 @@ curl "http://localhost:8085/api/projects?offset=1&limit=2&sort=NAME&dir=ASC"
 # Translation memories
 curl http://localhost:8085/api/translation-memories
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"En->Es/Fr","sourceLang":"en","targetLangs":["es","fr"],...}]}
+
+# Translation memory name search also treats %, _, and \ literally
+curl "http://localhost:8085/api/translation-memories?search=literal_100%25%5C%5Cpath"
 
 # Translation memories non-aligned offset window
 curl "http://localhost:8085/api/translation-memories?offset=1&limit=2&sort=NAME&dir=ASC"
@@ -678,6 +684,10 @@ curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?se
 # Search-matches (get indices for jump-to-match)
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=world"
 # → {"indices":[2,7,15],"total":100}
+
+# Invalid regex returns 400 even when no row would have matched
+curl -i "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=%5B&searchMode=REGEX"
+# → 400 {"code":"INVALID_REGEX", ...}
 
 # SUBSTRING_IC treats %, _, and \ literally (not wildcard syntax)
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=literal_100%5C%5Cpath&searchMode=SUBSTRING_IC"

@@ -13,6 +13,7 @@ import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitMatchCriteria;
 import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.List;
@@ -49,16 +50,26 @@ class SearchMatchingTranslationUnitIndicesTest {
     SearchMatchIndicesQuery query =
         new SearchMatchIndicesQuery("hello", null, null, null, null, null, null, null);
     MatchedIndices expected = new MatchedIndices(List.of(1L, 3L), 7L);
+    TranslationUnitMatchCriteria expectedCriteria =
+        new TranslationUnitMatchCriteria(
+            "hello",
+            query.effectiveSearchMode(),
+            query.effectiveSearchTargets(),
+            null,
+            query.effectiveFilterSearchMode(),
+            query.effectiveFilterSearchTargets(),
+            query.effectiveSort(),
+            query.effectiveDir());
     TranslationMemory tm = new TranslationMemory("Test TM", "en-US", Set.of("ko-KR"));
     when(tmRepository.findById(tmId)).thenReturn(java.util.Optional.of(tm));
-    when(tuRepository.matchIndicesByTm(tmId, query)).thenReturn(expected);
+    when(tuRepository.matchIndicesByTm(tmId, expectedCriteria)).thenReturn(expected);
 
     MatchedIndices actual = useCase.execute(tmId, query);
 
     assertThat(actual).isEqualTo(expected);
     verify(tmRepository).findById(tmId);
     verify(checkResourceAccess).requireTranslationMemoryReadAccess(tm);
-    verify(tuRepository).matchIndicesByTm(tmId, query);
+    verify(tuRepository).matchIndicesByTm(tmId, expectedCriteria);
   }
 
   @Test

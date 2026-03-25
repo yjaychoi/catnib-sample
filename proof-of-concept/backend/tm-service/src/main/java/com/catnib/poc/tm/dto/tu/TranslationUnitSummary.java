@@ -2,6 +2,7 @@ package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Collections;
@@ -55,15 +56,30 @@ public record TranslationUnitSummary(
 
   /** Creates a summary from a domain entity. */
   public static TranslationUnitSummary from(TranslationUnit entity) {
+    return fromQueryItem(
+        new TranslationUnitListItem(
+            entity.getId(),
+            entity.getTranslationMemory().getId(),
+            entity.getSourceLang(),
+            entity.getSourceSeg(),
+            entity.getVariants(),
+            entity.getCreatedByUserId(),
+            entity.getUpdatedByUserId(),
+            entity.getCreatedAt(),
+            entity.getUpdatedAt()));
+  }
+
+  /** Creates a summary from a transport-neutral query item. */
+  public static TranslationUnitSummary fromQueryItem(TranslationUnitListItem item) {
     return new TranslationUnitSummary(
-        entity.getId(),
-        entity.getTranslationMemory().getId(),
-        entity.getSourceLang(),
-        entity.getSourceSeg(),
-        entity.getVariants(),
-        entity.getCreatedByUserId(),
-        entity.getUpdatedByUserId(),
-        entity.getCreatedAt(),
-        entity.getUpdatedAt());
+        item.id(),
+        item.tmId(),
+        item.sourceLang(),
+        item.sourceSeg(),
+        item.variants(),
+        item.createdByUserId(),
+        item.updatedByUserId(),
+        item.createdAt(),
+        item.updatedAt());
   }
 }

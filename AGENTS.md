@@ -380,6 +380,33 @@ public class SqliteEntityRepository
 
 **Why empty DB-specific repositories?** Ensures consistent activation (Spring Data won't instantiate `@NoRepositoryBean` interfaces), provides extension point for optimized `JdbcTemplate` methods, and maintains predictable structure.
 
+### Optimized Read Methods (Transport-Neutral)
+
+Some repositories need optimized read-model methods in addition to normal entity persistence. Keep
+those methods on the same repository contract, but keep the method signatures transport-neutral.
+
+- Do keep one repository contract plus one concrete implementation class per
+  `(entity, database_infrastructure)` pair.
+- Do **not** split a single entity/database pair into separate query and command repository
+  contracts/classes unless a broader architecture change is explicitly planned.
+- Do **not** put REST DTOs, OpenAPI-annotated request types, or REST response DTOs on repository
+  method signatures.
+- Do introduce service-owned neutral criteria/read-model types (for example under
+  `domain/<entity>/query/`) when an optimized native SQL read path needs richer inputs/outputs than
+  the entity itself.
+- Use cases/controllers own translation between API DTOs and these neutral repository types.
+
+### Pageable Collection Rule
+
+When a pageable list endpoint needs child collections or element collections for the returned page:
+
+- page the core rows first,
+- gather the page IDs,
+- batch-load child/collection data in one follow-up query,
+- map the API summary from the core row plus the batch-loaded data.
+
+Do **not** use pageable collection fetch joins as the default fix for N+1 behavior.
+
 ### Conditional Activation
 
 | Condition | Profile | Deployment |
@@ -1218,14 +1245,18 @@ private SearchClause buildSearchClause(Query query) {
   List<Object> params = new ArrayList<>();
   
   if (query.search() != null) {
-    conditions.add("LOWER(name) LIKE ?");
-    params.add("%" + query.search().toLowerCase() + "%");
+    conditions.add("LOWER(name) LIKE LOWER(?) ESCAPE '\\'");
+    params.add(LikePatternEscaper.containsLiteral(query.search()));
   }
   
   String sql = conditions.isEmpty() ? "" : " AND (" + String.join(" OR ", conditions) + ")";
   return new SearchClause(sql, params);
 }
 ```
+
+For literal substring search, always route the user text through
+`LikePatternEscaper.containsLiteral(...)` (or the equivalent shared helper) and use an explicit
+`ESCAPE '\\'` clause. Do not rebuild `%search%` patterns by string concatenation.
 
 ---
 

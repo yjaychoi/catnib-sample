@@ -4,6 +4,7 @@ import com.catnib.poc.common.authz.ResourceAction;
 import com.catnib.poc.common.authz.ResourceRole;
 import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RolePermissionMatrix;
+import com.catnib.poc.common.search.LikePatternEscaper;
 import com.catnib.poc.editor.domain.authz.EditorResourceRoleBindingRecord;
 import java.util.Locale;
 import java.util.Set;
@@ -34,8 +35,9 @@ public final class ProjectSpecifications {
     if (search == null || search.isBlank()) {
       return (root, query, cb) -> cb.conjunction(); // Always true
     }
-    String pattern = "%" + search.toLowerCase(Locale.ROOT) + "%";
-    return (root, query, cb) -> cb.like(cb.lower(root.get("name")), pattern);
+    String pattern = LikePatternEscaper.containsLiteral(search.toLowerCase(Locale.ROOT));
+    return (root, query, cb) ->
+        cb.like(cb.lower(root.get("name")), pattern, LikePatternEscaper.ESCAPE_CHAR);
   }
 
   /** Returns projects readable by the given user via ownership or role binding. */

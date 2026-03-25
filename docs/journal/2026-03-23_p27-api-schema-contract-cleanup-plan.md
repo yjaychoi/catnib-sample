@@ -199,7 +199,7 @@ Impact:
 - future contributors and agents can make wrong assumptions even when the code is otherwise correct;
 - plan authorship and code review become less reliable because the documented baseline is inaccurate.
 
-### 4.6 This draft was authored against the pre-P26 TU read path and needs sequential compatibility guardrails
+### 4.6 P26 has landed and P27 must preserve the implemented TU query-port boundary
 
 Validated predecessor-plan state:
 
@@ -207,15 +207,16 @@ Validated predecessor-plan state:
 
 Validated planning fact:
 
-- P26 is the immediately preceding plan and intentionally moves TU list/search behind
-  `TranslationUnitQueryRepository` plus neutral read-model types such as `TranslationUnitListItem`.
+- P26 is the immediately preceding implemented plan and keeps a single
+  `TranslationUnitRepository` contract while moving TU list/search onto transport-neutral query
+  types under `domain/tu/query/`, including `TranslationUnitListItem`.
 
 Impact:
 
-- P27 must not assume TU public DTO changes will still be implemented by having native repositories
+- P27 must not assume TU public DTO changes will be implemented by having native repositories
   return `TranslationUnitSummary` directly.
-- Once P26 lands first, API-specific variant DTO mapping has to stay at the API boundary rather
-  than being pushed back into the neutral query-port seam.
+- API-specific variant DTO mapping must stay at the API boundary rather than being pushed back into
+  the transport-neutral query seam introduced by P26.
 
 ## 5. Target State
 
@@ -226,9 +227,10 @@ P27 is complete when the following state is true:
 - TU REST responses expose an API DTO such as `TranslationUnitVariantSummary`, not the domain embeddable `TranslationUnitVariant`.
 - `TranslationUnitSummary.variants` remains deterministically ordered but becomes an ordered
   API-view collection, not a `Set` of domain embeddables.
-- if P26 has already landed, `TranslationUnitQueryRepository` and `TranslationUnitListItem`
-  remain transport-neutral; API DTO conversion continues to happen in `TranslationUnitSummary`
-  mapping helpers rather than in the query-port contract.
+- The P26 TU query port (`TranslationUnitRepository` plus the neutral
+  `domain/tu/query/TranslationUnitListItem` and criteria types) remains transport-neutral; API DTO
+  conversion continues to happen in `TranslationUnitSummary` mapping helpers rather than in the
+  query-port contract.
 - The wire field names remain unchanged:
   - `variants`
   - `variants[].targetLang`
@@ -275,7 +277,7 @@ The implementation must preserve these constraints:
 - Keep P27 separate from P26 and from broader TU/domain redesign.
 - Preserve the P26 TU query-port boundary once it exists:
   - no reintroduction of TU list/search methods onto `TranslationUnitRepository`,
-  - no API DTO types pushed into `TranslationUnitQueryRepository` or `TranslationUnitListItem`.
+  - no API DTO types pushed into `TranslationUnitRepository` or `TranslationUnitListItem`.
 
 ## 7. Quality Dimensions
 
@@ -452,8 +454,8 @@ Replace the domain-leaking public response shape with an API DTO while preservin
 - Change `TranslationUnitSummary` to expose:
   `List<TranslationUnitVariantSummary> variants`
 - Add a mapping path such as `TranslationUnitVariantSummary.from(...)` if that proves the cleanest assembly point.
-- Update `TranslationUnitSummary.from(...)` and, if P26 has already landed,
-  `TranslationUnitSummary.fromQueryItem(...)` so API DTO conversion stays at the API boundary.
+- Update `TranslationUnitSummary.from(...)` and `TranslationUnitSummary.fromQueryItem(...)` so API
+  DTO conversion stays at the API boundary.
 - Keep PostgreSQL and SQLite TU native read-model implementations transport-neutral after P26;
   they may need assembly tweaks for deterministic ordering, but they should not be changed to
   return API DTOs directly.
@@ -464,8 +466,8 @@ Replace the domain-leaking public response shape with an API DTO while preservin
 
 - preserve `targetLang` and `targetSeg` as field names;
 - do not expose the embeddable even if internal storage still uses it;
-- if P26 has already landed, do not re-entangle the neutral query port with API DTO types while
-  solving the public-schema leak;
+- do not re-entangle the P26 transport-neutral query port with API DTO types while solving the
+  public-schema leak;
 - keep create/update/write-path domain semantics out of scope unless light-touch assembly updates are needed to support the read DTO change.
 
 #### Exit Criteria
@@ -611,7 +613,7 @@ This checklist is the expected implementation surface for P27. It is intentional
 
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/TranslationUnitSummary.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/TranslationUnitVariantSummary.java` (new)
-- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/query/TranslationUnitListItem.java` (if P26 lands first and list-path mapping flows through query items)
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query/TranslationUnitListItem.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
@@ -662,8 +664,8 @@ This checklist is the expected implementation surface for P27. It is intentional
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/AuditSchemaIntegrationTest.java` (new)
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java`
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
-- `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitQueryRepositoryIntegrationTest.java` (post-P26 expected name; use the actual renamed suite if implementation keeps the legacy class name)
-- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitQueryRepositoryTest.java` (post-P26 expected name; use the actual renamed suite if implementation keeps the legacy class name)
+- `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`
+- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteAuditSchemaIntegrationTest.java` (new)
 
 ### 12.8 Docs and Issue Tracking
@@ -703,10 +705,10 @@ Verification must prove contract behavior, schema behavior, and documentation be
 
 ### 13.3 Repository and Read-Model Coverage
 
-- `TranslationUnitQueryRepositoryIntegrationTest` (post-P26 expected name)
+- `TranslationUnitRepositoryIntegrationTest`
   - verify PostgreSQL-native list-path hydration still supplies the data needed for API variant DTO mapping;
   - verify ordering is deterministic without pushing API DTOs into the query port.
-- `SqliteTranslationUnitQueryRepositoryTest` (post-P26 expected name)
+- `SqliteTranslationUnitRepositoryTest`
   - verify the SQLite-native path matches the same public response semantics.
 
 ### 13.4 OpenAPI Coverage
@@ -746,8 +748,8 @@ Run the following focused suites before the full build:
 
 ```bash
 ./gradlew :editor-service:test --tests "com.catnib.poc.editor.PostgresFlywayIntegrationTest" --tests "com.catnib.poc.editor.OpenApiIntegrationTest" --tests "com.catnib.poc.editor.AuditSchemaIntegrationTest"
-./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest" --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest" --tests "com.catnib.poc.tm.domain.tu.TranslationUnitQueryRepositoryIntegrationTest" --tests "com.catnib.poc.tm.OpenApiIntegrationTest" --tests "com.catnib.poc.tm.AuditSchemaIntegrationTest"
-./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitQueryRepositoryTest" --tests "com.catnib.poc.desktop.integration.SqliteAuditSchemaIntegrationTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest" --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest" --tests "com.catnib.poc.tm.domain.tu.TranslationUnitRepositoryIntegrationTest" --tests "com.catnib.poc.tm.OpenApiIntegrationTest" --tests "com.catnib.poc.tm.AuditSchemaIntegrationTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest" --tests "com.catnib.poc.desktop.integration.SqliteAuditSchemaIntegrationTest"
 ./gradlew test
 cd proof-of-concept/frontend/web-client && npm run generate:api && npm test
 ```
@@ -917,8 +919,8 @@ P27 is complete only when all of the following are true:
 - `TranslationUnitSummary.variants` is an ordered API DTO collection, not a `Set` of domain
   embeddables, and it preserves the deterministic variant ordering already established in current
   runtime behavior.
-- if P26 has already landed, the TU query port remains transport-neutral and API DTO conversion
-  still happens only at the API boundary.
+- the P26 TU query port remains transport-neutral and API DTO conversion still happens only at the
+  API boundary.
 - `/api/projects`, TM list, and TU list endpoints reject invalid pagination bounds with `400 VALIDATION_ERROR` and field-level errors.
 - omitted pagination params still resolve to the existing defaults.
 - all affected `@Schema`-annotated DTOs have no Javadocs.

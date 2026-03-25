@@ -4,11 +4,17 @@ import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import jakarta.persistence.EntityManager;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -33,5 +39,31 @@ public class PostgresTranslationMemoryRepository
   public PostgresTranslationMemoryRepository(EntityManager em, DataSource dataSource) {
     super(TranslationMemory.class, em);
     this.jdbc = new JdbcTemplate(dataSource);
+  }
+
+  @Override
+  public Map<UUID, Set<String>> findTargetLangsByTmIds(Collection<UUID> tmIds) {
+    if (tmIds.isEmpty()) {
+      return Map.of();
+    }
+
+    String placeholders = String.join(",", java.util.Collections.nCopies(tmIds.size(), "?"));
+    String sql =
+        "SELECT tm_id, target_lang FROM translation_memory_target_langs "
+            + "WHERE tm_id IN ("
+            + placeholders
+            + ") ORDER BY tm_id, target_lang";
+
+    Map<UUID, Set<String>> targetLangsByTmId = new LinkedHashMap<>();
+    jdbc.query(
+        sql,
+        tmIds.toArray(),
+        (RowCallbackHandler)
+            rs ->
+                targetLangsByTmId
+                    .computeIfAbsent(
+                        UUID.fromString(rs.getString("tm_id")), ignored -> new LinkedHashSet<>())
+                    .add(rs.getString("target_lang")));
+    return targetLangsByTmId;
   }
 }

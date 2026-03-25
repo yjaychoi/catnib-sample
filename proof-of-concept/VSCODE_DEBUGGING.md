@@ -423,13 +423,25 @@ for direct REST authentication.
 **Search Modes (SUBSTRING_IC, SUBSTRING, REGEX):**
 1. Set breakpoints in `PostgresTranslationUnitRepository.listByTm()` or `SqliteTranslationUnitRepository.listByTm()`
 2. GET http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=pattern&searchMode=REGEX
-3. Step through search clause building and SQL execution
+3. Step through search clause building, regex preflight, and SQL execution
 4. Verify literal wildcard semantics:
    - `GET .../translation-units?search=literal_100%5C%5Cpath&searchMode=SUBSTRING_IC`
    - confirm escaped `LIKE`/`ILIKE` branches (`ESCAPE '\\'`) treat `%`, `_`, and `\\` as literals
 5. Verify operator-heavy literal semantics:
    - `GET .../translation-units?search=foo%20OR%20bar&searchMode=SUBSTRING_IC`
    - confirm SQLite FTS path uses literalized `MATCH` input (no query-language interpretation)
+6. For invalid regex on empty datasets, set breakpoints in `validateRegexPattern(...)` inside the
+   PostgreSQL/SQLite TU repositories and confirm the DB-backed preflight fails before row-count
+   short-circuiting can return `200`
+
+**Top-Level Project / TM Name Search:**
+1. Set breakpoints in `ProjectSpecifications.nameContains(...)` or
+   `TranslationMemorySpecifications.nameContains(...)`
+2. Call:
+   - `GET /api/projects?search=literal_100%25%5C%5Cpath`
+   - `GET /api/translation-memories?search=literal_100%25%5C%5Cpath`
+3. Confirm `LikePatternEscaper.containsLiteral(...)` is used and the Criteria API `LIKE` predicate
+   includes explicit `ESCAPE '\\'`
 
 **Search Match Indices:**
 1. Set breakpoints in `SearchMatchingTranslationUnitIndices` use case
@@ -872,6 +884,8 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 Regex patterns are validated at the database layer (PCRE2 via `omni_regex` for PostgreSQL and `sqlean` for SQLite). If using `searchMode=REGEX`, ensure the pattern is valid PCRE2 regex:
 - Invalid patterns return `INVALID_REGEX` error code
+- Invalid patterns now fail deterministically even on empty datasets because the repository
+  performs a DB-backed regex preflight before the main query
 - Use `SUBSTRING_IC` for literal text search
 
 ### "search-matches/list returns 200 for missing TM" (unexpected)

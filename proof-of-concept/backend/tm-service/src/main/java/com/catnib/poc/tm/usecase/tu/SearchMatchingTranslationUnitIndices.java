@@ -6,6 +6,7 @@ import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitMatchCriteria;
 import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.UUID;
@@ -40,6 +41,16 @@ public class SearchMatchingTranslationUnitIndices {
             .findById(tmId)
             .orElseThrow(() -> new ResourceNotFoundException("TranslationMemory", tmId));
     checkResourceAccess.requireTranslationMemoryReadAccess(tm);
-    return repository.matchIndicesByTm(tmId, query);
+    return repository.matchIndicesByTm(
+        tmId,
+        new TranslationUnitMatchCriteria(
+            query.search(),
+            query.effectiveSearchMode(),
+            query.effectiveSearchTargets(),
+            query.hasFilter() ? query.filterSearch() : null,
+            query.effectiveFilterSearchMode(),
+            query.effectiveFilterSearchTargets(),
+            query.effectiveSort(),
+            query.effectiveDir()));
   }
 }

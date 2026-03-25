@@ -6,14 +6,16 @@ import com.catnib.poc.common.jdbc.RowValueExtractor;
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.pagination.SortDirection;
+import com.catnib.poc.common.search.LikePatternEscaper;
 import com.catnib.poc.common.search.SearchMode;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
-import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
-import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortField;
-import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
-import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListItem;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitMatchCriteria;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitSortField;
+import com.catnib.poc.tm.infrastructure.persistence.regex.PostgresRegexErrorTranslator;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -59,14 +61,17 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
   }
 
   @Override
-  public PageOf<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query) {
-    int offset = query.effectiveOffset();
-    int limit = query.effectiveLimit();
-    TranslationUnitSortField sortField = query.effectiveSort();
-    String sortColumn = sortField.columnName();
-    SortDirection dir = query.effectiveDir();
+  public PageOf<TranslationUnitListItem> listByTm(UUID tmId, TranslationUnitListCriteria criteria) {
+    if (criteria.search() != null && criteria.searchMode() == SearchMode.REGEX) {
+      validateRegexPattern(criteria.search());
+    }
+
+    int offset = criteria.offset();
+    int limit = criteria.limit();
+    String sortColumn = sortColumn(criteria.sortField());
+    SortDirection dir = criteria.direction();
     String sortDir = dir == SortDirection.ASC ? "ASC" : "DESC";
-    SearchClause searchClause = buildSearchClause(query, "tu");
+    SearchClause searchClause = buildSearchClause(criteria, "tu");
 
     // Tenant partitioning is enforced by PostgreSQL RLS in SaaS mode.
     String itemsSql =
@@ -86,7 +91,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     params.add(offset);
 
     List<Map<String, @Nullable Object>> rows = executeQueryWithRegexErrorHandling(itemsSql, params);
-    List<TranslationUnitSummary> items = buildSummaries(rows);
+    List<TranslationUnitListItem> items = buildItems(rows);
 
     String countSql =
         "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ?" + searchClause.sql();
@@ -99,15 +104,22 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
   }
 
   @Override
-  public MatchedIndices matchIndicesByTm(UUID tmId, SearchMatchIndicesQuery query) {
+  public MatchedIndices matchIndicesByTm(UUID tmId, TranslationUnitMatchCriteria criteria) {
+    if (criteria.searchMode() == SearchMode.REGEX) {
+      validateRegexPattern(criteria.search());
+    }
+    if (criteria.hasFilter() && criteria.filterSearchMode() == SearchMode.REGEX) {
+      validateRegexPattern(Objects.requireNonNull(criteria.filterSearch()));
+    }
+
     // 1. Build filter clause (if provided)
     SearchClause filterClause = SearchClause.empty();
-    if (query.hasFilter() && query.filterSearch() != null) {
+    if (criteria.hasFilter() && criteria.filterSearch() != null) {
       filterClause =
           buildSearchClauseFromParams(
-              query.filterSearch(),
-              query.effectiveFilterSearchMode(),
-              query.effectiveFilterSearchTargets(),
+              criteria.filterSearch(),
+              criteria.filterSearchMode(),
+              criteria.filterSearchTargets(),
               "tu");
     }
 
@@ -124,16 +136,13 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     }
 
     // 3. Build search clause (required) - use "sub" alias since it operates on subquery
-    if (query.search() == null) {
-      throw new IllegalStateException("search parameter is required");
-    }
     SearchClause searchClause =
         buildSearchClauseFromParams(
-            query.search(), query.effectiveSearchMode(), query.effectiveSearchTargets(), "sub");
+            criteria.search(), criteria.searchMode(), criteria.searchTargets(), "sub");
 
     // 4. Determine sort order (must match ListTranslationUnits for consistent indices)
-    String sortColumn = query.effectiveSort().columnName();
-    String sortDir = query.effectiveDir() == SortDirection.ASC ? "ASC" : "DESC";
+    String sortColumn = sortColumn(criteria.sortField());
+    String sortDir = criteria.direction() == SortDirection.ASC ? "ASC" : "DESC";
 
     // 5. Find indices of matches within filtered set
     // CRITICAL: ROW_NUMBER must be calculated over ALL rows (filtered or not)
@@ -176,9 +185,10 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     try {
       return jdbc.queryForList(sql, params.toArray());
     } catch (DataAccessException e) {
-      if (isRegexError(e)) {
-        throw new InvalidRegexException(
-            "Invalid regular expression: " + extractRegexErrorMessage(e), e);
+      String regexMessage = PostgresRegexErrorTranslator.translate(e);
+      if (regexMessage != null) {
+        log.warn("Invalid regex pattern in PostgreSQL query", e);
+        throw new InvalidRegexException("Invalid regular expression: " + regexMessage, e);
       }
       throw e;
     }
@@ -194,9 +204,10 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
       return Objects.requireNonNull(
           jdbc.queryForObject(sql, Long.class, params.toArray()), "COUNT(*) must return a value");
     } catch (DataAccessException e) {
-      if (isRegexError(e)) {
-        throw new InvalidRegexException(
-            "Invalid regular expression: " + extractRegexErrorMessage(e), e);
+      String regexMessage = PostgresRegexErrorTranslator.translate(e);
+      if (regexMessage != null) {
+        log.warn("Invalid regex pattern in PostgreSQL count query", e);
+        throw new InvalidRegexException("Invalid regular expression: " + regexMessage, e);
       }
       throw e;
     }
@@ -213,65 +224,36 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
           .filter(Objects::nonNull)
           .toList();
     } catch (DataAccessException e) {
-      if (isRegexError(e)) {
-        throw new InvalidRegexException(
-            "Invalid regular expression: " + extractRegexErrorMessage(e), e);
+      String regexMessage = PostgresRegexErrorTranslator.translate(e);
+      if (regexMessage != null) {
+        log.warn("Invalid regex pattern in PostgreSQL indices query", e);
+        throw new InvalidRegexException("Invalid regular expression: " + regexMessage, e);
       }
       throw e;
     }
   }
 
   /**
-   * Checks if a DataAccessException is caused by an invalid regex pattern.
+   * Forces PostgreSQL to compile a regex pattern before the main query runs.
    *
-   * <p>Looks for common PCRE2 error messages in the exception chain.
+   * <p>This keeps invalid regex behavior deterministic even when the result set is empty and the
+   * database would otherwise short-circuit without evaluating {@code regexp_like(...)}.
    */
-  private boolean isRegexError(DataAccessException e) {
-    String message = e.getMessage();
-    if (message == null) {
-      Throwable cause = e.getCause();
-      message = cause != null ? cause.getMessage() : null;
+  private void validateRegexPattern(String pattern) {
+    if (pattern.isBlank()) {
+      return;
     }
-    if (message == null) {
-      return false;
-    }
-    // PCRE2 / omni_regex error patterns
-    return message.contains("regular expression")
-        || message.contains("regexp")
-        || message.contains("PCRE")
-        || message.contains("pattern")
-        || message.contains("invalid regex");
-  }
 
-  /** Extracts a user-friendly error message from a regex-related exception. */
-  private String extractRegexErrorMessage(DataAccessException e) {
-    // Log full error for debugging (includes SQL)
-    log.warn("Invalid regex pattern in query", e);
-
-    // Extract only the PCRE2 error message, not the SQL
-    String message = e.getMessage();
-    if (message == null) {
-      Throwable cause = e.getCause();
-      message = cause != null ? cause.getMessage() : null;
-    }
-    if (message != null) {
-      // Look for error patterns like "invalid regular expression: ..."
-      // and extract only the part after "regular expression: "
-      int regexIdx = message.indexOf("regular expression:");
-      if (regexIdx >= 0) {
-        String afterPrefix = message.substring(regexIdx + "regular expression:".length()).trim();
-        return afterPrefix.isEmpty() ? "Invalid pattern" : afterPrefix;
+    try {
+      jdbc.queryForObject("SELECT regexp_like('', ?)", Boolean.class, pattern);
+    } catch (DataAccessException e) {
+      String regexMessage = PostgresRegexErrorTranslator.translate(e);
+      if (regexMessage != null) {
+        log.warn("Invalid regex pattern in PostgreSQL preflight", e);
+        throw new InvalidRegexException("Invalid regular expression: " + regexMessage, e);
       }
-      // Look for PCRE2-style error in parentheses
-      int lastParen = message.lastIndexOf('(');
-      if (lastParen > 0 && message.endsWith(")")) {
-        String patternError = message.substring(lastParen + 1, message.length() - 1);
-        if (patternError.contains("offset") || patternError.contains("pattern")) {
-          return patternError;
-        }
-      }
+      throw e;
     }
-    return "Invalid pattern";
   }
 
   // --- Helper methods ---
@@ -285,15 +267,15 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
   /**
    * Builds search clause supporting regex, substring, case-insensitive substring.
    *
-   * @param query the query containing search term and mode
+   * @param criteria the criteria containing search term and mode
    * @param alias the table alias to prefix columns with (e.g. "tu" or "sub")
    */
-  private SearchClause buildSearchClause(ListTranslationUnitsQuery query, String alias) {
-    if (query.search() == null) {
+  private SearchClause buildSearchClause(TranslationUnitListCriteria criteria, String alias) {
+    if (criteria.search() == null) {
       return SearchClause.empty();
     }
     return buildSearchClauseFromParams(
-        query.search(), query.effectiveMode(), query.effectiveSearchTargets(), alias);
+        criteria.search(), criteria.searchMode(), criteria.searchTargets(), alias);
   }
 
   /**
@@ -314,15 +296,15 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     String pattern = search;
 
     for (String target : targets) {
-      if (ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE.equals(target)) {
+      if (TranslationUnitListCriteria.SEARCH_TARGET_SOURCE.equals(target)) {
         switch (mode) {
           case SUBSTRING -> {
             conditions.add(alias + ".source_seg LIKE ? ESCAPE '\\'");
-            params.add("%" + escapeLikePattern(search) + "%");
+            params.add(LikePatternEscaper.containsLiteral(search));
           }
           case SUBSTRING_IC -> {
             conditions.add(alias + ".source_seg ILIKE ? ESCAPE '\\'");
-            params.add("%" + escapeLikePattern(search) + "%");
+            params.add(LikePatternEscaper.containsLiteral(search));
           }
           case REGEX -> {
             // Use omni_regex's regexp_like() for PCRE2 semantics
@@ -341,7 +323,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
                     + ".id AND LOWER(v.target_lang) = LOWER(?) "
                     + "AND v.target_seg LIKE ? ESCAPE '\\')");
             params.add(target);
-            params.add("%" + escapeLikePattern(search) + "%");
+            params.add(LikePatternEscaper.containsLiteral(search));
           }
           case SUBSTRING_IC -> {
             conditions.add(
@@ -351,7 +333,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
                     + ".id AND LOWER(v.target_lang) = LOWER(?) "
                     + "AND v.target_seg ILIKE ? ESCAPE '\\')");
             params.add(target);
-            params.add("%" + escapeLikePattern(search) + "%");
+            params.add(LikePatternEscaper.containsLiteral(search));
           }
           case REGEX -> {
             // Use omni_regex's regexp_like() for PCRE2 semantics
@@ -376,15 +358,14 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     return new SearchClause(whereSql, params);
   }
 
-  /**
-   * Escapes special characters in LIKE patterns to prevent them from being interpreted as
-   * wildcards. Escapes: backslash, %, and _
-   */
-  private String escapeLikePattern(String pattern) {
-    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+  private String sortColumn(TranslationUnitSortField sortField) {
+    return switch (sortField) {
+      case SOURCE_SEG -> "source_seg";
+      case CREATED_AT -> "created_at";
+    };
   }
 
-  private List<TranslationUnitSummary> buildSummaries(List<Map<String, @Nullable Object>> rows) {
+  private List<TranslationUnitListItem> buildItems(List<Map<String, @Nullable Object>> rows) {
     if (rows.isEmpty()) {
       return List.of();
     }
@@ -434,7 +415,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
               Instant createdAt = RowValueExtractor.requireInstant(row, "created_at");
               UUID updatedByUserId = RowValueExtractor.requireUuid(row, "updated_by_user_id");
               Instant updatedAt = RowValueExtractor.requireInstant(row, "updated_at");
-              return new TranslationUnitSummary(
+              return new TranslationUnitListItem(
                   id,
                   tmId,
                   sourceLang,

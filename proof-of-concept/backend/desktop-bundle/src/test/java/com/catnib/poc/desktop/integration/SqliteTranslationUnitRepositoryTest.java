@@ -1,7 +1,9 @@
 package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.jpa.SecurityTenantResolver;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.search.SearchMode;
@@ -11,9 +13,11 @@ import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListItem;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitMatchCriteria;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
-import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.infrastructure.persistence.sqlite.SqliteTranslationUnitRepository;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.InvocationTargetException;
@@ -186,7 +190,8 @@ class SqliteTranslationUnitRepositoryTest {
           ListTranslationUnitsQuery query =
               new ListTranslationUnitsQuery(0, 2, null, null, null, null, null);
 
-          PageOf<TranslationUnitSummary> page = repository.listByTm(testTmId, query);
+          PageOf<TranslationUnitListItem> page =
+              repository.listByTm(testTmId, queryToCriteria(query));
 
           assertThat(page.items()).hasSize(2);
           assertThat(page.total()).isEqualTo(5L);
@@ -222,7 +227,7 @@ class SqliteTranslationUnitRepositoryTest {
                   "Hello",
                   SearchMode.SUBSTRING,
                   List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
-          PageOf<TranslationUnitSummary> p1 = repository.listByTm(testTmId, q1);
+          PageOf<TranslationUnitListItem> p1 = repository.listByTm(testTmId, queryToCriteria(q1));
           assertThat(p1.items()).hasSize(1);
           assertThat(p1.items().get(0).sourceSeg()).isEqualTo("Hello world");
 
@@ -236,7 +241,7 @@ class SqliteTranslationUnitRepositoryTest {
                   "hello",
                   SearchMode.SUBSTRING_IC,
                   List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
-          PageOf<TranslationUnitSummary> p2 = repository.listByTm(testTmId, q2);
+          PageOf<TranslationUnitListItem> p2 = repository.listByTm(testTmId, queryToCriteria(q2));
           assertThat(p2.items()).hasSize(1);
           assertThat(p2.items().get(0).sourceSeg()).isEqualTo("Hello world");
 
@@ -250,9 +255,27 @@ class SqliteTranslationUnitRepositoryTest {
                   "H.ll",
                   SearchMode.REGEX,
                   List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
-          PageOf<TranslationUnitSummary> p3 = repository.listByTm(testTmId, q3);
+          PageOf<TranslationUnitListItem> p3 = repository.listByTm(testTmId, queryToCriteria(q3));
           assertThat(p3.items()).hasSize(1);
         });
+  }
+
+  @Test
+  @DisplayName("invalid regex should map to InvalidRegexException")
+  void invalidRegexShouldMapToInvalidRegexException() {
+    ListTranslationUnitsQuery query =
+        new ListTranslationUnitsQuery(
+            0,
+            10,
+            null,
+            null,
+            "[",
+            SearchMode.REGEX,
+            List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
+
+    assertThatThrownBy(() -> repository.listByTm(testTmId, queryToCriteria(query)))
+        .isInstanceOf(InvalidRegexException.class)
+        .hasMessageContaining("Invalid regular expression");
   }
 
   @Test
@@ -277,10 +300,11 @@ class SqliteTranslationUnitRepositoryTest {
               new ListTranslationUnitsQuery(
                   0, 20, null, null, "legado", SearchMode.SUBSTRING_IC, List.of("es"));
 
-          PageOf<TranslationUnitSummary> page = repository.listByTm(testTmId, query);
+          PageOf<TranslationUnitListItem> page =
+              repository.listByTm(testTmId, queryToCriteria(query));
 
           assertThat(page.items())
-              .extracting(TranslationUnitSummary::sourceSeg)
+              .extracting(TranslationUnitListItem::sourceSeg)
               .contains("Legacy mixed target");
         });
   }
@@ -308,7 +332,7 @@ class SqliteTranslationUnitRepositoryTest {
                   "legado", SearchMode.SUBSTRING_IC, List.of("es"), null, null, null, null, null);
 
           com.catnib.poc.common.pagination.MatchedIndices indices =
-              repository.matchIndicesByTm(testTmId, query);
+              repository.matchIndicesByTm(testTmId, queryToCriteria(query));
 
           assertThat(indices.indices()).isNotEmpty();
         });
@@ -347,9 +371,10 @@ class SqliteTranslationUnitRepositoryTest {
                   "literal_100%\\\\path",
                   SearchMode.SUBSTRING_IC,
                   List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
-          PageOf<TranslationUnitSummary> sourcePage = repository.listByTm(testTmId, sourceQuery);
+          PageOf<TranslationUnitListItem> sourcePage =
+              repository.listByTm(testTmId, queryToCriteria(sourceQuery));
           assertThat(sourcePage.items())
-              .extracting(TranslationUnitSummary::sourceSeg)
+              .extracting(TranslationUnitListItem::sourceSeg)
               .containsExactly("literal_100%\\\\path");
 
           ListTranslationUnitsQuery targetQuery =
@@ -361,9 +386,10 @@ class SqliteTranslationUnitRepositoryTest {
                   "objetivo_100%\\\\ruta",
                   SearchMode.SUBSTRING_IC,
                   List.of("es"));
-          PageOf<TranslationUnitSummary> targetPage = repository.listByTm(testTmId, targetQuery);
+          PageOf<TranslationUnitListItem> targetPage =
+              repository.listByTm(testTmId, queryToCriteria(targetQuery));
           assertThat(targetPage.items())
-              .extracting(TranslationUnitSummary::sourceSeg)
+              .extracting(TranslationUnitListItem::sourceSeg)
               .containsExactly("literal_100%\\\\path");
         });
   }
@@ -398,9 +424,10 @@ class SqliteTranslationUnitRepositoryTest {
                   "foo OR bar",
                   SearchMode.SUBSTRING_IC,
                   List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
-          PageOf<TranslationUnitSummary> listPage = repository.listByTm(testTmId, listQuery);
+          PageOf<TranslationUnitListItem> listPage =
+              repository.listByTm(testTmId, queryToCriteria(listQuery));
           assertThat(listPage.items())
-              .extracting(TranslationUnitSummary::sourceSeg)
+              .extracting(TranslationUnitListItem::sourceSeg)
               .containsExactly("literal foo OR bar phrase");
 
           SearchMatchIndicesQuery indicesQuery =
@@ -414,7 +441,7 @@ class SqliteTranslationUnitRepositoryTest {
                   null,
                   null);
           com.catnib.poc.common.pagination.MatchedIndices indices =
-              repository.matchIndicesByTm(testTmId, indicesQuery);
+              repository.matchIndicesByTm(testTmId, queryToCriteria(indicesQuery));
           assertThat(indices.indices()).hasSize(1);
         });
   }
@@ -431,7 +458,8 @@ class SqliteTranslationUnitRepositoryTest {
 
           ListTranslationUnitsQuery query =
               new ListTranslationUnitsQuery(0, 4, null, null, null, null, null);
-          PageOf<TranslationUnitSummary> page = countedRepository.listByTm(testTmId, query);
+          PageOf<TranslationUnitListItem> page =
+              countedRepository.listByTm(testTmId, queryToCriteria(query));
 
           assertThat(page.items()).hasSize(4);
           assertThat(variantSelectCount.get()).isEqualTo(1);
@@ -538,7 +566,8 @@ class SqliteTranslationUnitRepositoryTest {
               new ListTranslationUnitsQuery(
                   0, 10, null, null, searchTerm, searchMode, List.of(fieldName));
 
-          PageOf<TranslationUnitSummary> page = repository.listByTm(testTmId, query);
+          PageOf<TranslationUnitListItem> page =
+              repository.listByTm(testTmId, queryToCriteria(query));
 
           assertThat(page.items()).hasSize(expectedCount);
           if (expectedCount > 0 && expectedFirstResult != null) {
@@ -580,7 +609,8 @@ class SqliteTranslationUnitRepositoryTest {
               new ListTranslationUnitsQuery(
                   0, 10, null, null, searchTerm, searchMode, List.of(targetLang));
 
-          PageOf<TranslationUnitSummary> page = repository.listByTm(testTmId, query);
+          PageOf<TranslationUnitListItem> page =
+              repository.listByTm(testTmId, queryToCriteria(query));
 
           assertThat(page.items()).hasSize(expectedCount);
           if (expectedCount > 0 && expectedSourceSeg != null) {
@@ -650,7 +680,7 @@ class SqliteTranslationUnitRepositoryTest {
                   searchTerm, searchMode, List.of(fieldName), null, null, null, null, null);
 
           com.catnib.poc.common.pagination.MatchedIndices result =
-              repository.matchIndicesByTm(testTmId, query);
+              repository.matchIndicesByTm(testTmId, queryToCriteria(query));
 
           assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
           assertThat(result.total()).isEqualTo(5L); // Total unfiltered count
@@ -684,7 +714,7 @@ class SqliteTranslationUnitRepositoryTest {
                   searchTerm, searchMode, List.of(targetLang), null, null, null, null, null);
 
           com.catnib.poc.common.pagination.MatchedIndices result =
-              repository.matchIndicesByTm(testTmId, query);
+              repository.matchIndicesByTm(testTmId, queryToCriteria(query));
 
           assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
           assertThat(result.total()).isEqualTo(5L);
@@ -760,7 +790,7 @@ class SqliteTranslationUnitRepositoryTest {
                   searchTerm, searchMode, List.of(fieldName), filter, null, null, null, null);
 
           com.catnib.poc.common.pagination.MatchedIndices result =
-              repository.matchIndicesByTm(testTmId, query);
+              repository.matchIndicesByTm(testTmId, queryToCriteria(query));
 
           assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
           assertThat(result.total()).isEqualTo(expectedTotal);
@@ -800,5 +830,28 @@ class SqliteTranslationUnitRepositoryTest {
                 });
       }
     };
+  }
+
+  private TranslationUnitListCriteria queryToCriteria(ListTranslationUnitsQuery query) {
+    return new TranslationUnitListCriteria(
+        query.effectiveOffset(),
+        query.effectiveLimit(),
+        query.effectiveSort(),
+        query.effectiveDir(),
+        query.search() == null || query.search().isBlank() ? null : query.search(),
+        query.effectiveMode(),
+        query.effectiveSearchTargets());
+  }
+
+  private TranslationUnitMatchCriteria queryToCriteria(SearchMatchIndicesQuery query) {
+    return new TranslationUnitMatchCriteria(
+        query.search(),
+        query.effectiveSearchMode(),
+        query.effectiveSearchTargets(),
+        query.hasFilter() ? query.filterSearch() : null,
+        query.effectiveFilterSearchMode(),
+        query.effectiveFilterSearchTargets(),
+        query.effectiveSort(),
+        query.effectiveDir());
   }
 }

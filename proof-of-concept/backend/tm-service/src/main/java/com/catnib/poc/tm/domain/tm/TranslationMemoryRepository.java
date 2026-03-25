@@ -1,5 +1,8 @@
 package com.catnib.poc.tm.domain.tm;
 
+import java.util.Collection;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -35,4 +38,7 @@ public interface TranslationMemoryRepository
         TranslationMemorySpecifications.nameEquals(name)
             .and(TranslationMemorySpecifications.sourceLangEquals(sourceLang)));
   }
+
+  /** Batch-loads target-language collections for the given translation-memory IDs. */
+  Map<UUID, Set<String>> findTargetLangsByTmIds(Collection<UUID> tmIds);
 }

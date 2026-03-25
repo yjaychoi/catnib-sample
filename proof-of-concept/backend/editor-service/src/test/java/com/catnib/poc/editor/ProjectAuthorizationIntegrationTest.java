@@ -175,14 +175,44 @@ class ProjectAuthorizationIntegrationTest extends AbstractEditorPostgresTest {
         .isEqualTo(2);
   }
 
+  @Test
+  void listProjectsTreatsWildcardCharactersLiterally() {
+    String literal = "project-literal-%_\\\\";
+    createProject(literal, OWNER_WRITE_TOKEN);
+    createProject("project-literal-AXX", OWNER_WRITE_TOKEN);
+
+    webTestClient
+        .get()
+        .uri(
+            uriBuilder ->
+                uriBuilder
+                    .path("/api/projects")
+                    .queryParam("search", literal)
+                    .queryParam("offset", 0)
+                    .queryParam("limit", 10)
+                    .queryParam("sort", "NAME")
+                    .queryParam("dir", "ASC")
+                    .build())
+        .headers(headers -> headers.setBearerAuth(OWNER_READ_TOKEN))
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.total")
+        .isEqualTo(1)
+        .jsonPath("$.items[0].name")
+        .isEqualTo(literal);
+  }
+
   private ProjectSummary createProject(String name, String token) {
+    String escapedName = name.replace("\\", "\\\\").replace("\"", "\\\"");
     ProjectSummary body =
         webTestClient
             .post()
             .uri("/api/projects")
             .headers(headers -> headers.setBearerAuth(token))
             .contentType(MediaType.APPLICATION_JSON)
-            .bodyValue("{\"name\": \"" + name + "\"}")
+            .bodyValue("{\"name\": \"" + escapedName + "\"}")
             .exchange()
             .expectStatus()
             .isCreated()

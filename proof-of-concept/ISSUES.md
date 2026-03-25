@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-03-24
+**Last Updated:** 2026-03-25
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -9,12 +9,12 @@
 
 | Category | Count | Priority |
 |----------|-------|----------|
-| High Priority | 1 | 🔴 |
+| High Priority | 0 | 🔴 |
 | Medium Priority | 0 | 🟠 |
-| Minor (Nitpicks) | 15 | 🟢 |
+| Minor (Nitpicks) | 10 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **25** | — |
-| Resolved / Closed | 134 | ✅ |
+| **Total Open** | **19** | — |
+| Resolved / Closed | 140 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -128,7 +128,7 @@ Issues: _(resolved on 2026-03-24)_ `B41`, `B42`, `B54`, `B87`, `B36`
 
 ### P26. TM Query Boundary + Search Semantics
 
-Issues: `B61`, `B63`, `B84`, `B99`, `B104`, `B105`
+Issues: _(resolved on 2026-03-25)_ `B61`, `B63`, `B84`, `B99`, `B104`, `B105`
 
 ### P27. API / Schema Contract Cleanup
 
@@ -814,6 +814,14 @@ when the capability is unavailable instead of depending on reflective native-met
 
 **Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tm/TranslationMemorySummary.java`
 
+**Status:** ✅ Resolved (2026-03-25)
+
+**Resolution (2026-03-25):** `ListTranslationMemories` now pages core
+`TranslationMemory` rows, gathers the returned IDs, batch-loads target languages through
+`TranslationMemoryRepository.findTargetLangsByTmIds(...)`, and maps summaries from the entity plus
+the batch-loaded target-language set. The list path no longer touches `targetLangs` per row, and
+P25’s deterministic lexicographic target-language ordering remains intact.
+
 **Issue:** `ListTranslationMemories` pages `TranslationMemory` entities through JPA and then maps
 them to `TranslationMemorySummary`. That mapping touches `targetLangs`, which is an
 `@ElementCollection`. Because the list query does not fetch that collection eagerly, every listed
@@ -835,6 +843,13 @@ touching `targetLangs` per row during summary mapping:
 ### B63. **SQLite TM Search Repositories Still Inline UUID Literals Into SQL**
 
 **Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+
+**Status:** ✅ Resolved (2026-03-25)
+
+**Resolution (2026-03-25):** `SqliteTranslationUnitRepository` now binds tenant/TM UUID filters
+and pagination values as JDBC parameters on the list/count/match paths. The old
+`uuidToHex(...)` literal interpolation path was removed from query assembly, leaving only
+validated SQL keywords/identifiers interpolated locally.
 
 **Issue:** The SQLite translation-unit repository formats tenant and TM UUIDs directly into native
 SQL as `X'...'` literals instead of binding them as parameters. The values happen to come from
@@ -1132,6 +1147,14 @@ invasive than they need to be.
 
 **Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/ListProjects.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
 
+**Status:** ✅ Resolved (2026-03-25)
+
+**Resolution (2026-03-25):** Added shared `LikePatternEscaper` in `common-infrastructure` and
+switched both project and TM top-level name specifications to explicit `LIKE ... ESCAPE '\\'`
+semantics through the Criteria API. `%`, `_`, and `\\` are now treated literally on
+`GET /api/projects` and `GET /api/translation-memories`, with regression coverage and updated
+runbook/docs examples.
+
 **Issue:** The top-level list filters for projects and translation memories still build raw JPA
 `LIKE` patterns as `"%" + search.toLowerCase(...) + "%"`. Unlike the hardened TU substring paths,
 they do not escape `%`, `_`, or `\\`, so user input is interpreted as SQL wildcard syntax instead
@@ -1385,6 +1408,12 @@ Successful authenticated traffic can still use the current per-user buckets.
 
 **Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/DeleteTranslationUnits.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
 
+**Status:** ✅ Resolved (2026-03-25)
+
+**Resolution (2026-03-25):** `TranslationUnit.variants` now uses `FetchType.LAZY` by default.
+The PostgreSQL and SQLite TU read paths retain explicit batched variant hydration for list/search
+response mapping, so lightweight write/scoping loads no longer over-fetch the full variant set.
+
 **Issue:** `TranslationUnit.variants` is mapped as `@ElementCollection(fetch = FetchType.EAGER)`.
 That means every JPA load of a translation unit pulls the full variant set immediately, including
 write-side scoping and delete paths that only need the entity identity plus a few scalar fields.
@@ -1456,6 +1485,15 @@ coverage for a failed EMF bootstrap.
 
 **Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepository.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/TranslationUnitSummary.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
 
+**Status:** ✅ Resolved (2026-03-25)
+
+**Resolution (2026-03-25):** `TranslationUnitRepository` remains the single TU repository
+contract, but its optimized read methods now use transport-neutral types:
+`TranslationUnitSortField`, `TranslationUnitListCriteria`, `TranslationUnitMatchCriteria`, and
+`TranslationUnitListItem`. REST DTOs now translate at the use-case boundary, the nested
+DTO-owned sort enum coupling is gone, and the concrete PostgreSQL/SQLite TU repositories remain
+the single implementation classes for their respective `(entity, database_infrastructure)` pairs.
+
 **Issue:** The problem is broader than one import in `TranslationUnitRepository`. The current
 translation-unit list/search seam is shaped end-to-end around REST DTOs while still being named and
 packaged like a domain repository:
@@ -1507,6 +1545,16 @@ and encourages boundary bloat:
 ### B105. **Regex Error Mapping Uses Broad Message Heuristics and Can Misclassify DB Faults as 400s**
 
 **Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+
+**Status:** ✅ Resolved (2026-03-25)
+
+**Resolution (2026-03-25):** Introduced exact dialect translators
+(`PostgresRegexErrorTranslator`, `SqliteRegexErrorTranslator`) and removed the old broad
+message-token heuristics from TU persistence. PostgreSQL now maps invalid regex via root
+`PSQLException` SQLState `2201B`; SQLite maps only the narrowed sqlean regexp compiler failure
+shape. TU regex-enabled read paths also perform a DB-backed regex preflight so invalid patterns
+return `400 INVALID_REGEX` even when the current result set is empty, while unrelated DB faults
+remain on the server-error path.
 
 **Issue:** Both native TU repositories decide whether to throw `InvalidRegexException` by scanning
 `DataAccessException` text for broad substrings such as `pattern`, `regexp`, `regular expression`,

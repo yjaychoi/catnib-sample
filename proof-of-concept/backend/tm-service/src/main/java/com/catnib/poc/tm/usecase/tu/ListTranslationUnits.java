@@ -5,6 +5,7 @@ import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
@@ -41,6 +42,23 @@ public class ListTranslationUnits {
             .findById(tmId)
             .orElseThrow(() -> new ResourceNotFoundException("TranslationMemory", tmId));
     checkResourceAccess.requireTranslationMemoryReadAccess(tm);
-    return tuRepository.listByTm(tmId, query);
+
+    TranslationUnitListCriteria criteria =
+        new TranslationUnitListCriteria(
+            query.effectiveOffset(),
+            query.effectiveLimit(),
+            query.effectiveSort(),
+            query.effectiveDir(),
+            query.search() == null || query.search().isBlank() ? null : query.search(),
+            query.effectiveMode(),
+            query.effectiveSearchTargets());
+
+    PageOf<com.catnib.poc.tm.domain.tu.query.TranslationUnitListItem> page =
+        tuRepository.listByTm(tmId, criteria);
+    return PageOf.from(
+        page.offset(),
+        page.limit(),
+        page.total(),
+        page.items().stream().map(TranslationUnitSummary::fromQueryItem).toList());
   }
 }

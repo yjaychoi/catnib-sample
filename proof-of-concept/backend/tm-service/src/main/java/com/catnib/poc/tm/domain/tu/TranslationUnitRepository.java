@@ -2,9 +2,9 @@ package com.catnib.poc.tm.domain.tu;
 
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
-import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
-import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
-import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListItem;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitMatchCriteria;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -32,10 +32,10 @@ public interface TranslationUnitRepository
    * <p>Uses native SQL with JdbcTemplate for optimized pagination on large datasets.
    *
    * @param tmId the translation memory ID
-   * @param query pagination and filter parameters
+   * @param criteria transport-neutral pagination and filter criteria
    * @return paginated translation units with total count
    */
-  PageOf<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query);
+  PageOf<TranslationUnitListItem> listByTm(UUID tmId, TranslationUnitListCriteria criteria);
 
   /**
    * Finds indices of all translation units matching the search criteria within an optional filtered
@@ -44,10 +44,10 @@ public interface TranslationUnitRepository
    * <p>Supports two-stage querying: filter the dataset, then find matches within filtered results.
    *
    * @param tmId translation memory ID
-   * @param query search and filter parameters
+   * @param criteria search and filter criteria
    * @return match indices and filtered total count
    */
-  MatchedIndices matchIndicesByTm(UUID tmId, SearchMatchIndicesQuery query);
+  MatchedIndices matchIndicesByTm(UUID tmId, TranslationUnitMatchCriteria criteria);
 
   /**
    * Finds translation units by ID, scoped to a specific translation memory.

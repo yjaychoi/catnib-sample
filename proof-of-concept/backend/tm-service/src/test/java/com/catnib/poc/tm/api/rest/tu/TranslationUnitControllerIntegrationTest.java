@@ -12,9 +12,12 @@ import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
+import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
 import com.catnib.poc.tm.usecase.authz.TmRoleBindingStore;
+import java.net.URI;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -247,6 +250,53 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         tu.getId());
 
     assertThat(tuRepository.findById(tu.getId())).isEmpty();
+  }
+
+  @Test
+  @DisplayName("GET /translation-units should return 400 INVALID_REGEX for invalid regex")
+  void shouldReturnInvalidRegexForListEndpoint() {
+    URI uri =
+        org.springframework.web.util.UriComponentsBuilder.fromUriString(
+                Objects.requireNonNull(restTemplate.getRootUri()))
+            .path("/api/translation-memories/{tmId}/translation-units")
+            .queryParam("search", "[")
+            .queryParam("searchMode", "REGEX")
+            .buildAndExpand(testTm.getId())
+            .encode()
+            .toUri();
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            uri,
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("INVALID_REGEX");
+  }
+
+  @Test
+  @DisplayName(
+      "GET /translation-units/search-matches should return 400 INVALID_REGEX for invalid regex")
+  void shouldReturnInvalidRegexForSearchMatchesEndpoint() {
+    URI uri =
+        org.springframework.web.util.UriComponentsBuilder.fromUriString(
+                Objects.requireNonNull(restTemplate.getRootUri()))
+            .path("/api/translation-memories/{tmId}/translation-units/search-matches")
+            .queryParam("search", "[")
+            .queryParam("searchMode", "REGEX")
+            .buildAndExpand(testTm.getId())
+            .encode()
+            .toUri();
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            uri,
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(Objects.requireNonNull(response.getBody()).code()).isEqualTo("INVALID_REGEX");
   }
 
   @Test
@@ -648,7 +698,21 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
             .findById(summary.id())
             .orElseThrow(() -> new AssertionError("Expected persisted translation unit"));
     assertThat(persisted.getSourceLang()).isEqualTo("en-US");
-    assertThat(persisted.getVariants())
+    assertThat(
+            tuRepository
+                .listByTm(
+                    testTm.getId(),
+                    new com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria(
+                        0,
+                        10,
+                        com.catnib.poc.tm.domain.tu.query.TranslationUnitSortField.CREATED_AT,
+                        com.catnib.poc.common.pagination.SortDirection.DESC,
+                        "Canonical source",
+                        com.catnib.poc.common.search.SearchMode.SUBSTRING_IC,
+                        List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE)))
+                .items()
+                .getFirst()
+                .variants())
         .extracting(TranslationUnitVariant::getTargetLang)
         .containsExactly("ja-JP", "ko-KR");
   }
@@ -686,11 +750,21 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         .extracting(TranslationUnitVariant::getTargetLang)
         .containsExactly("ja-JP", "ko-KR");
 
-    TranslationUnit persisted =
-        tuRepository
-            .findById(existingTu.getId())
-            .orElseThrow(() -> new AssertionError("Expected persisted translation unit"));
-    assertThat(persisted.getVariants())
+    assertThat(
+            tuRepository
+                .listByTm(
+                    testTm.getId(),
+                    new com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria(
+                        0,
+                        10,
+                        com.catnib.poc.tm.domain.tu.query.TranslationUnitSortField.CREATED_AT,
+                        com.catnib.poc.common.pagination.SortDirection.DESC,
+                        "Original",
+                        com.catnib.poc.common.search.SearchMode.SUBSTRING_IC,
+                        List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE)))
+                .items()
+                .getFirst()
+                .variants())
         .extracting(TranslationUnitVariant::getTargetLang)
         .containsExactly("ja-JP", "ko-KR");
   }

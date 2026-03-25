@@ -20,7 +20,8 @@ public record ListProjectsQuery(
         @Nullable Integer limit,
     @Schema(description = "Field to sort by", example = "NAME") @Nullable ProjectSortField sort,
     @Schema(description = "Sort direction", example = "ASC") @Nullable SortDirection dir,
-    @Schema(description = "Search by name pattern") @Nullable String search) {
+    @Schema(description = "Literal case-insensitive substring search on the project name")
+        @Nullable String search) {
 
   /** Fields available for sorting. */
   public enum ProjectSortField {

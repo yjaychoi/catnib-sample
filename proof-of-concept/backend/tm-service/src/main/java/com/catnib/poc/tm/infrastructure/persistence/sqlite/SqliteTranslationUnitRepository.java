@@ -7,14 +7,16 @@ import com.catnib.poc.common.jpa.SecurityTenantResolver;
 import com.catnib.poc.common.pagination.MatchedIndices;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.pagination.SortDirection;
+import com.catnib.poc.common.search.LikePatternEscaper;
 import com.catnib.poc.common.search.SearchMode;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
-import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
-import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortField;
-import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
-import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListItem;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitMatchCriteria;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitSortField;
+import com.catnib.poc.tm.infrastructure.persistence.regex.SqliteRegexErrorTranslator;
 import jakarta.persistence.EntityManager;
 import java.nio.ByteBuffer;
 import java.time.Instant;
@@ -71,79 +73,91 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
   }
 
   @Override
-  public PageOf<TranslationUnitSummary> listByTm(UUID tmId, ListTranslationUnitsQuery query) {
-    int offset = query.effectiveOffset();
-    int limit = query.effectiveLimit();
-    TranslationUnitSortField sortField = query.effectiveSort();
-    String sortColumn = sortField.columnName();
-    SortDirection dir = query.effectiveDir();
+  public PageOf<TranslationUnitListItem> listByTm(UUID tmId, TranslationUnitListCriteria criteria) {
+    if (criteria.search() != null && criteria.searchMode() == SearchMode.REGEX) {
+      validateRegexPattern(criteria.search());
+    }
+
+    int offset = criteria.offset();
+    int limit = criteria.limit();
+    String sortColumn = sortColumn(criteria.sortField());
+    SortDirection dir = criteria.direction();
     String sortDir = dir == SortDirection.ASC ? "ASC" : "DESC";
     // We use "tu" alias in the query below
-    SearchClause searchClause = buildSearchClause(query, "tu");
-    String tmIdHex = uuidToHex(tmId);
-    String tenantIdHex = uuidToHex(tenantResolver.getCurrentTenant());
+    SearchClause searchClause = buildSearchClause(criteria, "tu");
+    byte[] tmIdBytes = uuidToBytes(tmId);
+    byte[] tenantIdBytes = uuidToBytes(tenantResolver.getCurrentTenant());
+    boolean usesRegex = criteria.search() != null && criteria.searchMode() == SearchMode.REGEX;
 
     // Items query with OFFSET/LIMIT - MUST include tenant_id filter for native SQL
     String itemsSql =
         """
         SELECT tu.id, tu.tm_id, tu.source_lang, tu.source_seg, tu.created_by_user_id, tu.created_at, tu.updated_by_user_id, tu.updated_at
         FROM translation_units tu
-        WHERE tu.tm_id = X'%s' AND tu.tenant_id = X'%s'%s
+        WHERE tu.tm_id = ? AND tu.tenant_id = ?%s
         ORDER BY tu.%s %s, tu.id %s
-        LIMIT %d OFFSET %d
+        LIMIT ? OFFSET ?
         """
-            .formatted(
-                tmIdHex,
-                tenantIdHex,
-                searchClause.sql(),
-                sortColumn,
-                sortDir,
-                sortDir,
-                limit,
-                offset);
+            .formatted(searchClause.sql(), sortColumn, sortDir, sortDir);
+
+    List<Object> params = new ArrayList<>();
+    params.add(tmIdBytes);
+    params.add(tenantIdBytes);
+    params.addAll(searchClause.params());
+    params.add(limit);
+    params.add(offset);
 
     List<Map<String, @Nullable Object>> rows =
-        executeQueryWithRegexErrorHandling(itemsSql, searchClause.params());
-    List<TranslationUnitSummary> items = buildSummaries(rows);
+        executeQueryWithRegexErrorHandling(itemsSql, params, usesRegex);
+    List<TranslationUnitListItem> items = buildItems(rows);
 
     // Separate count query - MUST include tenant_id filter
     String countSql =
-        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = X'"
-            + tmIdHex
-            + "' AND tu.tenant_id = X'"
-            + tenantIdHex
-            + "'"
+        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ? AND tu.tenant_id = ?"
             + searchClause.sql();
-    long total = executeCountWithRegexErrorHandling(countSql, searchClause.params());
+    List<Object> countParams = new ArrayList<>();
+    countParams.add(tmIdBytes);
+    countParams.add(tenantIdBytes);
+    countParams.addAll(searchClause.params());
+    long total = executeCountWithRegexErrorHandling(countSql, countParams, usesRegex);
 
     return PageOf.from(offset, limit, total, items);
   }
 
   @Override
-  public MatchedIndices matchIndicesByTm(UUID tmId, SearchMatchIndicesQuery query) {
-    String tmIdHex = uuidToHex(tmId);
-    String tenantIdHex = uuidToHex(tenantResolver.getCurrentTenant());
+  public MatchedIndices matchIndicesByTm(UUID tmId, TranslationUnitMatchCriteria criteria) {
+    if (criteria.searchMode() == SearchMode.REGEX) {
+      validateRegexPattern(criteria.search());
+    }
+    if (criteria.hasFilter() && criteria.filterSearchMode() == SearchMode.REGEX) {
+      validateRegexPattern(Objects.requireNonNull(criteria.filterSearch()));
+    }
+
+    byte[] tmIdBytes = uuidToBytes(tmId);
+    byte[] tenantIdBytes = uuidToBytes(tenantResolver.getCurrentTenant());
 
     // 1. Build filter clause (if provided)
     SearchClause filterClause = SearchClause.empty();
-    if (query.hasFilter() && query.filterSearch() != null) {
+    if (criteria.hasFilter() && criteria.filterSearch() != null) {
       filterClause =
           buildSearchClauseFromParams(
-              query.filterSearch(),
-              query.effectiveFilterSearchMode(),
-              query.effectiveFilterSearchTargets(),
+              criteria.filterSearch(),
+              criteria.filterSearchMode(),
+              criteria.filterSearchTargets(),
               "tu");
     }
+    boolean filterUsesRegex =
+        criteria.hasFilter() && criteria.filterSearchMode() == SearchMode.REGEX;
 
     // 2. Calculate filtered total - MUST include tenant_id filter
     String countSql =
-        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = X'"
-            + tmIdHex
-            + "' AND tu.tenant_id = X'"
-            + tenantIdHex
-            + "'"
+        "SELECT COUNT(*) FROM translation_units tu WHERE tu.tm_id = ? AND tu.tenant_id = ?"
             + filterClause.sql();
-    Long total = executeCountWithRegexErrorHandling(countSql, filterClause.params());
+    List<Object> countParams = new ArrayList<>();
+    countParams.add(tmIdBytes);
+    countParams.add(tenantIdBytes);
+    countParams.addAll(filterClause.params());
+    Long total = executeCountWithRegexErrorHandling(countSql, countParams, filterUsesRegex);
 
     if (total == null || total == 0) {
       return new MatchedIndices(List.of(), 0);
@@ -151,19 +165,14 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
 
     // 3. Build search clause (required) - use "numbered" alias for CTE
     // FTS5 will reference tu_rowid column from CTE
-    if (query.search() == null) {
-      throw new IllegalStateException("search parameter is required");
-    }
     SearchClause searchClause =
         buildSearchClauseFromParams(
-            query.search(),
-            query.effectiveSearchMode(),
-            query.effectiveSearchTargets(),
-            "numbered");
+            criteria.search(), criteria.searchMode(), criteria.searchTargets(), "numbered");
+    boolean usesRegex = filterUsesRegex || criteria.searchMode() == SearchMode.REGEX;
 
     // 4. Determine sort order (must match ListTranslationUnits for consistent indices)
-    String sortColumn = query.effectiveSort().columnName();
-    String sortDir = query.effectiveDir() == SortDirection.ASC ? "ASC" : "DESC";
+    String sortColumn = sortColumn(criteria.sortField());
+    String sortDir = criteria.direction() == SortDirection.ASC ? "ASC" : "DESC";
 
     // 5. Find indices - CRITICAL: number ALL rows first, then filter
     // This preserves original indices when returning matches
@@ -175,24 +184,19 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
             SELECT ROW_NUMBER() OVER (ORDER BY tu.%s %s, tu.id %s) - 1 as rn,
                    tu.rowid as tu_rowid, tu.id, tu.source_seg, tu.created_at
             FROM translation_units tu
-            WHERE tu.tm_id = X'%s' AND tu.tenant_id = X'%s'%s
+            WHERE tu.tm_id = ? AND tu.tenant_id = ?%s
         )
         SELECT rn FROM numbered WHERE 1=1%s
         """
-            .formatted(
-                sortColumn,
-                sortDir,
-                sortDir,
-                tmIdHex,
-                tenantIdHex,
-                filterClause.sql(),
-                searchClause.sql());
+            .formatted(sortColumn, sortDir, sortDir, filterClause.sql(), searchClause.sql());
 
     List<Object> allParams = new ArrayList<>();
+    allParams.add(tmIdBytes);
+    allParams.add(tenantIdBytes);
     allParams.addAll(filterClause.params());
     allParams.addAll(searchClause.params());
 
-    List<Long> indices = executeIndicesQueryWithRegexErrorHandling(sql, allParams);
+    List<Long> indices = executeIndicesQueryWithRegexErrorHandling(sql, allParams, usesRegex);
 
     return new MatchedIndices(indices != null ? indices : List.of(), total);
   }
@@ -205,13 +209,14 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
    * @throws InvalidRegexException if the query fails due to an invalid regex pattern
    */
   private List<Map<String, @Nullable Object>> executeQueryWithRegexErrorHandling(
-      String sql, List<Object> params) {
+      String sql, List<Object> params, boolean usesRegex) {
     try {
       return jdbc.queryForList(sql, params.toArray());
     } catch (DataAccessException e) {
-      if (isRegexError(e)) {
-        throw new InvalidRegexException(
-            "Invalid regular expression: " + extractRegexErrorMessage(e), e);
+      String regexMessage = SqliteRegexErrorTranslator.translate(e, usesRegex);
+      if (regexMessage != null) {
+        log.warn("Invalid regex pattern in SQLite query", e);
+        throw new InvalidRegexException("Invalid regular expression: " + regexMessage, e);
       }
       throw e;
     }
@@ -222,14 +227,16 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
    *
    * @throws InvalidRegexException if the query fails due to an invalid regex pattern
    */
-  private long executeCountWithRegexErrorHandling(String sql, List<Object> params) {
+  private long executeCountWithRegexErrorHandling(
+      String sql, List<Object> params, boolean usesRegex) {
     try {
       return Objects.requireNonNull(
           jdbc.queryForObject(sql, Long.class, params.toArray()), "COUNT(*) must return a value");
     } catch (DataAccessException e) {
-      if (isRegexError(e)) {
-        throw new InvalidRegexException(
-            "Invalid regular expression: " + extractRegexErrorMessage(e), e);
+      String regexMessage = SqliteRegexErrorTranslator.translate(e, usesRegex);
+      if (regexMessage != null) {
+        log.warn("Invalid regex pattern in SQLite count query", e);
+        throw new InvalidRegexException("Invalid regular expression: " + regexMessage, e);
       }
       throw e;
     }
@@ -240,72 +247,43 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
    *
    * @throws InvalidRegexException if the query fails due to an invalid regex pattern
    */
-  private List<Long> executeIndicesQueryWithRegexErrorHandling(String sql, List<Object> params) {
+  private List<Long> executeIndicesQueryWithRegexErrorHandling(
+      String sql, List<Object> params, boolean usesRegex) {
     try {
       return jdbc.queryForList(sql, Long.class, params.toArray()).stream()
           .filter(Objects::nonNull)
           .toList();
     } catch (DataAccessException e) {
-      if (isRegexError(e)) {
-        throw new InvalidRegexException(
-            "Invalid regular expression: " + extractRegexErrorMessage(e), e);
+      String regexMessage = SqliteRegexErrorTranslator.translate(e, usesRegex);
+      if (regexMessage != null) {
+        log.warn("Invalid regex pattern in SQLite indices query", e);
+        throw new InvalidRegexException("Invalid regular expression: " + regexMessage, e);
       }
       throw e;
     }
   }
 
   /**
-   * Checks if a DataAccessException is caused by an invalid regex pattern.
+   * Forces SQLite/sqlean to compile a regex pattern before the main query runs.
    *
-   * <p>Looks for common PCRE2/sqlean error messages in the exception chain.
+   * <p>This keeps invalid regex behavior deterministic even when the result set is empty and the
+   * database would otherwise skip evaluating {@code REGEXP}.
    */
-  private boolean isRegexError(DataAccessException e) {
-    String message = e.getMessage();
-    if (message == null) {
-      Throwable cause = e.getCause();
-      message = cause != null ? cause.getMessage() : null;
+  private void validateRegexPattern(String pattern) {
+    if (pattern.isBlank()) {
+      return;
     }
-    if (message == null) {
-      return false;
-    }
-    // PCRE2 / sqlean error patterns
-    return message.contains("REGEXP")
-        || message.contains("regular expression")
-        || message.contains("regexp")
-        || message.contains("PCRE")
-        || message.contains("pattern");
-  }
 
-  /** Extracts a user-friendly error message from a regex-related exception. */
-  private String extractRegexErrorMessage(DataAccessException e) {
-    // Log full error for debugging (includes SQL)
-    log.warn("Invalid regex pattern in query", e);
-
-    // Extract only the PCRE2 error message, not the SQL
-    // Example: "[SQLITE_ERROR] SQL error or missing database (missing terminating ] for character
-    // class (offset 5))"
-    String message = e.getMessage();
-    if (message == null) {
-      Throwable cause = e.getCause();
-      message = cause != null ? cause.getMessage() : null;
-    }
-    if (message != null) {
-      // Look for SQLite error pattern: "SQL error or missing database (actual error message)"
-      int sqlErrorIdx = message.indexOf("SQL error or missing database");
-      if (sqlErrorIdx >= 0) {
-        int parenStart = message.indexOf('(', sqlErrorIdx);
-        if (parenStart > 0 && message.endsWith(")")) {
-          // Extract everything between the first '(' after the marker and the final ')'
-          return message.substring(parenStart + 1, message.length() - 1);
-        }
+    try {
+      jdbc.queryForObject("SELECT '' REGEXP ?", Integer.class, pattern);
+    } catch (DataAccessException e) {
+      String regexMessage = SqliteRegexErrorTranslator.translate(e, true);
+      if (regexMessage != null) {
+        log.warn("Invalid regex pattern in SQLite preflight", e);
+        throw new InvalidRegexException("Invalid regular expression: " + regexMessage, e);
       }
-      // Fallback: look for "regular expression:" pattern
-      int regexIdx = message.indexOf("regular expression:");
-      if (regexIdx >= 0) {
-        return message.substring(regexIdx);
-      }
+      throw e;
     }
-    return "Invalid regular expression pattern";
   }
 
   // --- Helper methods ---
@@ -316,12 +294,12 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     }
   }
 
-  private SearchClause buildSearchClause(ListTranslationUnitsQuery query, String alias) {
-    if (query.search() == null) {
+  private SearchClause buildSearchClause(TranslationUnitListCriteria criteria, String alias) {
+    if (criteria.search() == null) {
       return SearchClause.empty();
     }
     return buildSearchClauseFromParams(
-        query.search(), query.effectiveMode(), query.effectiveSearchTargets(), alias);
+        criteria.search(), criteria.searchMode(), criteria.searchTargets(), alias);
   }
 
   private SearchClause buildSearchClauseFromParams(
@@ -335,14 +313,14 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     List<Object> params = new ArrayList<>();
 
     for (String target : targets) {
-      if (ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE.equals(target)) {
+      if (TranslationUnitListCriteria.SEARCH_TARGET_SOURCE.equals(target)) {
         switch (mode) {
           case SUBSTRING_IC -> {
             // FTS5 trigram tokenizer requires 3+ chars for effective matching
             // For short strings, fallback to LIKE to ensure correctness
             if (search.length() < 3) {
               conditions.add("LOWER(" + alias + ".source_seg) LIKE LOWER(?) ESCAPE '\\'");
-              params.add("%" + escapeLikePattern(search) + "%");
+              params.add(LikePatternEscaper.containsLiteral(search));
             } else {
               // Use FTS5 - reference tu_rowid when in CTE ("numbered" alias)
               String rowidColumn = "numbered".equals(alias) ? "tu_rowid" : "rowid";
@@ -368,7 +346,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
         // Target language search
         String tPattern =
             switch (mode) {
-              case SUBSTRING_IC -> "%" + escapeLikePattern(search) + "%";
+              case SUBSTRING_IC -> LikePatternEscaper.containsLiteral(search);
               case SUBSTRING -> search;
               case REGEX -> search; // No (?i) prefix
             };
@@ -404,7 +382,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     return new SearchClause(whereSql, params);
   }
 
-  private List<TranslationUnitSummary> buildSummaries(List<Map<String, @Nullable Object>> rows) {
+  private List<TranslationUnitListItem> buildItems(List<Map<String, @Nullable Object>> rows) {
     if (rows.isEmpty()) {
       return List.of();
     }
@@ -458,7 +436,7 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
               UUID updatedByUserId =
                   RowValueExtractor.requireUuidFromBytes(row, "updated_by_user_id");
               Instant updatedAt = RowValueExtractor.requireInstant(row, "updated_at");
-              return new TranslationUnitSummary(
+              return new TranslationUnitListItem(
                   id,
                   tmId,
                   sourceLang,
@@ -472,8 +450,11 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
         .toList();
   }
 
-  private String uuidToHex(UUID uuid) {
-    return uuid.toString().replace("-", "");
+  private String sortColumn(TranslationUnitSortField sortField) {
+    return switch (sortField) {
+      case SOURCE_SEG -> "source_seg";
+      case CREATED_AT -> "created_at";
+    };
   }
 
   private byte[] uuidToBytes(UUID uuid) {
@@ -481,10 +462,6 @@ public class SqliteTranslationUnitRepository extends SimpleJpaRepository<Transla
     buffer.putLong(uuid.getMostSignificantBits());
     buffer.putLong(uuid.getLeastSignificantBits());
     return buffer.array();
-  }
-
-  private String escapeLikePattern(String pattern) {
-    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
   }
 
   private String toFtsLiteralQuery(String search) {

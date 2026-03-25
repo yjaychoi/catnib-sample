@@ -57,11 +57,16 @@ public record TranslationMemorySummary(
 
   /** Creates a summary from a domain entity. */
   public static TranslationMemorySummary from(TranslationMemory entity) {
+    return from(entity, entity.getTargetLangs());
+  }
+
+  /** Creates a summary for list paths using explicitly batch-loaded target languages. */
+  public static TranslationMemorySummary from(TranslationMemory entity, Set<String> targetLangs) {
     return new TranslationMemorySummary(
         entity.getId(),
         entity.getName(),
         entity.getSourceLang(),
-        entity.getTargetLangs(),
+        targetLangs,
         entity.getCreatedByUserId(),
         entity.getUpdatedByUserId(),
         entity.getCreatedAt(),

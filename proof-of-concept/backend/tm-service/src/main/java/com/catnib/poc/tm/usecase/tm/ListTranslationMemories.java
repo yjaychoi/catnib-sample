@@ -9,6 +9,7 @@ import com.catnib.poc.tm.dto.tm.ListTranslationMemoriesQuery;
 import com.catnib.poc.tm.dto.tm.ListTranslationMemoriesQuery.TranslationMemorySortField;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -60,11 +61,19 @@ public class ListTranslationMemories {
 
     // Execute query
     Page<TranslationMemory> page = repository.findAll(spec, pageable);
+    var pageIds = page.getContent().stream().map(TranslationMemory::getId).toList();
+    var targetLangsByTmId =
+        pageIds.isEmpty()
+            ? java.util.Map.<java.util.UUID, Set<String>>of()
+            : repository.findTargetLangsByTmIds(pageIds);
     var items =
         page.getContent().stream()
             .skip(remainder)
             .limit(limit)
-            .map(TranslationMemorySummary::from)
+            .map(
+                tm ->
+                    TranslationMemorySummary.from(
+                        tm, targetLangsByTmId.getOrDefault(tm.getId(), Set.of())))
             .toList();
 
     return PageOf.from(offset, limit, page.getTotalElements(), items);

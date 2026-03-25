@@ -3459,6 +3459,10 @@ curl http://localhost:8085/api/projects
 | `GET` | `/api/projects/{id}` | Get project by ID |
 | `POST` | `/api/projects` | Create a project |
 
+Project list search semantics:
+- `search` on `GET /api/projects` is a literal substring filter
+- `%`, `_`, and `\\` are treated as literal characters, not SQL wildcards
+
 ### TM Service Endpoints
 
 #### Translation Memory
@@ -3468,6 +3472,10 @@ curl http://localhost:8085/api/projects
 | `GET` | `/api/translation-memories` | List all TMs (offset pagination) |
 | `GET` | `/api/translation-memories/{id}` | Get TM by ID |
 | `POST` | `/api/translation-memories` | Create a TM |
+
+Translation memory list search semantics:
+- `search` on `GET /api/translation-memories` is a literal substring filter
+- `%`, `_`, and `\\` are treated as literal characters, not SQL wildcards
 
 #### Translation Units (List & Search)
 
@@ -3582,7 +3590,7 @@ All list endpoints support these parameters:
 | `limit` | Maximum items per page (1-200, default 50) |
 | `sort` | Field to sort by (endpoint-specific) |
 | `dir` | Sort direction: `ASC` or `DESC` |
-| `search` | Search filter (endpoint-specific) |
+| `search` | Search filter (endpoint-specific). Project/TM list endpoints use literal substring semantics; TU endpoints add `searchMode`. |
 
 ### Search Modes (TranslationUnit only)
 
@@ -3976,9 +3984,15 @@ curl http://localhost:8085/actuator/health
 curl http://localhost:8085/api/projects
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"Website Redesign",...}]}
 
+# Project search treats %, _, and \ literally
+curl "http://localhost:8085/api/projects?search=literal_100%25%5C%5Cpath"
+
 # Translation memories
 curl http://localhost:8085/api/translation-memories
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"English -> Spanish/French","sourceLang":"en","targetLangs":["es","fr"],...}]}
+
+# Translation memory search also treats %, _, and \ literally
+curl "http://localhost:8085/api/translation-memories?search=literal_100%25%5C%5Cpath"
 
 # Translation units with search (replace {tmId} with actual TM ID)
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=hello&searchMode=SUBSTRING_IC"
@@ -3987,6 +4001,9 @@ curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?se
 # Search-matches (get indices of matching rows)
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units/search-matches?search=world&searchMode=REGEX"
 # → {"indices":[2,7,15],"total":100}
+
+# Invalid regex returns 400 even when the current page would otherwise be empty
+curl -i "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=%5B&searchMode=REGEX"
 
 # Missing TM now returns 404 on both read endpoints
 curl -i "http://localhost:8085/api/translation-memories/11111111-1111-1111-1111-111111111111/translation-units?search=hello"

@@ -2,8 +2,8 @@
 
 **Date:** 2026-03-23
 **Last Validated:** 2026-03-25
-**Type:** Implementation Plan
-**Status:** Ready for Approval
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Refactor TM translation-unit read boundaries onto a single transport-neutral repository contract, remove eager/query-coupling and literal-SQL footguns, align literal search plus regex-error handling across TM and project list endpoints, and keep one concrete repository class per `(entity, database_infrastructure)` pair.
 **Target Issues:** B61, B63, B84, B99, B104, B105
 
@@ -1291,6 +1291,146 @@ The implementation must update these docs as part of delivery:
 Post-implementation bookkeeping only:
 
 - `proof-of-concept/ISSUES.md`
+
+## What Was Implemented
+
+P26 shipped on the planned architecture line:
+
+1. `TranslationUnitRepository` stayed as the single TU repository contract, but its optimized read
+   methods now use transport-neutral types:
+   - `TranslationUnitSortField`
+   - `TranslationUnitListCriteria`
+   - `TranslationUnitMatchCriteria`
+   - `TranslationUnitListItem`
+2. REST DTOs (`ListTranslationUnitsQuery`, `SearchMatchIndicesQuery`, `TranslationUnitSummary`)
+   stayed at the API boundary, and the TU read use cases now translate explicitly between API DTOs
+   and the neutral repository contract.
+3. `TranslationUnit.variants` is now lazy by default, while both PostgreSQL and SQLite read paths
+   keep explicit batched variant hydration.
+4. SQLite TU native queries now bind tenant/TM UUIDs and pagination values as parameters; the old
+   `uuidToHex(...)` interpolation path is gone from list/count/match query assembly.
+5. Regex translation is now dialect-aware and narrow:
+   - PostgreSQL invalid regex maps via `PSQLException` SQLState `2201B`
+   - SQLite invalid regex maps via the narrowed sqlean/`SQLiteException` path
+6. TU regex validation now performs a DB-backed regex preflight before the main query on
+   regex-enabled paths, so invalid patterns return `400 INVALID_REGEX` even when the current result
+   set is empty.
+7. TM list now pages core `TranslationMemory` rows and batch-loads target languages through
+   `TranslationMemoryRepository.findTargetLangsByTmIds(...)` instead of touching
+   `targetLangs` per row.
+8. Project and TM top-level name search now use shared `LikePatternEscaper` + explicit
+   `ESCAPE '\\'` semantics, so `%`, `_`, and `\\` are treated literally.
+9. `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, and `VSCODE_DEBUGGING.md` were updated together with
+   the code.
+
+## File Change Summary
+
+Primary implementation files:
+
+- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/search/LikePatternEscaper.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepository.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query/*`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/regex/PostgresRegexErrorTranslator.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/regex/SqliteRegexErrorTranslator.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemoryRepository.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationMemoryRepository.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationMemoryRepository.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java`
+
+Primary verification/doc files:
+
+- `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnitsTest.java`
+- `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndicesTest.java`
+- `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemoriesTest.java`
+- `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`
+- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
+- `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
+- `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java`
+- `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectAuthorizationIntegrationTest.java`
+- `AGENTS.md`
+- `proof-of-concept/README.md`
+- `proof-of-concept/BUILD_STEPS.md`
+- `proof-of-concept/VSCODE_DEBUGGING.md`
+- `proof-of-concept/ISSUES.md`
+
+## Implementation Deviations from Plan
+
+Two implementation details were added beyond the original phase wording:
+
+1. DB-backed regex preflight was added on regex-enabled TU read paths. The original plan required
+   deterministic invalid-regex `400` behavior, but the first implementation still allowed `200`
+   on empty result sets because the database could short-circuit without compiling the regex. The
+   preflight keeps the plan’s boundary intent intact without changing API shape or adding app-side
+   regex parsing.
+2. The SQLite invalid-regex repository integration test was adjusted to assert directly on the
+   repository call rather than inside a surrounding `TransactionTemplate`. The old test shape could
+   surface `UnexpectedRollbackException` after the expected repository exception had already marked
+   the transaction rollback-only.
+
+No schema, API path, or OpenAPI shape changes were introduced.
+
+## Verification Snapshot
+
+Static boundary checks:
+
+- Verified no TU domain-repository imports remain for REST DTO read types.
+- Verified no nested `ListTranslationUnitsQuery.TranslationUnitSortField` dependency remains.
+- Verified no Swagger/TM REST DTO imports exist under `domain/tu/query/`.
+- Verified no `uuidToHex(...)` / runtime UUID literal interpolation remains in SQLite TU query
+  assembly.
+- Verified no broad regex token scanning remains in TU persistence implementations.
+- Verified no private TU `escapeLikePattern(...)` helpers remain.
+- Verified no raw `%search%` pattern building remains in TM/project top-level specifications.
+
+Targeted verification commands run successfully:
+
+```bash
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.ListTranslationUnitsTest" \
+  --tests "com.catnib.poc.tm.usecase.tu.SearchMatchingTranslationUnitIndicesTest" \
+  --tests "com.catnib.poc.tm.usecase.tm.ListTranslationMemoriesTest" \
+  --tests "com.catnib.poc.tm.domain.tu.TranslationUnitRepositoryIntegrationTest" \
+  --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest" \
+  --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest" \
+  :editor-service:test --tests "com.catnib.poc.editor.ProjectAuthorizationIntegrationTest" \
+  :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest"
+```
+
+Focused regression command run successfully during regex fix verification:
+
+```bash
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest" \
+  :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest"
+```
+
+Full verification gate:
+
+```bash
+./gradlew test
+```
+
+Outcome:
+
+- full backend suite passed on 2026-03-25
+- final full-run result: `BUILD SUCCESSFUL`
+
+## Known Gaps / Remaining Work
+
+- No remaining implementation gaps were identified for the P26 target issue set.
+- Follow-up work remains only in later issue buckets (`P27` onward), outside this plan’s scope.
+
+## Operational Readiness Notes
+
+- No new config keys, migrations, or rollout sequencing were introduced.
+- Regex-enabled TU read paths now perform one extra DB-backed regex compilation query per distinct
+  regex input before the main query. This is intentional to keep invalid-regex behavior
+  deterministic across empty and non-empty result sets.
+- TM/project top-level literal search semantics now match the documented substring behavior used on
+  the hardened TU paths.
 
 ## References
 

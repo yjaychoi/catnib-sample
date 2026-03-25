@@ -4,7 +4,8 @@ import com.catnib.poc.common.pagination.SortDirection;
 import com.catnib.poc.common.search.SearchMode;
 import com.catnib.poc.common.validation.MaxCollectionSize;
 import com.catnib.poc.common.validation.SearchTargetToken;
-import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery.TranslationUnitSortField;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
+import com.catnib.poc.tm.domain.tu.query.TranslationUnitSortField;
 import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -76,7 +77,8 @@ public record SearchMatchIndicesQuery(
         @Nullable SortDirection dir) {
 
   /** Constant for SOURCE_SEG target. */
-  public static final String SEARCH_TARGET_SOURCE = "SOURCE_SEG";
+  public static final String SEARCH_TARGET_SOURCE =
+      TranslationUnitListCriteria.SEARCH_TARGET_SOURCE;
 
   /** Returns the effective search mode, defaulting to SUBSTRING_IC. */
   public SearchMode effectiveSearchMode() {

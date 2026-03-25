@@ -79,7 +79,7 @@ public class TranslationUnit extends BaseEntity {
   @Column(name = "source_seg", nullable = false, columnDefinition = "TEXT")
   private String sourceSeg;
 
-  @ElementCollection(fetch = FetchType.EAGER)
+  @ElementCollection(fetch = FetchType.LAZY)
   @CollectionTable(
       name = "translation_unit_variants",
       joinColumns = {

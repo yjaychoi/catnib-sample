@@ -21,7 +21,10 @@ public record ListTranslationMemoriesQuery(
     @Schema(description = "Field to sort by", example = "NAME")
         @Nullable TranslationMemorySortField sort,
     @Schema(description = "Sort direction", example = "ASC") @Nullable SortDirection dir,
-    @Schema(description = "Search by name pattern") @Nullable String search) {
+    @Schema(
+            description =
+                "Literal case-insensitive substring search on the translation memory name")
+        @Nullable String search) {
 
   /** Fields available for sorting. */
   public enum TranslationMemorySortField {
