@@ -1,5 +1,7 @@
 package com.catnib.poc.tm;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.common.test.OpenApiProbeTestConfiguration;
 import com.catnib.poc.common.test.OpenApiPublicContractAssertions;
@@ -14,6 +16,7 @@ import com.catnib.poc.tm.usecase.tu.ListTranslationUnits;
 import com.catnib.poc.tm.usecase.tu.SearchMatchingTranslationUnitIndices;
 import com.catnib.poc.tm.usecase.tu.UpdateTranslationUnits;
 import java.time.Duration;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +27,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @BaseSpringBootTest(
     classes = TmServiceApplication.class,
@@ -103,5 +108,59 @@ class OpenApiIntegrationTest {
   @Test
   void openApiDoesNotRequireDataSource() {
     OpenApiPublicContractAssertions.assertNoDataSources(applicationContext);
+  }
+
+  @Test
+  void openApiUsesApiVariantSummaryAndValidatedListQueryBounds() throws Exception {
+    String body =
+        Objects.requireNonNull(
+            webTestClient
+                .get()
+                .uri("/v3/api-docs")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
+
+    JsonNode schemas =
+        JsonMapper.builder().build().readTree(body).path("components").path("schemas");
+    JsonNode translationUnitSummary = schemas.path("TranslationUnitSummary");
+    JsonNode variants =
+        translationUnitSummary.path("properties").path("variants").path("items").path("$ref");
+
+    assertThat(schemas.has("TranslationUnitVariantSummary")).isTrue();
+    assertThat(schemas.has("TranslationUnitVariant")).isFalse();
+    assertThat(variants.asText()).isEqualTo("#/components/schemas/TranslationUnitVariantSummary");
+
+    JsonNode root = JsonMapper.builder().build().readTree(body);
+
+    JsonNode tmOffsetSchema = parameterSchema(root, "/api/translation-memories", "offset");
+    JsonNode tmLimitSchema = parameterSchema(root, "/api/translation-memories", "limit");
+    assertThat(tmOffsetSchema.path("minimum").asInt()).isEqualTo(0);
+    assertThat(tmOffsetSchema.path("default").asInt()).isEqualTo(0);
+    assertThat(tmLimitSchema.path("minimum").asInt()).isEqualTo(1);
+    assertThat(tmLimitSchema.path("maximum").asInt()).isEqualTo(200);
+    assertThat(tmLimitSchema.path("default").asInt()).isEqualTo(50);
+
+    JsonNode tuOffsetSchema =
+        parameterSchema(root, "/api/translation-memories/{tmId}/translation-units", "offset");
+    JsonNode tuLimitSchema =
+        parameterSchema(root, "/api/translation-memories/{tmId}/translation-units", "limit");
+    assertThat(tuOffsetSchema.path("minimum").asInt()).isEqualTo(0);
+    assertThat(tuOffsetSchema.path("default").asInt()).isEqualTo(0);
+    assertThat(tuLimitSchema.path("minimum").asInt()).isEqualTo(1);
+    assertThat(tuLimitSchema.path("maximum").asInt()).isEqualTo(200);
+    assertThat(tuLimitSchema.path("default").asInt()).isEqualTo(50);
+  }
+
+  private JsonNode parameterSchema(JsonNode root, String path, String parameterName) {
+    for (JsonNode parameter : root.path("paths").path(path).path("get").path("parameters")) {
+      if (parameterName.equals(parameter.path("name").asText())) {
+        return parameter.path("schema");
+      }
+    }
+    throw new AssertionError("Missing OpenAPI parameter: " + parameterName + " for " + path);
   }
 }

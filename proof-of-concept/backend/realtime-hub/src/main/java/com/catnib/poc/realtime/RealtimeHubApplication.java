@@ -14,15 +14,17 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * Main application for the Realtime Hub service.
+ * Main application for the realtime hub.
  *
- * <p>Provides WebSocket/STOMP endpoints for real-time event distribution. Authorizes subscriptions
- * via gRPC calls to the owning upstream service.
+ * <p>This runtime stays stateless: it terminates WebSocket/STOMP connections, routes protected
+ * subscriptions to the owning authorization service (TM or editor-service, depending on resource
+ * type), and fans out EventBus traffic to connected clients.
  *
- * <p>Typed application-class exclusions keep this runtime stateless by disabling JDBC, JPA, and
- * Flyway auto-configuration directly in code instead of YAML string configuration.
+ * <p>Typed application-class exclusions keep JDBC, JPA, and Flyway disabled in code so the hub does
+ * not accidentally grow a persistence dependency through YAML string configuration drift.
  *
- * <p>Shared common-infrastructure beans are loaded via Spring Boot auto-configuration.
+ * <p>Shared common-infrastructure beans are imported through Spring Boot auto-configuration rather
+ * than broad package scanning from the application entry point.
  */
 @SpringBootApplication(
     exclude = {

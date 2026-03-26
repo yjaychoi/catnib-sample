@@ -3,7 +3,7 @@
 **Date:** 2026-03-23
 **Last Validated:** 2026-03-26
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Implemented (2026-03-26)
 **Scope:** Clean up public DTO/schema boundaries, list-query validation semantics, audit-column schema drift, and stale reference documentation without changing endpoint topology or authorization policy, while explicitly requiring clean database resets and dropping support for legacy database formats.
 **Target Issues:** B22, B62, B64, B92, B55
 
@@ -28,7 +28,9 @@ P25 has already made TM target-language output and TU variant output determinist
 needs to change the public DTO/type boundary, but it should treat deterministic ordering as an
 existing contract to preserve rather than as net-new behavior to introduce.
 
-This plan is limited to authoring the implementation plan for P27. It does not implement P27 itself.
+Implementation completed on 2026-03-26. The codebase now uses API-specific TU variant summaries,
+explicit list-query validation, rewritten fresh-bootstrap audit timestamp baselines, and updated
+reference documentation consistent with the reset-only rollout model described here.
 
 ## 2. Problem Statement
 

@@ -10,11 +10,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/**
- * Summary view of a translation memory for API responses.
- *
- * <p>This is an embeddable DTO that can be included in other response DTOs.
- */
 @Schema(description = "Translation memory summary")
 public record TranslationMemorySummary(
     @Schema(
@@ -55,12 +50,10 @@ public record TranslationMemorySummary(
                     Collectors.toCollection(LinkedHashSet::new), Collections::unmodifiableSet));
   }
 
-  /** Creates a summary from a domain entity. */
   public static TranslationMemorySummary from(TranslationMemory entity) {
     return from(entity, entity.getTargetLangs());
   }
 
-  /** Creates a summary for list paths using explicitly batch-loaded target languages. */
   public static TranslationMemorySummary from(TranslationMemory entity, Set<String> targetLangs) {
     return new TranslationMemorySummary(
         entity.getId(),

@@ -9,12 +9,6 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.util.Set;
 
-/**
- * Command for creating a new translation memory.
- *
- * <p>This is a protocol-agnostic DTO with validation that can be used by REST (directly) or gRPC
- * (mapped from proto).
- */
 @Schema(description = "Command to create a new translation memory")
 public record CreateTranslationMemoryCommand(
     @Schema(description = "Name of the translation memory", example = "Product Manual TM")
@@ -33,7 +27,6 @@ public record CreateTranslationMemoryCommand(
         @UniqueCanonicalLanguageTags
         Set<@NotBlank @Size(max = 12) @Bcp47LanguageCode String> targetLangs) {
 
-  /** Converts this command to a domain entity. */
   public TranslationMemory toEntity() {
     return new TranslationMemory(name, sourceLang, targetLangs);
   }

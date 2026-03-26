@@ -8,25 +8,31 @@ import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
 import com.catnib.poc.tm.domain.tu.query.TranslationUnitSortField;
 import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.PositiveOrZero;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Query parameters for listing translation units with offset pagination.
- *
- * @param offset starting index (0-based, defaults to 0)
- * @param limit maximum items to return (clamped to 1-200)
- * @param sort the field to sort by (null defaults to CREATED_AT)
- * @param dir sort direction (null defaults to DESC)
- * @param search single regex/substring search pattern
- * @param searchTargets which fields to search (SOURCE_SEG, target language codes)
- */
 @Schema(description = "Query parameters for listing translation units")
 public record ListTranslationUnitsQuery(
-    @Schema(description = "Starting index (0-based)", example = "0") @Nullable Integer offset,
-    @Schema(description = "Maximum items to return (1-200)", example = "50")
+    @Schema(
+            description = "Starting index (0-based)",
+            example = "0",
+            minimum = "0",
+            defaultValue = "0")
+        @PositiveOrZero(message = "Offset must be greater than or equal to 0")
+        @Nullable Integer offset,
+    @Schema(
+            description = "Maximum items to return (1-200)",
+            example = "50",
+            minimum = "1",
+            maximum = "200",
+            defaultValue = "50")
+        @Min(value = 1, message = "Limit must be greater than or equal to 1")
+        @Max(value = 200, message = "Limit must be less than or equal to 200")
         @Nullable Integer limit,
     @Schema(description = "Field to sort by", example = "SOURCE_SEG")
         @Nullable TranslationUnitSortField sort,
@@ -43,7 +49,6 @@ public record ListTranslationUnitsQuery(
         @MaxCollectionSize(16)
         List<@SearchTargetToken String> searchTargets) {
 
-  /** Special search target for source segment. */
   public static final String SEARCH_TARGET_SOURCE =
       TranslationUnitListCriteria.SEARCH_TARGET_SOURCE;
 
@@ -51,40 +56,32 @@ public record ListTranslationUnitsQuery(
   public static final int DEFAULT_LIMIT = 50;
   public static final int MAX_LIMIT = 200;
 
-  /** Returns the effective offset, defaulting to 0. */
   public int effectiveOffset() {
-    return offset != null ? Math.max(0, offset) : DEFAULT_OFFSET;
+    return offset != null ? offset : DEFAULT_OFFSET;
   }
 
-  /** Returns the effective limit, clamped to 1-MAX_LIMIT. */
   public int effectiveLimit() {
-    if (limit == null) return DEFAULT_LIMIT;
-    return Math.max(1, Math.min(limit, MAX_LIMIT));
+    return limit != null ? limit : DEFAULT_LIMIT;
   }
 
-  /** Returns the effective sort field, defaulting to CREATED_AT. */
   public TranslationUnitSortField effectiveSort() {
     return sort != null ? sort : TranslationUnitSortField.CREATED_AT;
   }
 
-  /** Returns the effective direction, defaulting to DESC. */
   public SortDirection effectiveDir() {
     return dir != null ? dir : SortDirection.DESC;
   }
 
-  /** Returns effective search targets, defaulting to SOURCE_SEG if search is provided. */
   public List<String> effectiveSearchTargets() {
     if (searchTargets != null && !searchTargets.isEmpty()) {
       return normalizeTargets(searchTargets);
     }
-    // Default to source segment if search is provided but no targets specified
     if (search != null && !search.isBlank()) {
       return List.of(SEARCH_TARGET_SOURCE);
     }
     return List.of();
   }
 
-  /** Returns effective search mode, defaulting to SUBSTRING_IC. */
   public SearchMode effectiveMode() {
     return searchMode != null ? searchMode : SearchMode.SUBSTRING_IC;
   }

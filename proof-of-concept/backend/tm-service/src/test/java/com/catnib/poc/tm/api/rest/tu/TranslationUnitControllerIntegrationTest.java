@@ -14,6 +14,7 @@ import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.TranslationUnitSummary;
+import com.catnib.poc.tm.dto.tu.TranslationUnitVariantSummary;
 import com.catnib.poc.tm.usecase.authz.TmRoleBindingStore;
 import java.net.URI;
 import java.time.Instant;
@@ -690,7 +691,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     TranslationUnitSummary summary = Objects.requireNonNull(response.getBody());
     assertThat(summary.sourceLang()).isEqualTo("en-US");
     assertThat(summary.variants())
-        .extracting(TranslationUnitVariant::getTargetLang)
+        .extracting(TranslationUnitVariantSummary::targetLang)
         .containsExactly("ja-JP", "ko-KR");
 
     TranslationUnit persisted =
@@ -747,7 +748,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     TranslationUnitSummary summary = Objects.requireNonNull(response.getBody());
     assertThat(summary.variants())
-        .extracting(TranslationUnitVariant::getTargetLang)
+        .extracting(TranslationUnitVariantSummary::targetLang)
         .containsExactly("ja-JP", "ko-KR");
 
     assertThat(
@@ -828,6 +829,44 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     ErrorResponse body = Objects.requireNonNull(response.getBody());
     assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
     assertThat(body.fieldErrors()).containsKey("variants");
+  }
+
+  @Test
+  @DisplayName("GET /translation-units should reject negative offset")
+  void shouldRejectNegativeOffsetOnList() {
+    grantTranslationMemoryRole(testTm.getId(), NON_OWNER_USER_ID, ResourceRole.VIEWER);
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units?offset=-1",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(NON_OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.fieldErrors()).containsKey("offset");
+  }
+
+  @Test
+  @DisplayName("GET /translation-units should reject out-of-range limit")
+  void shouldRejectOutOfRangeLimitOnList() {
+    grantTranslationMemoryRole(testTm.getId(), NON_OWNER_USER_ID, ResourceRole.VIEWER);
+
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories/{tmId}/translation-units?limit=201",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(NON_OWNER_READ_TOKEN)),
+            ErrorResponse.class,
+            testTm.getId());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.fieldErrors()).containsKey("limit");
   }
 
   @Test

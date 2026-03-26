@@ -1,24 +1,14 @@
 package com.catnib.poc.tm.dto.tu;
 
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
-import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
 import com.catnib.poc.tm.domain.tu.query.TranslationUnitListItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
-/**
- * Summary view of a translation unit for API responses.
- *
- * <p>Includes all variants embedded in the response. Uses the domain value object {@link
- * TranslationUnitVariant} directly since it is an embeddable value object (not an entity).
- */
 @Schema(description = "Translation unit summary with all variants")
 public record TranslationUnitSummary(
     @Schema(
@@ -29,7 +19,8 @@ public record TranslationUnitSummary(
     @Schema(description = "Source language code (BCP 47 format)", example = "en-US")
         String sourceLang,
     @Schema(description = "Source segment text", example = "Hello, world!") String sourceSeg,
-    @Schema(description = "Target language translations") Set<TranslationUnitVariant> variants,
+    @Schema(description = "Target language translations")
+        List<TranslationUnitVariantSummary> variants,
     @Schema(
             description = "User ID of the TU creator",
             example = "00000000-0000-0000-0000-000000000001")
@@ -48,13 +39,10 @@ public record TranslationUnitSummary(
   public TranslationUnitSummary {
     variants =
         Objects.requireNonNull(variants, "variants must not be null").stream()
-            .sorted(Comparator.comparing(TranslationUnitVariant::getTargetLang))
-            .collect(
-                Collectors.collectingAndThen(
-                    Collectors.toCollection(LinkedHashSet::new), Collections::unmodifiableSet));
+            .sorted(Comparator.comparing(TranslationUnitVariantSummary::targetLang))
+            .toList();
   }
 
-  /** Creates a summary from a domain entity. */
   public static TranslationUnitSummary from(TranslationUnit entity) {
     return fromQueryItem(
         new TranslationUnitListItem(
@@ -69,14 +57,13 @@ public record TranslationUnitSummary(
             entity.getUpdatedAt()));
   }
 
-  /** Creates a summary from a transport-neutral query item. */
   public static TranslationUnitSummary fromQueryItem(TranslationUnitListItem item) {
     return new TranslationUnitSummary(
         item.id(),
         item.tmId(),
         item.sourceLang(),
         item.sourceSeg(),
-        item.variants(),
+        item.variants().stream().map(TranslationUnitVariantSummary::from).toList(),
         item.createdByUserId(),
         item.updatedByUserId(),
         item.createdAt(),

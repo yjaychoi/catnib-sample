@@ -18,43 +18,27 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * A translation memory database that stores previously translated segments for reuse.
+ * A translation memory that stores previously translated bilingual segments for reuse.
  *
- * <p>Translation Memory (TM) is a core concept in Computer-Assisted Translation. It stores
- * source-target segment pairs from completed translations, enabling translators to leverage past
- * work. When a new segment matches (exactly or partially) an existing TM entry, the translator can
- * reuse or adapt the previous translation.
+ * <p>TranslationMemory is the aggregate root for one source language and its configured target
+ * languages. The aggregate can hold multiple target-language codes, but lookup/matching still runs
+ * per bilingual source/target pair rather than as a pivot-aware graph.
  *
  * <h2>Domain Model Role</h2>
  *
- * <p>TranslationMemory defines the container for translation pairs. Key concepts:
- *
  * <ul>
- *   <li>Language Configuration - The current aggregate can record one source language and multiple
- *       configured target languages, but TM matching is still executed as bilingual source/target
- *       pairs
- *   <li>Translation Units - TM entries containing source/target segment pairs
- *   <li>Fuzzy Matching - TMs support approximate matching (e.g., 85% match) for similar segments
+ *   <li>Language configuration for one TM resource
+ *   <li>Parent aggregate for {@code TranslationUnit} rows
+ *   <li>Ownership root for TM-scoped authorization and auditing
  * </ul>
  *
- * <p><strong>Important:</strong> Pivot workflows are orchestrated above the TM engine. A
- * translation memory must still be treated as a bilingual resource at runtime. For example, Korean
- * -> English -> German requires separate Korean -> English and English -> German TMs rather than
- * one pivot-aware TM.
+ * <p>Pivot workflows are orchestrated above the TM engine. Korean -> English -> German therefore
+ * uses two TMs, not one pivot-aware aggregate.
  *
- * <h2>Storage Strategy</h2>
+ * <h2>Storage</h2>
  *
- * <p>TMs use profile-specific storage:
- *
- * <ul>
- *   <li>Desktop: SQLite with FTS5 and sqlean regex support
- *   <li>SaaS: PostgreSQL with pg_trgm for fuzzy search
- * </ul>
- *
- * <h2>Ownership</h2>
- *
- * <p>The {@code createdByUserId} field tracks the user who created this TM, obtained from the
- * authentication context.
+ * <p>Desktop uses SQLite with FTS5 plus sqlean regex support. SaaS uses PostgreSQL with the TM
+ * repository search stack (`pg_trgm` and `omni_regex`) for the same bilingual matching contract.
  *
  * @see TranslationMemoryRepository
  * @see TranslationMemorySpecifications

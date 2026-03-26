@@ -348,6 +348,11 @@ docker compose -f proof-of-concept/docker-compose.yml down -v
 docker compose -f proof-of-concept/docker-compose.yml up -d
 ```
 
+P27 reset requirement:
+- rewritten audit-timestamp baseline migrations do **not** support legacy PostgreSQL volumes or
+  pre-existing desktop SQLite files
+- drop the PostgreSQL volume and recreate desktop SQLite files before validating the updated schema
+
 **Clean Database**:
 ```bash
 docker compose -f proof-of-concept/docker-compose.yml down -v  # Destroy all data
@@ -525,6 +530,9 @@ This generates React Query hooks in `src/api/generated/`:
 - `editor-service.ts` + `tm-service.ts` + `realtime-service.ts` (if running in SaaS mode)
 - `index-desktop.ts` / `index-saas.ts` (entry points)
 
+After P27, regenerated TM clients will reference `TranslationUnitVariantSummary` as the public TU
+variant schema instead of the domain embeddable type.
+
 ### Step 2: Run Web Client (Vite Dev Server)
 
 ```bash
@@ -664,6 +672,11 @@ curl "http://localhost:8085/api/projects?search=literal_100%25%5C%5Cpath"
 curl "http://localhost:8085/api/projects?offset=1&limit=2&sort=NAME&dir=ASC"
 # → {"offset":1,"limit":2,"total":...,"items":[...]}  # items begin at index 1
 
+# Invalid pagination now fails fast instead of being clamped
+curl -i "http://localhost:8085/api/projects?offset=-1"
+curl -i "http://localhost:8085/api/projects?limit=201"
+# → 400 {"code":"VALIDATION_ERROR", ...}
+
 # Translation memories
 curl http://localhost:8085/api/translation-memories
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"En->Es/Fr","sourceLang":"en","targetLangs":["es","fr"],...}]}
@@ -675,9 +688,19 @@ curl "http://localhost:8085/api/translation-memories?search=literal_100%25%5C%5C
 curl "http://localhost:8085/api/translation-memories?offset=1&limit=2&sort=NAME&dir=ASC"
 # → {"offset":1,"limit":2,"total":...,"items":[...]}
 
+# Translation memory pagination validation is explicit
+curl -i "http://localhost:8085/api/translation-memories?offset=-1"
+curl -i "http://localhost:8085/api/translation-memories?limit=201"
+# → 400 {"code":"VALIDATION_ERROR", ...}
+
 # Translation units (replace {tmId} with actual TM ID)
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units"
 # → {"offset":0,"limit":50,"total":10,"items":[...]}
+
+# Translation unit pagination validation is explicit too
+curl -i "http://localhost:8085/api/translation-memories/{tmId}/translation-units?offset=-1"
+curl -i "http://localhost:8085/api/translation-memories/{tmId}/translation-units?limit=201"
+# → 400 {"code":"VALIDATION_ERROR", ...}
 
 # Search with mode
 curl "http://localhost:8085/api/translation-memories/{tmId}/translation-units?search=hello&searchMode=SUBSTRING_IC"
@@ -720,6 +743,7 @@ curl http://localhost:8085/v3/api-docs
 # → {"openapi":"3.0.1",...}
 #   blob transfer schemas should now surface as BlobTransferDescriptorResponse and
 #   MultipartCreateDescriptorResponse
+#   TM TU variant schemas should now surface as TranslationUnitVariantSummary
 #   docs must stay public and unprivileged (no desktop secret required, no synthetic system context)
 
 # SaaS REST auth boundary

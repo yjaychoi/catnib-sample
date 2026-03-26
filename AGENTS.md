@@ -115,7 +115,7 @@ This codebase follows **targeted Javadoc documentation**—comprehensive for dom
 | Utility classes | Brief Javadoc | Purpose + usage example if non-obvious |
 | Test classes | None | Test method names should be self-documenting |
 
-**Rule:** If a class has `@Tag` or `@Schema`, do NOT add Javadocs. OpenAPI annotations are the single source of truth for API documentation—springdoc-openapi only reads annotations, not Javadocs.
+**Rule:** If a class has `@Tag` or `@Schema`, do NOT add Javadocs. OpenAPI annotations are the single source of truth for API documentation—springdoc-openapi only reads annotations, not Javadocs. This applies equally to nested API helper records declared inside `@Schema`-annotated DTO files.
 
 For standard success responses (200 OK), rely on return type reflection. **Do NOT** manually specify `@Content` or `@Schema` unless strictly necessary.
 
@@ -1491,12 +1491,14 @@ All entities extending `BaseEntity` require database columns for auditing, multi
 
 | Column | PostgreSQL Type | SQLite Type | Purpose |
 |--------|-----------------|-------------|---------|
-| `created_at` | `TIMESTAMP` | `TIMESTAMP` | Audit: creation time |
+| `created_at` | `TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP` | `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP` | Audit: creation time |
 | `created_by_user_id` | `UUID NOT NULL` | `BLOB(16) NOT NULL` | Audit: creator |
-| `updated_at` | `TIMESTAMP WITH TIME ZONE` | `TIMESTAMP` | Audit: modification time |
+| `updated_at` | `TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP` | `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP` | Audit: modification time |
 | `updated_by_user_id` | `UUID NOT NULL` | `BLOB(16) NOT NULL` | Audit: modifier |
 | `tenant_id` | `UUID NOT NULL` | `BLOB(16) NOT NULL` | Multi-tenancy |
 | `version` | `BIGINT NOT NULL DEFAULT 0` | `BIGINT NOT NULL DEFAULT 0` | Optimistic locking |
+
+When rewriting historical PoC baseline migrations to correct these contracts, treat the change as reset-only unless explicitly planned otherwise: drop existing PostgreSQL volumes and desktop SQLite files, then re-bootstrap from the rewritten baseline. Do not add compatibility/backfill logic by default just to preserve legacy PoC database formats.
 
 ### Migration Templates
 

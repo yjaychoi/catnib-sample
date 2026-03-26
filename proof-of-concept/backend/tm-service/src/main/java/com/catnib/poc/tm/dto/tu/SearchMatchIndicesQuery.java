@@ -14,21 +14,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Query parameters for finding match indices within translation units.
- *
- * <p>Supports two-stage filtering: 1. Apply filter to get base dataset 2. Search within filtered
- * dataset for matches
- *
- * @param search search pattern (REQUIRED)
- * @param searchMode search matching mode (defaults to SUBSTRING_IC)
- * @param searchTargets fields to search (defaults to SOURCE_SEG)
- * @param filterSearch optional filter pattern to apply before searching
- * @param filterSearchMode filter matching mode (defaults to SUBSTRING_IC)
- * @param filterSearchTargets fields to filter (defaults to SOURCE_SEG)
- * @param sort field to sort by (null defaults to CREATED_AT)
- * @param dir sort direction (null defaults to DESC)
- */
 @Schema(description = "Query parameters for finding translation unit match indices")
 public record SearchMatchIndicesQuery(
     @Schema(
@@ -76,45 +61,37 @@ public record SearchMatchIndicesQuery(
             example = "DESC")
         @Nullable SortDirection dir) {
 
-  /** Constant for SOURCE_SEG target. */
   public static final String SEARCH_TARGET_SOURCE =
       TranslationUnitListCriteria.SEARCH_TARGET_SOURCE;
 
-  /** Returns the effective search mode, defaulting to SUBSTRING_IC. */
   public SearchMode effectiveSearchMode() {
     return searchMode != null ? searchMode : SearchMode.SUBSTRING_IC;
   }
 
-  /** Returns the effective filter mode, defaulting to SUBSTRING_IC. */
   public SearchMode effectiveFilterSearchMode() {
     return filterSearchMode != null ? filterSearchMode : SearchMode.SUBSTRING_IC;
   }
 
-  /** Returns effective search targets, defaulting to SOURCE_SEG. */
   public List<String> effectiveSearchTargets() {
     return searchTargets != null && !searchTargets.isEmpty()
         ? normalizeTargets(searchTargets)
         : List.of(SEARCH_TARGET_SOURCE);
   }
 
-  /** Returns effective filter targets, defaulting to SOURCE_SEG. */
   public List<String> effectiveFilterSearchTargets() {
     return filterSearchTargets != null && !filterSearchTargets.isEmpty()
         ? normalizeTargets(filterSearchTargets)
         : List.of(SEARCH_TARGET_SOURCE);
   }
 
-  /** Returns true if filter is active. */
   public boolean hasFilter() {
     return filterSearch != null && !filterSearch.isBlank();
   }
 
-  /** Returns the effective sort field, defaulting to CREATED_AT. */
   public TranslationUnitSortField effectiveSort() {
     return sort != null ? sort : TranslationUnitSortField.CREATED_AT;
   }
 
-  /** Returns the effective direction, defaulting to DESC. */
   public SortDirection effectiveDir() {
     return dir != null ? dir : SortDirection.DESC;
   }

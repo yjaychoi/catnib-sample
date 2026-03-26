@@ -467,7 +467,8 @@ proof-of-concept/
 │   │   │   │       ├── CreateTranslationUnitsCommand.java
 │   │   │   │       ├── UpdateTranslationUnitsCommand.java
 │   │   │   │       ├── DeleteTranslationUnitsCommand.java
-│   │   │   │       └── TranslationUnitSummary.java       # Includes embedded TranslationUnitVariant set
+│   │   │   │       ├── TranslationUnitVariantSummary.java # Public TU variant response DTO
+│   │   │   │       └── TranslationUnitSummary.java       # API summary with ordered variant DTOs
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── grpc/
 │   │   │   │   │   ├── GrpcServerRunner.java            # @Conditional(SaasCondition.class)
@@ -1490,8 +1491,10 @@ that roles exist and fail fast if they do not.
   `POSTGRES_USER`.
 - **Prod:** Provision roles via Terraform/Ansible (or equivalent). Remove the init mount and use
   real secrets from a secret manager.
-- **Editing migrations requires a DB reset:** `docker compose -f proof-of-concept/docker-compose.yml down -v` to avoid Flyway checksum
-  mismatches.
+- **Editing baseline migrations requires a DB reset:** `docker compose -f proof-of-concept/docker-compose.yml down -v` to avoid Flyway checksum
+  mismatches. P27 also treats legacy PostgreSQL volumes and pre-existing desktop SQLite files as
+  unsupported inputs to the rewritten audit-timestamp baseline, so recreate them from scratch
+  before validating the updated schema.
 
 In local Docker, `app_owner` is the bootstrap superuser. In production, it should be a
 **non-superuser** role that owns tables and runs Flyway.
@@ -1540,6 +1543,9 @@ public class TranslationUnit extends BaseEntity {
     })
 private Set<TranslationUnitVariant> variants;
 ```
+
+REST/OpenAPI does not expose the embeddable directly. Public TM responses map variants to the API
+DTO `TranslationUnitVariantSummary` while preserving the wire keys `targetLang` and `targetSeg`.
 
 **Configuration:**
 
@@ -1665,10 +1671,14 @@ Every transactional entity (`Project`, `TranslationMemory`, `TranslationUnit`) e
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `created_at` | `TIMESTAMP` | When the record was created |
+| `created_at` | `Instant` | When the record was created |
 | `created_by_user_id` | `UUID` | User ID of creator |
-| `updated_at` | `TIMESTAMP` | When the record was last modified |
+| `updated_at` | `Instant` | When the record was last modified |
 | `updated_by_user_id` | `UUID` | User ID of last modifier |
+
+Canonical schema contract:
+- PostgreSQL stores `created_at` and `updated_at` as `TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP`
+- SQLite stores `created_at` and `updated_at` as `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`
 
 **Security Auditor Implementation**
 
@@ -3590,6 +3600,11 @@ All list endpoints support these parameters:
 | `dir` | Sort direction: `ASC` or `DESC` |
 | `search` | Search filter (endpoint-specific). Project/TM list endpoints use literal substring semantics; TU endpoints add `searchMode`. |
 
+Invalid bounds are rejected at the REST boundary:
+- `offset < 0` -> `400 VALIDATION_ERROR`
+- `limit < 1` or `limit > 200` -> `400 VALIDATION_ERROR`
+- omitted `offset`/`limit` still default to `0` and `50`
+
 ### Search Modes (TranslationUnit only)
 
 The TranslationUnit list and search-matches endpoints support advanced search:
@@ -3750,6 +3765,9 @@ OpenAPI and Swagger routes are intentionally **public and unprivileged**:
 
 > [!NOTE]
 > **Frontend clients should fetch specs through Traefik** - The Orval configuration fetches OpenAPI specs through the Traefik gateway to avoid CORS issues and ensure consistency with production routing.
+
+After P27, TM OpenAPI/codegen exposes `TranslationUnitVariantSummary` as the public TU variant
+component instead of leaking the domain embeddable `TranslationUnitVariant`.
 
 **Note**: Realtime Hub's primary API is WebSocket/STOMP (not REST). AsyncAPI documentation will be added when Springwolf supports Spring Boot 4.
 

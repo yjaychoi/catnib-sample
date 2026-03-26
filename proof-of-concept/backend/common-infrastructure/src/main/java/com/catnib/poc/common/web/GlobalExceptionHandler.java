@@ -150,13 +150,19 @@ public class GlobalExceptionHandler {
         fieldErrors.collect(
             Collectors.toMap(
                 error -> error.getField(),
-                error ->
-                    error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid value",
+                this::validationMessage,
                 (first, second) -> first,
                 LinkedHashMap::new));
 
     ErrorResponse response =
         ErrorResponse.withFieldErrors("VALIDATION_ERROR", "Request validation failed", errorMap);
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+  }
+
+  private String validationMessage(org.springframework.validation.FieldError error) {
+    if (error.isBindingFailure()) {
+      return "Invalid value";
+    }
+    return error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid value";
   }
 }

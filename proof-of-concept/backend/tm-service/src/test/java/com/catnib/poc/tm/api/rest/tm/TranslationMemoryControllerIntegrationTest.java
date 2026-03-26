@@ -300,6 +300,38 @@ class TranslationMemoryControllerIntegrationTest extends AbstractTmPostgresTest 
   }
 
   @Test
+  @DisplayName("GET /translation-memories should reject negative offset")
+  void shouldRejectNegativeOffset() {
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories?offset=-1",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.fieldErrors()).containsKey("offset");
+  }
+
+  @Test
+  @DisplayName("GET /translation-memories should reject out-of-range limit")
+  void shouldRejectOutOfRangeLimit() {
+    ResponseEntity<ErrorResponse> response =
+        restTemplate.exchange(
+            "/api/translation-memories?limit=201",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(OWNER_READ_TOKEN)),
+            ErrorResponse.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.fieldErrors()).containsKey("limit");
+  }
+
+  @Test
   @DisplayName("GET /translation-memories should treat %, _, and backslash literally")
   @SuppressWarnings("unchecked")
   void shouldTreatWildcardCharactersLiterallyInTopLevelSearch() {

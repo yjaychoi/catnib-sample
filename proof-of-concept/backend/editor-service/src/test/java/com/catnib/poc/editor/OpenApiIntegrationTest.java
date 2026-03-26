@@ -18,6 +18,7 @@ import com.catnib.poc.editor.usecase.project.CreateProject;
 import com.catnib.poc.editor.usecase.project.GetProject;
 import com.catnib.poc.editor.usecase.project.ListProjects;
 import java.time.Duration;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +29,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Integration test for OpenAPI specification accessibility. Disables persistence auto-config to
@@ -137,5 +140,39 @@ class OpenApiIntegrationTest {
               assertThat(body).doesNotContain("BlobTransferIssueResponse");
               assertThat(body).doesNotContain("MultipartCreateIssueResponse");
             });
+  }
+
+  @Test
+  void openApiExposesValidatedProjectListQueryBounds() throws Exception {
+    String body =
+        Objects.requireNonNull(
+            webTestClient
+                .get()
+                .uri("/v3/api-docs")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
+
+    JsonNode root = JsonMapper.builder().build().readTree(body);
+    JsonNode offsetSchema = parameterSchema(root, "/api/projects", "offset");
+    JsonNode limitSchema = parameterSchema(root, "/api/projects", "limit");
+
+    assertThat(offsetSchema.path("minimum").asInt()).isEqualTo(0);
+    assertThat(offsetSchema.path("default").asInt()).isEqualTo(0);
+    assertThat(limitSchema.path("minimum").asInt()).isEqualTo(1);
+    assertThat(limitSchema.path("maximum").asInt()).isEqualTo(200);
+    assertThat(limitSchema.path("default").asInt()).isEqualTo(50);
+  }
+
+  private JsonNode parameterSchema(JsonNode root, String path, String parameterName) {
+    for (JsonNode parameter : root.path("paths").path(path).path("get").path("parameters")) {
+      if (parameterName.equals(parameter.path("name").asText())) {
+        return parameter.path("schema");
+      }
+    }
+    throw new AssertionError("Missing OpenAPI parameter: " + parameterName + " for " + path);
   }
 }

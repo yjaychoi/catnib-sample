@@ -2,7 +2,7 @@ CREATE TABLE projects (
     id BLOB(16) PRIMARY KEY,
     tenant_id BLOB(16) NOT NULL,
     name TEXT NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (tenant_id, id)
 );
 

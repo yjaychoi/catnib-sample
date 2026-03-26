@@ -5,11 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Summary view of a project for API responses.
- *
- * <p>This is an embeddable DTO that can be included in other response DTOs.
- */
 @Schema(description = "Project summary")
 public record ProjectSummary(
     @Schema(
@@ -30,7 +25,6 @@ public record ProjectSummary(
     @Schema(description = "When the project was last updated", example = "2024-01-16T14:45:00Z")
         Instant updatedAt) {
 
-  /** Creates a summary from a domain entity. */
   public static ProjectSummary from(Project entity) {
     return new ProjectSummary(
         entity.getId(),

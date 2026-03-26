@@ -4,7 +4,7 @@ CREATE TABLE translation_units (
     tm_id UUID NOT NULL,
     source_lang VARCHAR(16) NOT NULL,
     source_seg TEXT NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (tenant_id, id),
     FOREIGN KEY (tenant_id, tm_id) REFERENCES translation_memories(tenant_id, id) ON DELETE CASCADE
 );

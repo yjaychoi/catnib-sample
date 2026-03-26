@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-03-25
+**Last Updated:** 2026-03-26
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -11,10 +11,10 @@
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
 | Medium Priority | 0 | 🟠 |
-| Minor (Nitpicks) | 10 | 🟢 |
+| Minor (Nitpicks) | 5 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **19** | — |
-| Resolved / Closed | 140 | ✅ |
+| **Total Open** | **14** | — |
+| Resolved / Closed | 145 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -132,7 +132,7 @@ Issues: _(resolved on 2026-03-25)_ `B61`, `B63`, `B84`, `B99`, `B104`, `B105`
 
 ### P27. API / Schema Contract Cleanup
 
-Issues: `B22`, `B62`, `B64`, `B92`, `B55`
+Issues: _(resolved on 2026-03-26)_ `B22`, `B62`, `B64`, `B92`, `B55`
 
 ### P28. Build / Packaging Guardrails
 
@@ -867,6 +867,15 @@ reserve string interpolation for fixed SQL keywords only.
 ### B92. **Audit Timestamp Migrations Still Drift from the `BaseEntity` Contract**
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/BaseEntity.java`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V1__create_projects.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V4__add_update_fields.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V1__create_projects.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V3__add_update_fields.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V1__create_translation_memories.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V2__create_translation_units.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V6__add_update_fields.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V1__create_translation_memories.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V2__create_translation_units.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V6__add_update_fields.sql`
+
+**Status:** ✅ Resolved (2026-03-26)
+
+**Resolution (2026-03-26):** Rewrote the affected PostgreSQL and SQLite baseline migrations so
+fresh bootstraps now create canonical non-null audit timestamps directly from the baseline:
+PostgreSQL uses `TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP`, SQLite uses
+`TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`. The fix also covered editor `documents`, added
+dedicated PostgreSQL/SQLite audit schema integration tests, and documented the reset-only rollout
+requirement for legacy PostgreSQL volumes and desktop SQLite files.
 
 **Issue:** `BaseEntity` declares `created_at` and `updated_at` as non-null `Instant` fields, but
 the editor/TM migrations still create `created_at` as nullable `TIMESTAMP` columns and later add
@@ -1759,6 +1768,13 @@ cannot fit cleanly into the TM-only event model.
 
 **Location:** `tm-service/.../TranslationUnitSummary.java`
 
+**Status:** ✅ Resolved (2026-03-26)
+
+**Resolution (2026-03-26):** Added API DTO `TranslationUnitVariantSummary`, changed
+`TranslationUnitSummary.variants` to an ordered list of that API type, preserved the wire keys
+`targetLang` / `targetSeg`, and updated OpenAPI plus controller/use-case coverage so the public TM
+surface no longer leaks the domain embeddable `TranslationUnitVariant`.
+
 **Issue:** `TranslationUnitSummary` exposes `Set<TranslationUnitVariant>` directly from the domain
 model and encodes the current "one source segment + target variants" structure into the REST
 contract. It is still a problem because it makes the current leverage-storage shape a public API
@@ -1902,6 +1918,13 @@ rely on these implementations.
 
 **Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityAuditorAware.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java`
 
+**Status:** ✅ Resolved (2026-03-26)
+
+**Resolution (2026-03-26):** Rewrote the stale Javadocs so `SecurityAuditorAware` documents the
+current fail-closed auditing path, `TranslationMemory` describes the current SQLite/PostgreSQL TM
+storage model and bilingual runtime semantics, and `RealtimeHubApplication` explicitly calls out
+owner-routed authorization through the appropriate upstream service.
+
 **Issue:** Several core Javadocs still describe obsolete behavior: `SecurityAuditorAware`
 documents a default-user fallback even though the implementation now fails closed, `TranslationMemory`
 still claims desktop storage uses MapDB n-gram indexing, and `RealtimeHubApplication` still says
@@ -1946,6 +1969,12 @@ self-describing.
 
 **Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/dto/project/*.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/**/*.java`
 
+**Status:** ✅ Resolved (2026-03-26)
+
+**Resolution (2026-03-26):** Removed Javadocs from the affected `@Schema`-annotated editor/TM API
+DTOs, including the nested helper records inside the TU create/update commands, so OpenAPI
+annotations are once again the single maintained documentation source for those API types.
+
 **Issue:** The repository's documented Javadoc standard says API DTOs that use OpenAPI
 `@Schema` annotations must not also carry Javadocs, because the annotations are the single source
 of truth for API documentation. Many editor/TM request and response DTOs still do both.
@@ -1961,6 +1990,13 @@ the only maintained documentation source for those types.
 ### B64. **Pagination Query DTOs Still Silently Clamp Invalid Client Input**
 
 **Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/dto/project/ListProjectsQuery.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tm/ListTranslationMemoriesQuery.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java`
+
+**Status:** ✅ Resolved (2026-03-26)
+
+**Resolution (2026-03-26):** Added Bean Validation bounds to the affected list-query DTOs,
+switched `/api/projects` to `@ParameterObject @Valid` binding, changed default helpers to apply
+defaults only for `null`, and extended integration/OpenAPI coverage so negative offsets and
+out-of-range limits now fail fast with `400 VALIDATION_ERROR` instead of being silently clamped.
 
 **Issue:** Negative offsets and out-of-range limits are normalized in `effectiveOffset()` /
 `effectiveLimit()` instead of being rejected. Public API calls therefore succeed with silently

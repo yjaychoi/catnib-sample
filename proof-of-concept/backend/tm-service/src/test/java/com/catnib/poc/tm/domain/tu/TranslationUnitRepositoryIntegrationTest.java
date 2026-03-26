@@ -179,6 +179,43 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
   }
 
   @Test
+  @DisplayName("should preserve deterministic variant ordering in list items")
+  void shouldPreserveDeterministicVariantOrderingInListItems() {
+    repository.save(
+        new TranslationUnit(
+            testTm,
+            "en",
+            "Ordered variants",
+            Set.of(
+                new TranslationUnitVariant("ko-KR", "둘"),
+                new TranslationUnitVariant("ja-JP", "一"))));
+    repository.flush();
+
+    ListTranslationUnitsQuery query =
+        new ListTranslationUnitsQuery(
+            0,
+            20,
+            null,
+            null,
+            "Ordered variants",
+            SearchMode.SUBSTRING_IC,
+            List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE));
+
+    PageOf<TranslationUnitListItem> page =
+        repository.listByTm(testTm.getId(), queryToCriteria(query));
+
+    TranslationUnitListItem item =
+        page.items().stream()
+            .filter(listItem -> "Ordered variants".equals(listItem.sourceSeg()))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("Expected ordered translation unit"));
+
+    assertThat(item.variants())
+        .extracting(TranslationUnitVariant::getTargetLang)
+        .containsExactly("ja-JP", "ko-KR");
+  }
+
+  @Test
   @DisplayName("invalid regex should map to InvalidRegexException")
   void invalidRegexShouldMapToInvalidRegexException() {
     ListTranslationUnitsQuery query =

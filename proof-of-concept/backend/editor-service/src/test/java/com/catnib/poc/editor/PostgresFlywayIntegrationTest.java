@@ -165,6 +165,36 @@ class PostgresFlywayIntegrationTest extends AbstractEditorPostgresTest {
         .isEqualTo("Invalid value");
   }
 
+  @Test
+  void listProjectsRejectsNegativeOffset() {
+    webTestClient
+        .get()
+        .uri("/api/projects?offset=-1")
+        .exchange()
+        .expectStatus()
+        .isBadRequest()
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("VALIDATION_ERROR")
+        .jsonPath("$.fieldErrors.offset")
+        .exists();
+  }
+
+  @Test
+  void listProjectsRejectsOutOfRangeLimit() {
+    webTestClient
+        .get()
+        .uri("/api/projects?limit=201")
+        .exchange()
+        .expectStatus()
+        .isBadRequest()
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("VALIDATION_ERROR")
+        .jsonPath("$.fieldErrors.limit")
+        .exists();
+  }
+
   private void createProject(String name) {
     webTestClient
         .post()

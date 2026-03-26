@@ -68,7 +68,16 @@ class ListTranslationUnitsTest {
     assertThat(page.total()).isEqualTo(1);
     assertThat(page.items())
         .singleElement()
-        .satisfies(summary -> assertThat(summary.sourceSeg()).isEqualTo("Hello"));
+        .satisfies(
+            summary -> {
+              assertThat(summary.sourceSeg()).isEqualTo("Hello");
+              assertThat(summary.variants())
+                  .extracting(variant -> variant.targetLang())
+                  .containsExactly("ko-KR");
+              assertThat(summary.variants())
+                  .extracting(variant -> variant.targetSeg())
+                  .containsExactly("안녕");
+            });
     verify(checkResourceAccess).requireTranslationMemoryReadAccess(tm);
     verify(tuRepository).listByTm(tmId, expectedCriteria);
   }

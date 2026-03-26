@@ -5,12 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/**
- * Command for creating a new project.
- *
- * <p>This is a protocol-agnostic DTO with validation that can be used by REST (directly) or gRPC
- * (mapped from proto).
- */
 @Schema(description = "Command to create a new project")
 public record CreateProjectCommand(
     @Schema(description = "Name of the project", example = "My Translation Project")
@@ -18,7 +12,6 @@ public record CreateProjectCommand(
         @Size(max = 255, message = "Project name must not exceed 255 characters")
         String name) {
 
-  /** Converts this command to a domain entity. */
   public static Project from(CreateProjectCommand cmd) {
     return new Project(cmd.name());
   }
