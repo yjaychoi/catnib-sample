@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <title>Longform TM Editor</title>
-    <!-- TODO(prod): Replace CDN assets with bundled, self-hosted files for desktop/prod packaging. -->
+    <!-- Mockup-only CDN usage. When building the real frontend, do not use CDN assets directly; package local assets during the build instead. -->
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
     <link href="https://fonts.googleapis.com" rel="preconnect" />
     <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
@@ -926,6 +926,7 @@
     </footer>
     <script src="../shared/theme-toggle.js"></script>
     <script src="../shared/layout.js"></script>
+    <!-- Mockup-only CDN usage. Real frontend implementation should package this asset during build instead of loading it from a CDN at runtime. -->
     <script src="https://cdn.jsdelivr.net/npm/overlayscrollbars@2.10.1/browser/overlayscrollbars.browser.es5.min.js"></script>
     <script src="../shared/scrollbars.js"></script>
   </body>

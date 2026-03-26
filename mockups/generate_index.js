@@ -14,6 +14,7 @@ const generateHTML = (rows) => `<!DOCTYPE html>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <title>Catnib Mockups</title>
+    <!-- Future frontend note: do not carry CDN assets into the real app. Package/build local assets during the app build instead. -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="shared/tailwind-config.js"></script>
     <style>

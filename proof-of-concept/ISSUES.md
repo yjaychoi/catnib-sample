@@ -11,10 +11,10 @@
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
 | Medium Priority | 0 | 🟠 |
-| Minor (Nitpicks) | 5 | 🟢 |
+| Minor (Nitpicks) | 4 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **14** | — |
-| Resolved / Closed | 145 | ✅ |
+| **Total Open** | **13** | — |
+| Resolved / Closed | 146 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -136,7 +136,7 @@ Issues: _(resolved on 2026-03-26)_ `B22`, `B62`, `B64`, `B92`, `B55`
 
 ### P28. Build / Packaging Guardrails
 
-Issues: `B23`, `B69`, `B89`
+Issues: `B23`, `B89` (`B69` closed as not applicable on 2026-03-26)
 
 ### P29. Test Harness Realism + Flake Reduction
 
@@ -995,25 +995,6 @@ documented contract and makes Electron/tooling bugs harder to detect before requ
 
 **Fix:** Validate the exact secret format expected by the protocol before calling
 `securityFilter.setExpectedSecret(...)`, and reject/log malformed negotiation payloads explicitly.
-
----
-
-### B69. **CAT Mockups Still Depend on Remote CDN Assets That Conflict with Desktop/Offline Packaging**
-
-**Location:** `mockups/pages/longform_tm_editor.html`, `mockups/pages/longform_document_editor.html`, `mockups/pages/traditional_tm_editor.html`, `mockups/pages/traditional_document_editor.html`
-
-**Issue:** All four mockup pages load Tailwind from `cdn.tailwindcss.com`, Material Symbols from
-Google Fonts, and OverlayScrollbars from jsDelivr. The files even carry a TODO noting that these
-must be replaced for production packaging, which means the current hand-off artifacts are not merge
-safe as-is.
-
-**Impact:** If the CAT frontend is merged directly from these mockups, the desktop app would depend
-on live internet access and runtime third-party asset execution just to render the workbench shell.
-That conflicts with offline desktop use, deterministic builds, and stricter CSP/self-hosted asset
-requirements.
-
-**Fix:** Vendor/bundle the frontend assets into the app build, pin versions through normal package
-management, and keep the merged CAT workbench self-contained with no runtime CDN dependency.
 
 ---
 
@@ -2364,6 +2345,17 @@ CommonsRequestLoggingFilter logFilter() {
 ## ✅ Resolved / Closed Issues
 
 The following issues are retained for historical context and were moved out of the active queue.
+
+### B69. **CAT Mockups Still Depend on Remote CDN Assets That Conflict with Desktop/Offline Packaging**
+
+**Status:** ❌ False Positive (Closed 2026-03-26)
+
+**Resolution (2026-03-26):** Closed as not applicable for the current repository boundary.
+`mockups/` is still a standalone static review artifact and is not part of the current
+desktop/Electron packaging/runtime surface. The issue’s core premise incorrectly treated today’s
+mockups as if they were already subject to product offline-packaging requirements. That may become
+relevant later when a real frontend is built from the mockups, but it is not a current P28
+implementation issue and should not drive a mockup asset pipeline now.
 
 ### B77. **Component Scanning Still Owns Shared and Desktop Module Wiring That Should Be Explicit**
 
