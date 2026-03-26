@@ -11,10 +11,10 @@
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
 | Medium Priority | 0 | 🟠 |
-| Minor (Nitpicks) | 4 | 🟢 |
+| Minor (Nitpicks) | 2 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **13** | — |
-| Resolved / Closed | 146 | ✅ |
+| **Total Open** | **11** | — |
+| Resolved / Closed | 148 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -136,7 +136,7 @@ Issues: _(resolved on 2026-03-26)_ `B22`, `B62`, `B64`, `B92`, `B55`
 
 ### P28. Build / Packaging Guardrails
 
-Issues: `B23`, `B89` (`B69` closed as not applicable on 2026-03-26)
+Issues: _(resolved on 2026-03-26)_ `B23`, `B89` (`B69` closed as not applicable on 2026-03-26)
 
 ### P29. Test Harness Realism + Flake Reduction
 
@@ -1772,27 +1772,6 @@ directly.
 
 ---
 
-### B23. **Build Has No Dependency Locking or Verification Guardrails**
-
-**Location:** `backend/build.gradle`, repository-wide Gradle configuration
-
-**Issue:** The Gradle build does not enable dependency locking or dependency verification anywhere.
-That is already weak supply-chain hygiene and leaves dependency resolution policy unenforced.
-
-**Impact:** When major new dependencies are introduced, nothing in the current build will stop
-accidental version drift, transitive substitution, or unverifiable artifact resolution across
-environments.
-
-**Fix:** Enable repository-wide dependency locking and Gradle dependency verification before adding
-more critical third-party dependencies, and keep runtime coordinates pinned in lockfiles rather
-than by convention only. Existing explicit version strings in the root Gradle script should remain
-as the human-maintained source for intentionally declared plugin/BOM/manual coordinates (for
-example `ext.versions` entries and root plugin versions); locking/verification should add
-enforcement on top of those declarations, not replace them with an undocumented "delete all version
-strings and trust lockfiles" policy.
-
----
-
 ### B25. **Desktop Regex Search Does Not Fail Clearly on Unsupported Linux Runtime**
 
 **Location:** `desktop-bundle/.../SqleanRegexLoader.java`, `desktop-bundle/src/main/resources/native/sqlean/*`, `tm-service/.../SqliteTranslationUnitRepository.java`
@@ -2066,26 +2045,6 @@ exclude class name actually resolves in the current Boot version.
 
 ---
 
-### B89. **Kafka Integration Coverage Runs Against a Different Broker Line Than the Documented Runtime**
-
-**Location:** `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`, `proof-of-concept/docker-compose.yml`, `proof-of-concept/README.md`, `proof-of-concept/BUILD_STEPS.md`
-
-**Issue:** The Kafka integration test suite uses `confluentinc/cp-kafka:7.4.0`, while the local dev
-stack and build docs standardize on `apache/kafka:4.1.1`. That means the only automated broker
-coverage is running against a different distribution/version family than the one the repo tells
-developers to boot and debug.
-
-**Impact:** Broker-specific regressions can slip past CI and then fail only in local or packaged
-runtime environments. When Kafka behavior diverges, developers also have to debug two different
-broker stacks instead of reproducing failures in the same environment the tests exercised.
-
-**Fix:** Align the automated and documented broker targets:
-1. run integration tests against the same Kafka distribution/version the repo supports locally, or
-2. declare and test an explicit compatibility matrix if multiple broker lines are intentionally
-   supported.
-
----
-
 ### B94. **Several Backend Tests Still Depend on Wall-Clock Sleeps for Correctness**
 
 **Location:** `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresJpaAuditTest.java`, `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketLeaseTtlRefreshIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheRegionFactoryTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/event/InMemoryEventBusTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteJpaAuditTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
@@ -2356,6 +2315,29 @@ desktop/Electron packaging/runtime surface. The issue’s core premise incorrect
 mockups as if they were already subject to product offline-packaging requirements. That may become
 relevant later when a real frontend is built from the mockups, but it is not a current P28
 implementation issue and should not drive a mockup asset pipeline now.
+
+### B23. **Build Has No Dependency Locking or Verification Guardrails**
+
+**Status:** ✅ Resolved (2026-03-26)
+
+**Resolution (2026-03-26):** Added strict backend dependency locking in
+`proof-of-concept/backend/build.gradle`, committed module `gradle.lockfile` files, added explicit
+dependency-verification policy through `proof-of-concept/backend/gradle.properties`
+(`org.gradle.dependency.verification=strict`), and committed
+`proof-of-concept/backend/gradle/verification-metadata.xml`. The docs and `AGENTS.md` now document
+the sanctioned refresh workflow while keeping explicit version declarations as the
+human-maintained source of truth.
+
+### B89. **Kafka Integration Coverage Runs Against a Different Broker Line Than the Documented Runtime**
+
+**Status:** ✅ Resolved (2026-03-26)
+
+**Resolution (2026-03-26):** Switched
+`KafkaEventBusIntegrationTest` to Testcontainers'
+`org.testcontainers.kafka.KafkaContainer` with `apache/kafka:4.1.1`, kept the test behavior
+unchanged, and updated the docs so runtime guidance and automated Kafka coverage reference the same
+broker line. Focused grep verification confirms there is no remaining active Confluent Kafka test
+path in `proof-of-concept/backend/common-infrastructure/src/test`.
 
 ### B77. **Component Scanning Still Owns Shared and Desktop Module Wiring That Should Be Explicit**
 

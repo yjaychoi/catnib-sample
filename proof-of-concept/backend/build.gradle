@@ -1,9 +1,11 @@
+import org.gradle.api.artifacts.dsl.LockMode
+
 plugins {
     id 'org.springframework.boot' version '4.0.4' apply false
     id 'io.spring.dependency-management' version '1.1.5' apply false
     id 'java'
     id 'com.google.protobuf' version '0.9.4' apply false
-    id 'com.diffplug.spotless' version '8.1.0' apply false
+    id 'com.diffplug.spotless' version '8.1.0'
     id 'net.ltgt.errorprone' version '4.3.0' apply false
     id 'net.ltgt.nullaway' version '2.3.0' apply false
 }
@@ -30,12 +32,39 @@ ext {
     ]
 }
 
+def configureSpotlessJavaSteps = { javaFormat ->
+    javaFormat.googleJavaFormat(rootProject.ext.versions.googleJavaFormat)
+    javaFormat.removeUnusedImports()
+    javaFormat.trimTrailingWhitespace()
+    javaFormat.endWithNewline()
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+}
+
+repositories {
+    // Root-level Spotless predeclaration resolves formatter artifacts here once for all subprojects.
+    mavenCentral()
+}
+
+spotless {
+    // Predeclare formatter dependencies at the root so Spotless resolves them once before
+    // subproject formatting tasks run.
+    // This avoids Spotless recreating the same internal formatter configuration during
+    // pre-commit `spotlessApply`.
+    predeclareDeps()
+}
+
+spotlessPredeclare {
+    java {
+        // Keep the predeclared formatter tool set aligned with the real subproject task config.
+        configureSpotlessJavaSteps(delegate)
+    }
 }
 
 subprojects {
@@ -74,6 +103,12 @@ subprojects {
         mavenCentral()
     }
 
+    dependencyLocking {
+        // Explicit versions remain the declaration layer; lockfiles enforce the resolved graph.
+        lockAllConfigurations()
+        lockMode = LockMode.STRICT
+    }
+
     java {
         toolchain {
             languageVersion = JavaLanguageVersion.of(25)
@@ -102,10 +137,7 @@ subprojects {
     spotless {
         java {
             target 'src/**/*.java'
-            googleJavaFormat(rootProject.ext.versions.googleJavaFormat)
-            removeUnusedImports()
-            trimTrailingWhitespace()
-            endWithNewline()
+            configureSpotlessJavaSteps(delegate)
         }
     }
 }

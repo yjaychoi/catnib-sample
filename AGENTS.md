@@ -301,6 +301,26 @@ editor-service / tm-service / realtime-hub
 desktop-bundle (aggregator)
 ```
 
+### Backend Dependency Reproducibility
+
+- Backend dependency declarations still live in `proof-of-concept/backend/build.gradle`.
+  Lockfiles and checksum metadata enforce the resolved graph on top of those explicit versions;
+  they do not replace the declared versions as the human-maintained source of truth.
+- Committed backend reproducibility artifacts are:
+  - one `gradle.lockfile` per backend module
+  - `proof-of-concept/backend/gradle/verification-metadata.xml`
+  - `proof-of-concept/backend/gradle.properties` with
+    `org.gradle.dependency.verification=strict`
+- When intentionally changing backend dependencies, refresh metadata with:
+  1. `cd proof-of-concept/backend`
+  2. `./gradlew build --write-locks`
+  3. `./gradlew build --write-verification-metadata sha256`
+  4. `./gradlew build`
+- Commit lockfile and verification-metadata updates together with the dependency change.
+- Do **not** hand-edit generated `gradle.lockfile` files or
+  `gradle/verification-metadata.xml` unless there is no supported Gradle write path for the
+  required change.
+
 ---
 
 ## Database-Agnostic Repository Pattern

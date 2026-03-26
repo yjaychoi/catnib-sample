@@ -56,6 +56,30 @@ ext {
 
 All subprojects inherit from Spring Boot 4.0.4 BOM and use Java 25 toolchain.
 
+### Dependency Reproducibility Guardrails
+
+Backend dependency declarations remain explicit in `build.gradle`, but resolved graphs and
+artifacts are now enforced by:
+
+- committed module `gradle.lockfile` files
+- committed `gradle/verification-metadata.xml`
+- `gradle.properties` with `org.gradle.dependency.verification=strict`
+
+When intentionally changing backend dependencies:
+
+```bash
+cd proof-of-concept/backend
+./gradlew build --write-locks
+./gradlew build --write-verification-metadata sha256
+./gradlew build
+```
+
+Commit the updated lockfiles and verification metadata together with the dependency change. Do not
+hand-edit generated lockfiles or `gradle/verification-metadata.xml` in normal workflows.
+
+Kafka integration tests are also aligned to the same Apache Kafka `4.1.1` line used by
+`proof-of-concept/docker-compose.yml`.
+
 ### Build Commands
 
 ```bash

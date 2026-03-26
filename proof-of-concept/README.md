@@ -3785,6 +3785,28 @@ SaaS REST remains bearer-token-only at the service boundary.
 
 ## Development Workflows
 
+### Backend Build Reproducibility
+
+The backend keeps explicit versions in `proof-of-concept/backend/build.gradle` as the
+human-maintained declaration layer and enforces the resolved graph with committed module
+`gradle.lockfile` files plus `proof-of-concept/backend/gradle/verification-metadata.xml`.
+
+When intentionally changing backend dependencies:
+
+```bash
+cd proof-of-concept/backend
+./gradlew build --write-locks
+./gradlew build --write-verification-metadata sha256
+./gradlew build
+```
+
+Keep `proof-of-concept/backend/gradle.properties` at
+`org.gradle.dependency.verification=strict`, and commit the updated lockfiles plus verification
+metadata together. Do not hand-edit the generated metadata in normal workflows.
+
+Kafka integration coverage now uses the same Apache Kafka `4.1.1` line as
+`proof-of-concept/docker-compose.yml`.
+
 ### Running Backend Tests
 
 ```bash

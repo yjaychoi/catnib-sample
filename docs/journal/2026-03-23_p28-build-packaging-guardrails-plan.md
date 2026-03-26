@@ -2,7 +2,7 @@
 
 **Date:** 2026-03-23
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Completed (2026-03-26)
 **Scope:** Add backend dependency reproducibility guardrails and align Kafka integration coverage to the documented Apache Kafka runtime line.
 **Target Issues:** B23, B89
 
@@ -35,6 +35,54 @@ Current decision:
 - do not add a new mockup build process as part of this workstream.
 
 This addendum is explicit so the historical direction is not silently rewritten.
+
+## Implementation Result (2026-03-26)
+
+P28 is complete.
+
+Delivered:
+
+- backend dependency locking is enabled for all backend subproject configurations in
+  `proof-of-concept/backend/build.gradle`,
+- explicit dependency-verification policy is committed in
+  `proof-of-concept/backend/gradle.properties` via
+  `org.gradle.dependency.verification=strict`,
+- committed backend lockfiles now exist for:
+  - `common-infrastructure`
+  - `contracts`
+  - `editor-service`
+  - `tm-service`
+  - `realtime-hub`
+  - `desktop-bundle`
+- committed checksum metadata now exists at
+  `proof-of-concept/backend/gradle/verification-metadata.xml`,
+- `KafkaEventBusIntegrationTest` now uses Testcontainers' Apache Kafka container with
+  `apache/kafka:4.1.1`,
+- `README.md`, `BUILD_STEPS.md`, `ISSUES.md`, and `AGENTS.md` were updated to match the final
+  build contract.
+
+Implementation note:
+
+- The plan originally named `settings.gradle` as the place to make dependency verification policy
+  explicit. During implementation, the supported explicit hook in this Gradle 9.2.1 build proved
+  to be the start-parameter property `org.gradle.dependency.verification`, so the committed policy
+  landed in `proof-of-concept/backend/gradle.properties` instead. That is the final source of truth
+  for verification mode in this repository.
+
+Verification completed:
+
+- `cd proof-of-concept/backend && ./gradlew build`
+- `cd proof-of-concept/backend && ./gradlew build --write-locks`
+- `cd proof-of-concept/backend && ./gradlew build --write-verification-metadata sha256`
+- SHA-256 comparisons of the committed backend `gradle.lockfile` files and
+  `gradle/verification-metadata.xml` before/after the two write-mode runs showed no content churn
+- focused Kafka verification passed:
+  `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest" --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"`
+- grep verification passed:
+  `rg -n "ConfluentKafkaContainer|confluentinc/cp-kafka" proof-of-concept/backend/common-infrastructure/src/test`
+- repo frontend tests also passed:
+  - `cd proof-of-concept/frontend/web-client && npm test`
+  - `cd proof-of-concept/frontend/desktop && npm run test:electron-main`
 
 ## Context and Problem Statement
 
@@ -384,7 +432,7 @@ Decision:
 Primary files:
 
 - `proof-of-concept/backend/build.gradle`
-- `proof-of-concept/backend/settings.gradle`
+- `proof-of-concept/backend/gradle.properties`
 - `proof-of-concept/backend/gradle/verification-metadata.xml`
 - backend module `gradle.lockfile` files
 
@@ -448,43 +496,43 @@ Planned work:
 
 ### Backend build guardrails
 
-- [ ] `proof-of-concept/backend/build.gradle`
+- [x] `proof-of-concept/backend/build.gradle`
   - enable dependency locking for backend module dependency graphs
   - keep explicit versions as the declaration layer
-- [ ] `proof-of-concept/backend/settings.gradle`
+- [x] `proof-of-concept/backend/gradle.properties`
   - make dependency-verification policy explicit in committed backend build config
-- [ ] `proof-of-concept/backend/gradle/verification-metadata.xml`
+- [x] `proof-of-concept/backend/gradle/verification-metadata.xml`
   - add committed checksum verification metadata
-- [ ] `proof-of-concept/backend/common-infrastructure/gradle.lockfile`
+- [x] `proof-of-concept/backend/common-infrastructure/gradle.lockfile`
   - add committed lockfile
-- [ ] `proof-of-concept/backend/contracts/gradle.lockfile`
+- [x] `proof-of-concept/backend/contracts/gradle.lockfile`
   - add committed lockfile
-- [ ] `proof-of-concept/backend/editor-service/gradle.lockfile`
+- [x] `proof-of-concept/backend/editor-service/gradle.lockfile`
   - add committed lockfile
-- [ ] `proof-of-concept/backend/tm-service/gradle.lockfile`
+- [x] `proof-of-concept/backend/tm-service/gradle.lockfile`
   - add committed lockfile
-- [ ] `proof-of-concept/backend/realtime-hub/gradle.lockfile`
+- [x] `proof-of-concept/backend/realtime-hub/gradle.lockfile`
   - add committed lockfile
-- [ ] `proof-of-concept/backend/desktop-bundle/gradle.lockfile`
+- [x] `proof-of-concept/backend/desktop-bundle/gradle.lockfile`
   - add committed lockfile
 
 ### Kafka integration alignment
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`
+- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`
   - replace `ConfluentKafkaContainer`
   - pin Apache Kafka `4.1.1`
   - keep test behavior unchanged
 
 ### Documentation and bookkeeping
 
-- [ ] `proof-of-concept/README.md`
+- [x] `proof-of-concept/README.md`
   - add build reproducibility and Kafka alignment note
-- [ ] `proof-of-concept/BUILD_STEPS.md`
+- [x] `proof-of-concept/BUILD_STEPS.md`
   - add lock/verification workflow guidance
-- [ ] `proof-of-concept/ISSUES.md`
+- [x] `proof-of-concept/ISSUES.md`
   - close `B69` as not applicable / false positive
   - close `B23` and `B89` after implementation and verification
-- [ ] `AGENTS.md`
+- [x] `AGENTS.md`
   - update only if the implementation introduces a lasting backend build convention that belongs in
     the agent guidance
 
@@ -549,7 +597,7 @@ rg -n "ConfluentKafkaContainer|confluentinc/cp-kafka" \
 
 rg --files proof-of-concept/backend | rg "gradle.lockfile|verification-metadata.xml"
 
-rg -n 'Issues: `B23`, `B89`|B69' proof-of-concept/ISSUES.md
+rg -n 'P28|B23|B89|B69' proof-of-concept/ISSUES.md
 ```
 
 Expected result in the final merged state:
@@ -557,7 +605,7 @@ Expected result in the final merged state:
 - no active Confluent Kafka test path remains for this workstream,
 - backend verification policy is encoded in committed backend build config,
 - backend lockfiles and verification metadata are committed,
-- `proof-of-concept/ISSUES.md` shows `B69` closed and P28 narrowed to `B23` and `B89`.
+- `proof-of-concept/ISSUES.md` shows `B69` closed and P28 resolved with `B23` and `B89` closed.
 
 ## Rollout Plan
 
