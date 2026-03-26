@@ -58,7 +58,6 @@ public class DeleteTranslationMemory {
     transactionalEventPublisher.publishAfterCommit(
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tm.getTenantId().toString())
-            .setResourceType(ResourceType.TRANSLATION_MEMORY.wireValue())
             .setResourceId(tmId.toString())
             .addAllAffectedUserIds(List.of()) // Empty list implies ALL users in tenant
             .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())

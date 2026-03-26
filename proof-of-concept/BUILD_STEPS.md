@@ -183,13 +183,15 @@ Desktop runtime wiring guardrails:
 14. `CaffeineCacheRegionFactory` initializes typed in-process cache regions from `catnib.cache.caffeine.*`
 15. `InMemoryEventBus` provides bounded async pub/sub (caller-runs on saturation) with protobuf messages
 16. `FileSystemBlobStore` initializes blob data at `${catnib.desktop.data-dir}/blobs/` and metadata sidecars at `${catnib.desktop.data-dir}/.blobs-metadata/`
+    - desktop reads and conditional writes now require a valid sidecar with canonical `etag` state
 17. `WebSocketConfig` registers STOMP endpoint at `/ws`
 18. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out and delegates
     translation-unit delivery to the bounded retry/dead-letter reliability path
 19. Project/TM/TU required system bootstrap initializers create the current startup rows
     - always-on application bootstrap, not a `catnib.seed.enabled` demo toggle
     - current rows are temporary placeholder bootstrap content with nearby `TODO` markers in code
-    - deterministic IDs + per-row compatibility fallback keep restarts idempotent
+    - deterministic canonical IDs keep restarts idempotent; legacy lookalike rows no longer shadow
+      bootstrap inserts
     - tenant/workspace provisioning remains separate from global startup bootstrap
 
 #### SaaS Mode (PostgreSQL + Kafka, Separate Processes)

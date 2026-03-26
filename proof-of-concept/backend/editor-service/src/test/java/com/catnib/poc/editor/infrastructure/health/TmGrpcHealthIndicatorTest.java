@@ -3,17 +3,21 @@ package com.catnib.poc.editor.infrastructure.health;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.security.DefaultPrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.catnib.poc.contracts.authz.ResourceAction;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -39,6 +43,12 @@ class TmGrpcHealthIndicatorTest {
         new TmGrpcHealthIndicator(authzCheck, new DefaultPrincipalContext());
     Health health = indicator.health();
 
+    ArgumentCaptor<ResourceAccessRequest> requestCaptor =
+        ArgumentCaptor.forClass(ResourceAccessRequest.class);
+    verify(authzCheck).apply(requestCaptor.capture());
+    assertThat(requestCaptor.getValue().getResourceTypeEnum())
+        .isEqualTo(ResourceType.TRANSLATION_MEMORY.toProto());
+    assertThat(requestCaptor.getValue().getAction()).isEqualTo(ResourceAction.SUBSCRIBE);
     assertThat(health.getStatus()).isEqualTo(org.springframework.boot.health.contributor.Status.UP);
     assertThat(health.getDetails()).containsEntry("grpc", "TM service reachable");
   }

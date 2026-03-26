@@ -17,6 +17,7 @@ import com.catnib.poc.tm.domain.tu.query.TranslationUnitMatchCriteria;
 import com.catnib.poc.tm.dto.tu.ListTranslationUnitsQuery;
 import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.infrastructure.persistence.postgresql.PostgresTranslationUnitRepository;
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -56,6 +57,8 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
   @Autowired TranslationUnitRepository repository;
 
   @Autowired TranslationMemoryRepository tmRepository;
+
+  @Autowired EntityManager entityManager;
 
   @Autowired PlatformTransactionManager transactionManager;
 
@@ -232,17 +235,27 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
   }
 
   @Test
-  @DisplayName("should match canonical target token against legacy mixed-case stored target_lang")
-  void shouldSearchLegacyMixedCaseTargetLanguageWithCanonicalQueryToken() {
+  @DisplayName("should require canonical stored target_lang values for target search")
+  void shouldNotSearchLegacyMixedCaseStoredTargetLanguage() {
     txTemplate.executeWithoutResult(
         status -> {
-          repository.save(
-              new TranslationUnit(
-                  testTm,
-                  "en",
-                  "Legacy mixed target",
-                  Set.of(new TranslationUnitVariant("ES", "Legado"))));
+          TranslationUnit translationUnit =
+              repository.save(
+                  new TranslationUnit(
+                      testTm,
+                      "en",
+                      "Legacy mixed target",
+                      Set.of(new TranslationUnitVariant("es", "Legado"))));
           repository.flush();
+          entityManager
+              .createNativeQuery(
+                  "UPDATE translation_unit_variants "
+                      + "SET target_lang = 'ES' "
+                      + "WHERE tu_id = :tuId AND tenant_id = :tenantId")
+              .setParameter("tuId", translationUnit.getId())
+              .setParameter("tenantId", TenantIds.DEFAULT_TENANT)
+              .executeUpdate();
+          entityManager.clear();
 
           ListTranslationUnitsQuery query =
               new ListTranslationUnitsQuery(
@@ -253,22 +266,32 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
 
           assertThat(page.items())
               .extracting(TranslationUnitListItem::sourceSeg)
-              .contains("Legacy mixed target");
+              .doesNotContain("Legacy mixed target");
         });
   }
 
   @Test
-  @DisplayName("should return match indices for legacy mixed-case target_lang with canonical token")
-  void shouldMatchIndicesForLegacyMixedCaseTargetLanguageWithCanonicalQueryToken() {
+  @DisplayName("should not return match indices for legacy mixed-case stored target_lang")
+  void shouldNotMatchIndicesForLegacyMixedCaseTargetLanguage() {
     txTemplate.executeWithoutResult(
         status -> {
-          repository.save(
-              new TranslationUnit(
-                  testTm,
-                  "en",
-                  "Legacy mixed target index",
-                  Set.of(new TranslationUnitVariant("ES", "Legado índice"))));
+          TranslationUnit translationUnit =
+              repository.save(
+                  new TranslationUnit(
+                      testTm,
+                      "en",
+                      "Legacy mixed target index",
+                      Set.of(new TranslationUnitVariant("es", "Legado índice"))));
           repository.flush();
+          entityManager
+              .createNativeQuery(
+                  "UPDATE translation_unit_variants "
+                      + "SET target_lang = 'ES' "
+                      + "WHERE tu_id = :tuId AND tenant_id = :tenantId")
+              .setParameter("tuId", translationUnit.getId())
+              .setParameter("tenantId", TenantIds.DEFAULT_TENANT)
+              .executeUpdate();
+          entityManager.clear();
 
           SearchMatchIndicesQuery query =
               new SearchMatchIndicesQuery(
@@ -277,7 +300,7 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
           com.catnib.poc.common.pagination.MatchedIndices indices =
               repository.matchIndicesByTm(testTm.getId(), queryToCriteria(query));
 
-          assertThat(indices.indices()).isNotEmpty();
+          assertThat(indices.indices()).isEmpty();
         });
   }
 

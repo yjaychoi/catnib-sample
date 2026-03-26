@@ -2394,6 +2394,12 @@ The following issues are retained for historical context and were moved out of t
 4. Expanded shared blob contract coverage plus desktop unit/integration tests to verify metadata
    round-trip parity, legacy fallback behavior, sidecar rollback semantics, and range responses.
 
+**Addendum (2026-03-26):**
+P26.5 intentionally removed the legacy desktop read fallback. `FileSystemBlobStore` now requires a
+valid sidecar with canonical `etag` state for reads and conditional writes; missing, unreadable,
+unsupported, or etag-less sidecars fail closed with `StorageException` instead of probing
+filesystem metadata or recomputing ETags.
+
 ---
 
 ### B15. **Desktop Runtime Enables Global Bean-Definition Overriding**
@@ -3539,6 +3545,35 @@ runtime transaction boundary, leaving restart/concurrency duplication edges.
 5. Added duplicate-key race tolerance for verified unique-collision convergence.
 6. Added regression coverage in `ProjectDataInitializerIdempotencyTest` and extended
    `SeedersSystemUserTest` to assert deterministic IDs are present.
+
+**Addendum (2026-03-26):**
+P26.5 removed the temporary legacy-name reconciliation path. Required bootstrap rows now treat
+their deterministic IDs as the only canonical identity, so legacy lookalike rows no longer shadow
+startup bootstrap inserts.
+
+---
+
+### P26.5. **Legacy Contract + Bootstrap Compatibility Removal**
+
+**Status:** ✅ Resolved (2026-03-26)
+
+**Resolution (2026-03-26):**
+1. Removed the legacy string `resource_type` protobuf fields from authz and permission-invalidation
+   contracts, reserved their old field numbers/names, and made runtime/test call sites enum-only
+   through `resource_type_enum`.
+2. Removed `ResourceType.resolve(...legacy...)`, added explicit missing-resource-type validation on
+   both authz interceptor paths, and updated handlers/health probes/realtime authz requests to fail
+   closed on unspecified resource types.
+3. Removed bootstrap reconciliation against legacy project/TM/TU lookalike rows. Required system
+   bootstrap data now relies only on canonical deterministic IDs, while preserving the existing
+   placeholder-bootstrap TODO markers.
+4. Removed query-time support for stale mixed-case stored `target_lang` values; canonicalized query
+   tokens now expect canonical stored data and do not match legacy mixed-case rows implicitly.
+5. Tightened desktop blob semantics so reads and conditional writes require valid metadata sidecars
+   with canonical `etag` state; there is no metadata-probe or recomputed-etag read fallback.
+6. Added/updated regression coverage across gRPC handlers/interceptors, bootstrap initializers,
+   realtime invalidation, health indicators, TM repository parity, desktop blob storage, and the
+   editor DB health integration seam, then verified the full backend suite with `./gradlew :contracts:build test`.
 
 ---
 

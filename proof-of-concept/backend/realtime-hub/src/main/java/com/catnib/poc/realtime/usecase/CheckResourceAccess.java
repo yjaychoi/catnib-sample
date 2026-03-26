@@ -189,7 +189,6 @@ public class CheckResourceAccess {
           ResourceAccessRequest.newBuilder()
               .setUserId(userId)
               .setTenantId(tenantId)
-              .setResourceType(resourceType.wireValue())
               .setResourceId(resourceId)
               .setAction(toProtoAction(action))
               .setResourceTypeEnum(resourceType.toProto())

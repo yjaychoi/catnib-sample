@@ -4,7 +4,6 @@ import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
-import com.catnib.poc.editor.domain.project.ProjectSpecifications;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -72,12 +71,6 @@ class ProjectDataInitializer {
       transactionTemplate.executeWithoutResult(
           status -> {
             if (repository.existsById(seedProject.id())) {
-              return;
-            }
-            if (repository.exists(ProjectSpecifications.nameEquals(seedProject.name()))) {
-              log.info(
-                  "Skipping deterministic seed insert; legacy project name already exists: {}",
-                  seedProject.name());
               return;
             }
             repository.saveAndFlush(Project.withId(seedProject.id(), seedProject.name()));

@@ -952,3 +952,14 @@ including the full backend suite and frontend build/test verification noted abov
 - `docs/DESKTOP_VS_SAAS_COMPATIBILITY.md`
 - `docs/journal/2026-01-13_traefik_websocket_jwt_protobuf_implementation.md`
 - `docs/journal/2026-02-09_realtime-control-plane-hardening-plan.md`
+
+## Addendum (2026-03-26)
+
+P18 introduced the additive bridge period for authz and invalidation `resource_type` fields.
+P26.5 later removed that bridge after the old databases and transitional clients were dropped:
+
+- `authorization.proto` and `tm_events.proto` now reserve the former string field numbers/names
+  and use only `resource_type_enum` on runtime paths.
+- Runtime and tests no longer dual-read or dual-write string resource types.
+
+Treat this document's transition-cycle language as historical implementation context only.

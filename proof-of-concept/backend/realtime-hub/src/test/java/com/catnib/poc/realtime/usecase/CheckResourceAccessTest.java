@@ -204,12 +204,23 @@ class CheckResourceAccessTest {
         List.of(Authorities.SCOPE_READ));
 
     ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<ResourceAccessRequest> requestCaptor =
+        ArgumentCaptor.forClass(ResourceAccessRequest.class);
     ArgumentCaptor<CacheValue<CachedAuthzDecision>> valueCaptor =
         ArgumentCaptor.forClass(CacheValue.class);
-    ArgumentCaptor<CacheWriteRequest> requestCaptor =
+    ArgumentCaptor<CacheWriteRequest> cacheWriteRequestCaptor =
         ArgumentCaptor.forClass(CacheWriteRequest.class);
 
-    verify(cacheRegion).put(keyCaptor.capture(), valueCaptor.capture(), requestCaptor.capture());
+    verify(tmAuthorizationCheck).apply(requestCaptor.capture());
+    verify(cacheRegion)
+        .put(keyCaptor.capture(), valueCaptor.capture(), cacheWriteRequestCaptor.capture());
+    assertThat(requestCaptor.getValue().getTenantId()).isEqualTo(TENANT_ID);
+    assertThat(requestCaptor.getValue().getUserId()).isEqualTo(USER_ID);
+    assertThat(requestCaptor.getValue().getResourceId()).isEqualTo(RESOURCE_ID);
+    assertThat(requestCaptor.getValue().getAction())
+        .isEqualTo(com.catnib.poc.contracts.authz.ResourceAction.SUBSCRIBE);
+    assertThat(requestCaptor.getValue().getResourceTypeEnum())
+        .isEqualTo(com.catnib.poc.contracts.types.ResourceType.TRANSLATION_MEMORY);
     assertThat(keyCaptor.getValue())
         .isEqualTo(
             "authz:v2:"
@@ -224,8 +235,8 @@ class CheckResourceAccessTest {
                 + USER_ID);
     assertThat(valueCaptor.getValue())
         .isEqualTo(CacheValue.present(new CachedAuthzDecision(true, "")));
-    assertThat(requestCaptor.getValue().ttl()).isNull();
-    assertThat(requestCaptor.getValue().tags())
+    assertThat(cacheWriteRequestCaptor.getValue().ttl()).isNull();
+    assertThat(cacheWriteRequestCaptor.getValue().tags())
         .containsExactly(
             CacheTag.of(
                 TENANT_ID + ":" + ResourceType.TRANSLATION_MEMORY.wireValue() + ":" + RESOURCE_ID),

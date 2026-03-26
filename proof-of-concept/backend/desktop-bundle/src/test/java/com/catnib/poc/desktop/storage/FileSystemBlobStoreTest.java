@@ -149,7 +149,7 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
   }
 
   @Test
-  void legacyBlobWithoutSidecarFallsBackToFilesystemMetadata() throws Exception {
+  void missingSidecarFailsRead() throws Exception {
     FileSystemBlobStore store = (FileSystemBlobStore) createBlobStore();
     BlobKey key = BlobKey.of("legacy/blob.txt");
     byte[] content = "legacy".getBytes(StandardCharsets.UTF_8);
@@ -158,12 +158,13 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
 
     Files.delete(store.metadataPathFor(key));
 
-    BlobMetadata metadata = store.head(key);
-    assertThat(metadata.contentType()).isEqualTo("text/plain");
+    assertThatThrownBy(() -> store.head(key))
+        .isInstanceOf(StorageException.class)
+        .hasMessageContaining("Missing blob metadata sidecar");
   }
 
   @Test
-  void unreadableSidecarFallsBackToFilesystemMetadata() throws Exception {
+  void unreadableSidecarFailsRead() throws Exception {
     FileSystemBlobStore store = (FileSystemBlobStore) createBlobStore();
     BlobKey key = BlobKey.of("legacy/unreadable.txt");
     byte[] content = "legacy".getBytes(StandardCharsets.UTF_8);
@@ -172,8 +173,24 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
 
     Files.writeString(store.metadataPathFor(key), "broken=\\u00ZZ");
 
-    BlobMetadata metadata = store.head(key);
-    assertThat(metadata.contentType()).isEqualTo("text/plain");
+    assertThatThrownBy(() -> store.head(key))
+        .isInstanceOf(StorageException.class)
+        .hasMessageContaining("Failed to read blob metadata sidecar");
+  }
+
+  @Test
+  void unsupportedOrIncompleteSidecarFailsRead() throws Exception {
+    FileSystemBlobStore store = (FileSystemBlobStore) createBlobStore();
+    BlobKey key = BlobKey.of("legacy/unsupported.txt");
+    byte[] content = "legacy".getBytes(StandardCharsets.UTF_8);
+    store.put(
+        key, new WriteSource.FromBytes(content), BlobMetadata.of(content.length, "text/plain"));
+
+    Files.writeString(store.metadataPathFor(key), "version=0\n");
+
+    assertThatThrownBy(() -> store.head(key))
+        .isInstanceOf(StorageException.class)
+        .hasMessageContaining("Unsupported blob metadata sidecar version");
   }
 
   @Test

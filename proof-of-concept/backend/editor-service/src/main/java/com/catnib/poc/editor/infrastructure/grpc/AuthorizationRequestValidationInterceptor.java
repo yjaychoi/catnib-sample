@@ -58,6 +58,14 @@ public final class AuthorizationRequestValidationInterceptor implements ServerIn
           try {
             GrpcRequestValidator.validateContextMatchesRequest(
                 tenantId, userId, req.getTenantId(), req.getUserId());
+            if (req.getResourceTypeEnum()
+                    == com.catnib.poc.contracts.types.ResourceType.RESOURCE_TYPE_UNSPECIFIED
+                || req.getResourceTypeEnum()
+                    == com.catnib.poc.contracts.types.ResourceType.UNRECOGNIZED) {
+              throw Status.INVALID_ARGUMENT
+                  .withDescription(GrpcAuthorizationStatusDescriptions.RESOURCE_TYPE_REQUIRED)
+                  .asRuntimeException();
+            }
             if (req.getAction()
                 == com.catnib.poc.contracts.authz.ResourceAction.RESOURCE_ACTION_UNSPECIFIED) {
               throw Status.INVALID_ARGUMENT

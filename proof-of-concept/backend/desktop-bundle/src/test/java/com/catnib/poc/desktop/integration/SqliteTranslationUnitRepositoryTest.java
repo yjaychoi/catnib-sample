@@ -279,8 +279,8 @@ class SqliteTranslationUnitRepositoryTest {
   }
 
   @Test
-  @DisplayName("should match canonical target token against legacy mixed-case stored target_lang")
-  void shouldSearchLegacyMixedCaseTargetLanguageWithCanonicalQueryToken() {
+  @DisplayName("should require canonical stored target_lang values for target search")
+  void shouldNotSearchLegacyMixedCaseStoredTargetLanguage() {
     txTemplate.executeWithoutResult(
         status -> {
           TranslationMemory tm =
@@ -288,13 +288,23 @@ class SqliteTranslationUnitRepositoryTest {
                   .findById(testTmId)
                   .orElseThrow(() -> new AssertionError("Expected test TM to exist"));
 
-          repository.save(
-              new TranslationUnit(
-                  tm,
-                  "en",
-                  "Legacy mixed target",
-                  Set.of(new TranslationUnitVariant("ES", "Legado"))));
+          TranslationUnit translationUnit =
+              repository.save(
+                  new TranslationUnit(
+                      tm,
+                      "en",
+                      "Legacy mixed target",
+                      Set.of(new TranslationUnitVariant("es", "Legado"))));
           repository.flush();
+          tmEntityManager
+              .createNativeQuery(
+                  "UPDATE translation_unit_variants "
+                      + "SET target_lang = 'ES' "
+                      + "WHERE tu_id = :tuId AND tenant_id = :tenantId")
+              .setParameter("tuId", translationUnit.getId())
+              .setParameter("tenantId", com.catnib.poc.common.TenantIds.DEFAULT_TENANT)
+              .executeUpdate();
+          tmEntityManager.clear();
 
           ListTranslationUnitsQuery query =
               new ListTranslationUnitsQuery(
@@ -305,13 +315,13 @@ class SqliteTranslationUnitRepositoryTest {
 
           assertThat(page.items())
               .extracting(TranslationUnitListItem::sourceSeg)
-              .contains("Legacy mixed target");
+              .doesNotContain("Legacy mixed target");
         });
   }
 
   @Test
-  @DisplayName("should return match indices for legacy mixed-case target_lang with canonical token")
-  void shouldMatchIndicesForLegacyMixedCaseTargetLanguageWithCanonicalQueryToken() {
+  @DisplayName("should not return match indices for legacy mixed-case stored target_lang")
+  void shouldNotMatchIndicesForLegacyMixedCaseTargetLanguage() {
     txTemplate.executeWithoutResult(
         status -> {
           TranslationMemory tm =
@@ -319,13 +329,23 @@ class SqliteTranslationUnitRepositoryTest {
                   .findById(testTmId)
                   .orElseThrow(() -> new AssertionError("Expected test TM to exist"));
 
-          repository.save(
-              new TranslationUnit(
-                  tm,
-                  "en",
-                  "Legacy mixed target index",
-                  Set.of(new TranslationUnitVariant("ES", "Legado índice"))));
+          TranslationUnit translationUnit =
+              repository.save(
+                  new TranslationUnit(
+                      tm,
+                      "en",
+                      "Legacy mixed target index",
+                      Set.of(new TranslationUnitVariant("es", "Legado índice"))));
           repository.flush();
+          tmEntityManager
+              .createNativeQuery(
+                  "UPDATE translation_unit_variants "
+                      + "SET target_lang = 'ES' "
+                      + "WHERE tu_id = :tuId AND tenant_id = :tenantId")
+              .setParameter("tuId", translationUnit.getId())
+              .setParameter("tenantId", com.catnib.poc.common.TenantIds.DEFAULT_TENANT)
+              .executeUpdate();
+          tmEntityManager.clear();
 
           SearchMatchIndicesQuery query =
               new SearchMatchIndicesQuery(
@@ -334,7 +354,7 @@ class SqliteTranslationUnitRepositoryTest {
           com.catnib.poc.common.pagination.MatchedIndices indices =
               repository.matchIndicesByTm(testTmId, queryToCriteria(query));
 
-          assertThat(indices.indices()).isNotEmpty();
+          assertThat(indices.indices()).isEmpty();
         });
   }
 

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.grpc.GrpcAuthorizationStatusDescriptions;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
@@ -34,7 +35,8 @@ class AuthorizationGrpcHandlerTest {
         .thenReturn(ResourceAccessInfo.allowed());
     TestStreamObserver<AccessResponse> observer = new TestStreamObserver<>();
 
-    handler.canAccessResource(validRequest(ResourceAction.READ), observer);
+    handler.canAccessResource(
+        validRequest(ResourceAction.READ, ResourceType.TRANSLATION_MEMORY), observer);
 
     assertThat(observer.response.get()).isNotNull();
     assertThat(observer.response.get().getAllowed()).isTrue();
@@ -49,7 +51,8 @@ class AuthorizationGrpcHandlerTest {
         .thenThrow(new IllegalStateException("database exploded"));
     TestStreamObserver<AccessResponse> observer = new TestStreamObserver<>();
 
-    handler.canAccessResource(validRequest(ResourceAction.READ), observer);
+    handler.canAccessResource(
+        validRequest(ResourceAction.READ, ResourceType.TRANSLATION_MEMORY), observer);
 
     StatusRuntimeException error = observer.error.get();
     assertThat(error).isNotNull();
@@ -65,7 +68,9 @@ class AuthorizationGrpcHandlerTest {
     when(principalContext.userId()).thenReturn(UserIds.DEFAULT_USER);
     TestStreamObserver<AccessResponse> observer = new TestStreamObserver<>();
 
-    handler.canAccessResource(validRequest(ResourceAction.RESOURCE_ACTION_UNSPECIFIED), observer);
+    handler.canAccessResource(
+        validRequest(ResourceAction.RESOURCE_ACTION_UNSPECIFIED, ResourceType.TRANSLATION_MEMORY),
+        observer);
 
     StatusRuntimeException error = observer.error.get();
     assertThat(error).isNotNull();
@@ -74,14 +79,33 @@ class AuthorizationGrpcHandlerTest {
         .isEqualTo(GrpcAuthorizationStatusDescriptions.RESOURCE_ACTION_REQUIRED);
   }
 
-  private ResourceAccessRequest validRequest(ResourceAction action) {
-    return ResourceAccessRequest.newBuilder()
-        .setTenantId(TenantIds.DEFAULT_TENANT.toString())
-        .setUserId(UserIds.DEFAULT_USER.toString())
-        .setResourceType("TRANSLATION_MEMORY")
-        .setResourceId("11111111-1111-1111-1111-111111111111")
-        .setAction(action)
-        .build();
+  @Test
+  void returnsStableMissingResourceTypeDescription() {
+    when(principalContext.tenantId()).thenReturn(TenantIds.DEFAULT_TENANT);
+    when(principalContext.userId()).thenReturn(UserIds.DEFAULT_USER);
+    TestStreamObserver<AccessResponse> observer = new TestStreamObserver<>();
+
+    handler.canAccessResource(validRequest(ResourceAction.READ, null), observer);
+
+    StatusRuntimeException error = observer.error.get();
+    assertThat(error).isNotNull();
+    assertThat(error.getStatus().getCode()).isEqualTo(Status.INVALID_ARGUMENT.getCode());
+    assertThat(error.getStatus().getDescription())
+        .isEqualTo(GrpcAuthorizationStatusDescriptions.RESOURCE_TYPE_REQUIRED);
+  }
+
+  private ResourceAccessRequest validRequest(
+      ResourceAction action, @org.jspecify.annotations.Nullable ResourceType resourceType) {
+    ResourceAccessRequest.Builder builder =
+        ResourceAccessRequest.newBuilder()
+            .setTenantId(TenantIds.DEFAULT_TENANT.toString())
+            .setUserId(UserIds.DEFAULT_USER.toString())
+            .setResourceId("11111111-1111-1111-1111-111111111111")
+            .setAction(action);
+    if (resourceType != null) {
+      builder.setResourceTypeEnum(resourceType.toProto());
+    }
+    return builder.build();
   }
 
   private static final class TestStreamObserver<T> implements StreamObserver<T> {

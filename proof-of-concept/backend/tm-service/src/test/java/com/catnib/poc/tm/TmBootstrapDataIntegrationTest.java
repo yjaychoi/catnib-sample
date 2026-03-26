@@ -9,7 +9,6 @@ import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
-import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
 import com.catnib.poc.tm.infrastructure.seed.TmBootstrapCatalog;
 import java.util.List;
 import java.util.UUID;
@@ -91,8 +90,7 @@ class TmBootstrapDataIntegrationTest extends AbstractTmPostgresTest {
   }
 
   @Test
-  void legacyCompatibleBootstrapRowsDoNotDuplicateAndChildRowsBindToResolvedParent()
-      throws Exception {
+  void legacyCompatibleRowsDoNotShadowCanonicalBootstrapRows() throws Exception {
     clearBootstrapData();
     TranslationMemory legacyProductManual =
         transactionTemplate.execute(
@@ -104,10 +102,13 @@ class TmBootstrapDataIntegrationTest extends AbstractTmPostgresTest {
     bootstrapTranslationMemories.run();
     bootstrapTranslationUnits.run();
 
-    assertThat(translationMemoryRepository.findAll()).hasSize(2);
+    assertThat(translationMemoryRepository.findAll()).hasSize(3);
     assertThat(translationMemoryRepository.findAll())
         .extracting(TranslationMemory::getId)
-        .containsExactlyInAnyOrder(legacyProductManual.getId(), TmBootstrapCatalog.UI_STRINGS_ID);
+        .containsExactlyInAnyOrder(
+            legacyProductManual.getId(),
+            TmBootstrapCatalog.PRODUCT_MANUAL_ID,
+            TmBootstrapCatalog.UI_STRINGS_ID);
     assertThat(translationUnitRepository.findAll())
         .extracting(TranslationUnit::getId)
         .containsExactlyInAnyOrder(
@@ -116,61 +117,22 @@ class TmBootstrapDataIntegrationTest extends AbstractTmPostgresTest {
             TmBootstrapCatalog.PLEASE_ENTER_YOUR_USERNAME_ID);
     assertThat(translationUnitRepository.findAll())
         .extracting(translationUnit -> translationUnit.getTranslationMemory().getId())
-        .containsOnly(legacyProductManual.getId());
+        .containsOnly(TmBootstrapCatalog.PRODUCT_MANUAL_ID);
   }
 
   @Test
-  void ambiguousLegacyTranslationMemoryCompatibilityFailsFast() {
+  void translationUnitsRequireCanonicalBootstrapParent() {
     clearBootstrapData();
     transactionTemplate.executeWithoutResult(
-        status -> {
-          translationMemoryRepository.save(
-              TranslationMemory.withId(
-                  UUID.randomUUID(), "Product Manual", "en-US", List.of("es", "fr")));
-          translationMemoryRepository.save(
-              TranslationMemory.withId(
-                  UUID.randomUUID(), "Product Manual", "en-US", List.of("fr", "es")));
-        });
-
-    assertThatThrownBy(() -> bootstrapTranslationMemories.run())
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("Ambiguous translation-memory bootstrap compatibility");
-  }
-
-  @Test
-  void ambiguousLegacyTranslationUnitCompatibilityFailsFast() {
-    clearBootstrapData();
-    TranslationMemory legacyProductManual =
-        transactionTemplate.execute(
-            status ->
-                translationMemoryRepository.save(
-                    TranslationMemory.withId(
-                        UUID.randomUUID(), "Product Manual", "en-US", List.of("es", "fr"))));
-    transactionTemplate.executeWithoutResult(
-        status -> {
-          translationUnitRepository.save(
-              TranslationUnit.withId(
-                  UUID.randomUUID(),
-                  legacyProductManual,
-                  "en-US",
-                  "Hello, World!",
-                  List.of(
-                      new TranslationUnitVariant("es", "¡Hola, mundo!"),
-                      new TranslationUnitVariant("fr", "Bonjour le monde!"))));
-          translationUnitRepository.save(
-              TranslationUnit.withId(
-                  UUID.randomUUID(),
-                  legacyProductManual,
-                  "en-US",
-                  "Hello, World!",
-                  List.of(
-                      new TranslationUnitVariant("fr", "Bonjour le monde!"),
-                      new TranslationUnitVariant("es", "¡Hola, mundo!"))));
-        });
+        status ->
+            translationMemoryRepository.save(
+                TranslationMemory.withId(
+                    UUID.randomUUID(), "Product Manual", "en-US", List.of("es", "fr"))));
 
     assertThatThrownBy(() -> bootstrapTranslationUnits.run())
         .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("Ambiguous translation-unit bootstrap compatibility");
+        .hasMessageContaining("Required translation-memory bootstrap parent is missing")
+        .hasMessageContaining(TmBootstrapCatalog.PRODUCT_MANUAL_ID.toString());
   }
 
   private void clearBootstrapData() {

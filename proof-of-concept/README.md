@@ -1117,7 +1117,8 @@ message TranslationUnitCreatedEvent {
 // Cache invalidation event for authorization changes
 message ResourcePermissionsChangedEvent {
   string tenant_id = 1;           // Tenant owning the resource
-  string resource_type = 2;       // "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  reserved 2;
+  reserved "resource_type";
   string resource_id = 3;         // UUID of affected resource
   repeated string affected_user_ids = 4;  // Empty = all users in tenant
   string reason = 5;              // Audit trail (e.g., "Resource deleted")
@@ -2062,7 +2063,6 @@ roleBindingStore.upsert(new RoleBindingMutation(
     tenantId, ResourceType.PROJECT, project.getId(), userId, ResourceRole.OWNER));
 transactionalEventPublisher.publishAfterCommit(ResourcePermissionsChangedEvent.newBuilder()
     .setTenantId(tenantId.toString())
-    .setResourceType(ResourceType.PROJECT.wireValue())
     .setResourceId(project.getId().toString())
     .addAllAffectedUserIds(List.of(userId.toString()))
     .setResourceTypeEnum(ResourceType.PROJECT.toProto())
@@ -2087,7 +2087,7 @@ demo/dev opt-in seeder path.
   with the real required system bootstrap data later
 
 `ProjectDataInitializer`, `TranslationMemoryDataInitializer`, and `TranslationUnitDataInitializer`
-now use deterministic IDs and explicit per-row `TransactionTemplate` reconciliation instead of
+now use deterministic IDs and explicit per-row `TransactionTemplate` execution instead of
 global-count or first-row heuristics:
 
 - deterministic project bootstrap IDs:
@@ -2095,13 +2095,9 @@ global-count or first-row heuristics:
   - `00000000-0000-0000-0000-000000000102` (`Mobile App Localization`)
 - deterministic TM/TU bootstrap IDs live in `TmBootstrapCatalog`
 - each bootstrap row executes under one explicit `TransactionTemplate` boundary
-- compatibility fallback is exact:
-  - projects use deterministic ID first, then legacy name compatibility
-  - TMs use deterministic ID first, then exact name + canonical source language + canonical target
-    language-set compatibility
-  - TUs use deterministic ID first, then exact parent + canonical source language + source segment
-    + canonical target-language-to-segment compatibility
-- ambiguous compatibility matches fail startup instead of selecting arbitrarily
+- canonical deterministic IDs are authoritative; legacy lookalike rows no longer shadow bootstrap
+  inserts
+- TM/TU bootstrap requires the canonical parent rows defined in `TmBootstrapCatalog`
 - duplicate-key races are treated as convergent no-ops only when the deterministic bootstrap row
   already exists
 
@@ -3036,7 +3032,7 @@ BlobTransferDescriptor descriptor = response.descriptor();
 - Atomic writes (`temp file -> fsync -> atomic move`)
 - Storage root: `${catnib.desktop.data-dir}/blobs/` (default `~/.catnib-poc/blobs/`)
 - Metadata sidecars: `${catnib.desktop.data-dir}/.blobs-metadata/` in a hidden sibling root outside blob
-  key-space, with additive canonical `etag` persistence for desktop read/write parity
+  key-space, with canonical `etag` persistence required for desktop read/write parity
 - Encoded desktop transfer paths so opaque blob keys remain URI-safe
 - Hidden `BlobController` transport endpoint for `GET`/`HEAD`/`PUT`
 - `DESKTOP_SESSION` auth requirement instead of embedded auth material
@@ -3044,7 +3040,9 @@ BlobTransferDescriptor descriptor = response.descriptor();
 - Single-range HTTP GET support via `BlobController`
 - Canonical strong ETags shared by `get()`, `head()`, `getRange()`, and `putIfMatch()`
 - Failure-safe overwrite and conditional write rollback that preserves the previous durable blob on
-  sidecar failure
+  sidecar persistence failure
+- Read paths require a valid sidecar; missing, unreadable, unsupported, or etag-less sidecars fail
+  closed instead of probing metadata from the payload path
 - Opaque keyset continuation tokens for `list(...)` without rebuilding the full keyset per page
 - Multipart uploads are not supported on desktop
 
@@ -3653,9 +3651,11 @@ service AuthorizationService {
 message ResourceAccessRequest {
   string tenant_id = 1;
   string user_id = 2;
-  string resource_type = 3;  // "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  reserved 3;
+  reserved "resource_type";
   string resource_id = 4;
   ResourceAction action = 5;
+  catnib.types.v1.ResourceType resource_type_enum = 6;
 }
 
 enum ResourceAction {
@@ -3674,8 +3674,8 @@ message AccessResponse {
 ```
 
 > [!NOTE]
-> Clients must set `action` explicitly. `RESOURCE_ACTION_UNSPECIFIED` is rejected by authz request
-> validation interceptors in TM and editor services.
+> Clients must set both `action` and `resource_type_enum` explicitly. TM/editor authz request
+> validation rejects `RESOURCE_ACTION_UNSPECIFIED` and `RESOURCE_TYPE_UNSPECIFIED`.
 
 **gRPC metadata contract (mandatory):**
 
@@ -3711,10 +3711,12 @@ message TranslationUnitCreatedEvent {
 // Used to invalidate authorization caches in realtime-hub.
 message ResourcePermissionsChangedEvent {
   string tenant_id = 1;           // Tenant ID owning the resource
-  string resource_type = 2;       // "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  reserved 2;
+  reserved "resource_type";
   string resource_id = 3;         // UUID of affected resource
   repeated string affected_user_ids = 4;  // Empty = all users in tenant
   string reason = 5;              // Reason for change (for auditing/logging)
+  catnib.types.v1.ResourceType resource_type_enum = 6;
 }
 ```
 

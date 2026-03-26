@@ -2,11 +2,9 @@ package com.catnib.poc.tm.infrastructure.seed;
 
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.security.PrincipalContext;
-import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.infrastructure.seed.TmBootstrapCatalog.BootstrapTranslationMemory;
 import java.sql.SQLException;
-import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.CommandLineRunner;
@@ -56,27 +54,6 @@ class TranslationMemoryDataInitializer {
       transactionTemplate.executeWithoutResult(
           status -> {
             if (repository.existsById(definition.id())) {
-              return;
-            }
-            List<TranslationMemory> compatibilityMatches =
-                repository
-                    .findAllByNameAndSourceLang(definition.name(), definition.canonicalSourceLang())
-                    .stream()
-                    .filter(
-                        translationMemory ->
-                            translationMemory
-                                .getTargetLangs()
-                                .equals(definition.canonicalTargetLangs()))
-                    .toList();
-            if (compatibilityMatches.size() > 1) {
-              throw new IllegalStateException(
-                  "Ambiguous translation-memory bootstrap compatibility for "
-                      + definition.id()
-                      + ": "
-                      + compatibilityMatches.size()
-                      + " matches");
-            }
-            if (!compatibilityMatches.isEmpty()) {
               return;
             }
             repository.saveAndFlush(definition.toEntity());

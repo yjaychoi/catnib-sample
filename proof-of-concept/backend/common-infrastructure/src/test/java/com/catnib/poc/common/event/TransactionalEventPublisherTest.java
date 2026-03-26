@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -91,8 +92,8 @@ class TransactionalEventPublisherTest {
   private ResourcePermissionsChangedEvent event() {
     return ResourcePermissionsChangedEvent.newBuilder()
         .setTenantId("tenant-1")
-        .setResourceType("TRANSLATION_MEMORY")
         .setResourceId("resource-1")
+        .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())
         .setReason("test")
         .build();
   }

@@ -955,11 +955,11 @@ return PageOf.from(offset, limit, page.getTotalElements(), items);
   - `SOURCE_SEG` canonical token stays `SOURCE_SEG`
   - language tokens are canonicalized via `LanguageTagCanonicalizer`
 
-Repository compatibility rule for legacy rows:
+Repository canonical target-language rule:
 
-- target-language predicates in query builders must stay case-insensitive
-  (`LOWER(v.target_lang) = LOWER(?)`) so canonical query tokens still match legacy mixed-case
-  stored `target_lang` values until backfill.
+- target-language predicates in query builders must use exact canonical matches (`v.target_lang = ?`).
+- Query DTOs still canonicalize incoming target-language tokens before repository execution.
+- Legacy mixed-case stored `target_lang` rows are intentionally unsupported on read paths.
 
 Literal substring contract (`SUBSTRING` / `SUBSTRING_IC`):
 
@@ -1084,10 +1084,11 @@ Desktop metadata sidecars must live outside blob key-space under a hidden siblin
 under the blob root or rely on `list(...)` filtering to hide them after the fact. Desktop HTTP
 range handling is intentionally single-range only: malformed or multi-range requests return `400`,
 and unsatisfiable ranges return `416` with `Content-Range: bytes */<full-size>`.
-Desktop sidecars may add canonical `etag` state, but that extension must stay additive so older
-sidecars containing only `contentType` remain readable. Desktop read paths (`get`, `head`,
-`getRange`) and conditional writes must share one canonical strong ETag; do not reintroduce a
-fast/weak-vs-strong split behind the single `BlobMetadata.etag` field.
+Desktop sidecars persist canonical strong `etag` state and are now part of the required desktop
+blob contract. Desktop read paths (`get`, `head`, `getRange`) and conditional writes must share one
+canonical strong ETag; do not reintroduce a fast/weak-vs-strong split behind the single
+`BlobMetadata.etag` field. Missing, unreadable, unsupported, or etag-less sidecars must fail
+closed with `StorageException`; do not probe filesystem metadata or recompute ETags on read paths.
 Desktop `list(...)` continuation tokens are opaque keyset tokens; do not depend on numeric index
 tokens in code or tooling. Do not reintroduce URL-returning helper seams on `BlobStore`; external
 transfer execution belongs to the descriptor/control-plane path, while `BlobStore` stays focused on
@@ -1385,8 +1386,8 @@ For application bootstrap initializers (`ApplicationRunner` / `CommandLineRunner
   `catnib.seed.enabled`, `matchIfMissing = true`, dev-only profiles, or local-run flags.
 - Keep multi-row/bootstrap-relationship definitions in one service-local catalog so deterministic
   IDs, parent-child wiring, and placeholder content are owned in one place.
-- Use deterministic IDs and idempotent guards (`existsById` primary, compatibility fallback for
-  legacy rows) instead of `count()==0` gates.
+- Use deterministic IDs and idempotent guards (`existsById` primary) instead of `count()==0`
+  gates.
 - Do **not** resolve parent/child bootstrap relationships by arbitrary first row selection such as
   `findAll().get(0)`.
 - Keep bootstrap definitions raw and ordered until aggregate normalization runs. Do **not** pre-
@@ -1394,8 +1395,8 @@ For application bootstrap initializers (`ApplicationRunner` / `CommandLineRunner
   `Set` before the aggregate sees them.
 - Handle duplicate-key races as convergent no-op only when collision is verified as the deterministic
   bootstrap identity; rethrow unrelated integrity violations.
-- Fail startup clearly if required bootstrap data cannot be reconciled deterministically (for
-  example ambiguous compatibility matches).
+- Fail startup clearly if a canonical bootstrap parent or row is missing instead of reconciling
+  against legacy lookalikes.
 - If temporary demo content is being carried by the required system bootstrap mechanism, add a
   nearby `TODO` comment stating that the placeholder bootstrap rows must be replaced with real
   required system bootstrap data later.
@@ -2077,7 +2078,8 @@ message TranslationUnitCreatedEvent {
 
 message ResourcePermissionsChangedEvent {
   string tenant_id = 1;
-  string resource_type = 2;     // "TRANSLATION_MEMORY", "DOCUMENT", etc.
+  reserved 2;
+  reserved "resource_type";
   string resource_id = 3;
   repeated string affected_user_ids = 4;  // Empty = all users in tenant
   string reason = 5;            // For auditing/logging
@@ -2377,7 +2379,6 @@ When permissions change (e.g., TM deleted, user removed), the domain service mus
 
 ```java
 ResourcePermissionsChangedEvent event = ResourcePermissionsChangedEvent.newBuilder()
-    .setResourceType(ResourceType.TRANSLATION_MEMORY.wireValue())
     .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())
     .setResourceId(tmId.toString())
     .addAllAffectedUserIds(List.of()) // Empty = all users in tenant
@@ -2625,7 +2626,6 @@ public class TmGrpcHealthIndicator implements HealthIndicator {
             ResourceAccessRequest request = ResourceAccessRequest.newBuilder()
                 .setTenantId(TenantIds.SYSTEM.toString())
                 .setUserId(UserIds.DEFAULT_USER.toString())
-                .setResourceType(ResourceType.TRANSLATION_MEMORY.wireValue())
                 .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())
                 .setResourceId("00000000-0000-0000-0000-000000000000")
                 .setAction(catnib.authz.v1.ResourceAction.SUBSCRIBE)

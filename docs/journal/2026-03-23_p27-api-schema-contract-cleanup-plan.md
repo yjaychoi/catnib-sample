@@ -1,10 +1,10 @@
 # Implementation Plan: P27 API / Schema Contract Cleanup
 
 **Date:** 2026-03-23
-**Last Validated:** 2026-03-25
+**Last Validated:** 2026-03-26
 **Type:** Implementation Plan
 **Status:** Ready for Approval
-**Scope:** Clean up public DTO/schema boundaries, list-query validation semantics, audit-column schema drift, and stale reference documentation without changing endpoint topology or authorization policy.
+**Scope:** Clean up public DTO/schema boundaries, list-query validation semantics, audit-column schema drift, and stale reference documentation without changing endpoint topology or authorization policy, while explicitly requiring clean database resets and dropping support for legacy database formats.
 **Target Issues:** B22, B62, B64, B92, B55
 
 ## 1. Executive Summary
@@ -21,7 +21,7 @@ The implementation direction is intentionally conventional:
 
 - introduce an API-only TU variant summary type while preserving the current wire field names;
 - move all affected list endpoints onto explicit Bean Validation semantics with `400 VALIDATION_ERROR` for invalid pagination bounds;
-- realign PostgreSQL and SQLite audit columns via additive corrective Flyway migrations instead of rewriting migration history;
+- realign PostgreSQL and SQLite audit columns by rewriting the affected Flyway baseline files and requiring fresh database creation rather than supporting legacy database formats or in-place upgrades;
 - remove duplicate API Javadocs and refresh stale reference docs so repository standards and runtime behavior match again.
 
 P25 has already made TM target-language output and TU variant output deterministic. P27 still
@@ -57,7 +57,9 @@ P27 is therefore a contract cleanup workstream. The goal is not feature expansio
 - Preserve current TU variant wire field names while decoupling the DTO from the domain embeddable.
 - Reject invalid `offset` and `limit` values at the REST boundary for project, TM, and TU list endpoints.
 - Remove duplicate Javadocs from affected `@Schema`-annotated DTOs in `editor-service` and `tm-service`.
-- Add corrective Flyway migrations so all affected `BaseEntity` audit timestamps are non-null and type-consistent across PostgreSQL and SQLite.
+- Rewrite the affected Flyway baseline files so fresh PostgreSQL and SQLite databases create all affected `BaseEntity` audit timestamps with the correct non-null, type-consistent contract.
+- Require all existing PostgreSQL and SQLite databases to be dropped before applying the P27 schema change.
+- Explicitly document that P27 does not support legacy database formats or in-place schema upgrades.
 - Rewrite stale Javadocs in:
   - `SecurityAuditorAware`
   - `TranslationMemory`
@@ -72,7 +74,7 @@ P27 is therefore a contract cleanup workstream. The goal is not feature expansio
 - No aggregate-invariant redesign for `TranslationUnitVariant` equality or set semantics beyond what is required to stop leaking the type through the public API.
 - No endpoint renames, path changes, or authorization-policy changes.
 - No payload-key rename for `variants`, `targetLang`, or `targetSeg`.
-- No attempt to rewrite historical Flyway files in place.
+- No compatibility layer, backfill path, or in-place upgrade flow for pre-P27 PostgreSQL volumes or desktop SQLite files.
 - No broader Javadoc sweep outside the files implicated by P27.
 - No implementation in this plan document.
 
@@ -251,12 +253,13 @@ P27 is complete when the following state is true:
 
 ### 5.3 Schema Target State
 
-- PostgreSQL audit timestamps for affected `BaseEntity` tables are:
+- PostgreSQL audit timestamps for affected `BaseEntity` tables are produced directly by the rewritten baseline migration set as:
   `TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP`
-- SQLite audit timestamps for the same tables are:
+- SQLite audit timestamps for the same tables are produced directly by the rewritten baseline migration set as:
   `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`
 - the affected tables include both original entity tables and editor `documents`, since they also extend `BaseEntity`.
-- the corrective migrations are additive and versioned; no historical Flyway file is rewritten.
+- all existing PostgreSQL volumes and desktop SQLite files are dropped before the updated schema is applied; pre-P27 databases are unsupported.
+- no compatibility or backfill logic exists for legacy audit timestamp layouts.
 
 ### 5.4 Documentation Target State
 
@@ -271,10 +274,11 @@ The implementation must preserve these constraints:
 - Preserve current JSON field names for TU variants.
 - Preserve current default pagination behavior for omitted params.
 - Preserve existing endpoint topology and authorization semantics.
-- Use additive corrective migrations only.
+- Rewrite the affected Flyway baseline files directly; do not add compatibility migrations for old databases.
 - Keep PostgreSQL and SQLite semantics aligned as closely as the databases allow.
 - Include editor `documents` in the audit fix because their current drift would immediately recreate the same problem under a new table.
 - Keep P27 separate from P26 and from broader TU/domain redesign.
+- Existing PostgreSQL volumes and desktop SQLite files must be dropped before running the updated schema.
 - Preserve the P26 TU query-port boundary once it exists:
   - no reintroduction of TU list/search methods onto `TranslationUnitRepository`,
   - no API DTO types pushed into `TranslationUnitRepository` or `TranslationUnitListItem`.
@@ -306,8 +310,8 @@ P27 is not just a code cleanup. It is a contract-hardening change. The implement
 
 ### 7.5 Operational Safety
 
-- migrations are reversible via backup/restore strategy;
-- SQLite table rebuilds preserve foreign keys and indexes;
+- the required PostgreSQL/SQLite reset procedure is explicit and treated as mandatory, not optional;
+- the rewritten Flyway sequence produces the correct schema from a fresh bootstrap on both PostgreSQL and SQLite;
 - frontend/OpenAPI codegen breakage is surfaced during verification, not after merge.
 
 ## 8. Decisions and Rationale
@@ -350,28 +354,28 @@ Rationale:
 - Spring validation and the existing exception handler already support the correct behavior;
 - the editor project list endpoint should use the same DTO-binding style already present elsewhere.
 
-### 8.4 Use Additive Corrective Migrations
+### 8.4 Do Not Support Legacy Database Formats
 
 Decision:
 
-- add new versioned Flyway migrations for PostgreSQL and SQLite rather than editing old files.
+- rewrite the affected Flyway baseline files and require clean database resets for both PostgreSQL and SQLite.
 
 Rationale:
 
-- once historical migrations exist, versioned corrective migrations are the conventional and safer approach;
-- rewriting old migrations is risky and misleading for deployed environments.
+- this repository can tolerate a reset-only rollout for this PoC change;
+- keeping legacy database compatibility would add backfill and conversion complexity without product value;
+- a rewritten baseline keeps the canonical audit-column contract in the source-of-truth migration files instead of splitting it across legacy history plus corrective patches.
 
-### 8.5 Interpret Existing PostgreSQL Naive Timestamps as UTC
+### 8.5 Do Not Author Legacy Timestamp Conversion Rules
 
 Decision:
 
-- when converting `TIMESTAMP` to `TIMESTAMP WITH TIME ZONE`, interpret legacy naive values as UTC.
+- do not add UTC backfill or timestamp-conversion logic for pre-P27 data, because pre-P27 databases are unsupported.
 
 Rationale:
 
-- existing rows do not carry per-row timezone metadata;
-- an explicit rule is required;
-- choosing UTC is the most defensible and predictable normalization rule for migration behavior.
+- once old databases are dropped, there is no ambiguous legacy timestamp data to reinterpret;
+- omitting conversion logic keeps the schema change honest about its reset-only rollout model.
 
 ### 8.6 Include `documents` in the Audit Fix
 
@@ -403,13 +407,13 @@ Rejected because:
 - silent coercion remains a caller-visible contract problem;
 - it preserves inconsistency between intended validation and runtime behavior.
 
-### 9.3 Rewrite Historical Flyway Files
+### 9.3 Use Additive Corrective Migrations
 
 Rejected because:
 
-- it changes history for existing environments;
-- it makes migration behavior harder to reason about for deployed systems;
-- additive corrective migrations are the conventional pattern here.
+- it preserves support pressure for legacy PoC database formats we have explicitly chosen not to support;
+- it introduces backfill and timestamp-conversion logic solely to keep old databases alive;
+- a reset-only rollout is simpler, clearer, and more honest for this repository state.
 
 ### 9.4 Defer `documents` to a Separate Follow-Up
 
@@ -431,11 +435,12 @@ Rejected because:
 - Do not expose `TranslationUnitVariant` in any REST DTO or OpenAPI component after the change.
 - Do not keep `/api/projects` on manual primitive `@RequestParam` binding once a validated query DTO is available.
 - Do not reintroduce clamping in repositories or use cases after validation is moved to the REST boundary.
-- Do not rewrite historical Flyway files.
+- Do not add compatibility or backfill logic for pre-P27 PostgreSQL volumes or desktop SQLite files.
 - Do not update migrations without also updating the documented migration standard in `AGENTS.md`.
 - Do not change payload field names while fixing the DTO boundary.
 - Do not make the plan depend on undocumented implicit ordering; specify the ordering rule and test it.
-- Do not ship schema-tightening migrations without dedicated schema verification for both PostgreSQL and SQLite.
+- Do not treat old PostgreSQL volumes or desktop SQLite files as a supported upgrade source.
+- Do not ship the schema change without explicit database-reset instructions and fresh-bootstrap verification for both PostgreSQL and SQLite.
 
 ## 11. Implementation Strategy
 
@@ -508,7 +513,7 @@ Make list endpoint validation explicit, uniform, and fail-fast.
 - omitted params still default to `0` and `50`;
 - controller code no longer manually reconstructs the project query DTO.
 
-### Phase 3: Audit Schema Realignment
+### Phase 3: Audit Schema Realignment via Fresh-Bootstrap Baseline Updates
 
 #### Objective
 
@@ -516,35 +521,42 @@ Bring real PostgreSQL and SQLite schemas back into alignment with the `BaseEntit
 
 #### Planned Changes
 
-- Add four new corrective migrations:
-  - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V15__align_audit_columns_with_base_entity.sql`
-  - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V9__align_audit_columns_with_base_entity.sql`
-  - `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V17__align_audit_columns_with_base_entity.sql`
-  - `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V10__align_audit_columns_with_base_entity.sql`
+- Rewrite the affected Flyway files directly so a fresh bootstrap produces the correct audit schema:
+  - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V1__create_projects.sql`
+  - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V4__add_update_fields.sql`
+  - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V12__create_documents.sql`
+  - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V1__create_projects.sql`
+  - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V3__add_update_fields.sql`
+  - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V7__create_documents.sql`
+  - `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V1__create_translation_memories.sql`
+  - `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V2__create_translation_units.sql`
+  - `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V6__add_update_fields.sql`
+  - `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V1__create_translation_memories.sql`
+  - `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V2__create_translation_units.sql`
+  - `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V6__add_update_fields.sql`
+- Explicitly document and enforce that all existing PostgreSQL volumes and desktop SQLite files must be dropped before the updated migration set is run.
 
 #### PostgreSQL Migration Requirements
 
-- backfill null `created_at` and `updated_at` values before adding constraints;
-- convert legacy `created_at TIMESTAMP` columns to `TIMESTAMP WITH TIME ZONE`;
-- convert any remaining inconsistent audit timestamp type to the canonical PostgreSQL type;
-- make both audit timestamps `NOT NULL`;
-- apply `DEFAULT CURRENT_TIMESTAMP` where needed;
+- emit the canonical audit columns directly from a fresh bootstrap sequence;
+- ensure the rewritten create/add-update flow yields `TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP` for all affected audit timestamps;
 - include `documents` in the correction set;
-- document the UTC interpretation rule in the migration comments and in the implementation PR summary.
+- do not add legacy backfill or timestamp-conversion logic.
 
 #### SQLite Migration Requirements
 
-- rebuild affected tables where required to enforce non-null audit timestamps;
-- preserve foreign keys, indexes, and constraints during table rebuilds;
+- emit the canonical audit columns directly from the rewritten fresh-bootstrap sequence;
+- if the rewritten SQLite migration order still requires table rebuild mechanics, keep them strictly inside the clean-bootstrap path and preserve foreign keys, indexes, and constraints;
 - retain `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP` for the corrected audit columns;
-- verify the rebuilt schema with `PRAGMA foreign_key_check`;
 - include `documents` in the correction set.
+- do not add compatibility logic for existing SQLite databases.
 
 #### Exit Criteria
 
-- PostgreSQL and SQLite schema tests prove the corrected audit contract for all affected tables;
+- PostgreSQL and SQLite schema tests prove that a fresh bootstrap produces the corrected audit contract for all affected tables;
+- the database reset requirement is documented and treated as mandatory for adoption;
 - AGENTS migration guidance is updated to the corrected standard;
-- no table in the correction set still reflects the old nullable/inconsistent audit pattern.
+- no supported fresh database in the correction set still reflects the old nullable/inconsistent audit pattern.
 
 ### Phase 4: Javadoc and Documentation Cleanup
 
@@ -648,12 +660,20 @@ This checklist is the expected implementation surface for P27. It is intentional
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java`
 
-### 12.6 Corrective Migrations
+### 12.6 Baseline Migration Rewrites
 
-- `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V15__align_audit_columns_with_base_entity.sql` (new)
-- `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V9__align_audit_columns_with_base_entity.sql` (new)
-- `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V17__align_audit_columns_with_base_entity.sql` (new)
-- `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V10__align_audit_columns_with_base_entity.sql` (new)
+- `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V1__create_projects.sql`
+- `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V4__add_update_fields.sql`
+- `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V12__create_documents.sql`
+- `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V1__create_projects.sql`
+- `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V3__add_update_fields.sql`
+- `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V7__create_documents.sql`
+- `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V1__create_translation_memories.sql`
+- `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V2__create_translation_units.sql`
+- `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V6__add_update_fields.sql`
+- `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V1__create_translation_memories.sql`
+- `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V2__create_translation_units.sql`
+- `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V6__add_update_fields.sql`
 
 ### 12.7 Verification Files
 
@@ -725,13 +745,13 @@ Verification must prove contract behavior, schema behavior, and documentation be
 ### 13.5 Audit Schema Coverage
 
 - `editor-service/AuditSchemaIntegrationTest`
-  - assert `projects` audit columns are non-null and type-correct;
-  - assert `documents` audit columns are non-null and type-correct.
+  - assert a fresh PostgreSQL bootstrap produces `projects` audit columns that are non-null and type-correct;
+  - assert a fresh PostgreSQL bootstrap produces `documents` audit columns that are non-null and type-correct.
 - `tm-service/AuditSchemaIntegrationTest`
-  - assert `translation_memories` audit columns are non-null and type-correct;
-  - assert `translation_units` audit columns are non-null and type-correct.
+  - assert a fresh PostgreSQL bootstrap produces `translation_memories` audit columns that are non-null and type-correct;
+  - assert a fresh PostgreSQL bootstrap produces `translation_units` audit columns that are non-null and type-correct.
 - `desktop-bundle/SqliteAuditSchemaIntegrationTest`
-  - assert the equivalent SQLite audit-column contract after migration.
+  - assert a fresh SQLite bootstrap produces the equivalent audit-column contract.
 
 ### 13.6 Static Verification
 
@@ -743,6 +763,9 @@ In addition to automated tests, the implementation should include a small static
 - verify AGENTS/README/BUILD_STEPS no longer document the old audit or pagination behavior.
 
 ### 13.7 Full Verification Commands
+
+Before running schema verification, drop all existing PostgreSQL volumes and desktop SQLite files.
+P27 does not support legacy database formats or in-place schema upgrades.
 
 Run the following focused suites before the full build:
 
@@ -784,7 +807,7 @@ Update build and smoke-test guidance to include:
 
 - invalid pagination examples as part of endpoint verification;
 - OpenAPI/client regeneration after the schema component rename;
-- any migration verification step needed for audit-column alignment.
+- the mandatory PostgreSQL volume/desktop SQLite reset step required before the rewritten migration sequence is used.
 
 ### 14.4 `proof-of-concept/ISSUES.md`
 
@@ -799,7 +822,7 @@ The eventual implementation should follow this order:
 
 1. Introduce the new TU API DTO and update the summary/read paths.
 2. Add validation annotations and convert `/api/projects` to DTO binding.
-3. Add corrective migrations and schema tests.
+3. Rewrite the affected baseline migrations and add schema tests.
 4. Clean up DTO Javadocs and stale reference docs.
 5. Update AGENTS/README/BUILD_STEPS/ISSUES.
 6. Run focused verification, then full verification.
@@ -813,19 +836,19 @@ Why this order:
 
 ## 16. Rollout Plan
 
-P27 is a code-plus-docs-plus-migrations change and should be shipped as one coherent unit.
+P27 is a code-plus-docs-plus-schema-reset change and should be shipped as one coherent unit.
 
 ### 16.1 Merge Composition
 
-- land code, migrations, tests, and documentation updates together;
-- do not split audit-schema migrations from the docs that describe the corrected standard;
+- land code, rewritten migration files, tests, and documentation updates together;
+- do not split the baseline-migration rewrite from the docs that describe the reset-only standard;
 - do not land the DTO boundary change without the OpenAPI verification that proves the domain type is gone.
 
 ### 16.2 Deployment Expectations
 
-- apply the new editor/TM Flyway migrations before validating production-like OpenAPI or codegen against the new contract;
+- before validating the updated contract, drop all existing PostgreSQL volumes and desktop SQLite files so the rewritten migration history runs from scratch;
 - regenerate frontend clients after the new OpenAPI component shape is available;
-- for desktop verification, run the SQLite rebuild migrations against copied databases before packaging or release validation.
+- do not attempt to reuse copied PostgreSQL or SQLite databases created before the schema rewrite.
 
 ### 16.3 Release Notes Guidance
 
@@ -833,34 +856,34 @@ The implementation PR or release notes should call out:
 
 - pagination validation now rejects invalid values instead of clamping;
 - TU REST/OpenAPI no longer expose `TranslationUnitVariant`;
-- audit schema alignment includes corrective migrations for PostgreSQL and SQLite.
+- audit schema alignment now requires dropping existing databases and recreating them from the rewritten migration baseline;
+- P27 does not support legacy database formats or in-place schema upgrades.
 
 ## 17. Rollback Plan
 
-P27 includes schema-tightening migrations, so rollback requires more than a code revert.
+P27 intentionally drops support for legacy database formats, so rollback is a branch-and-recreate operation, not an in-place migration exercise.
 
-### 17.1 Before Applying Migrations
+### 17.1 Before Applying the Updated Schema
 
-- take a PostgreSQL backup or volume snapshot;
-- make copies of desktop SQLite databases such as `editor.db` and `tm.db`;
-- ensure the backup point is associated with the build containing the pre-P27 schema.
+- if any PoC data is worth keeping for manual reference, export it separately before dropping databases;
+- treat those exports as operator reference only, not as supported restore inputs to the P27 schema;
+- stop runtimes and prepare to drop all PostgreSQL volumes and desktop SQLite files before adoption.
 
-### 17.2 If Failure Occurs Before Broad Migration Adoption
+### 17.2 If Failure Occurs During Adoption
 
 - revert the code/docs change;
 - discard regenerated OpenAPI client artifacts if they no longer match the reverted backend;
-- do not apply the corrective migrations further.
+- recreate PostgreSQL and SQLite databases from scratch under the reverted pre-P27 build.
 
-### 17.3 If Failure Occurs After Migrations Have Run
+### 17.3 Unsupported Rollback Paths
 
-- restore backed-up PostgreSQL data;
-- restore backed-up desktop SQLite files;
-- then revert the code/docs changes if needed.
+- do not attempt to apply rescue migrations to bridge pre-P27 databases into the P27 schema;
+- do not treat a dropped pre-P27 database as a supported input to the rewritten migration set.
 
 Reason:
 
-- the schema tightening and SQLite table rebuilds are not meaningfully reversible through a simple code rollback;
-- data restoration is the rollback mechanism, not another migration pair authored under pressure.
+- P27 explicitly does not support legacy database formats;
+- rollback means recreating the environment under the previous codebase, not preserving or converting old databases in place.
 
 ## 18. Risks and Mitigations
 
@@ -875,29 +898,27 @@ Mitigation:
 - require `npm run generate:api` and frontend tests as part of verification;
 - call out the schema component rename in implementation notes.
 
-### 18.2 SQLite Table Rebuild Mistakes
+### 18.2 Rewritten Migration Sequence Mistakes
 
 Risk:
 
-- index, constraint, or FK preservation can be missed during SQLite rebuild migrations.
+- rewriting baseline migrations can introduce fresh-bootstrap mistakes in ordering, constraints, or defaults.
 
 Mitigation:
 
-- rebuild with explicit recreation of indexes and foreign keys;
-- verify using `PRAGMA foreign_key_check`;
-- add dedicated SQLite schema tests.
+- verify the full rewritten Flyway sequence from an empty PostgreSQL and SQLite database;
+- add dedicated schema tests and keep fresh-bootstrap verification mandatory.
 
-### 18.3 PostgreSQL Timestamp Conversion Ambiguity
+### 18.3 Reset Procedure Is Skipped or Applied Incompletely
 
 Risk:
 
-- converting naive timestamps to timezone-aware timestamps requires an interpretation rule.
+- someone may try to run the updated code against an old PostgreSQL volume or old desktop SQLite files.
 
 Mitigation:
 
-- treat legacy naive values as UTC;
-- document that rule in the migration and implementation notes;
-- verify resulting column types and non-null constraints in schema tests.
+- make the database-drop requirement explicit in the plan, docs, and release notes;
+- require fresh-bootstrap verification in CI/local validation rather than assuming old databases are reusable.
 
 ### 18.4 Incomplete Documentation Cleanup
 
@@ -927,6 +948,8 @@ P27 is complete only when all of the following are true:
 - PostgreSQL and SQLite schema tests prove non-null, standardized audit timestamps for the affected `BaseEntity` tables.
 - `SecurityAuditorAware`, `TranslationMemory`, and `RealtimeHubApplication` Javadocs accurately describe the current runtime.
 - `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, and `ISSUES.md` are updated in the same implementation change.
+- the plan/docs explicitly state that all existing PostgreSQL volumes and desktop SQLite files must be dropped before the schema change is used.
+- no compatibility or backfill logic is added for pre-P27 database formats.
 - focused verification and full verification are green.
 
 ## 20. Open Questions
@@ -938,17 +961,18 @@ The key implementation decisions are already settled:
 - keep wire keys stable;
 - use an API DTO boundary for TU variants;
 - reject invalid pagination rather than clamping;
-- use additive corrective migrations;
-- treat legacy PostgreSQL naive timestamps as UTC.
+- rewrite the affected baseline migrations and require clean database resets;
+- do not support legacy database formats or in-place schema upgrades.
 
 ## 21. Publish Checklist
 
 Before considering the implementation ready for review:
 
 - plan-aligned files have been updated;
-- new migrations exist for both PostgreSQL and SQLite;
+- the affected baseline migration files have been rewritten directly;
 - tests exist for validation behavior, OpenAPI contract, and audit schema;
 - AGENTS/README/BUILD_STEPS/ISSUES were updated in the same change;
+- the mandatory PostgreSQL/SQLite reset requirement is documented in the same change;
 - frontend codegen and frontend tests were run after the OpenAPI change;
 - issue closure notes reflect verified outcomes, not intent.
 

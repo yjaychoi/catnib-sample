@@ -320,7 +320,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
                 "EXISTS (SELECT 1 FROM translation_unit_variants v "
                     + "WHERE v.tu_id = "
                     + alias
-                    + ".id AND LOWER(v.target_lang) = LOWER(?) "
+                    + ".id AND v.target_lang = ? "
                     + "AND v.target_seg LIKE ? ESCAPE '\\')");
             params.add(target);
             params.add(LikePatternEscaper.containsLiteral(search));
@@ -330,7 +330,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
                 "EXISTS (SELECT 1 FROM translation_unit_variants v "
                     + "WHERE v.tu_id = "
                     + alias
-                    + ".id AND LOWER(v.target_lang) = LOWER(?) "
+                    + ".id AND v.target_lang = ? "
                     + "AND v.target_seg ILIKE ? ESCAPE '\\')");
             params.add(target);
             params.add(LikePatternEscaper.containsLiteral(search));
@@ -341,7 +341,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
                 "EXISTS (SELECT 1 FROM translation_unit_variants v "
                     + "WHERE v.tu_id = "
                     + alias
-                    + ".id AND LOWER(v.target_lang) = LOWER(?) "
+                    + ".id AND v.target_lang = ? "
                     + "AND regexp_like(v.target_seg, ?))");
             params.add(target);
             params.add(pattern);

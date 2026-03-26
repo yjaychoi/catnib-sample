@@ -4,16 +4,10 @@ import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
-import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
-import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;
-import com.catnib.poc.tm.infrastructure.seed.TmBootstrapCatalog.BootstrapTranslationMemory;
 import com.catnib.poc.tm.infrastructure.seed.TmBootstrapCatalog.BootstrapTranslationUnit;
-import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import java.sql.SQLException;
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.CommandLineRunner;
@@ -71,29 +65,6 @@ class TranslationUnitDataInitializer {
             if (tuRepository.existsById(definition.id())) {
               return;
             }
-            List<TranslationUnit> compatibilityMatches =
-                tuRepository
-                    .findAllByTmIdAndSourceLangAndSourceSeg(
-                        parentTranslationMemory.getId(),
-                        definition.canonicalSourceLang(),
-                        definition.sourceSeg())
-                    .stream()
-                    .filter(
-                        translationUnit ->
-                            toCanonicalVariantMap(translationUnit.getVariants())
-                                .equals(definition.canonicalVariantMap()))
-                    .toList();
-            if (compatibilityMatches.size() > 1) {
-              throw new IllegalStateException(
-                  "Ambiguous translation-unit bootstrap compatibility for "
-                      + definition.id()
-                      + ": "
-                      + compatibilityMatches.size()
-                      + " matches");
-            }
-            if (!compatibilityMatches.isEmpty()) {
-              return;
-            }
             tuRepository.saveAndFlush(definition.toEntity(parentTranslationMemory));
           });
     } catch (DataIntegrityViolationException exception) {
@@ -107,55 +78,13 @@ class TranslationUnitDataInitializer {
 
   private TranslationMemory resolveParentTranslationMemory(
       TranslationMemoryRepository repository, BootstrapTranslationUnit definition) {
-    Optional<TranslationMemory> deterministicMatch =
-        repository.findById(definition.translationMemoryId());
-    if (deterministicMatch.isPresent()) {
-      return deterministicMatch.orElseThrow();
-    }
-
-    BootstrapTranslationMemory parentDefinition =
-        TmBootstrapCatalog.requiredTranslationMemory(definition.translationMemoryId());
-    List<TranslationMemory> compatibilityMatches =
-        repository
-            .findAllByNameAndSourceLang(
-                parentDefinition.name(), parentDefinition.canonicalSourceLang())
-            .stream()
-            .filter(
-                translationMemory ->
-                    translationMemory
-                        .getTargetLangs()
-                        .equals(parentDefinition.canonicalTargetLangs()))
-            .toList();
-    if (compatibilityMatches.size() > 1) {
-      throw new IllegalStateException(
-          "Ambiguous translation-memory bootstrap compatibility for "
-              + parentDefinition.id()
-              + ": "
-              + compatibilityMatches.size()
-              + " matches");
-    }
-    return compatibilityMatches.stream()
-        .findFirst()
+    return repository
+        .findById(definition.translationMemoryId())
         .orElseThrow(
             () ->
                 new IllegalStateException(
                     "Required translation-memory bootstrap parent is missing: "
-                        + parentDefinition.id()));
-  }
-
-  private Map<String, String> toCanonicalVariantMap(
-      java.util.Collection<TranslationUnitVariant> variants) {
-    java.util.LinkedHashMap<String, String> canonicalVariants = new java.util.LinkedHashMap<>();
-    for (TranslationUnitVariant variant : variants) {
-      String canonicalTargetLang = LanguageTagCanonicalizer.canonicalize(variant.getTargetLang());
-      String previous = canonicalVariants.putIfAbsent(canonicalTargetLang, variant.getTargetSeg());
-      if (previous != null) {
-        throw new IllegalStateException(
-            "Duplicate canonical target language encountered in stored translation unit: "
-                + canonicalTargetLang);
-      }
-    }
-    return Map.copyOf(canonicalVariants);
+                        + definition.translationMemoryId()));
   }
 
   private boolean isDeterministicBootstrapCollision(

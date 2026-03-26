@@ -40,9 +40,8 @@ message ResourcePermissionsChangedEvent {
   // Tenant ID owning the resource
   string tenant_id = 1;
 
-  // Type of resource: "TRANSLATION_MEMORY", "DOCUMENT", etc.
-  // Legacy compatibility field retained for one transition cycle.
-  string resource_type = 2;
+  reserved 2;
+  reserved "resource_type";
 
   // UUID of the affected resource
   string resource_id = 3;

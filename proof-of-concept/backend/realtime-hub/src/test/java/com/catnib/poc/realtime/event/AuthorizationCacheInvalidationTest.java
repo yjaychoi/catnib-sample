@@ -76,7 +76,6 @@ class AuthorizationCacheInvalidationTest {
     ResourcePermissionsChangedEvent event =
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tenantId)
-            .setResourceType(resourceType.wireValue())
             .setResourceId(resourceId)
             .addAffectedUserIds(userId1)
             .addAffectedUserIds(userId2)
@@ -109,7 +108,6 @@ class AuthorizationCacheInvalidationTest {
     ResourcePermissionsChangedEvent event =
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tenantId)
-            .setResourceType(resourceType.wireValue())
             .setResourceId(resourceId)
             .setResourceTypeEnum(resourceType.toProto())
             .setReason("TM deleted")

@@ -2,6 +2,7 @@ package com.catnib.poc.common.grpc;
 
 /** Typed invalid-request reasons for authorization gRPC adapters. */
 public enum GrpcAuthorizationRequestError {
+  RESOURCE_TYPE_REQUIRED(GrpcAuthorizationStatusDescriptions.RESOURCE_TYPE_REQUIRED),
   RESOURCE_ACTION_REQUIRED(GrpcAuthorizationStatusDescriptions.RESOURCE_ACTION_REQUIRED),
   INVALID_AUTHORIZATION_REQUEST(GrpcAuthorizationStatusDescriptions.INVALID_AUTHORIZATION_REQUEST);
 

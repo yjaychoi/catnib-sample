@@ -515,3 +515,15 @@ Verified against the running app:
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
 - `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
+
+## Addendum (2026-03-26)
+
+This document captured the original sidecar rollout, including read fallback for legacy blobs
+without valid sidecars. P26.5 later tightened the desktop blob contract:
+
+- desktop reads and conditional writes now require a valid metadata sidecar carrying canonical
+  `etag` state;
+- missing, unreadable, unsupported, or etag-less sidecars fail closed with `StorageException`; and
+- filesystem-probed metadata / recomputed-etag read fallback is intentionally removed.
+
+Treat this document's legacy-fallback language as historical implementation context only.

@@ -47,7 +47,6 @@ public class CreateProject {
     transactionalEventPublisher.publishAfterCommit(
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tenantId.toString())
-            .setResourceType(ResourceType.PROJECT.wireValue())
             .setResourceId(project.getId().toString())
             .addAllAffectedUserIds(List.of(userId.toString()))
             .setResourceTypeEnum(ResourceType.PROJECT.toProto())

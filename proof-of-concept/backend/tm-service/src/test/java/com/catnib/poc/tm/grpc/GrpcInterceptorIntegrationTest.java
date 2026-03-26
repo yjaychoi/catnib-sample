@@ -15,6 +15,7 @@ import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import com.catnib.poc.contracts.authz.ResourceAction;
+import com.catnib.poc.contracts.types.ResourceType;
 import com.catnib.poc.tm.infrastructure.grpc.AuthorizationRequestValidationInterceptor;
 import io.grpc.ManagedChannel;
 import io.grpc.Status;
@@ -121,7 +122,7 @@ class GrpcInterceptorIntegrationTest {
         ResourceAccessRequest.newBuilder()
             .setTenantId(tenantId.toString())
             .setUserId(userId.toString())
-            .setResourceType("TRANSLATION_MEMORY")
+            .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY)
             .setResourceId(UUID.randomUUID().toString())
             .setAction(ResourceAction.SUBSCRIBE)
             .build();
@@ -148,7 +149,7 @@ class GrpcInterceptorIntegrationTest {
         ResourceAccessRequest.newBuilder()
             .setTenantId(UUID.randomUUID().toString())
             .setUserId(UUID.randomUUID().toString())
-            .setResourceType("TRANSLATION_MEMORY")
+            .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY)
             .setResourceId(UUID.randomUUID().toString())
             .setAction(ResourceAction.SUBSCRIBE)
             .build();
@@ -170,7 +171,7 @@ class GrpcInterceptorIntegrationTest {
         ResourceAccessRequest.newBuilder()
             .setTenantId(UUID.randomUUID().toString())
             .setUserId(UUID.randomUUID().toString())
-            .setResourceType("TRANSLATION_MEMORY")
+            .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY)
             .setResourceId(UUID.randomUUID().toString())
             .setAction(ResourceAction.SUBSCRIBE)
             .build();
@@ -187,6 +188,37 @@ class GrpcInterceptorIntegrationTest {
         .matches(
             ex ->
                 GrpcAuthorizationStatusDescriptions.INVALID_REQUEST_CONTEXT_MISMATCH.equals(
+                    ((StatusRuntimeException) ex).getStatus().getDescription()));
+  }
+
+  @Test
+  void unspecifiedResourceTypeRejected() {
+    UUID tenantId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+
+    AuthorizationServiceGrpc.AuthorizationServiceBlockingStub stub =
+        AuthorizationServiceGrpc.newBlockingStub(channel);
+
+    ResourceAccessRequest request =
+        ResourceAccessRequest.newBuilder()
+            .setTenantId(tenantId.toString())
+            .setUserId(userId.toString())
+            .setResourceId(UUID.randomUUID().toString())
+            .setAction(ResourceAction.SUBSCRIBE)
+            .build();
+
+    assertThatThrownBy(
+            () ->
+                principalContext.withPrincipal(
+                    tenantId, userId, () -> stub.canAccessResource(request)))
+        .isInstanceOf(StatusRuntimeException.class)
+        .matches(
+            ex ->
+                ((StatusRuntimeException) ex).getStatus().getCode()
+                    == Status.INVALID_ARGUMENT.getCode())
+        .matches(
+            ex ->
+                GrpcAuthorizationStatusDescriptions.RESOURCE_TYPE_REQUIRED.equals(
                     ((StatusRuntimeException) ex).getStatus().getDescription()));
   }
 }

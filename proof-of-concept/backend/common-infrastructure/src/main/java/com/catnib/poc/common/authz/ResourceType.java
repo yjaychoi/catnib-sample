@@ -26,20 +26,18 @@ public enum ResourceType {
     }
   }
 
-  /** Resolves a canonical resource type from a proto enum with legacy string fallback. */
-  public static ResourceType resolve(
-      com.catnib.poc.contracts.types.ResourceType protoValue, @Nullable String legacyValue) {
-    @Nullable ResourceType fromProto = fromProtoOrNull(protoValue);
-    return fromProto != null ? fromProto : fromWireValue(legacyValue);
-  }
-
   /** Maps a proto resource type into the common enum. */
   public static ResourceType fromProto(com.catnib.poc.contracts.types.ResourceType protoValue) {
-    @Nullable ResourceType resolved = fromProtoOrNull(protoValue);
-    if (resolved == null) {
-      throw new IllegalArgumentException("Unknown proto resource type: " + protoValue);
+    if (protoValue == null) {
+      throw new IllegalArgumentException("Resource type is required");
     }
-    return resolved;
+    return switch (protoValue) {
+      case TRANSLATION_MEMORY -> TRANSLATION_MEMORY;
+      case PROJECT -> PROJECT;
+      case DOCUMENT -> DOCUMENT;
+      case RESOURCE_TYPE_UNSPECIFIED, UNRECOGNIZED ->
+          throw new IllegalArgumentException("Unknown proto resource type: " + protoValue);
+    };
   }
 
   /** Maps the common enum into the shared proto enum. */
@@ -48,19 +46,6 @@ public enum ResourceType {
       case TRANSLATION_MEMORY -> com.catnib.poc.contracts.types.ResourceType.TRANSLATION_MEMORY;
       case PROJECT -> com.catnib.poc.contracts.types.ResourceType.PROJECT;
       case DOCUMENT -> com.catnib.poc.contracts.types.ResourceType.DOCUMENT;
-    };
-  }
-
-  private static @Nullable ResourceType fromProtoOrNull(
-      com.catnib.poc.contracts.types.ResourceType protoValue) {
-    if (protoValue == null) {
-      return null;
-    }
-    return switch (protoValue) {
-      case TRANSLATION_MEMORY -> TRANSLATION_MEMORY;
-      case PROJECT -> PROJECT;
-      case DOCUMENT -> DOCUMENT;
-      case RESOURCE_TYPE_UNSPECIFIED, UNRECOGNIZED -> null;
     };
   }
 }

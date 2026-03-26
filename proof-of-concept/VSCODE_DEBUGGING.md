@@ -494,8 +494,8 @@ for direct REST authentication.
    `${catnib.desktop.data-dir}/blobs/` for payloads and
    `${catnib.desktop.data-dir}/.blobs-metadata/` for hidden sidecars
    (default root `~/.catnib-poc/`)
-3. Upload an extensionless key with an explicit `Content-Type` and confirm `HEAD /blobs/...` returns the persisted type instead of a filename-derived probe
-4. Verify the desktop strong ETag contract stays aligned across `head()`, `get()`, `getRange()`, and `putIfMatch()` (sidecars now persist additive canonical `etag` state)
+3. Upload an extensionless key with an explicit `Content-Type` and confirm `HEAD /blobs/...` returns the persisted type from the sidecar instead of a filename-derived probe
+4. Verify the desktop strong ETag contract stays aligned across `head()`, `get()`, `getRange()`, and `putIfMatch()` (reads now require a valid sidecar carrying canonical `etag` state)
 5. Send `Range: bytes=...` requests and step through `BlobController` to verify `206`, `400`, and `416` desktop responses
 6. `/blobs/**` is the hidden desktop execution surface, not the public feature API; feature flows should be debugged from `/api/projects/{projectId}/blob-transfers/**` first
 

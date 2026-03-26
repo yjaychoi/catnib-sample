@@ -50,7 +50,7 @@ public class AuthorizationGrpcHandler
           new ResourceAccessQuery(
               request.getUserId(),
               request.getTenantId(),
-              ResourceType.resolve(request.getResourceTypeEnum(), request.getResourceType()),
+              toDomainResourceType(request.getResourceTypeEnum()),
               request.getResourceId(),
               toDomainAction(request.getAction()));
 
@@ -93,6 +93,18 @@ public class AuthorizationGrpcHandler
       case RESOURCE_ACTION_UNSPECIFIED, UNRECOGNIZED ->
           throw new GrpcAuthorizationRequestException(
               GrpcAuthorizationRequestError.RESOURCE_ACTION_REQUIRED);
+    };
+  }
+
+  private ResourceType toDomainResourceType(
+      com.catnib.poc.contracts.types.ResourceType resourceType) {
+    return switch (resourceType) {
+      case TRANSLATION_MEMORY -> ResourceType.TRANSLATION_MEMORY;
+      case PROJECT -> ResourceType.PROJECT;
+      case DOCUMENT -> ResourceType.DOCUMENT;
+      case RESOURCE_TYPE_UNSPECIFIED, UNRECOGNIZED ->
+          throw new GrpcAuthorizationRequestException(
+              GrpcAuthorizationRequestError.RESOURCE_TYPE_REQUIRED);
     };
   }
 }

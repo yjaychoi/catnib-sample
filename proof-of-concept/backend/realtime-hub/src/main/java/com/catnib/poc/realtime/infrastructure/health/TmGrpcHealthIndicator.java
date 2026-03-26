@@ -44,7 +44,6 @@ public class TmGrpcHealthIndicator implements HealthIndicator {
                 ResourceAccessRequest.newBuilder()
                     .setTenantId(TenantIds.SYSTEM.toString())
                     .setUserId(UserIds.SYSTEM.toString())
-                    .setResourceType(ResourceType.TRANSLATION_MEMORY.wireValue())
                     .setResourceId("00000000-0000-0000-0000-000000000000")
                     .setAction(ResourceAction.SUBSCRIBE)
                     .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())

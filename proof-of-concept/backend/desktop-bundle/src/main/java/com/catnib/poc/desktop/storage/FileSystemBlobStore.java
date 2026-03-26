@@ -33,7 +33,6 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -238,7 +237,7 @@ public class FileSystemBlobStore implements BlobStore {
     if (!Files.exists(target)) {
       throw new BlobNotFoundException(key);
     }
-    String currentEtag = readCanonicalEtag(target);
+    String currentEtag = readPersistedMetadata(target).etag();
     if (!expectedEtag.equals(currentEtag)) {
       throw new EtagMismatchException(key, expectedEtag);
     }
@@ -330,48 +329,39 @@ public class FileSystemBlobStore implements BlobStore {
 
   private BlobMetadata readMetadata(Path path, @Nullable Long sizeOverride) throws IOException {
     BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
-    Optional<PersistedMetadata> persistedMetadata = readPersistedMetadata(path);
-    String contentType =
-        persistedMetadata.isPresent()
-            ? persistedMetadata.orElseThrow().contentType()
-            : probeContentType(path);
+    PersistedMetadata persistedMetadata = readPersistedMetadata(path);
     long size = sizeOverride != null ? sizeOverride : attrs.size();
-    String etag =
-        persistedMetadata.flatMap(PersistedMetadata::etag).orElseGet(() -> readCanonicalEtag(path));
-    return new BlobMetadata(size, contentType, attrs.lastModifiedTime().toInstant(), etag);
+    return new BlobMetadata(
+        size,
+        persistedMetadata.contentType(),
+        attrs.lastModifiedTime().toInstant(),
+        persistedMetadata.etag());
   }
 
-  private @Nullable String probeContentType(Path path) {
-    try {
-      return Files.probeContentType(path);
-    } catch (IOException e) {
-      return null;
-    }
-  }
-
-  private Optional<PersistedMetadata> readPersistedMetadata(Path path) {
+  private PersistedMetadata readPersistedMetadata(Path path) {
     Path metadataPath = metadataPathFor(relativeKey(path));
     if (!Files.exists(metadataPath)) {
-      return Optional.empty();
+      throw new StorageException("Missing blob metadata sidecar: " + metadataPath);
     }
 
     Properties properties = new Properties();
     try (InputStream inputStream = Files.newInputStream(metadataPath)) {
       properties.load(inputStream);
     } catch (IOException | IllegalArgumentException e) {
-      log.warn("Ignoring unreadable blob metadata sidecar at {}", metadataPath, e);
-      return Optional.empty();
+      throw new StorageException("Failed to read blob metadata sidecar: " + metadataPath, e);
     }
 
     if (!METADATA_VERSION.equals(properties.getProperty(METADATA_VERSION_KEY))) {
-      log.warn("Ignoring unsupported blob metadata sidecar version at {}", metadataPath);
-      return Optional.empty();
+      throw new StorageException("Unsupported blob metadata sidecar version at " + metadataPath);
     }
 
-    return Optional.of(
-        new PersistedMetadata(
-            normalizeContentType(properties.getProperty(METADATA_CONTENT_TYPE_KEY)),
-            normalizeEtag(properties.getProperty(METADATA_ETAG_KEY))));
+    String etag = normalizeEtag(properties.getProperty(METADATA_ETAG_KEY));
+    if (etag == null) {
+      throw new StorageException("Blob metadata sidecar missing etag: " + metadataPath);
+    }
+
+    return new PersistedMetadata(
+        normalizeContentType(properties.getProperty(METADATA_CONTENT_TYPE_KEY)), etag);
   }
 
   private void persistMetadataSidecarOrRollback(
@@ -513,31 +503,11 @@ public class FileSystemBlobStore implements BlobStore {
     }
   }
 
-  private String readCanonicalEtag(Path path) {
-    try {
-      return computeEtag(path);
-    } catch (IOException e) {
-      throw new StorageException("Failed to compute blob etag", e);
-    }
-  }
-
-  private String computeEtag(Path path) throws IOException {
-    MessageDigest md = newMd5Digest();
-    try (InputStream is = Files.newInputStream(path)) {
-      byte[] buffer = new byte[8192];
-      int bytesRead;
-      while ((bytesRead = is.read(buffer)) != -1) {
-        md.update(buffer, 0, bytesRead);
-      }
-    }
-    return quoteEtag(md.digest());
-  }
-
   private static class PersistedMetadata {
     private final @Nullable String contentType;
-    private final @Nullable String etag;
+    private final String etag;
 
-    PersistedMetadata(@Nullable String contentType, @Nullable String etag) {
+    PersistedMetadata(@Nullable String contentType, String etag) {
       this.contentType = contentType;
       this.etag = etag;
     }
@@ -546,8 +516,8 @@ public class FileSystemBlobStore implements BlobStore {
       return contentType;
     }
 
-    Optional<String> etag() {
-      return Optional.ofNullable(etag);
+    String etag() {
+      return etag;
     }
   }
 

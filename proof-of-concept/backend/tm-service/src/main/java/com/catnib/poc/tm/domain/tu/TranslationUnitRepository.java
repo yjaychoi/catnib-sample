@@ -62,11 +62,4 @@ public interface TranslationUnitRepository
     }
     return findAll(TranslationUnitSpecifications.tmIdAndIdIn(tmId, ids));
   }
-
-  /** Returns translation units matching the exact parent/source-language/source-segment tuple. */
-  default List<TranslationUnit> findAllByTmIdAndSourceLangAndSourceSeg(
-      UUID tmId, String sourceLang, String sourceSeg) {
-    return findAll(
-        TranslationUnitSpecifications.tmIdAndSourceLangAndSourceSeg(tmId, sourceLang, sourceSeg));
-  }
 }

@@ -47,7 +47,6 @@ public class CreateTranslationMemory {
     transactionalEventPublisher.publishAfterCommit(
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tenantId.toString())
-            .setResourceType(ResourceType.TRANSLATION_MEMORY.wireValue())
             .setResourceId(tm.getId().toString())
             .addAllAffectedUserIds(List.of(userId.toString()))
             .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())

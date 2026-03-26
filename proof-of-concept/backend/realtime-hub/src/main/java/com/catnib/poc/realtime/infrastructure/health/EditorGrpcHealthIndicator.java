@@ -40,7 +40,6 @@ public class EditorGrpcHealthIndicator implements HealthIndicator {
                 ResourceAccessRequest.newBuilder()
                     .setTenantId(TenantIds.SYSTEM.toString())
                     .setUserId(UserIds.SYSTEM.toString())
-                    .setResourceType(ResourceType.PROJECT.wireValue())
                     .setResourceId("00000000-0000-0000-0000-000000000000")
                     .setAction(ResourceAction.SUBSCRIBE)
                     .setResourceTypeEnum(ResourceType.PROJECT.toProto())

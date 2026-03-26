@@ -67,8 +67,7 @@ public class EventBusSubscriber {
 
   @TenantScopedEventHandler
   private void handlePermissionsChangedWithContext(ResourcePermissionsChangedEvent event) {
-    ResourceType resourceType =
-        ResourceType.resolve(event.getResourceTypeEnum(), event.getResourceType());
+    ResourceType resourceType = ResourceType.fromProto(event.getResourceTypeEnum());
     log.info(
         "Received permission change event for {}/{} (Tenant: {})",
         resourceType.wireValue(),

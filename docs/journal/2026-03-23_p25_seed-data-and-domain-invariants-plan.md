@@ -1253,3 +1253,14 @@ Post-implementation bookkeeping only:
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/CreateTranslationMemory.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/UpdateTranslationUnits.java`
+
+## Addendum (2026-03-26)
+
+P25 implemented deterministic bootstrap IDs together with temporary reconciliation against legacy
+lookalike rows. P26.5 later removed that reconciliation layer:
+
+- required system bootstrap rows are now authoritative by deterministic ID only;
+- legacy project/TM/TU rows no longer shadow canonical bootstrap rows; and
+- the placeholder-bootstrap `TODO` markers remain accurate and intentionally stay in place.
+
+Treat this document's compatibility-fallback language as historical implementation context only.

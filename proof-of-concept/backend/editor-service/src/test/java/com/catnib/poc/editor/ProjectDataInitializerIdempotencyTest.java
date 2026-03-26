@@ -65,8 +65,8 @@ class ProjectDataInitializerIdempotencyTest extends AbstractEditorPostgresTest {
   }
 
   @Test
-  @DisplayName("legacy random-id rows with seed names do not get duplicated")
-  void legacySeedNamesDoNotGetDuplicated() throws Exception {
+  @DisplayName("legacy random-id rows no longer shadow canonical bootstrap ids")
+  void legacySeedNamesDoNotShadowCanonicalBootstrapIds() throws Exception {
     transactionTemplate.executeWithoutResult(
         status ->
             repository.saveAll(
@@ -75,10 +75,14 @@ class ProjectDataInitializerIdempotencyTest extends AbstractEditorPostgresTest {
     bootstrapProjects.run();
 
     List<Project> projects = findAllProjects();
-    assertThat(projects).hasSize(2);
+    assertThat(projects).hasSize(4);
     assertThat(projects)
         .extracting(Project::getName)
-        .containsExactlyInAnyOrder("Project A", "Mobile App Localization");
+        .containsExactlyInAnyOrder(
+            "Project A", "Mobile App Localization", "Project A", "Mobile App Localization");
+    assertThat(projects)
+        .extracting(Project::getId)
+        .contains(PROJECT_A_ID, MOBILE_APP_LOCALIZATION_ID);
   }
 
   @Test

@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.UserIds;
+import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.event.TenantAwareEventHandler;
 import com.catnib.poc.common.rls.TenantContext;
@@ -50,8 +51,8 @@ class EventBusTenantPropagationTest {
     ResourcePermissionsChangedEvent event =
         ResourcePermissionsChangedEvent.newBuilder()
             .setTenantId(tenantId.toString())
-            .setResourceType("TRANSLATION_MEMORY")
             .setResourceId(UUID.randomUUID().toString())
+            .setResourceTypeEnum(ResourceType.TRANSLATION_MEMORY.toProto())
             .setReason("test")
             .build();
 
