@@ -11,9 +11,15 @@
  *
  * <ul>
  *   <li>The "saas" + "test" profiles are active (PostgreSQL repos + test-only config overlays)
- *   <li>The {@link com.catnib.poc.common.test.TestSecurityConfig} is imported (mock JWT decoder)
+ *   <li>The {@link com.catnib.poc.common.test.TestJwtSecurityConfig} is imported (mock JWT decoder
+ *       only)
  *   <li>The security context is initialized with default tenant/user IDs
  * </ul>
+ *
+ * <p>Tests that intentionally bypass Kafka should use {@link
+ * com.catnib.poc.common.test.BaseSpringBootNoKafkaTest}, which makes the no-Kafka deviation
+ * explicit and imports a scoped no-op {@code EventBus}. EventBus and authz-client doubles should
+ * otherwise be declared class-locally.
  *
  * <h2>Profile-Based Repository Loading</h2>
  *

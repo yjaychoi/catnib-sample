@@ -12,6 +12,7 @@ import com.catnib.poc.common.cache.model.CacheWriteRequest;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
+import com.github.benmanes.caffeine.cache.Ticker;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Collection;
@@ -33,11 +34,13 @@ public class CaffeineCacheRegionFactory implements CacheRegionFactory {
 
   private final CaffeineCacheProperties properties;
   private final MeterRegistry meterRegistry;
+  private final Ticker ticker;
 
   public CaffeineCacheRegionFactory(
-      CaffeineCacheProperties properties, MeterRegistry meterRegistry) {
+      CaffeineCacheProperties properties, MeterRegistry meterRegistry, Ticker ticker) {
     this.properties = properties;
     this.meterRegistry = meterRegistry;
+    this.ticker = ticker;
   }
 
   @Override
@@ -45,12 +48,13 @@ public class CaffeineCacheRegionFactory implements CacheRegionFactory {
     Cache<String, StoredEntry<V>> entries =
         Caffeine.newBuilder()
             .maximumSize(properties.maximumSize())
+            .ticker(ticker)
             .expireAfter(new EntryExpiry(properties.expireAfterAccess()))
             .build();
     Cache<String, Long> regionVersions =
-        Caffeine.newBuilder().expireAfterWrite(definition.maxEntryTtl()).build();
+        Caffeine.newBuilder().ticker(ticker).expireAfterWrite(definition.maxEntryTtl()).build();
     Cache<String, Long> tagVersions =
-        Caffeine.newBuilder().expireAfterWrite(definition.maxEntryTtl()).build();
+        Caffeine.newBuilder().ticker(ticker).expireAfterWrite(definition.maxEntryTtl()).build();
     CacheRegionMetrics metrics =
         new CacheRegionMetrics(meterRegistry, "caffeine", definition.regionId());
     return new CaffeineCacheRegion<>(definition, entries, regionVersions, tagVersions, metrics);

@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.security.AuthErrorCodes;
 import com.catnib.poc.common.security.AuthErrorMessages;
-import com.catnib.poc.common.test.BaseSpringBootTest;
-import com.catnib.poc.common.test.TestSecurityConfig;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.common.test.TestJwtSecurityConfig;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +23,7 @@ import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @Import(JwtMissingClaimsHttpTest.MissingClaimsJwtDecoderConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class JwtMissingClaimsHttpTest extends AbstractEditorPostgresTest {
@@ -37,7 +37,7 @@ class JwtMissingClaimsHttpTest extends AbstractEditorPostgresTest {
     this.webTestClient =
         WebTestClient.bindToServer()
             .baseUrl("http://localhost:" + port)
-            .defaultHeader(HttpHeaders.AUTHORIZATION, TestSecurityConfig.authorizationHeader())
+            .defaultHeader(HttpHeaders.AUTHORIZATION, TestJwtSecurityConfig.authorizationHeader())
             .build();
   }
 

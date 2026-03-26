@@ -2,7 +2,7 @@ package com.catnib.poc.tm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.common.test.OpenApiProbeTestConfiguration;
 import com.catnib.poc.common.test.OpenApiPublicContractAssertions;
 import com.catnib.poc.common.test.OpenApiRequestContextProbe;
@@ -30,7 +30,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@BaseSpringBootTest(
+@BaseSpringBootNoKafkaTest(
     classes = TmServiceApplication.class,
     webEnvironment = WebEnvironment.RANDOM_PORT,
     properties = {

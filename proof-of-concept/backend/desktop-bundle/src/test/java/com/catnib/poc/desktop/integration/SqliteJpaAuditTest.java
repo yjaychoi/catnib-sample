@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
+import com.catnib.poc.common.test.MutableClock;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +18,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -34,7 +39,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @BaseDesktopIntegrationTest
 @DisplayName("JPA Auditing - SQLite")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
+@Import(SqliteJpaAuditTest.MutableClockConfiguration.class)
 class SqliteJpaAuditTest {
+
+  private static final Instant INITIAL_TIME = Instant.parse("2026-03-26T00:00:00Z");
 
   @TempDir
   @SuppressWarnings("NullAway.Init")
@@ -51,10 +59,13 @@ class SqliteJpaAuditTest {
   @Qualifier("editorTransactionManager")
   PlatformTransactionManager transactionManager;
 
+  @Autowired MutableClock clock;
+
   private TransactionTemplate txTemplate;
 
   @BeforeEach
   void setUp() {
+    clock.setInstant(INITIAL_TIME);
     txTemplate = new TransactionTemplate(transactionManager);
     txTemplate.executeWithoutResult(tx -> repository.deleteAll());
   }
@@ -93,7 +104,7 @@ class SqliteJpaAuditTest {
 
   @Test
   @DisplayName("Update operations should update modification timestamps")
-  void updateUpdatesAuditFields() throws InterruptedException {
+  void updateUpdatesAuditFields() {
     // 1. Create
     Project created =
         txTemplate.execute(
@@ -108,9 +119,7 @@ class SqliteJpaAuditTest {
     assertThat(reloaded).isNotNull();
     Instant originalCreatedAt = reloaded.getCreatedAt();
     Instant originalUpdatedAt = reloaded.getUpdatedAt();
-
-    // Ensure time passes (> 1s for SQLite precision)
-    Thread.sleep(1100);
+    clock.advance(Duration.ofSeconds(2));
 
     // 2. Update
     Project updated =
@@ -132,5 +141,13 @@ class SqliteJpaAuditTest {
     assertThat(updated.getUpdatedAt()).isAfter(originalUpdatedAt);
     assertThat(updated.getUpdatedAt()).isAfter(updated.getCreatedAt());
     assertThat(updated.getUpdatedByUserId()).isEqualTo(UserIds.DEFAULT_USER);
+  }
+
+  @TestConfiguration
+  static class MutableClockConfiguration {
+    @Bean
+    MutableClock testClock() {
+      return new MutableClock(INITIAL_TIME);
+    }
   }
 }

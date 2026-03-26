@@ -46,8 +46,6 @@ public abstract class AbstractEditorPostgresTest {
     registry.add("catnib.grpc.upstreams.tm.transport-mode", () -> "PLAINTEXT");
     // Bind editor gRPC server to random ephemeral port for parallel-safe tests
     registry.add("catnib.grpc.server-port", () -> 0);
-    // Disable Kafka for integration tests (uses TestSecurityConfig's no-op EventBus)
-    registry.add("catnib.kafka.enabled", () -> false);
     // Disable Redis cache for integration tests
     registry.add("catnib.cache.redis.enabled", () -> false);
   }

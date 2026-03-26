@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.rls.TenantContext;
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.common.test.RlsPolicyAssertions;
 import com.catnib.poc.common.test.SecurityTestUtils;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -48,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>Cross-tenant isolation
  * </ul>
  */
-@BaseSpringBootTest
+@BaseSpringBootNoKafkaTest
 @DisplayName("RLS Tenant Isolation - TM Service")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class TmServiceRlsTest extends AbstractTmPostgresTest {

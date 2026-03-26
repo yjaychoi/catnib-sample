@@ -1,6 +1,6 @@
 package com.catnib.poc.tm;
 
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,7 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
-@BaseSpringBootTest(
+@BaseSpringBootNoKafkaTest(
     webEnvironment = WebEnvironment.RANDOM_PORT,
     classes = TmServiceApplication.class)
 @AutoConfigureTestRestTemplate

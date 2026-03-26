@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.catnib.poc.common.authz.ResourceRole;
 import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.authz.EditorRoleBindingStore;
@@ -30,7 +30,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 @DisplayName("Project authorization integration")
 class ProjectAuthorizationIntegrationTest extends AbstractEditorPostgresTest {

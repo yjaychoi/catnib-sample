@@ -2,10 +2,36 @@
 
 **Date:** 2026-03-23
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Completed (2026-03-26)
 **Scope:** Remove ambient SaaS integration-test doubles from the shared harness and replace the
 remaining sleep-based backend assertions with explicit, deterministic coordination seams.
 **Target Issues:** B86, B94
+
+**Implementation Result (2026-03-26):**
+
+- Split the shared SaaS harness into `TestJwtSecurityConfig` plus explicit
+  `@BaseSpringBootNoKafkaTest`, removing ambient shared `EventBus` and authz-client doubles from
+  the default harness.
+- Added production-default `Clock` / `DateTimeProvider` seams in `JpaConfig` and a production-
+  default `Ticker` seam for desktop Caffeine caches.
+- Rewrote the seven `B94` target tests to use mutable time, fake ticker advancement, latches, or
+  bounded polling instead of `Thread.sleep(...)`.
+- Added real SaaS wiring smoke tests for `editor-service` and `tm-service` that assert
+  `KafkaEventBus` while keeping JPA/storage out of the way of the wiring check.
+- Updated `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, and `ISSUES.md`.
+- Verified the implementation with the static grep checks in this plan and a green
+  `./gradlew test` run from `proof-of-concept/backend`.
+
+**Implementation Notes:**
+
+- `Eventually.awaitValue(...)` ended up using `Optional<T>` rather than nullable supplier returns
+  so the helper stays compatible with the repo's null-safety checks.
+- The SaaS wiring smoke tests use class-local `@MockitoBean CheckResourceAccess` plus targeted JPA
+  auto-configuration exclusions to assert the real `KafkaEventBus` bean without exhausting shared
+  PostgreSQL connections during the full suite.
+- Backend dependency verification metadata was refreshed through Gradle's supported
+  `--write-verification-metadata sha256` path to add the missing checksum encountered during
+  targeted editor-service verification.
 
 ## Executive Summary
 
@@ -699,83 +725,31 @@ Verification gate:
 
 ## File-by-File Checklist
 
-### Shared Test Infrastructure
+Completed on 2026-03-26.
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java`
-  - rename to `TestJwtSecurityConfig.java`
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestJwtSecurityConfig.java`
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/SecurityTestUtils.java`
-  - update helper imports/constants to the renamed JWT-only fixture
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootNoKafkaTest.java` (new)
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/NoOpEventBusTestConfiguration.java` (new)
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/MutableClock.java` (new)
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/Eventually.java` (new)
-- [ ] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/package-info.java`
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/JpaConfig.java`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineTickerConfiguration.java` (new)
-
-### Shared SaaS Base Classes
-
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/AbstractEditorPostgresTest.java`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/AbstractTmPostgresTest.java`
-
-### Editor-Service Test Classes
-
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/config/SaasProfileConditionsTest.java` (new)
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceRlsTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/BlobTransferIntegrationTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresJpaAuditTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/BearerOnlyRestAuthIntegrationTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresMultiTenancyTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceRlsConnectionReuseTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresFlywayIntegrationTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/JwtMissingClaimsHttpTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectDataInitializerIdempotencyTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SeedersSystemUserTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresOptimisticLockingTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceJdbcFirstRlsHttpTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectAuthorizationIntegrationTest.java`
-- [ ] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/OpenApiIntegrationTest.java`
-  - keep class-local mocks and confirm it does not regress onto ambient fixture behavior
-
-### TM-Service Test Classes
-
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/config/SaasProfileConditionsTest.java`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmServiceRlsTest.java`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/SeedersSystemUserTest.java`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/BlobTransferEndpointAbsenceTest.java`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tm/TranslationMemoryControllerIntegrationTest.java`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/BulkOperationBatchSizeLimitTest.java`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnitsTransactionalPublishTest.java`
-  - keep class-local `@MockitoBean EventBus` and remove reliance on ambient harness behavior
-- [ ] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/OpenApiIntegrationTest.java`
-  - keep class-local overrides and confirm it does not depend on the removed ambient fixture
-
-### Realtime / Desktop Flake-Reduction Targets
-
-- [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketLeaseTtlRefreshIntegrationTest.java`
-- [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/OpenApiIntegrationTest.java`
-  - keep class-local `@MockitoBean EventBus`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheRegionFactory.java`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/AbstractCaffeineCacheRegionTest.java`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheRegionFactoryTest.java`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/event/InMemoryEventBusTest.java`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteJpaAuditTest.java`
-- [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
-
-### Documentation and Bookkeeping
-
-- [ ] `AGENTS.md`
-- [ ] `proof-of-concept/README.md`
-- [ ] `proof-of-concept/BUILD_STEPS.md`
-- [ ] `proof-of-concept/VSCODE_DEBUGGING.md`
-- [ ] `proof-of-concept/ISSUES.md` (post-verification only)
+- [x] Split shared SaaS test infrastructure into `BaseSpringBootTest`, `TestJwtSecurityConfig`,
+  `BaseSpringBootNoKafkaTest`, `NoOpEventBusTestConfiguration`, `MutableClock`, and `Eventually`,
+  and updated shared test-fixture docs accordingly.
+- [x] Added production-default `Clock` / `DateTimeProvider` wiring in `JpaConfig` and the desktop
+  runtime `Ticker` seam via `CaffeineTickerConfiguration` and `CaffeineCacheRegionFactory`.
+- [x] Removed hidden Kafka-disable behavior from `AbstractEditorPostgresTest` and
+  `AbstractTmPostgresTest`.
+- [x] Migrated editor-service and tm-service SaaS integration tests to explicit harness choice,
+  while preserving class-local overrides where those tests intentionally fake a seam.
+- [x] Added `editor-service` and `tm-service` SaaS wiring smoke tests that assert the real
+  `KafkaEventBus`.
+- [x] Rewrote the targeted `B94` tests to use explicit clock advancement, fake ticker
+  advancement, latches, or bounded polling instead of `Thread.sleep(...)`.
+- [x] Updated `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, and
+  `ISSUES.md` after verification.
 
 ## Testing and Verification Plan
+
+Completed verification on 2026-03-26:
+
+- the static grep suite in this plan passed,
+- targeted regression commands used during implementation passed,
+- `./gradlew test` from `proof-of-concept/backend` completed successfully.
 
 ### Static / Grep Verification
 
@@ -841,6 +815,12 @@ Required command-level regression checks:
 
 ```bash
 ./gradlew test
+```
+
+Completed result:
+
+```text
+BUILD SUCCESSFUL
 ```
 
 ### Regression Cases to Name Explicitly
@@ -994,7 +974,7 @@ Post-implementation bookkeeping only:
 - `docs/journal/2026-03-20_p20-cache-backend-parity-hardening-plan.md`
 - `proof-of-concept/ISSUES.md`
 - `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java`
+- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestJwtSecurityConfig.java`
 - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/JpaConfig.java`
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/AbstractEditorPostgresTest.java`
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/AbstractTmPostgresTest.java`

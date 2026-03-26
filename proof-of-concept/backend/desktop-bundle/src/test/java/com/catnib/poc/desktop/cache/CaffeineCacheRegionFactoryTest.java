@@ -13,7 +13,7 @@ import tools.jackson.core.type.TypeReference;
 class CaffeineCacheRegionFactoryTest extends AbstractCaffeineCacheRegionTest {
 
   @Test
-  void entriesExpireUsingRegionTtl() throws Exception {
+  void entriesExpireUsingRegionTtl() {
     RegionHandle<String> handle =
         createRegion(
             new TypeReference<>() {},
@@ -23,13 +23,13 @@ class CaffeineCacheRegionFactoryTest extends AbstractCaffeineCacheRegionTest {
 
     handle.region().put("expiring", CacheValue.present("value"), CacheWriteRequest.DEFAULT);
 
-    Thread.sleep(150);
+    handle.ticker().advance(Duration.ofMillis(150));
 
     assertThat(handle.region().getIfPresent("expiring")).isEqualTo(CacheLookup.miss());
   }
 
   @Test
-  void expireAfterAccessKeepsHotEntriesAlive() throws Exception {
+  void expireAfterAccessKeepsHotEntriesAlive() {
     RegionHandle<String> handle =
         createRegion(
             new TypeReference<>() {},
@@ -39,10 +39,10 @@ class CaffeineCacheRegionFactoryTest extends AbstractCaffeineCacheRegionTest {
 
     handle.region().put("hot", CacheValue.present("value"), CacheWriteRequest.DEFAULT);
 
-    Thread.sleep(80);
+    handle.ticker().advance(Duration.ofMillis(80));
     assertThat(handle.region().getIfPresent("hot")).isEqualTo(CacheLookup.hit("value"));
 
-    Thread.sleep(80);
+    handle.ticker().advance(Duration.ofMillis(80));
     assertThat(handle.region().getIfPresent("hot")).isEqualTo(CacheLookup.hit("value"));
   }
 

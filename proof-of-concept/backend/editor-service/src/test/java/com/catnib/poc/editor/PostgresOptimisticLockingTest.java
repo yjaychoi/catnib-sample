@@ -3,7 +3,7 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -13,7 +13,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@BaseSpringBootTest
+@BaseSpringBootNoKafkaTest
 @DisplayName("Optimistic Locking - PostgreSQL")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class PostgresOptimisticLockingTest extends AbstractEditorPostgresTest {

@@ -2,7 +2,7 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import java.util.Iterator;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
@@ -14,7 +14,7 @@ import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ApplicationContext;
 
-@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class DbHealthIntegrationTest extends AbstractEditorPostgresTest {
 
   @Autowired private ApplicationContext applicationContext;

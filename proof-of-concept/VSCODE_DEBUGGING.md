@@ -708,6 +708,17 @@ You can run and debug specific tests directly from VS Code.
 3. Select "Debug Test"
 4. Breakpoints in test code and application code are hit
 
+**SaaS harness selection note:**
+
+- `@BaseSpringBootTest` is the default SaaS integration harness and now imports only the shared
+  mock `JwtDecoder` fixture (`TestJwtSecurityConfig`).
+- `@BaseSpringBootNoKafkaTest` is the explicit no-Kafka harness for tests that intentionally
+  bypass Kafka.
+- Class-local `@MockitoBean` or nested `@TestConfiguration` overrides remain the preferred way to
+  fake `EventBus` or authz-client seams for a specific test.
+- When debugging timing-sensitive backend tests, prefer `MutableClock`, fake Caffeine `Ticker`,
+  latches / futures, or bounded polling via `Eventually` over `Thread.sleep(...)`.
+
 ### Key Test Classes
 
 | Module | Test Class | Type | Description |

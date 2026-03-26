@@ -2,7 +2,7 @@ package com.catnib.poc.editor;
 
 import com.catnib.poc.common.UserIds;
 import com.catnib.poc.common.rls.TenantContext;
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.common.test.SecurityTestUtils;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Verifies that TenantContextFilter runs before JdbcTemplate access within a single HTTP request.
  */
-@BaseSpringBootTest(
+@BaseSpringBootNoKafkaTest(
     webEnvironment = WebEnvironment.RANDOM_PORT,
     properties = {"catnib.test.jdbc-first.enabled=true"})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)

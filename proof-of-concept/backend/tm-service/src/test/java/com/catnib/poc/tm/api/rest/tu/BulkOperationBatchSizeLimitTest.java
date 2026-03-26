@@ -2,7 +2,7 @@ package com.catnib.poc.tm.api.rest.tu;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -38,7 +38,7 @@ import org.springframework.http.ResponseEntity;
  *   <li>DELETE /api/translation-memories/{tmId}/translation-units (bulk delete)
  * </ul>
  */
-@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
 @DisplayName("Bulk Operation Batch Size Limits")
 class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgresTest {

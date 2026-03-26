@@ -327,7 +327,11 @@ proof-of-concept/
 │   │   │   │   └── BlobStoreContractTest.java       # Abstract contract test for BlobStore
 │   │   │   └── test/
 │   │   │       ├── SecurityTestUtils.java           # Test security context setup utilities
-│   │   │       ├── TestSecurityConfig.java          # Mock JwtDecoder for integration tests
+│   │   │       ├── TestJwtSecurityConfig.java       # Shared mock JwtDecoder for SaaS integration tests
+│   │   │       ├── BaseSpringBootNoKafkaTest.java   # Explicit no-Kafka SaaS harness
+│   │   │       ├── NoOpEventBusTestConfiguration.java # Scoped no-op EventBus test config
+│   │   │       ├── MutableClock.java                # Deterministic audit/test time seam
+│   │   │       ├── Eventually.java                  # Bounded polling helper for async visibility
 │   │   │       ├── WithDefaultSecurityContext.java  # Annotation for automatic security setup
 │   │   │       ├── SecurityContextTestExecutionListener.java  # Auto setup/teardown
 │   │   │       └── SharedPostgresContainer.java     # Singleton Testcontainers with custom image
@@ -3928,15 +3932,19 @@ avoid fixed-port gRPC bind collisions in random-port, no-DataSource OpenAPI cont
 ### Integration Testing Standards
 
 > [!IMPORTANT]
-> **Use `@BaseSpringBootTest` for all integration tests.**
+> **Use `@BaseSpringBootTest` as the default SaaS integration harness.**
 >
 > Never use `@SpringBootTest` directly for integration tests. The repository layer relies on profile-specific bean loading (SaaS vs Desktop) and security context setup. Using `@SpringBootTest` without the correct configuration will cause `NoSuchBeanDefinitionException` or context loading failures.
 
 **The `@BaseSpringBootTest` annotation automatically:**
 1. **Activates `saas` profile**: Ensures PostgreSQL repository beans are created.
-2. **Imports `TestSecurityConfig`**: Provides a mock `JwtDecoder` that overrides production security.
+2. **Imports `TestJwtSecurityConfig`**: Provides the shared mock `JwtDecoder` only.
 3. **Sets `allow-bean-definition-overriding=true`**: Resolves bean conflicts between test and production configs.
 4. **Configures Security Context**: Sets up a default tenant and user via `@WithDefaultSecurityContext`.
+
+The default harness intentionally does **not** replace `EventBus` or authz-client beans. Tests
+that intentionally bypass Kafka should opt into `@BaseSpringBootNoKafkaTest`, and tests that need
+other seams should declare them class-locally via `@MockitoBean` or nested `@TestConfiguration`.
 
 This override setting is test scaffolding only. Runtime configs keep fail-fast bean wiring enabled.
 
@@ -3947,6 +3955,20 @@ class MyIntegrationTest extends AbstractEditorPostgresTest {
     // Tests...
 }
 ```
+
+```java
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+class MyNoKafkaIntegrationTest extends AbstractEditorPostgresTest {
+    // Tests that intentionally bypass Kafka
+}
+```
+
+Timing-sensitive backend tests should prefer explicit coordination over `Thread.sleep(...)`:
+
+- `MutableClock` for audit timestamps and timestamp-ordered fixtures
+- fake Caffeine `Ticker` for in-memory TTL checks
+- latches / futures for async completion and backpressure assertions
+- bounded polling via `Eventually` only for real external TTL or visibility checks
 
 ### Desktop Bundle Tests
 

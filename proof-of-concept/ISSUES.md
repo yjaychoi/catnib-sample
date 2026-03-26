@@ -11,10 +11,10 @@
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
 | Medium Priority | 0 | 🟠 |
-| Minor (Nitpicks) | 2 | 🟢 |
+| Minor (Nitpicks) | 0 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **11** | — |
-| Resolved / Closed | 148 | ✅ |
+| **Total Open** | **9** | — |
+| Resolved / Closed | 150 | ✅ |
 | Total Tracked | 159 | — |
 
 ---
@@ -140,7 +140,7 @@ Issues: _(resolved on 2026-03-26)_ `B23`, `B89` (`B69` closed as not applicable 
 
 ### P29. Test Harness Realism + Flake Reduction
 
-Issues: `B86`, `B94`
+Issues: _(resolved on 2026-03-26)_ `B86`, `B94`
 
 ---
 
@@ -1193,9 +1193,18 @@ SQLite context) while leaving others behind, creating split runtime state across
 
 ### B86. **Shared Test Fixtures Override Production EventBus and Authz Beans Unconditionally**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java`, `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/config/SaasProfileConditionsTest.java`, `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/config/SaasProfileConditionsTest.java`
+**Location:** `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestJwtSecurityConfig.java`, `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootNoKafkaTest.java`, `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/config/SaasProfileConditionsTest.java`, `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/config/SaasProfileConditionsTest.java`
 
-**Issue:** `TestSecurityConfig` says its no-op `EventBus` and always-allow authorization check only
+**Status:** ✅ Resolved (2026-03-26)
+
+**Resolution (2026-03-26):** Split the shared SaaS harness so `BaseSpringBootTest` now imports
+only `TestJwtSecurityConfig` (mock `JwtDecoder` only), added
+`BaseSpringBootNoKafkaTest` + `NoOpEventBusTestConfiguration` for explicit no-Kafka tests, removed
+the hidden `catnib.kafka.enabled=false` behavior from the abstract Postgres base classes, migrated
+editor/tm SaaS integration tests to an explicit harness choice, and replaced the inverted profile
+checks with positive SaaS smoke tests that assert the real `KafkaEventBus`.
+
+**Issue (historical):** `TestSecurityConfig` says its no-op `EventBus` and always-allow authorization check only
 load when no real bean exists, but both beans are unconditional `@Primary` definitions. Any
 `@BaseSpringBootTest` that enables `catnib.test.enabled=true` silently replaces the real Kafka
 event bus and real gRPC authorization functions with test doubles before the application context is
@@ -2049,7 +2058,14 @@ exclude class name actually resolves in the current Boot version.
 
 **Location:** `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/PostgresJpaAuditTest.java`, `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketLeaseTtlRefreshIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheRegionFactoryTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/event/InMemoryEventBusTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteJpaAuditTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
 
-**Issue:** P20 removed the old Redis/Caffeine `CacheStore` tests that used fixed sleep-based cache
+**Status:** ✅ Resolved (2026-03-26)
+
+**Resolution (2026-03-26):** Added deterministic `MutableClock`, `Eventually`, and desktop
+`Ticker` seams, rewrote the targeted audit, cache, realtime, and event-bus tests to use explicit
+clock advancement, fake ticker advancement, latches, or bounded polling, and removed
+`Thread.sleep(...)` from all seven `B94` target files while keeping the full backend suite green.
+
+**Issue (historical):** P20 removed the old Redis/Caffeine `CacheStore` tests that used fixed sleep-based cache
 timing, but several backend tests still use `Thread.sleep(...)` as part of their assertion
 contract or setup invariants: waiting for cache expiry, async event delivery, lease expiry,
 timestamp changes, or deterministic sort ordering. Those tests assume scheduler fairness, timer

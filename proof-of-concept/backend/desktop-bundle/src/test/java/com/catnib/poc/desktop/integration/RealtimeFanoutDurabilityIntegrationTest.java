@@ -9,6 +9,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
+import com.catnib.poc.common.test.Eventually;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.realtime.dto.RealtimeMessage;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;
@@ -21,7 +22,9 @@ import com.catnib.poc.tm.usecase.tu.CreateTranslationUnits;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
@@ -222,16 +225,16 @@ class RealtimeFanoutDurabilityIntegrationTest {
   }
 
   private String awaitFirstDeadLetterLine() throws Exception {
-    for (int attempt = 0; attempt < 50; attempt++) {
-      if (Files.exists(deadLetterPath())) {
-        List<String> lines = Files.readAllLines(deadLetterPath());
-        if (!lines.isEmpty()) {
-          return lines.getFirst();
-        }
-      }
-      Thread.sleep(100L);
-    }
-    throw new AssertionError("Timed out waiting for dead-letter record at " + deadLetterPath());
+    return Eventually.awaitValue(
+        Duration.ofSeconds(5),
+        Duration.ofMillis(50),
+        () -> {
+          if (!Files.exists(deadLetterPath())) {
+            return Optional.empty();
+          }
+          List<String> lines = Files.readAllLines(deadLetterPath());
+          return lines.isEmpty() ? Optional.empty() : Optional.of(lines.getFirst());
+        });
   }
 
   private CreateTranslationUnitsCommand command(String sourceSeg) {

@@ -7,6 +7,7 @@ import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.jpa.SecurityTenantResolver;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.search.SearchMode;
+import com.catnib.poc.common.test.MutableClock;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -25,6 +26,8 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -41,6 +44,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.test.annotation.DirtiesContext;
@@ -60,7 +66,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @BaseDesktopIntegrationTest
 @DisplayName("SQLite TranslationUnitRepository (Desktop profile)")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
+@Import(SqliteTranslationUnitRepositoryTest.MutableClockConfiguration.class)
 class SqliteTranslationUnitRepositoryTest {
+
+  private static final Instant INITIAL_TIME = Instant.parse("2026-03-26T00:00:00Z");
 
   @TempDir
   @SuppressWarnings("NullAway.Init") // Initialized by JUnit before tests
@@ -89,6 +98,8 @@ class SqliteTranslationUnitRepositoryTest {
   @Qualifier("tmTransactionManager")
   PlatformTransactionManager txManager;
 
+  @Autowired MutableClock clock;
+
   private TransactionTemplate txTemplate;
 
   @SuppressWarnings("NullAway.Init") // Initialized in @BeforeEach
@@ -96,6 +107,7 @@ class SqliteTranslationUnitRepositoryTest {
 
   @BeforeEach
   void setUp() {
+    clock.setInstant(INITIAL_TIME);
     txTemplate = new TransactionTemplate(txManager);
 
     // Run setup in a transaction
@@ -116,7 +128,6 @@ class SqliteTranslationUnitRepositoryTest {
           testTmId = testTm.getId();
 
           // Create test TUs with varied casing
-          // Save sequentially with delay to ensure distinct created_at for deterministic sorting
           List<TranslationUnit> tus =
               List.of(
                   new TranslationUnit(
@@ -145,15 +156,17 @@ class SqliteTranslationUnitRepositoryTest {
           for (TranslationUnit tu : tus) {
             repository.save(tu);
             repository.flush();
-            try {
-              // Ensure distinct timestamps for deterministic sorting (created_at DESC)
-              // SQLite timestamp precision compatibility
-              Thread.sleep(50);
-            } catch (InterruptedException e) {
-              Thread.currentThread().interrupt();
-            }
+            clock.advance(Duration.ofSeconds(1));
           }
         });
+  }
+
+  @TestConfiguration
+  static class MutableClockConfiguration {
+    @Bean
+    MutableClock testClock() {
+      return new MutableClock(INITIAL_TIME);
+    }
   }
 
   @Test

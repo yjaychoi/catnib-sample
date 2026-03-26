@@ -130,6 +130,17 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:bootJar
 ```
 
+**SaaS integration harness notes:**
+
+- `@BaseSpringBootTest` is the production-like default SaaS harness and now imports only the
+  shared mock `JwtDecoder` fixture (`TestJwtSecurityConfig`).
+- `@BaseSpringBootNoKafkaTest` is the explicit no-Kafka harness for tests that intentionally
+  bypass Kafka.
+- If a test needs an `EventBus` or authz-client fake, declare it class-locally with `@MockitoBean`
+  or a nested `@TestConfiguration`; do not rely on ambient shared doubles.
+- Timing-sensitive backend tests should prefer `MutableClock`, fake Caffeine `Ticker`, latches /
+  futures, or bounded polling via `Eventually` over `Thread.sleep(...)`.
+
 ### Proto Regeneration
 
 After modifying `.proto` files in `contracts/`:

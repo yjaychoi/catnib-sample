@@ -2,8 +2,8 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.BaseSpringBootTest;
-import com.catnib.poc.common.test.TestSecurityConfig;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.common.test.TestJwtSecurityConfig;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import java.util.Objects;
 import java.util.UUID;
@@ -29,7 +29,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  *   <li>Data persistence through REST API
  * </ol>
  */
-@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class PostgresFlywayIntegrationTest extends AbstractEditorPostgresTest {
 
@@ -43,7 +43,7 @@ class PostgresFlywayIntegrationTest extends AbstractEditorPostgresTest {
     this.webTestClient =
         WebTestClient.bindToServer()
             .baseUrl("http://localhost:" + port)
-            .defaultHeader(HttpHeaders.AUTHORIZATION, TestSecurityConfig.authorizationHeader())
+            .defaultHeader(HttpHeaders.AUTHORIZATION, TestJwtSecurityConfig.authorizationHeader())
             .build();
   }
 

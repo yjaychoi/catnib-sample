@@ -678,12 +678,18 @@ A vertical slice is incomplete if any of these are true:
 
 ### The Standard Pattern
 
-**ALWAYS** use the `@BaseSpringBootTest` meta-annotation for integration tests.
+**ALWAYS** use the `@BaseSpringBootTest` meta-annotation for SaaS integration tests unless the
+test is intentionally bypassing Kafka. Use `@BaseSpringBootNoKafkaTest` only for that explicit
+deviation.
 
 ```java
-// ✅ CORRECT: Automatically configures profile, security, and overriding
+// ✅ CORRECT: Production-like default SaaS harness
 @BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class MyIntegrationTest extends AbstractEditorPostgresTest { ... }
+
+// ✅ CORRECT: Explicit no-Kafka SaaS harness for tests that intentionally bypass Kafka
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+class MyNoKafkaIntegrationTest extends AbstractEditorPostgresTest { ... }
 
 // ❌ WRONG: Will fail to load context or authentication
 @SpringBootTest
@@ -703,15 +709,26 @@ The application uses **conditional bean loading** based on profiles:
 1. **Activates `saas` + `test` profiles**: Ensures PostgreSQL repositories are loaded and
    test-only config resources (e.g., `src/test/resources/application-*.yml`) are gated from
    runtime `bootRun`.
-2. **Imports `TestSecurityConfig`**: Provides mock beans that override production ones:
+2. **Imports `TestJwtSecurityConfig`**: Provides the shared mock `JwtDecoder` only.
    - `JwtDecoder` - Accepts any token and returns pre-configured JWT with test tenant/user claims
-   - `EventBus` - No-op implementation for tests without Kafka
-   - `mockAuthorizationCheck()` - Returns ALLOWED for all authorization checks (prevents health indicator failures)
 3. **Sets `allow-bean-definition-overriding=true`**: Resolves conflicts between test mocks and production beans.
 4. **Configures Security Context**: Applies `@WithDefaultSecurityContext` to set up a default tenant/user before each test method.
 
-> [!IMPORTANT]
-> **Mock Authorization Check**: The `mockAuthorizationCheck()` bean in `TestSecurityConfig` is critical for services with gRPC health indicators. Without it, `TmGrpcHealthIndicator` would fail during application context startup because the real gRPC client isn't available in tests.
+`@BaseSpringBootTest` intentionally does **not** replace `EventBus` or authz-client relay beans.
+If a specific test needs those seams, declare them class-locally with `@MockitoBean` or a nested
+`@TestConfiguration`.
+
+### What `@BaseSpringBootNoKafkaTest` Adds
+
+`@BaseSpringBootNoKafkaTest` keeps the default SaaS integration setup from
+`@BaseSpringBootTest`, but makes the no-Kafka deviation explicit at the test class.
+
+It owns:
+
+1. `catnib.kafka.enabled=false`
+2. a scoped no-op `EventBus` test configuration
+
+It must **not** become a general-purpose shortcut for unrelated overrides.
 
 ### Test Bean Overrides (Spring Framework 7)
 
@@ -731,6 +748,19 @@ write/admin), do **not** rely on the default shared test token path.
 - Use explicit `Authorization: Bearer <token>` values per test scenario (owner/read-only,
   non-owner/read-only, non-owner/write, non-owner/admin).
 - Keep `@BaseSpringBootTest`; override only decoder behavior for that test class.
+
+### Timing-Sensitive Backend Tests
+
+Do **not** use `Thread.sleep(...)` for assertion-critical backend tests when a more honest
+synchronization seam exists.
+
+Preferred order:
+
+1. `MutableClock` for JPA audit timestamps and timestamp-ordered fixture creation
+2. fake `Ticker` for Caffeine TTL behavior
+3. latches / futures for pure async completion or backpressure coordination
+4. bounded polling (`Eventually`) only for real external TTL or visibility checks where fake time
+   is not practical
 
 ### Shared PostgreSQL Test Pool Sizing
 
@@ -810,7 +840,7 @@ public @interface BaseDesktopIntegrationTest { ... }
 
 ---
 
-## Test Fixture Leakage & Bean Conflicts
+## Test Fixture Activation & Bean Conflicts
 
 > [!CAUTION]
 > **CRITICAL**: Gradle's `java-test-fixtures` plugin leaks test classes onto the runtime classpath during development (`bootRun`). This can cause test beans to silently override production beans or cause startup failures.
@@ -821,44 +851,44 @@ When a module depends on another module (`implementation project(':common')`) th
 
 This means `@TestConfiguration` classes in test fixtures are picked up by component scanning in the main application!
 
-### The Solution: Explicit Gating & Primary Mocks
+### The Solution: Explicit Imports and Class-Local Overrides
 
-The correct strategy is to **gate the entire test configuration** behind a property, and make test beans **Primary** so they authoritative override production beans when enabled.
+The correct strategy is to keep shared test fixtures narrow and activate them explicitly.
 
-1. **Gate Test Config**: Use `@ConditionalOnProperty(name = "catnib.test.enabled", havingValue = "true")` on the `@TestConfiguration` class. This prevents leakage into `bootRun`.
-2. **Enable in Tests**: Add `catnib.test.enabled=true` to `@BaseSpringBootTest`.
-3. **Override Beans**: Use `@Primary` on test beans to ensure they override production beans during tests.
-4. **Avoid Conflicts**: Rename test beans (e.g., `testJwtDecoder` vs `jwtDecoder`) to avoid name collisions when overriding is enabled.
+1. **Keep the shared harness narrow**:
+   - `@BaseSpringBootTest` imports only `TestJwtSecurityConfig`
+   - `@BaseSpringBootNoKafkaTest` is the explicit no-Kafka escape hatch
+2. **Prefer class-local overrides**:
+   - use `@MockitoBean` / `@MockitoSpyBean` for targeted doubles
+   - use nested `@TestConfiguration` when a deterministic bean implementation is clearer
+3. **Avoid ambient shared replacements**:
+   - do not add global `EventBus` or authz-client doubles back into the default harness
+   - do not resurrect property-gated ambient fixture activation such as `catnib.test.enabled`
+4. **Avoid conflicts**:
+   - keep test bean names distinct when appropriate (for example `testJwtDecoder`)
+   - rely on test-only bean overriding, not runtime overriding
 
 **Test Config Files**:
 Test-only `application-*.yml` files should be gated with `spring.config.activate.on-profile: test`
-and rely on `@BaseSpringBootTest` (which activates the `test` profile) to prevent leakage into
-runtime `bootRun`.
+and rely on the active `test` profile from `@BaseSpringBootTest` / `@BaseSpringBootNoKafkaTest`
+to prevent leakage into runtime `bootRun`.
 
-**Example (Test Fixture):**
-```java
-@TestConfiguration
-// ✅ CORRECT: Only loads when explicitly enabled in tests
-@ConditionalOnProperty(name = "catnib.test.enabled", havingValue = "true")
-public class TestSecurityConfig {
-
-  // ✅ CORRECT: Use @Primary to override production bean
-  // ✅ CORRECT: Unique name avoids collision; @Primary wins by type
-  @Bean
-  @Primary
-  public JwtDecoder testJwtDecoder() { ... }
-}
-```
-
-**Example (Base Test Class):**
+**Example (Shared Harness):**
 ```java
 @SpringBootTest
-@TestPropertySource(properties = {
-    "spring.main.allow-bean-definition-overriding=true", // Allow test beans to override prod beans
-    "catnib.test.enabled=true"                           // Activate TestSecurityConfig
-})
-@Import(TestSecurityConfig.class)
+@ActiveProfiles({ProfileNames.SAAS, ProfileNames.TEST})
+@TestPropertySource(properties = "spring.main.allow-bean-definition-overriding=true")
+@Import(TestJwtSecurityConfig.class)
 public @interface BaseSpringBootTest { ... }
+```
+
+**Example (Class-Local Override):**
+```java
+@BaseSpringBootTest(webEnvironment = WebEnvironment.NONE)
+class SomeIntegrationTest {
+
+  @MockitoBean private EventBus eventBus;
+}
 ```
 
 **Example (Production):**

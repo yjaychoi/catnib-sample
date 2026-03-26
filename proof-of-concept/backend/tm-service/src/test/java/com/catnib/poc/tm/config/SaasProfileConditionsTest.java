@@ -5,36 +5,40 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.common.event.KafkaEventBus;
 import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.tm.TmServiceApplication;
+import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/**
- * Tests that tm-service configures KafkaEventBus when SaaS profile is active.
- *
- * <p>Extends AbstractTmPostgresTest which provides PostgreSQL infrastructure and TestSecurityConfig
- * with mock JwtDecoder. The no-op EventBus from TestSecurityConfig overrides KafkaEventBus to avoid
- * needing actual Kafka in tests.
- */
-@BaseSpringBootTest(classes = com.catnib.poc.tm.TmServiceApplication.class)
+/** Verifies that tm-service keeps the real SaaS {@link KafkaEventBus} wiring by default. */
+@BaseSpringBootTest(
+    classes = TmServiceApplication.class,
+    webEnvironment = WebEnvironment.NONE,
+    properties = {
+      "catnib.grpc.server-port=0",
+      "catnib.jpa.enabled=false",
+      "catnib.storage.enabled=false",
+      "spring.main.lazy-initialization=true",
+      "spring.autoconfigure.exclude="
+          + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"
+          + "org.springframework.boot.orm.jpa.autoconfigure.HibernateJpaAutoConfiguration,"
+          + "org.springframework.boot.data.jpa.autoconfigure.JpaRepositoriesAutoConfiguration,"
+          + "org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration"
+    })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
-class SaasProfileConditionsTest extends com.catnib.poc.tm.AbstractTmPostgresTest {
+class SaasProfileConditionsTest {
+
+  @MockitoBean
+  @SuppressWarnings("UnusedVariable")
+  private CheckResourceAccess checkResourceAccess;
 
   @Autowired private EventBus eventBus;
 
   @Test
-  void eventBusShouldBeConfiguredForSaaS() {
-    // In SaaS mode with TestSecurityConfig, we get a no-op EventBus instead of KafkaEventBus
-    // to avoid needing actual Kafka infrastructure in tests
-    assertThat(eventBus)
-        .as("SaaS mode should have EventBus configured (TestSecurityConfig provides no-op)")
-        .isNotNull();
-
-    // In production (without TestSecurityConfig), KafkaEventBus would be used
-    // Here we verify we're NOT getting Kafka (since TestSecurityConfig's @Primary bean overrides
-    // it)
-    assertThat(eventBus)
-        .as("Test should use TestSecurityConfig's no-op EventBus, not KafkaEventBus")
-        .isNotInstanceOf(KafkaEventBus.class);
+  void saasProfileUsesKafkaEventBus() {
+    assertThat(eventBus).isInstanceOf(KafkaEventBus.class);
   }
 }

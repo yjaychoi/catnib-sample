@@ -125,6 +125,7 @@ class InMemoryEventBusTest {
     InMemoryEventBus bus = createBus(defaultProperties(), new SimpleMeterRegistry());
     try {
       CountDownLatch handlerStarted = new CountDownLatch(1);
+      CountDownLatch handlerRelease = new CountDownLatch(1);
       CountDownLatch handlerFinished = new CountDownLatch(1);
 
       bus.subscribe(
@@ -132,7 +133,7 @@ class InMemoryEventBusTest {
           event -> {
             handlerStarted.countDown();
             try {
-              Thread.sleep(500);
+              handlerRelease.await(2, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
               Thread.currentThread().interrupt();
             }
@@ -145,6 +146,7 @@ class InMemoryEventBusTest {
 
       assertThat(publishDuration).isLessThan(100);
       assertThat(handlerStarted.await(1, TimeUnit.SECONDS)).isTrue();
+      handlerRelease.countDown();
       assertThat(handlerFinished.await(2, TimeUnit.SECONDS)).isTrue();
     } finally {
       bus.shutdown();
@@ -161,12 +163,16 @@ class InMemoryEventBusTest {
 
     CountDownLatch handlerRelease = new CountDownLatch(1);
     CountDownLatch handlerStarted = new CountDownLatch(3);
+    CountDownLatch callerRunsHandlerStarted = new CountDownLatch(1);
     var publishExecutor = Executors.newSingleThreadExecutor();
     try {
       bus.subscribe(
           TranslationUnitCreatedEvent.class,
           event -> {
             handlerStarted.countDown();
+            if ("tu-3".equals(event.getTuId())) {
+              callerRunsHandlerStarted.countDown();
+            }
             try {
               handlerRelease.await(2, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
@@ -180,7 +186,7 @@ class InMemoryEventBusTest {
       Future<?> thirdPublish =
           publishExecutor.submit(() -> bus.publish(event("tm-1", "tu-3", "c", "tenant-1")));
 
-      Thread.sleep(100);
+      assertThat(callerRunsHandlerStarted.await(1, TimeUnit.SECONDS)).isTrue();
       assertThat(thirdPublish.isDone()).isFalse();
 
       handlerRelease.countDown();

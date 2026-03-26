@@ -2,6 +2,7 @@ package com.catnib.poc.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.common.test.Eventually;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireStatus;
 import com.catnib.poc.realtime.infrastructure.connection.RedisConnectionLeaseStore;
@@ -79,20 +80,43 @@ class WebSocketLeaseTtlRefreshIntegrationTest {
     var first = registry.tryAcquireConnection("tenant-1", "user-1", "session-a");
     assertThat(first.status()).isEqualTo(AcquireStatus.ACQUIRED);
 
-    Thread.sleep(300);
-    assertThat(registry.refreshLease("tenant-1", "user-1", "session-a")).isTrue();
+    long acquiredAtNanos = System.nanoTime();
+    long refreshAfterNanos = acquiredAtNanos + Duration.ofMillis(200).toNanos();
+    long originalTtlBoundaryNanos = acquiredAtNanos + Duration.ofMillis(550).toNanos();
 
-    Thread.sleep(300);
-    assertThat(registry.isActiveSession("tenant-1", "user-1", "session-a")).isTrue();
+    Eventually.awaitAsserted(
+        Duration.ofSeconds(1),
+        Duration.ofMillis(25),
+        () -> {
+          if (System.nanoTime() < refreshAfterNanos) {
+            throw new AssertionError("Waiting to reach the mid-lease refresh window");
+          }
+          assertThat(registry.refreshLease("tenant-1", "user-1", "session-a")).isTrue();
+        });
 
-    var duplicateWhileActive = registry.tryAcquireConnection("tenant-1", "user-1", "session-b");
-    assertThat(duplicateWhileActive.status()).isEqualTo(AcquireStatus.ALREADY_EXISTS);
+    Eventually.awaitAsserted(
+        Duration.ofSeconds(2),
+        Duration.ofMillis(25),
+        () -> {
+          if (System.nanoTime() < originalTtlBoundaryNanos) {
+            throw new AssertionError("Waiting to cross the original TTL window");
+          }
+          assertThat(registry.tryAcquireConnection("tenant-1", "user-1", "session-b").status())
+              .isEqualTo(AcquireStatus.ALREADY_EXISTS);
+          assertThat(registry.isActiveSession("tenant-1", "user-1", "session-a")).isTrue();
+        });
 
-    Thread.sleep(650);
-    assertThat(registry.isActiveSession("tenant-1", "user-1", "session-a")).isFalse();
+    Eventually.awaitAsserted(
+        Duration.ofSeconds(2),
+        Duration.ofMillis(25),
+        () -> assertThat(registry.isActiveSession("tenant-1", "user-1", "session-a")).isFalse());
 
-    var secondAfterExpiry = registry.tryAcquireConnection("tenant-1", "user-1", "session-b");
-    assertThat(secondAfterExpiry.status()).isEqualTo(AcquireStatus.ACQUIRED);
+    Eventually.awaitAsserted(
+        Duration.ofSeconds(2),
+        Duration.ofMillis(25),
+        () ->
+            assertThat(registry.tryAcquireConnection("tenant-1", "user-1", "session-b").status())
+                .isEqualTo(AcquireStatus.ACQUIRED));
   }
 
   private void flushDb() {

@@ -2,7 +2,7 @@ package com.catnib.poc.tm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -12,7 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.annotation.DirtiesContext;
 
-@BaseSpringBootTest
+@BaseSpringBootNoKafkaTest
 @DisplayName("Audit Schema - PostgreSQL TM")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class AuditSchemaIntegrationTest extends AbstractTmPostgresTest {

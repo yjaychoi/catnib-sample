@@ -4,14 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.TenantIds;
 import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.common.test.MutableClock;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
+import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -24,13 +29,17 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Security context is automatically set up by SecurityContextTestExecutionListener with
  * DEFAULT_TENANT and DEFAULT_USER.
  */
-@BaseSpringBootTest
+@BaseSpringBootNoKafkaTest
 @DisplayName("JPA Auditing - PostgreSQL")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
+@Import(PostgresJpaAuditTest.MutableClockConfiguration.class)
 class PostgresJpaAuditTest extends AbstractEditorPostgresTest {
+
+  private static final Instant INITIAL_TIME = Instant.parse("2026-03-26T00:00:00Z");
 
   @Autowired ProjectRepository repository;
   @Autowired TransactionTemplate txTemplate;
+  @Autowired MutableClock clock;
 
   @AfterEach
   void tearDown() {
@@ -40,6 +49,7 @@ class PostgresJpaAuditTest extends AbstractEditorPostgresTest {
   @Test
   @DisplayName("Create operations should populate all audit fields")
   void createPopulatesAuditFields() {
+    clock.setInstant(INITIAL_TIME);
     Project saved =
         txTemplate.execute(
             tx -> {
@@ -65,7 +75,8 @@ class PostgresJpaAuditTest extends AbstractEditorPostgresTest {
 
   @Test
   @DisplayName("Update operations should update modification timestamps")
-  void updateUpdatesAuditFields() throws InterruptedException {
+  void updateUpdatesAuditFields() {
+    clock.setInstant(INITIAL_TIME);
     // 1. Create
     Project created =
         txTemplate.execute(
@@ -77,9 +88,7 @@ class PostgresJpaAuditTest extends AbstractEditorPostgresTest {
     assertThat(created).isNotNull();
     Instant originalCreatedAt = created.getCreatedAt();
     Instant originalUpdatedAt = created.getUpdatedAt();
-
-    // Ensure time passes for timestamp resolution
-    Thread.sleep(100);
+    clock.advance(Duration.ofSeconds(1));
 
     // 2. Update
     Project updated =
@@ -102,5 +111,13 @@ class PostgresJpaAuditTest extends AbstractEditorPostgresTest {
     assertThat(updated.getUpdatedAt()).isAfter(originalUpdatedAt);
     assertThat(updated.getUpdatedAt()).isAfter(updated.getCreatedAt());
     assertThat(updated.getUpdatedByUserId()).isEqualTo(UserIds.DEFAULT_USER);
+  }
+
+  @TestConfiguration
+  static class MutableClockConfiguration {
+    @Bean
+    MutableClock testClock() {
+      return new MutableClock(INITIAL_TIME);
+    }
   }
 }

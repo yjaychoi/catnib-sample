@@ -1,0 +1,44 @@
+package com.catnib.poc.editor.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.catnib.poc.common.event.EventBus;
+import com.catnib.poc.common.event.KafkaEventBus;
+import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.editor.EditorServiceApplication;
+import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/** Verifies that editor-service keeps the real SaaS {@link KafkaEventBus} wiring by default. */
+@BaseSpringBootTest(
+    classes = EditorServiceApplication.class,
+    webEnvironment = WebEnvironment.NONE,
+    properties = {
+      "catnib.grpc.server-port=0",
+      "catnib.jpa.enabled=false",
+      "catnib.storage.enabled=false",
+      "spring.main.lazy-initialization=true",
+      "spring.autoconfigure.exclude="
+          + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"
+          + "org.springframework.boot.orm.jpa.autoconfigure.HibernateJpaAutoConfiguration,"
+          + "org.springframework.boot.data.jpa.autoconfigure.JpaRepositoriesAutoConfiguration,"
+          + "org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration"
+    })
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
+class SaasProfileConditionsTest {
+
+  @MockitoBean
+  @SuppressWarnings("UnusedVariable")
+  private CheckResourceAccess checkResourceAccess;
+
+  @Autowired private EventBus eventBus;
+
+  @Test
+  void saasProfileUsesKafkaEventBus() {
+    assertThat(eventBus).isInstanceOf(KafkaEventBus.class);
+  }
+}

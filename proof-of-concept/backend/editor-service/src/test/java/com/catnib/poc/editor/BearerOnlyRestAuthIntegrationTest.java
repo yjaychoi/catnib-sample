@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.common.security.AuthErrorCodes;
 import com.catnib.poc.common.security.AuthErrorMessages;
-import com.catnib.poc.common.test.BaseSpringBootTest;
-import com.catnib.poc.common.test.TestSecurityConfig;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.common.test.TestJwtSecurityConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -15,7 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class BearerOnlyRestAuthIntegrationTest extends AbstractEditorPostgresTest {
 
@@ -33,7 +33,7 @@ class BearerOnlyRestAuthIntegrationTest extends AbstractEditorPostgresTest {
     webTestClient
         .get()
         .uri("/api/projects")
-        .header(HttpHeaders.AUTHORIZATION, TestSecurityConfig.authorizationHeader())
+        .header(HttpHeaders.AUTHORIZATION, TestJwtSecurityConfig.authorizationHeader())
         .exchange()
         .expectStatus()
         .isOk();
@@ -44,7 +44,7 @@ class BearerOnlyRestAuthIntegrationTest extends AbstractEditorPostgresTest {
     webTestClient
         .get()
         .uri("/api/projects")
-        .cookie("catnib_auth", TestSecurityConfig.TEST_TOKEN)
+        .cookie("catnib_auth", TestJwtSecurityConfig.TEST_TOKEN)
         .exchange()
         .expectStatus()
         .isUnauthorized()

@@ -2,7 +2,7 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.common.test.OpenApiProbeTestConfiguration;
 import com.catnib.poc.common.test.OpenApiPublicContractAssertions;
 import com.catnib.poc.common.test.OpenApiRequestContextProbe;
@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Integration test for OpenAPI specification accessibility. Disables persistence auto-config to
  * avoid PostgreSQL/Docker dependencies.
  */
-@BaseSpringBootTest(
+@BaseSpringBootNoKafkaTest(
     webEnvironment = WebEnvironment.RANDOM_PORT,
     properties = {
       "catnib.grpc.server-port=0",

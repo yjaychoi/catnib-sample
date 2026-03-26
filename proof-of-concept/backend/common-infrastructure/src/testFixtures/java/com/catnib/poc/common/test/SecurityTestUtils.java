@@ -112,7 +112,7 @@ public final class SecurityTestUtils {
   public static org.springframework.http.HttpHeaders createAuthHeaders() {
     org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
     headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-    headers.setBearerAuth(TestSecurityConfig.TEST_TOKEN);
+    headers.setBearerAuth(TestJwtSecurityConfig.TEST_TOKEN);
     return headers;
   }
 }

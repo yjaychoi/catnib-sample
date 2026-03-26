@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catnib.poc.common.rls.TenantContext;
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.common.test.RlsPolicyAssertions;
 import com.catnib.poc.common.test.SecurityTestUtils;
 import com.catnib.poc.editor.domain.project.Project;
@@ -57,7 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @see com.catnib.poc.common.rls.RlsTenantDataSource
  * @see com.catnib.poc.common.rls.TenantContextFilter
  */
-@BaseSpringBootTest
+@BaseSpringBootNoKafkaTest
 @DisplayName("RLS Tenant Isolation - PostgreSQL")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class EditorServiceRlsTest extends AbstractEditorPostgresTest {

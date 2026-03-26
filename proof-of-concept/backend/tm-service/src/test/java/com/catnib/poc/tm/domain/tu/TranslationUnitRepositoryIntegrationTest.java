@@ -8,7 +8,7 @@ import com.catnib.poc.common.exception.InvalidRegexException;
 import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.common.rls.TenantContext;
 import com.catnib.poc.common.search.SearchMode;
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
@@ -48,7 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>All search modes work correctly for both source and target fields
  * </ul>
  */
-@BaseSpringBootTest
+@BaseSpringBootNoKafkaTest
 @Transactional
 @DisplayName("TranslationUnitRepository - PostgreSQL")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)

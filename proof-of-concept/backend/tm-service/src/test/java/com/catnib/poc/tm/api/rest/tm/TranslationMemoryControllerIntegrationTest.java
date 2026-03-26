@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.catnib.poc.common.authz.ResourceRole;
 import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.tm.AbstractTmPostgresTest;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
@@ -41,7 +41,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.util.UriComponentsBuilder;
 
-@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
 @DisplayName("TranslationMemory Controllers - PostgreSQL")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)

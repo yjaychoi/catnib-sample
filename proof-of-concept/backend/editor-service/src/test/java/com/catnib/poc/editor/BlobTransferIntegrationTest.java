@@ -24,7 +24,7 @@ import com.catnib.poc.common.storage.transfer.BlobTransferHttpMethod;
 import com.catnib.poc.common.storage.transfer.BlobTransferIssuer;
 import com.catnib.poc.common.storage.transfer.BlobTransferKind;
 import com.catnib.poc.common.storage.transfer.MultipartCreateDescriptorResponse;
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.authz.EditorRoleBindingStore;
@@ -55,7 +55,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-@BaseSpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 @DisplayName("Blob transfer integration")
 class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {

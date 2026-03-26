@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -24,7 +24,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@BaseSpringBootTest(webEnvironment = WebEnvironment.NONE)
+@BaseSpringBootNoKafkaTest(webEnvironment = WebEnvironment.NONE)
 @DisplayName("TM Bootstrap Data Integration")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class TmBootstrapDataIntegrationTest extends AbstractTmPostgresTest {

@@ -20,12 +20,16 @@ import org.springframework.test.context.TestPropertySource;
  *   <li>{@link SpringBootTest} - Bootstraps the full application context
  *   <li>{@link ActiveProfiles} - Activates the "saas" + "test" profiles (test profile gates
  *       test-only config resources)
- *   <li>{@link Import} - Imports {@link TestSecurityConfig} for mock auth beans
+ *   <li>{@link Import} - Imports {@link TestJwtSecurityConfig} for the shared mock JWT decoder
  *   <li>{@link WithDefaultSecurityContext} - Sets up security context with default user/tenant
  * </ul>
  *
  * <p>Use this annotation instead of {@code @SpringBootTest} for all integration tests to ensure
  * repository beans are correctly instantiated and security context is properly configured.
+ *
+ * <p>This default harness intentionally does not replace {@code EventBus} or authz-client beans.
+ * Tests that need those seams should declare them class-locally, or use {@link
+ * BaseSpringBootNoKafkaTest} when they intentionally bypass Kafka.
  *
  * <p>Example usage:
  *
@@ -40,9 +44,8 @@ import org.springframework.test.context.TestPropertySource;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest
 @ActiveProfiles({ProfileNames.SAAS, ProfileNames.TEST})
-@TestPropertySource(
-    properties = {"spring.main.allow-bean-definition-overriding=true", "catnib.test.enabled=true"})
-@Import(TestSecurityConfig.class)
+@TestPropertySource(properties = "spring.main.allow-bean-definition-overriding=true")
+@Import(TestJwtSecurityConfig.class)
 @WithDefaultSecurityContext
 public @interface BaseSpringBootTest {
 
