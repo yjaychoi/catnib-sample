@@ -91,7 +91,8 @@ beans.
 - No changes to public REST, WebSocket, or gRPC wire contracts.
 - No schema, Flyway, lockfile, or dependency changes.
 - No bootstrap content changes beyond transaction wiring.
-- No cleanup of `B111` multipart `readOnly = true` annotations in this slice.
+- No additional multipart contract cleanup in this slice. `P30` already resolved `B111`, and P31
+  should treat the current multipart transaction split as baseline input rather than pending work.
 - No updates to `ISSUES.md`, `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, or
   `AGENTS.md` as part of this document-writing task. Those are future implementation work described
   by this plan.
@@ -127,6 +128,10 @@ The following facts were verified from the repository before writing this plan.
   - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/CreateProject.java`
   - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/CreateTranslationMemory.java`
   - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
+- `docs/journal/2026-03-27_p30-desktop-multipart-contract-hardening-plan.md` now records `P30`
+  / `B111` as implemented on 2026-03-27, and the current multipart mutator split is already:
+  `IssueMultipartCreate` / `BindMultipartUpload` on normal `@Transactional`, with the remaining
+  multipart read paths still read-only.
 - SQLite repositories already use explicit manager names such as
   `@Transactional("editorTransactionManager")` and `@Transactional("tmTransactionManager")`, so
   explicit manager naming already exists at the repository layer.
@@ -191,7 +196,8 @@ After P31 implementation:
 - Preserve the current seed/bootstrap data contents and idempotency semantics.
 - Do not create a module cycle. `desktop-bundle` depends on `editor-service`, `tm-service`, and
   `realtime-hub`; those modules must not gain dependencies on `desktop-bundle`.
-- Do not silently fold `B111` into P31. Multipart `readOnly` cleanup remains a separate issue.
+- Do not reopen `P30` multipart contract hardening inside P31. `B111` is already resolved and
+  should remain closed while P31 focuses on runtime ownership and explicit transaction contracts.
 - Keep repository-level explicit SQLite transaction-manager qualifiers intact unless they are being
   replaced by an equally explicit and safer contract.
 
@@ -264,7 +270,9 @@ Introduce explicit module-level composed annotations, such as:
 - `@TmReadTransactional`
 
 These should wrap `@Transactional(transactionManager = "...")` or equivalent explicit qualifier
-usage and preserve current `readOnly` intent where applicable.
+usage and preserve current `readOnly` intent where applicable. `P30` already moved multipart
+session mutators onto normal write transactions, so P31 should treat that split as the current
+baseline instead of re-litigating it.
 
 ## Anti-Patterns / Footguns to Avoid
 
@@ -306,7 +314,8 @@ usage and preserve current `readOnly` intent where applicable.
 2. Add module-owned transaction annotations for editor and TM use-case boundaries.
 3. Replace all unqualified editor/TM use-case `@Transactional` annotations, including
    editor blob-transfer use cases and TM read/write use cases, with the matching module-owned
-   composed annotations while preserving current `readOnly` flags.
+   composed annotations while preserving current `readOnly` intent where still applicable.
+   `P30`'s multipart mutator split is already the baseline and should remain unchanged here.
 4. Keep explicit repository-level SQLite qualifiers unless and until the explicit module-owned
    contract subsumes them cleanly.
 
@@ -583,7 +592,8 @@ implementation can proceed with the assumptions below.
 - Introduce one tiny shared auth-state interface rather than preserving a concrete dependency on
   the desktop filter.
 - Standardize explicit module-owned transaction-manager names across desktop and SaaS.
-- Treat `B111` multipart transaction-readOnly cleanup as out of scope for P31.
+- Treat `P30`'s resolved multipart transaction semantics as baseline input; P31 does not reopen
+  that work.
 
 ## Documentation Updates
 

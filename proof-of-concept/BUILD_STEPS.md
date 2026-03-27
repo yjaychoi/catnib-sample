@@ -778,8 +778,8 @@ curl -X POST "http://localhost:8085/api/translation-memories" \
 # OpenAPI spec
 curl http://localhost:8085/v3/api-docs
 # → {"openapi":"3.0.1",...}
-#   blob transfer schemas should now surface as BlobTransferDescriptorResponse and
-#   MultipartCreateDescriptorResponse
+#   desktop blob transfer schemas should surface BlobTransferDescriptorResponse only
+#   desktop OpenAPI must omit MultipartCreateDescriptorResponse and multipart blob-transfer paths
 #   TM TU variant schemas should now surface as TranslationUnitVariantSummary
 #   docs must stay public and unprivileged (no desktop secret required, no synthetic system context)
 
@@ -789,9 +789,10 @@ curl http://localhost:8085/v3/api-docs
 
 # Blob transfer contract:
 # 1. Feature-facing flows must issue descriptors from
-#    /api/projects/{projectId}/blob-transfers/{upload|download|multipart/...}
-# 2. The /blobs/** checks below are low-level desktop transport verification only
-# 3. Strict desktop runtime must replace dev-mode with the negotiated secret
+#    /api/projects/{projectId}/blob-transfers/upload|download on both runtimes
+# 2. Multipart descriptor issuance under /api/projects/{projectId}/blob-transfers/multipart/... is SaaS-only
+# 3. The /blobs/** checks below are low-level desktop transport verification only
+# 4. Strict desktop runtime must replace dev-mode with the negotiated secret
 
 # Desktop hidden transport metadata/range parity
 curl -X PUT \

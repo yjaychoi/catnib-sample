@@ -478,9 +478,10 @@ for direct REST authentication.
    binding; use that failure mode when debugging rate-limit config drift
 
 **Blob Transfers (Control Plane):**
-1. Set breakpoints in `IssueBlobUpload`, `IssueBlobDownload`, `IssueMultipartCreate`, or the `...blobtransfer...Controller` classes
+1. Set breakpoints in `IssueBlobUpload`, `IssueBlobDownload`, or the `...blobtransfer...Controller` classes
 2. Inspect the returned `BlobTransferDescriptor` fields (`method`, `url`, `headers`, `expiresAt`, `authRequirement`, `payloadBase64`)
-3. For multipart flows, step through `MultipartBlobTransferSessionStore` and verify the opaque session token stays user-bound
+3. Multipart control-plane debugging is SaaS-only. Desktop runtime intentionally omits the multipart routes and desktop OpenAPI intentionally omits the multipart operations/schemas.
+4. For SaaS multipart flows, step through `MultipartBlobTransferSessionStore` and verify the opaque session token stays user-bound
 
 **Blob Store (SaaS - S3/LocalStack):**
 1. Set breakpoints in `S3BlobTransferIssuer` or `S3BlobStore`

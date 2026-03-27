@@ -2931,14 +2931,19 @@ Related issuance responses:
 - `MultipartCreateDescriptorResponse` for multipart-create descriptors plus opaque session token
 - `BlobTransferCapabilities` to advertise whether multipart follow-up issuance is available
 
-The current public control-plane endpoints are:
+Common public control-plane endpoints (desktop + SaaS):
 - `POST /api/projects/{projectId}/blob-transfers/upload`
 - `POST /api/projects/{projectId}/blob-transfers/download`
+
+SaaS-only multipart control-plane endpoints:
 - `POST /api/projects/{projectId}/blob-transfers/multipart/create`
 - `POST /api/projects/{projectId}/blob-transfers/multipart/bind`
 - `POST /api/projects/{projectId}/blob-transfers/multipart/parts`
 - `POST /api/projects/{projectId}/blob-transfers/multipart/complete`
 - `POST /api/projects/{projectId}/blob-transfers/multipart/abort`
+
+Desktop runtime does not register or advertise the multipart routes. Desktop clients must rely on
+`capabilities.multipartUploadSupported=false` and single-part descriptors only.
 
 Frontend feature code should call those issuance APIs and hand the returned descriptor to the
 shared storage client. Feature code must not branch on deployment mode.
@@ -3098,7 +3103,7 @@ ${catnib.desktop.data-dir}/   # default: ~/.catnib-poc/
 | `authRequirement` | `NONE` | `DESKTOP_SESSION` |
 | `expirationEnforced` | ✅ | ❌ |
 | `browserExecutable` | Usually `true` for simple requests | `false` |
-| Multipart | ✅ When advertised by `capabilities.multipartUploadSupported()` | ❌ |
+| Multipart | ✅ SaaS-only routes when advertised by `capabilities.multipartUploadSupported()` | ❌ Desktop runtime/OpenAPI omit multipart routes |
 | Response headers to capture | `ETag` and multipart follow-up headers as required | Standard HTTP headers only |
 
 #### Exception Hierarchy
@@ -3121,6 +3126,7 @@ StorageException
 > - using `BlobStore` directly as the frontend contract
 > - documenting `/blobs/**` as a public feature API
 > - branching feature code on `isDesktop` / `isSaas` for upload behavior
+> - publishing desktop multipart routes or schemas
 > - assuming desktop supports multipart issuance
 > - assuming desktop enforces descriptor expiry
 > - depending on S3-specific response headers in shared client code
@@ -3134,6 +3140,8 @@ delete, file locks, and append/random writes.
 
 The expected feature pattern is:
 1. call a project-scoped blob-transfer issuance endpoint,
+   desktop: `upload` / `download` only
+   saas: `upload` / `download` plus multipart endpoints when advertised
 2. receive a `BlobTransferDescriptor`,
 3. pass the descriptor to `blobTransferClient`,
 4. let the storage client handle single-part execution, multipart orchestration when advertised,
@@ -3176,7 +3184,7 @@ npm test
 - [ ] Does the change affect `BlobStore` semantics? Add or update backend storage tests.
 - [ ] Does the change touch desktop transport behavior? Keep `BlobController` hidden and scope-annotated.
 - [ ] Does the change affect SaaS browser execution? Recheck LocalStack CORS and `S3ClientConfig` signing behavior.
-- [ ] Does the change alter multipart support? Keep capability advertisement and controller wiring aligned.
+- [ ] Does the change alter multipart support? Keep capability advertisement, route registration, and controller wiring aligned.
 
 ---
 

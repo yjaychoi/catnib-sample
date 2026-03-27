@@ -1,8 +1,8 @@
 # Implementation Plan: P30 Desktop Multipart Contract Hardening
 
 **Date:** 2026-03-27
-**Type:** Implementation Plan
-**Status:** Draft
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verification Pending)
 **Scope:** Remove the unsupported desktop multipart blob-transfer surface while keeping SaaS multipart issuance intact and making multipart session mutations transactionally honest.
 **Target Issues:** P30, B117, B111
 
@@ -15,6 +15,24 @@ desktop multipart surface from the runtime and desktop OpenAPI, adds a shared ca
 unsupported multipart never mutates session state or surfaces a 500, and corrects the
 transactional intent on multipart session mutators. The change is backend-contract and
 documentation work only; there are no schema, Docker, Traefik, or VS Code topology changes.
+
+## Implementation Result
+
+Implemented on 2026-03-27.
+
+- Gated all five multipart blob-transfer controllers and the matching multipart use cases to SaaS
+  only with `@Conditional(SaasCondition.class)`, so desktop runtime and desktop OpenAPI no longer
+  publish multipart routes.
+- Added `BlobTransferSupport.requireMultipartUploadSupported()` and invoked it before multipart
+  session mutation or lookup, which normalizes unsupported multipart to one stable
+  `PublicBadRequestException` path before store or issuer access.
+- Changed `IssueMultipartCreate` and `BindMultipartUpload` from
+  `@Transactional(readOnly = true)` to normal `@Transactional`.
+- Added regression coverage for the unsupported capability guard, desktop endpoint absence,
+  desktop OpenAPI/schema omission, SaaS OpenAPI multipart-route presence, and the desktop
+  single-part capability response remaining `multipartUploadSupported=false`.
+- Updated `AGENTS.md`, `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, and `ISSUES.md` to
+  reflect the SaaS-only multipart control plane.
 
 ## Context and Problem Statement
 
@@ -329,6 +347,32 @@ rg -n "issueProjectMultipartCreate|bindProjectMultipartUpload|issueProjectMultip
 - No desktop multipart request path returns `500`.
 - Unsupported multipart capability is normalized to one stable public bad-request failure before any
   session-store mutation or lookup.
+
+## Verification Results
+
+Verified on 2026-03-27 with:
+
+- Focused editor-service checks:
+  - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.usecase.blobtransfer.MultipartCapabilityGuardTest" --tests "com.catnib.poc.editor.BlobTransferIntegrationTest" --tests "com.catnib.poc.editor.OpenApiIntegrationTest"`
+- Focused desktop-bundle checks:
+  - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.MultipartBlobTransferEndpointAbsenceTest" --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest" --tests "com.catnib.poc.desktop.OpenApiIntegrationTest" --tests "com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferIssuerTest"`
+- Full backend suite:
+  - `./gradlew test`
+- Frontend suite:
+  - `cd proof-of-concept/frontend/web-client && npm test`
+
+All of the commands above passed.
+
+## Implementation Deviations from Plan
+
+- The planned Orval generated-client verification could not be completed inside the current
+  sandbox. A desktop `bootRun` process launched successfully, but separate sandboxed commands could
+  not connect to its `localhost` OpenAPI endpoint, so `npm run generate:api` could not be used as
+  an end-to-end proof in this environment.
+- As a compensating control, the shipped verification relies on the new desktop/editor OpenAPI
+  integration tests that prove the desktop spec omits multipart paths/schemas while the SaaS
+  editor spec still includes them. This is a strong inference for Orval output because the
+  generated clients are derived directly from those specs.
 
 ## Rollout Plan
 

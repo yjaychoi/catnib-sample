@@ -2,6 +2,7 @@ package com.catnib.poc.editor.api.rest.blobtransfer;
 
 import com.catnib.poc.editor.dto.blobtransfer.IssueMultipartCreateCommand;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartCreate;
+import com.catnib.poc.platform.SaasCondition;
 import com.catnib.poc.platform.security.RequireWriteScope;
 import com.catnib.poc.platform.storage.transfer.MultipartCreateDescriptorResponse;
 import com.catnib.poc.platform.web.ErrorResponse;
@@ -12,12 +13,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
 import java.util.UUID;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 @BlobTransferRestController
+@Conditional(SaasCondition.class)
 public class IssueMultipartCreateController {
 
   private final IssueMultipartCreate issueMultipartCreate;

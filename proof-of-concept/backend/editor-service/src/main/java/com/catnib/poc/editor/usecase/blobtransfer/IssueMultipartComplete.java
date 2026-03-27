@@ -1,6 +1,7 @@
 package com.catnib.poc.editor.usecase.blobtransfer;
 
 import com.catnib.poc.editor.dto.blobtransfer.IssueMultipartCompleteCommand;
+import com.catnib.poc.platform.SaasCondition;
 import com.catnib.poc.platform.authz.ResourceAction;
 import com.catnib.poc.platform.storage.model.BlobKey;
 import com.catnib.poc.platform.storage.model.PartETag;
@@ -8,10 +9,12 @@ import com.catnib.poc.platform.storage.transfer.BlobTransferDescriptorResponse;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Conditional(SaasCondition.class)
 @Transactional(readOnly = true)
 public class IssueMultipartComplete {
 
@@ -27,6 +30,7 @@ public class IssueMultipartComplete {
   public BlobTransferDescriptorResponse execute(
       UUID projectId, IssueMultipartCompleteCommand command, URI publicBaseUri) {
     support.requireProject(projectId, ResourceAction.WRITE);
+    support.requireMultipartUploadSupported();
     MultipartBlobTransferSession session =
         sessionStore.requireBoundSession(
             projectId, support.currentUserId(), command.sessionToken());

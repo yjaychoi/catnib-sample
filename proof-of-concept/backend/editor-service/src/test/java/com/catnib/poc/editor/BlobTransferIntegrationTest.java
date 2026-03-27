@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.catnib.poc.editor.domain.project.ProjectRepository;
@@ -246,6 +248,37 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
         .isEqualTo("GET")
         .jsonPath("$.capabilities.multipartUploadSupported")
         .isEqualTo(true);
+  }
+
+  @Test
+  void multipartCreateRejectsUnsupportedRuntimeBeforeMutatingSessionState() {
+    ProjectSummary project = createProject("Multipart unsupported project");
+    when(blobTransferIssuer.capabilities()).thenReturn(new BlobTransferCapabilities(false));
+
+    webTestClient
+        .post()
+        .uri("/api/projects/{projectId}/blob-transfers/multipart/create", project.id())
+        .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(
+            """
+            {
+              "blobPath": "artifacts/report.txt",
+              "contentType": "text/plain"
+            }
+            """)
+        .exchange()
+        .expectStatus()
+        .isBadRequest()
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("BAD_REQUEST")
+        .jsonPath("$.message")
+        .isEqualTo("Multipart uploads are not supported for this runtime");
+
+    assertThat(cachedSessions).isEmpty();
+    verify(blobTransferIssuer, never())
+        .issueMultipartCreate(any(BlobKey.class), anyString(), any(URI.class));
   }
 
   @Test

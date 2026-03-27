@@ -4,9 +4,11 @@ import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
 import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.exception.PublicBadRequestException;
 import com.catnib.poc.platform.exception.ResourceNotFoundException;
 import com.catnib.poc.platform.security.PrincipalContext;
 import com.catnib.poc.platform.storage.model.BlobKey;
+import com.catnib.poc.platform.storage.transfer.BlobTransferCapabilities;
 import com.catnib.poc.platform.storage.transfer.BlobTransferIssuer;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -56,9 +58,15 @@ class BlobTransferSupport {
     return blobTransferIssuer;
   }
 
-  com.catnib.poc.platform.storage.transfer.BlobTransferCapabilities capabilities() {
-    return new com.catnib.poc.platform.storage.transfer.BlobTransferCapabilities(
+  BlobTransferCapabilities capabilities() {
+    return new BlobTransferCapabilities(
         blobTransferIssuer.capabilities().multipartUploadSupported()
             && multipartSessionStore.supported());
+  }
+
+  void requireMultipartUploadSupported() {
+    if (!capabilities().multipartUploadSupported()) {
+      throw new PublicBadRequestException("Multipart uploads are not supported for this runtime");
+    }
   }
 }

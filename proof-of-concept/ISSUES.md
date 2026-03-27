@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 3 | 🟠 |
-| Minor (Nitpicks) | 5 | 🟢 |
-| Post-POC Backlog | 11 | 📦 |
-| **Total Open** | **19** | — |
-| Resolved / Closed | 150 | ✅ |
+| Medium Priority | 2 | 🟠 |
+| Minor (Nitpicks) | 6 | 🟢 |
+| Post-POC Backlog | 9 | 📦 |
+| **Total Open** | **17** | — |
+| Resolved / Closed | 152 | ✅ |
 | Total Tracked | 169 | — |
 
 ---
@@ -54,7 +54,7 @@ Ignored for now: `B1`, `B2`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`, `B51`.
 - `P27. API / Schema Contract Cleanup` _(resolved on 2026-03-26)_ `B22`, `B62`, `B64`, `B92`, `B55`
 - `P28. Build / Packaging Guardrails` _(resolved on 2026-03-26; `B69` closed as not applicable on 2026-03-26)_ `B23`, `B89`
 - `P29. Test Harness Realism + Flake Reduction` _(resolved on 2026-03-26)_ `B86`, `B94`
-- `P30. Desktop Multipart Contract Hardening` `B117`, `B111`
+- `P30. Desktop Multipart Contract Hardening` _(resolved on 2026-03-27)_ `B117`, `B111`
 - `P31. Desktop Runtime Ownership + Transaction Explicitness` `B109`, `B112`, `B110`
 - `P32. Public/Internal Boundary Cleanup` `B113`, `B114`
 - `P33. Toolchain Version Alignment` `B116`
@@ -109,50 +109,7 @@ inference remains, it should fail fast on unmapped packages instead of falling b
 
 ---
 
-### B117. **Desktop Still Exposes Multipart Blob-Transfer Endpoints Even Though Desktop Multipart Is Unsupported**
-
-**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/blobtransfer/IssueMultipartCreateController.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/blobtransfer/IssueMultipartPartController.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/blobtransfer/IssueMultipartCompleteController.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/blobtransfer/IssueMultipartAbortController.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/IssueMultipartCreate.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/IssueMultipartPart.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/IssueMultipartComplete.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/IssueMultipartAbort.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/transfer/DesktopBlobTransferIssuer.java`, `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/BlobTransferIntegrationTest.java`
-
-**Issue:** Desktop capability reporting already says multipart upload is unsupported
-(`new BlobTransferCapabilities(false)`), and `DesktopBlobTransferIssuer` throws immediately for
-every multipart issuance method. Despite that, the editor-service still publishes the multipart
-create/part/complete/abort endpoints unconditionally and the use cases call the desktop issuer
-without a capability guard. `IssueMultipartCreate` even persists a pending multipart session before
-calling the unsupported issuer path.
-
-**Impact:** Desktop OpenAPI/Orval still advertise multipart flows that deterministically fail at
-runtime instead of being absent or rejected gracefully. In desktop mode, `/multipart/create` can
-return a server error after writing session state, and the follow-up multipart endpoints remain
-publicly reachable even though the runtime has already declared the feature unsupported.
-
-**Fix:** Fail this path closed at the contract boundary:
-1. gate all multipart blob-transfer use cases on runtime capability before mutating session state,
-2. return one stable typed public error (or omit the endpoints from desktop OpenAPI entirely)
-   instead of surfacing `IllegalArgumentException` as a server failure,
-3. add desktop integration coverage that multipart desktop requests do not create/bind session
-   state and do not produce 500s.
-
----
-
 ## 🔧 Minor Issues (Nitpicks)
-
-### B111. **Multipart Session Mutators Are Annotated as Read-Only Transactions**
-
-**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/IssueMultipartCreate.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/BindMultipartUpload.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/MultipartBlobTransferSessionStore.java`
-
-**Issue:** `IssueMultipartCreate` and `BindMultipartUpload` both mutate multipart session state via
-`MultipartBlobTransferSessionStore`, but the use cases are still annotated
-`@Transactional(readOnly = true)`. The transaction metadata now documents the opposite of what the
-methods actually do.
-
-**Impact:** The current cache-backed implementation still works, but the boundary is misleading for
-read/write intent, transaction observability, and any future store implementation that starts
-honoring read-only hints more strictly.
-
-**Fix:** Remove the read-only flag from the mutating multipart flows or split the blob-transfer
-use cases so only genuine read paths carry `readOnly = true`.
-
----
 
 ### B112. **Bootstrap Initializers Still Probe Transaction Managers by Bean Name**
 
@@ -511,6 +468,34 @@ CommonsRequestLoggingFilter logFilter() {
 ## ✅ Resolved / Closed Issues
 
 The following issues are retained for historical context and were moved out of the active queue.
+
+### B117. **Desktop Still Exposes Multipart Blob-Transfer Endpoints Even Though Desktop Multipart Is Unsupported**
+
+**Status:** ✅ Resolved (2026-03-27)
+
+**Resolution (2026-03-27):**
+1. Gated all five multipart blob-transfer controllers and the matching use cases to SaaS only via
+   `@Conditional(SaasCondition.class)`, so desktop runtime and desktop OpenAPI no longer publish
+   multipart routes.
+2. Added `BlobTransferSupport.requireMultipartUploadSupported()` and moved the guard ahead of
+   multipart session mutation/lookup so unsupported multipart fails through one stable
+   `PublicBadRequestException` path before store or issuer access.
+3. Added regression coverage for desktop endpoint absence, desktop OpenAPI/schema omission, SaaS
+   OpenAPI route preservation, and the unsupported capability path.
+
+---
+
+### B111. **Multipart Session Mutators Are Annotated as Read-Only Transactions**
+
+**Status:** ✅ Resolved (2026-03-27)
+
+**Resolution (2026-03-27):**
+1. Changed `IssueMultipartCreate` and `BindMultipartUpload` from
+   `@Transactional(readOnly = true)` to normal `@Transactional`.
+2. Added focused use-case coverage proving unsupported multipart capability exits before any
+   session-store mutation.
+
+---
 
 ### B29. **SaaS Storage Is Enabled, but There Is No SaaS Blob Transfer Control Plane**
 

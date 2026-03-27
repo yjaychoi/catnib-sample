@@ -135,6 +135,13 @@ class OpenApiIntegrationTest {
         .expectBody(String.class)
         .value(
             body -> {
+              assertThat(body)
+                  .contains("/api/projects/{projectId}/blob-transfers/multipart/create");
+              assertThat(body).contains("/api/projects/{projectId}/blob-transfers/multipart/bind");
+              assertThat(body).contains("/api/projects/{projectId}/blob-transfers/multipart/parts");
+              assertThat(body)
+                  .contains("/api/projects/{projectId}/blob-transfers/multipart/complete");
+              assertThat(body).contains("/api/projects/{projectId}/blob-transfers/multipart/abort");
               assertThat(body).contains("BlobTransferDescriptorResponse");
               assertThat(body).contains("MultipartCreateDescriptorResponse");
               assertThat(body).doesNotContain("BlobTransferIssueResponse");

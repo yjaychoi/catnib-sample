@@ -1199,6 +1199,9 @@ if (capabilities.multipartUploadSupported()) {
 }
 ```
 
+Unsupported runtimes must not publish multipart blob-transfer routes or OpenAPI schemas. Desktop
+keeps the single-part upload/download control plane only.
+
 ### Frontend Integration
 
 Frontend feature code must stay descriptor-driven:

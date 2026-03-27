@@ -89,6 +89,7 @@ class BlobStorageIntegrationTest {
                 .returnResult()
                 .getResponseBody());
     assertThat(uploadDescriptor.descriptor().authRequirement().name()).isEqualTo("DESKTOP_SESSION");
+    assertThat(uploadDescriptor.capabilities().multipartUploadSupported()).isFalse();
     assertThat(uploadDescriptor.descriptor().browserExecutable()).isFalse();
     assertThat(uploadDescriptor.descriptor().expirationEnforced()).isFalse();
     assertThat(uploadDescriptor.descriptor().url())
@@ -125,6 +126,7 @@ class BlobStorageIntegrationTest {
                 .getResponseBody());
     assertThat(downloadDescriptor.descriptor().authRequirement().name())
         .isEqualTo("DESKTOP_SESSION");
+    assertThat(downloadDescriptor.capabilities().multipartUploadSupported()).isFalse();
     assertThat(downloadDescriptor.descriptor().url())
         .contains("%20")
         .contains("%23")

@@ -58,8 +58,19 @@ class OpenApiIntegrationTest {
         .value(
             body -> {
               assertThat(body).contains("/api/projects/{projectId}/blob-transfers/upload");
+              assertThat(body).contains("/api/projects/{projectId}/blob-transfers/download");
               assertThat(body).contains("BlobTransferDescriptorResponse");
-              assertThat(body).contains("MultipartCreateDescriptorResponse");
+              assertThat(body)
+                  .doesNotContain("/api/projects/{projectId}/blob-transfers/multipart/create");
+              assertThat(body)
+                  .doesNotContain("/api/projects/{projectId}/blob-transfers/multipart/bind");
+              assertThat(body)
+                  .doesNotContain("/api/projects/{projectId}/blob-transfers/multipart/parts");
+              assertThat(body)
+                  .doesNotContain("/api/projects/{projectId}/blob-transfers/multipart/complete");
+              assertThat(body)
+                  .doesNotContain("/api/projects/{projectId}/blob-transfers/multipart/abort");
+              assertThat(body).doesNotContain("MultipartCreateDescriptorResponse");
               assertThat(body).doesNotContain("BlobTransferIssueResponse");
               assertThat(body).doesNotContain("MultipartCreateIssueResponse");
               assertThat(body).doesNotContain("\"/blobs/");
