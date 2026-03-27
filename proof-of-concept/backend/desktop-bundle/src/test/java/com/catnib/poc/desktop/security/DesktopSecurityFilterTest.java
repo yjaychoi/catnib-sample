@@ -1,8 +1,13 @@
-package com.catnib.poc.platform.security;
+package com.catnib.poc.desktop.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catnib.poc.platform.security.AuthErrorCodes;
+import com.catnib.poc.platform.security.AuthErrorMessages;
+import com.catnib.poc.platform.security.AuthErrorResponseWriter;
+import com.catnib.poc.platform.security.DesktopAuthMode;
+import com.catnib.poc.platform.security.DesktopAuthentication;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;

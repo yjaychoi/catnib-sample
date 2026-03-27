@@ -6,11 +6,11 @@ import com.catnib.poc.platform.TenantIds;
 import com.catnib.poc.platform.security.PrincipalContext;
 import java.sql.SQLException;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -44,17 +44,18 @@ class ProjectDataInitializer {
   CommandLineRunner bootstrapProjects(
       ObjectProvider<ProjectRepository> repositoryProvider,
       PrincipalContext principalContext,
-      Map<String, PlatformTransactionManager> transactionManagers) {
+      @Qualifier("editorTransactionManager")
+          ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
     return args -> {
-      if (transactionManagers.isEmpty()) {
+      PlatformTransactionManager transactionManager = transactionManagerProvider.getIfAvailable();
+      if (transactionManager == null) {
         return;
       }
       ProjectRepository repository = repositoryProvider.getIfAvailable();
       if (repository == null) {
         return;
       }
-      TransactionTemplate transactionTemplate =
-          new TransactionTemplate(resolveTransactionManager(transactionManagers));
+      TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
       principalContext.withSystemUserForTenant(
           TenantIds.DEFAULT_TENANT,
           () ->
@@ -112,21 +113,6 @@ class ProjectDataInitializer {
     return message.contains("duplicate key")
         || message.contains("UNIQUE constraint failed")
         || message.contains("unique constraint");
-  }
-
-  private PlatformTransactionManager resolveTransactionManager(
-      Map<String, PlatformTransactionManager> transactionManagers) {
-    if (transactionManagers.containsKey("editorTransactionManager")) {
-      return transactionManagers.get("editorTransactionManager");
-    }
-    if (transactionManagers.containsKey("transactionManager")) {
-      return transactionManagers.get("transactionManager");
-    }
-    if (transactionManagers.size() == 1) {
-      return transactionManagers.values().iterator().next();
-    }
-    throw new IllegalStateException(
-        "Unable to resolve transaction manager for ProjectDataInitializer");
   }
 
   private record SeedProject(UUID id, String name) {}

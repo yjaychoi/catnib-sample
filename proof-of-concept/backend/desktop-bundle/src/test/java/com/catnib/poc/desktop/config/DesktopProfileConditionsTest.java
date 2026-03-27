@@ -6,6 +6,8 @@ import com.catnib.poc.desktop.event.InMemoryEventBus;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.platform.event.EventBus;
 import com.catnib.poc.platform.event.KafkaEventBus;
+import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.platform.ratelimit.InMemoryDistributedRateLimiter;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,6 +36,7 @@ class DesktopProfileConditionsTest {
   }
 
   @Autowired private EventBus eventBus;
+  @Autowired private DistributedRateLimiter distributedRateLimiter;
 
   @Test
   void eventBusShouldBeInMemory() {
@@ -42,5 +45,10 @@ class DesktopProfileConditionsTest {
         .as("Desktop mode should use InMemoryEventBus, not KafkaEventBus")
         .isInstanceOf(InMemoryEventBus.class)
         .isNotInstanceOf(KafkaEventBus.class);
+  }
+
+  @Test
+  void distributedRateLimiterShouldBeInMemory() {
+    assertThat(distributedRateLimiter).isInstanceOf(InMemoryDistributedRateLimiter.class);
   }
 }

@@ -6,6 +6,8 @@ import com.catnib.poc.editor.EditorServiceApplication;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
 import com.catnib.poc.platform.event.EventBus;
 import com.catnib.poc.platform.event.KafkaEventBus;
+import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.platform.ratelimit.InMemoryDistributedRateLimiter;
 import com.catnib.poc.platform.test.BaseSpringBootTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
       "catnib.grpc.server-port=0",
       "catnib.jpa.enabled=false",
       "catnib.storage.enabled=false",
+      "catnib.ratelimit.redis.enabled=false",
       "spring.main.lazy-initialization=true",
       "spring.autoconfigure.exclude="
           + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"
@@ -36,9 +39,15 @@ class SaasProfileConditionsTest {
   private CheckResourceAccess checkResourceAccess;
 
   @Autowired private EventBus eventBus;
+  @Autowired private DistributedRateLimiter distributedRateLimiter;
 
   @Test
   void saasProfileUsesKafkaEventBus() {
     assertThat(eventBus).isInstanceOf(KafkaEventBus.class);
+  }
+
+  @Test
+  void noRedisSaasTestContextUsesExplicitInMemoryLimiterFallback() {
+    assertThat(distributedRateLimiter).isInstanceOf(InMemoryDistributedRateLimiter.class);
   }
 }

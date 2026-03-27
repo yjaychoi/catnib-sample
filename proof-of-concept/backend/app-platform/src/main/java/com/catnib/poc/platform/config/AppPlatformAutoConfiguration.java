@@ -5,6 +5,9 @@ import com.catnib.poc.platform.SaasCondition;
 import com.catnib.poc.platform.cache.CacheRegionFactory;
 import com.catnib.poc.platform.cache.redis.RedisCacheRegionFactory;
 import com.catnib.poc.platform.desktop.DesktopRuntimeProperties;
+import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.platform.ratelimit.RateLimitProperties;
+import com.catnib.poc.platform.ratelimit.RedisDistributedRateLimiter;
 import com.catnib.poc.platform.storage.transfer.BlobTransferProperties;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.jspecify.annotations.Nullable;
@@ -14,6 +17,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Conditional;
@@ -30,8 +34,12 @@ import tools.jackson.databind.ObjectMapper;
  * scan {@code com.catnib.poc.platform} directly. JSON mapper ownership stays with Spring Boot's
  * native Jackson 3 auto-configuration.
  */
-@AutoConfiguration
-@EnableConfigurationProperties({BlobTransferProperties.class, DesktopRuntimeProperties.class})
+@AutoConfiguration(after = DataRedisAutoConfiguration.class)
+@EnableConfigurationProperties({
+  BlobTransferProperties.class,
+  DesktopRuntimeProperties.class,
+  RateLimitProperties.class
+})
 @ComponentScan(
     basePackageClasses = AppPlatformPackageMarker.class,
     excludeFilters = {
@@ -46,6 +54,19 @@ public class AppPlatformAutoConfiguration {
   @ConditionalOnMissingBean(StringRedisTemplate.class)
   StringRedisTemplate stringRedisTemplate(LettuceConnectionFactory connectionFactory) {
     return new StringRedisTemplate(connectionFactory);
+  }
+
+  @Bean
+  @Conditional(SaasCondition.class)
+  @ConditionalOnBean(StringRedisTemplate.class)
+  @ConditionalOnMissingBean(DistributedRateLimiter.class)
+  @ConditionalOnProperty(
+      name = "catnib.ratelimit.redis.enabled",
+      havingValue = "true",
+      matchIfMissing = true)
+  RedisDistributedRateLimiter redisDistributedRateLimiter(
+      StringRedisTemplate redisTemplate, RateLimitProperties properties) {
+    return new RedisDistributedRateLimiter(redisTemplate, properties);
   }
 
   @Bean

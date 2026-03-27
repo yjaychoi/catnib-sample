@@ -40,6 +40,10 @@ class ProjectDataInitializerIdempotencyTest extends AbstractEditorPostgresTest {
 
   @Autowired PlatformTransactionManager transactionManager;
 
+  @Autowired
+  @Qualifier("editorTransactionManager")
+  PlatformTransactionManager aliasedTransactionManager;
+
   private TransactionTemplate transactionTemplate;
 
   @BeforeEach
@@ -62,6 +66,12 @@ class ProjectDataInitializerIdempotencyTest extends AbstractEditorPostgresTest {
     assertThat(projects)
         .extracting(Project::getId)
         .containsExactlyInAnyOrder(PROJECT_A_ID, MOBILE_APP_LOCALIZATION_ID);
+  }
+
+  @Test
+  @DisplayName("editorTransactionManager alias resolves to the primary runtime transaction manager")
+  void editorTransactionManagerAliasResolvesToPrimaryManager() {
+    assertThat(aliasedTransactionManager).isSameAs(transactionManager);
   }
 
   @Test

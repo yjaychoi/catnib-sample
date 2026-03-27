@@ -273,7 +273,10 @@ Use this pattern instead:
 - make specialized implementation `@Primary` + tighter conditions (`@Conditional`, `@ConditionalOnBean`, `@ConditionalOnProperty`)
 
 **Example in current codebase:**
-- fallback: `InMemoryDistributedRateLimiter`, `InMemoryConnectionLeaseStore`
+- shared fallback type with explicit owners: `InMemoryDistributedRateLimiter`
+  (`DesktopInMemoryRateLimiterConfig` in desktop runtime,
+  `InMemoryDistributedRateLimiterTestConfiguration` in no-Redis SaaS tests)
+- component-scanned fallback: `InMemoryConnectionLeaseStore`
 - specialized: `RedisDistributedRateLimiter` (`@Primary`), `RedisConnectionLeaseStore` (`@Primary`)
 
 ---
@@ -1340,6 +1343,16 @@ public class CreateProject {
 > Current production descriptors map:
 > - `com.catnib.poc.editor.*` → `editorTransactionManager`
 > - `com.catnib.poc.tm.*` → `tmTransactionManager`
+>
+> This routing is now fail-closed:
+> - overlapping `transactionalPackagePrefixes` abort desktop startup
+> - unmapped transactional classes throw instead of falling back to a generic
+>   `transactionManager`
+>
+> Standalone editor/TM runtimes also publish canonical aliases
+> `editorTransactionManager` / `tmTransactionManager` without creating duplicate managers.
+> Bootstrap initializers must inject those aliases directly (or an explicit `TransactionTemplate`)
+> instead of probing `Map<String, PlatformTransactionManager>`.
 
 The desktop bundle uses a custom `TransactionAttributeSource` that determines the transaction manager in this order:
 1. Explicit qualifier in `@Transactional("qualifier")`
@@ -1844,6 +1857,11 @@ public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<U
 |---------|-------------------|--------|---------------|
 | `desktop` | `DesktopAuthentication` | `DesktopSecurityFilter` | Fixed: `DEFAULT_TENANT`, `DEFAULT_USER` |
 | `saas` | `JwtAuthenticationToken` | OAuth2 Resource Server | JWT claims: `tenant_id`, `user_id` |
+
+- Desktop runtime ownership for `DesktopSecurityFilter` and `DesktopSecurityConfig` lives in
+  `desktop-bundle`, not `app-platform`.
+- Lower modules that need negotiated desktop auth state (for example realtime handshake logic)
+  must depend on `DesktopRequestAuthState`, not on the concrete desktop filter class.
 
 ### Authority Vocabulary and Bypass Rules
 

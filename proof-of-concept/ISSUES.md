@@ -10,11 +10,11 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 2 | 🟠 |
-| Minor (Nitpicks) | 6 | 🟢 |
+| Medium Priority | 0 | 🟠 |
+| Minor (Nitpicks) | 5 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **17** | — |
-| Resolved / Closed | 152 | ✅ |
+| **Total Open** | **14** | — |
+| Resolved / Closed | 155 | ✅ |
 | Total Tracked | 169 | — |
 
 ---
@@ -55,7 +55,7 @@ Ignored for now: `B1`, `B2`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`, `B51`.
 - `P28. Build / Packaging Guardrails` _(resolved on 2026-03-26; `B69` closed as not applicable on 2026-03-26)_ `B23`, `B89`
 - `P29. Test Harness Realism + Flake Reduction` _(resolved on 2026-03-26)_ `B86`, `B94`
 - `P30. Desktop Multipart Contract Hardening` _(resolved on 2026-03-27)_ `B117`, `B111`
-- `P31. Desktop Runtime Ownership + Transaction Explicitness` `B109`, `B112`, `B110`
+- `P31. Desktop Runtime Ownership + Transaction Explicitness` _(resolved on 2026-03-27)_ `B109`, `B112`, `B110`
 - `P32. Public/Internal Boundary Cleanup` `B113`, `B114`
 - `P33. Toolchain Version Alignment` `B116`
 - `P34. Java 25 Compatibility Warning Cleanup` `B118`, `B115`
@@ -68,66 +68,11 @@ No open high-priority issues.
 
 ## 📋 Medium-Priority Issues
 
-### B109. **Desktop Runtime Wiring Still Lives in `app-platform` Instead of the Desktop Runtime Boundary**
-
-**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityConfig.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiter.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
-
-**Issue:** `DesktopAuthentication` is a shared principal contract, but the actual desktop HTTP
-filter-chain wiring, shared-secret enforcement, and desktop in-memory limiter fallback still live
-in `app-platform` as runtime beans. That makes desktop-owned runtime behavior look like
-shared foundation infrastructure even though it is owned by the desktop runtime boundary.
-
-**Impact:** Module ownership is blurred: desktop-specific auth or limiter changes now require
-editing the shared foundation, shared scanning has to carry deployment-specific runtime wiring, and
-future runtime or test slices can accidentally couple to desktop behavior that should have stayed
-in desktop-owned auto-configuration.
-
-**Fix:** Keep shared contracts in `app-platform`, but move desktop runtime wiring into
-`desktop-bundle` (or a dedicated desktop-runtime module): desktop filter-chain and
-secret-negotiation HTTP wiring, plus the `InMemoryDistributedRateLimiter` fallback that desktop
-single-JVM deployments actually own.
-
----
-
-### B110. **Desktop Transaction Routing Still Depends on Package-Prefix Inference**
-
-**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopTransactionAttributeSourceConfig.java`
-
-**Issue:** Desktop transaction-manager selection is still rewritten by a custom
-`TransactionAttributeSource` that infers qualifiers from descriptor-declared package prefixes when
-`@Transactional` does not name a transaction manager explicitly. That is non-standard hidden
-runtime magic.
-
-**Impact:** Moving a class to a different package, adding a new package prefix, or forgetting to
-register one can silently change which transaction manager a use case runs on. Transaction
-ownership is no longer obvious from the call site, and mistakes are detected only through runtime
-behavior.
-
-**Fix:** Prefer explicit transaction-manager ownership at the boundary where a slice is entered
-(`@Transactional("...")`, explicit `TransactionTemplate`, or a narrow custom annotation). If
-inference remains, it should fail fast on unmapped packages instead of falling back implicitly.
+No open medium-priority issues.
 
 ---
 
 ## 🔧 Minor Issues (Nitpicks)
-
-### B112. **Bootstrap Initializers Still Probe Transaction Managers by Bean Name**
-
-**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
-
-**Issue:** The bootstrap initializers still resolve their transaction manager by inspecting a
-`Map<String, PlatformTransactionManager>` and probing bean names like
-`editorTransactionManager`, `tmTransactionManager`, and `transactionManager`. That is duplicated,
-stringly typed wiring.
-
-**Impact:** Adding another transaction manager or renaming one can break bootstrap only at runtime,
-and a simple module-owned initializer now depends on hidden bean-name conventions rather than an
-explicit dependency contract.
-
-**Fix:** Inject the exact module-owned transaction manager or a prebuilt `TransactionTemplate`
-directly into each initializer instead of reimplementing bean-name selection heuristics.
-
----
 
 ### B113. **Internal TM Authz DTOs Still Carry OpenAPI Annotations**
 
@@ -494,6 +439,52 @@ The following issues are retained for historical context and were moved out of t
    `@Transactional(readOnly = true)` to normal `@Transactional`.
 2. Added focused use-case coverage proving unsupported multipart capability exits before any
    session-store mutation.
+
+---
+
+### B109. **Desktop Runtime Wiring Still Lives in `app-platform` Instead of the Desktop Runtime Boundary**
+
+**Status:** ✅ Resolved (2026-03-27)
+
+**Resolution (2026-03-27):**
+1. Moved `DesktopSecurityFilter` and `DesktopSecurityConfig` from `app-platform` into
+   `desktop-bundle`, keeping `DesktopAuthentication` as the shared principal contract.
+2. Added shared `DesktopRequestAuthState` in `app-platform` so lower modules can read negotiated
+   desktop auth state without depending on the concrete desktop filter type.
+3. Moved production in-memory limiter runtime ownership into
+   `DesktopInMemoryRateLimiterConfig` in `desktop-bundle`, including the cleanup lifecycle.
+4. Added explicit `InMemoryDistributedRateLimiterTestConfiguration` so no-Redis SaaS tests keep
+   booting through test-fixture wiring instead of ambient production component scan ownership.
+
+---
+
+### B110. **Desktop Transaction Routing Still Depends on Package-Prefix Inference**
+
+**Status:** ✅ Resolved (2026-03-27)
+
+**Resolution (2026-03-27):**
+1. Kept descriptor-driven package ownership as the desktop routing seam, but hardened
+   `DesktopTransactionAttributeSourceConfig` so overlapping `transactionalPackagePrefixes` abort
+   startup immediately.
+2. Removed fallback to generic `transactionManager` from the desktop router.
+3. Made unmapped transactional classes fail closed instead of inheriting an implicit manager.
+4. Added regression coverage for overlap rejection, unmapped fail-closed behavior, and
+   architecture guards that keep transactional entrypoints under owned package prefixes or explicit
+   qualifiers.
+
+---
+
+### B112. **Bootstrap Initializers Still Probe Transaction Managers by Bean Name**
+
+**Status:** ✅ Resolved (2026-03-27)
+
+**Resolution (2026-03-27):**
+1. Replaced bootstrap `Map<String, PlatformTransactionManager>` probing in the editor and TM
+   initializers with qualified `ObjectProvider<PlatformTransactionManager>` injection.
+2. Added canonical standalone aliases `editorTransactionManager` and `tmTransactionManager`
+   without creating duplicate manager instances.
+3. Added architecture coverage that forbids future bootstrap initializer map probing and asserts
+   the qualified alias contract directly.
 
 ---
 

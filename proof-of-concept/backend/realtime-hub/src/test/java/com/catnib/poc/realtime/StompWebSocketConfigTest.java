@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 
 import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.platform.ratelimit.RateLimitDecision;
-import com.catnib.poc.platform.security.DesktopSecurityFilter;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.session.TrackingWebSocketHandlerDecoratorFactory;
 import com.catnib.poc.realtime.infrastructure.session.WebSocketSessionHandleRegistry;
@@ -33,7 +32,7 @@ class StompWebSocketConfigTest {
     when(rateLimiter.tryConsume(any(), anyInt())).thenReturn(RateLimitDecision.allow(100));
     WebSocketHandshakeInterceptor interceptor =
         new WebSocketHandshakeInterceptor(
-            (DesktopSecurityFilter) null, (JwtDecoder) null, rateLimiter, false, "catnib_auth");
+            null, (JwtDecoder) null, rateLimiter, false, "catnib_auth");
     assertThat(interceptor).isNotNull();
   }
 

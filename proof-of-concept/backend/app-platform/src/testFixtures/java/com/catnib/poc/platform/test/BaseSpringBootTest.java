@@ -20,7 +20,8 @@ import org.springframework.test.context.TestPropertySource;
  *   <li>{@link SpringBootTest} - Bootstraps the full application context
  *   <li>{@link ActiveProfiles} - Activates the "saas" + "test" profiles (test profile gates
  *       test-only config resources)
- *   <li>{@link Import} - Imports {@link TestJwtSecurityConfig} for the shared mock JWT decoder
+ *   <li>{@link Import} - Imports {@link TestJwtSecurityConfig} for the shared mock JWT decoder plus
+ *       explicit no-Redis limiter fallback wiring for test contexts that do not boot Redis
  *   <li>{@link WithDefaultSecurityContext} - Sets up security context with default user/tenant
  * </ul>
  *
@@ -45,7 +46,7 @@ import org.springframework.test.context.TestPropertySource;
 @SpringBootTest
 @ActiveProfiles({ProfileNames.SAAS, ProfileNames.TEST})
 @TestPropertySource(properties = "spring.main.allow-bean-definition-overriding=true")
-@Import(TestJwtSecurityConfig.class)
+@Import({TestJwtSecurityConfig.class, InMemoryDistributedRateLimiterTestConfiguration.class})
 @WithDefaultSecurityContext
 public @interface BaseSpringBootTest {
 

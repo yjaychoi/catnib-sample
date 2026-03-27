@@ -559,7 +559,7 @@ To debug startup issues in the desktop bundle:
 4. **Connection initialization:** Set breakpoints in `DesktopPersistenceConfig.sqleanInitializer(...)` or `ConnectionInitializingDataSource.getConnection()` to trace prepared-statement extension loading on physical SQLite connections
 5. **FTS filtering:** Set breakpoints in `DesktopSqliteSchemaManagementTool.FilteringInformationExtractor.processTableResultSet(...)` to trace Hibernate metadata filtering
 6. **Persistence config:** Set breakpoints in `DesktopPersistenceConfig.buildEmf()` to trace dual EMF creation
-7. **Transaction routing:** Set breakpoints in `PackageAwareTransactionAttributeSource.getTransactionAttribute()` to see transaction manager resolution
+7. **Transaction routing:** Set breakpoints in `PackageOwnedTransactionAttributeSource.getTransactionAttribute()` to see transaction manager resolution
 8. **Bean name generation:** Set breakpoint in `ModulePrefixedBeanNameGenerator.generateBeanName()` to observe module prefix addition
 
 ---
@@ -914,8 +914,14 @@ If you observe `200`:
 ### "Transaction required" or "No unique bean" errors (Desktop)
 
 The desktop bundle uses a custom `DesktopTransactionAttributeSourceConfig` to resolve multiple `PlatformTransactionManager` beans. Ensure:
-- SQLite repositories have `@Transactional("tmTransactionManager")` at class level
-- Use cases use plain `@Transactional` (qualifier inferred from package)
+- SQLite repositories keep explicit class-level qualifiers such as
+  `@Transactional("editorTransactionManager")` or `@Transactional("tmTransactionManager")`
+- Use cases use plain `@Transactional` only when they live under descriptor-owned
+  `transactionalPackagePrefixes`
+- Overlapping descriptor package ownership now aborts startup, and unmapped transactional classes
+  fail closed instead of falling back to a generic `transactionManager`
+- Standalone editor/TM runtimes publish canonical aliases `editorTransactionManager` /
+  `tmTransactionManager` so bootstrap initializers can inject exact manager wiring directly
 
 ### "BeanDefinitionOverrideException" (Desktop)
 

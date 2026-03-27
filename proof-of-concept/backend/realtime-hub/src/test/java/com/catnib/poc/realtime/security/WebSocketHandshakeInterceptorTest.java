@@ -12,7 +12,7 @@ import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.platform.ratelimit.RateLimitDecision;
 import com.catnib.poc.platform.ratelimit.RateLimitKey;
 import com.catnib.poc.platform.ratelimit.RateLimitScope;
-import com.catnib.poc.platform.security.DesktopSecurityFilter;
+import com.catnib.poc.platform.security.DesktopRequestAuthState;
 import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.Map;
@@ -43,7 +43,7 @@ class WebSocketHandshakeInterceptorTest {
   private Map<String, Object> attributes;
   private HttpHeaders headers;
   private JwtDecoder jwtDecoder;
-  private DesktopSecurityFilter desktopSecurityFilter;
+  private DesktopRequestAuthState desktopRequestAuthState;
   private DistributedRateLimiter distributedRateLimiter;
 
   @BeforeEach
@@ -52,11 +52,11 @@ class WebSocketHandshakeInterceptorTest {
     response = mock(ServerHttpResponse.class);
     wsHandler = mock(WebSocketHandler.class);
     jwtDecoder = mock(JwtDecoder.class);
-    desktopSecurityFilter = mock(DesktopSecurityFilter.class);
+    desktopRequestAuthState = mock(DesktopRequestAuthState.class);
     distributedRateLimiter = mock(DistributedRateLimiter.class);
     interceptor =
         new WebSocketHandshakeInterceptor(
-            desktopSecurityFilter, jwtDecoder, distributedRateLimiter, false, "catnib_auth");
+            desktopRequestAuthState, jwtDecoder, distributedRateLimiter, false, "catnib_auth");
     attributes = new HashMap<>();
     headers = new HttpHeaders();
     when(request.getHeaders()).thenReturn(headers);
@@ -112,8 +112,8 @@ class WebSocketHandshakeInterceptorTest {
     @Test
     void allowsRequestWithDesktopAuthHeader() {
       headers.add("X-Catnib-Desktop-Auth", "shared-secret");
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn("shared-secret");
-      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
+      when(desktopRequestAuthState.getExpectedSecret()).thenReturn("shared-secret");
+      when(desktopRequestAuthState.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -125,8 +125,8 @@ class WebSocketHandshakeInterceptorTest {
     @Test
     void rejectsRequestWithoutAuth() {
       // No headers
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn("some-secret"); // Enforce auth
-      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
+      when(desktopRequestAuthState.getExpectedSecret()).thenReturn("some-secret"); // Enforce auth
+      when(desktopRequestAuthState.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -163,8 +163,8 @@ class WebSocketHandshakeInterceptorTest {
     @Test
     void rejectsRequestWithInvalidBearerFormat() {
       headers.add("Authorization", "Basic invalid-format");
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn("some-secret"); // Enforce auth
-      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
+      when(desktopRequestAuthState.getExpectedSecret()).thenReturn("some-secret"); // Enforce auth
+      when(desktopRequestAuthState.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -203,8 +203,8 @@ class WebSocketHandshakeInterceptorTest {
 
     @Test
     void rejectsDesktopHandshakeBeforeSecretNegotiationInStrictMode() {
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn(null);
-      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
+      when(desktopRequestAuthState.getExpectedSecret()).thenReturn(null);
+      when(desktopRequestAuthState.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -217,8 +217,8 @@ class WebSocketHandshakeInterceptorTest {
 
     @Test
     void allowsDesktopHandshakeWithoutSecretOnlyInPermissiveMode() {
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn(null);
-      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(true);
+      when(desktopRequestAuthState.getExpectedSecret()).thenReturn(null);
+      when(desktopRequestAuthState.isPermissiveMode()).thenReturn(true);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 

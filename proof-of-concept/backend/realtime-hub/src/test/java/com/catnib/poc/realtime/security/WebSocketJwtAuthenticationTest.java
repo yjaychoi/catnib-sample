@@ -11,7 +11,7 @@ import com.catnib.poc.platform.Authorities;
 import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.platform.ratelimit.RateLimitDecision;
 import com.catnib.poc.platform.ratelimit.RateLimitKey;
-import com.catnib.poc.platform.security.DesktopSecurityFilter;
+import com.catnib.poc.platform.security.DesktopRequestAuthState;
 import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.List;
@@ -34,7 +34,7 @@ import org.springframework.web.socket.WebSocketHandler;
 class WebSocketJwtAuthenticationTest {
 
   private JwtDecoder jwtDecoder;
-  private DesktopSecurityFilter desktopSecurityFilter;
+  private DesktopRequestAuthState desktopRequestAuthState;
   private ServerHttpRequest request;
   private ServerHttpResponse response;
   private WebSocketHandler wsHandler;
@@ -44,7 +44,7 @@ class WebSocketJwtAuthenticationTest {
   @BeforeEach
   void setUp() {
     jwtDecoder = mock(JwtDecoder.class);
-    desktopSecurityFilter = mock(DesktopSecurityFilter.class);
+    desktopRequestAuthState = mock(DesktopRequestAuthState.class);
     request = mock(ServerHttpRequest.class);
     response = mock(ServerHttpResponse.class);
     wsHandler = mock(WebSocketHandler.class);
@@ -186,13 +186,13 @@ class WebSocketJwtAuthenticationTest {
     void shouldAcceptValidDesktopSecret() {
       WebSocketHandshakeInterceptor interceptor =
           new WebSocketHandshakeInterceptor(
-              desktopSecurityFilter, null, distributedRateLimiter, false, "catnib_auth");
+              desktopRequestAuthState, null, distributedRateLimiter, false, "catnib_auth");
 
       HttpHeaders headers = new HttpHeaders();
       headers.set("X-Catnib-Desktop-Auth", "secret-123");
       when(request.getHeaders()).thenReturn(headers);
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn("secret-123");
-      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
+      when(desktopRequestAuthState.getExpectedSecret()).thenReturn("secret-123");
+      when(desktopRequestAuthState.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -209,13 +209,13 @@ class WebSocketJwtAuthenticationTest {
     void shouldRejectInvalidDesktopSecret() {
       WebSocketHandshakeInterceptor interceptor =
           new WebSocketHandshakeInterceptor(
-              desktopSecurityFilter, null, distributedRateLimiter, false, "catnib_auth");
+              desktopRequestAuthState, null, distributedRateLimiter, false, "catnib_auth");
 
       HttpHeaders headers = new HttpHeaders();
       headers.set("X-Catnib-Desktop-Auth", "wrong-secret");
       when(request.getHeaders()).thenReturn(headers);
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn("correct-secret");
-      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
+      when(desktopRequestAuthState.getExpectedSecret()).thenReturn("correct-secret");
+      when(desktopRequestAuthState.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 
@@ -227,12 +227,12 @@ class WebSocketJwtAuthenticationTest {
     void shouldRejectDesktopHandshakeWithoutNegotiatedSecretInStrictMode() {
       WebSocketHandshakeInterceptor interceptor =
           new WebSocketHandshakeInterceptor(
-              desktopSecurityFilter, null, distributedRateLimiter, false, "catnib_auth");
+              desktopRequestAuthState, null, distributedRateLimiter, false, "catnib_auth");
 
       HttpHeaders headers = new HttpHeaders();
       when(request.getHeaders()).thenReturn(headers);
-      when(desktopSecurityFilter.getExpectedSecret()).thenReturn(null);
-      when(desktopSecurityFilter.isPermissiveMode()).thenReturn(false);
+      when(desktopRequestAuthState.getExpectedSecret()).thenReturn(null);
+      when(desktopRequestAuthState.isPermissiveMode()).thenReturn(false);
 
       boolean result = interceptor.beforeHandshake(request, response, wsHandler, attributes);
 

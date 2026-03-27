@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import com.catnib.poc.platform.authz.ResourceType;
 import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
 import com.catnib.poc.platform.ratelimit.RateLimitDecision;
-import com.catnib.poc.platform.security.DesktopSecurityFilter;
 import com.catnib.poc.realtime.dto.RealtimeEventType;
 import com.catnib.poc.realtime.dto.RealtimeMessage;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;
@@ -36,11 +35,7 @@ class RealtimeHubComponentsTest {
         .thenReturn(RateLimitDecision.allow(100));
     WebSocketHandshakeInterceptor interceptor =
         new WebSocketHandshakeInterceptor(
-            (DesktopSecurityFilter) null,
-            (JwtDecoder) null,
-            distributedRateLimiter,
-            false,
-            "catnib_auth");
+            null, (JwtDecoder) null, distributedRateLimiter, false, "catnib_auth");
     assertThat(interceptor).isNotNull();
   }
 

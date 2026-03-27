@@ -1,6 +1,5 @@
 package com.catnib.poc.platform.ratelimit;
 
-import com.catnib.poc.platform.SaasCondition;
 import com.catnib.poc.platform.cache.redis.RedisCommandSupport;
 import com.google.common.base.Splitter;
 import java.time.Duration;
@@ -8,26 +7,10 @@ import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.annotation.Conditional;
-import org.springframework.context.annotation.Primary;
-import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.stereotype.Component;
 
 /** Redis-backed distributed token-bucket limiter. */
-@Component
-@Conditional(SaasCondition.class)
-@ConditionalOnBean(LettuceConnectionFactory.class)
-@ConditionalOnProperty(
-    name = "catnib.ratelimit.redis.enabled",
-    havingValue = "true",
-    matchIfMissing = true)
-@EnableConfigurationProperties(RateLimitProperties.class)
-@Primary
 public class RedisDistributedRateLimiter implements DistributedRateLimiter {
 
   private static final Logger log = LoggerFactory.getLogger(RedisDistributedRateLimiter.class);

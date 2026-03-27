@@ -2,12 +2,45 @@
 
 **Date:** 2026-03-27
 **Type:** Implementation Plan
-**Status:** Draft
-**Scope:** Move desktop-only runtime wiring to the desktop runtime boundary and replace hidden desktop transaction inference with explicit module-owned transaction contracts.
+**Status:** Completed
+**Scope:** Move desktop-only runtime wiring to the desktop runtime boundary and harden desktop package-based transaction routing so it fails closed while bootstrap transaction wiring becomes explicit.
 **Target Issues:** B109, B110, B112
 
-This document proposes implementation work only. It does not represent completed code, test, or
-documentation changes.
+This document started as the execution plan for P31 and now records the implemented result,
+verification status, and documentation follow-through.
+
+## Implementation Outcome
+
+P31 was implemented on 2026-03-27.
+
+- Desktop runtime ownership now lives in `desktop-bundle` for:
+  - `DesktopSecurityFilter`
+  - `DesktopSecurityConfig`
+  - `DesktopInMemoryRateLimiterConfig`
+- `app-platform` now exposes shared desktop auth state through
+  `DesktopRequestAuthState` instead of owning desktop runtime beans.
+- `realtime-hub` depends on that shared contract, not on the concrete desktop filter type.
+- Desktop transaction routing remains package-owned, but is now fail-closed:
+  - overlapping `transactionalPackagePrefixes` abort startup
+  - unmapped transactional classes throw instead of falling back to generic
+    `transactionManager`
+- Standalone editor/TM runtimes now publish canonical aliases
+  `editorTransactionManager` / `tmTransactionManager` without creating duplicate managers.
+- Editor/TM bootstrap initializers now inject qualified transaction-manager providers directly
+  instead of probing bean-name maps.
+- No-Redis SaaS test contexts now boot through explicit test-fixture limiter wiring instead of
+  ambient production component scan ownership.
+
+## Verification Result
+
+Targeted regressions passed during implementation, and the full backend suite passed at the end:
+
+```bash
+cd proof-of-concept/backend
+./gradlew test
+```
+
+Result: `BUILD SUCCESSFUL` on 2026-03-27.
 
 ## Executive Summary
 
@@ -15,9 +48,10 @@ P31 should be implemented as an ownership cleanup, not as a module-graph rewrite
 stay in `app-platform`, while desktop-only runtime implementations and bean wiring move into
 `desktop-bundle`. The `realtime-hub` desktop handshake path should stop depending on the concrete
 desktop HTTP filter and instead use a minimal shared contract. Desktop transaction-manager
-selection should stop relying on package-prefix inference and become explicit at module-owned
-entry boundaries. Bootstrap initializers should inject exact module-owned transaction wiring rather
-than probing bean-name maps.
+selection should keep package-based routing in the aggregated desktop runtime, but that router
+should fail closed on unmapped packages, reject ambiguous ownership at startup, and stop falling
+back to a generic `transactionManager`. Bootstrap initializers should inject exact module-owned
+transaction wiring rather than probing bean-name maps.
 
 This plan intentionally does not change public REST, WebSocket, gRPC, persistence schema, or seed
 data behavior. The change is structural and ownership-oriented. The highest-risk areas are desktop
@@ -58,8 +92,9 @@ The result is hidden runtime behavior in two places:
 
 1. desktop auth and in-memory limiter behavior are carried by the shared foundation scan rather
    than the desktop runtime boundary,
-2. desktop transaction ownership is determined by runtime inference and bean-name heuristics rather
-   than explicit module-owned contracts.
+2. desktop transaction ownership is determined by permissive runtime inference and bean-name
+   heuristics rather than a fail-closed package-owned routing contract plus explicit bootstrap
+   wiring.
 
 If left unchanged, desktop-specific changes continue to require edits in the shared foundation, and
 transaction ownership remains easy to break with package moves, new packages, or renamed manager
@@ -75,8 +110,9 @@ beans.
   `app-platform` and into `desktop-bundle`.
 - Replace `realtime-hub`'s direct dependency on the concrete desktop filter with a tiny shared
   desktop-auth-state contract.
-- Replace desktop transaction-manager package-prefix inference with explicit module-owned
-  transaction annotations and canonical alias names.
+- Keep desktop package-based transaction routing, but make it fail closed on unmapped packages,
+  reject overlapping/ambiguous package ownership at startup, and remove fallback to generic
+  `transactionManager` inside the desktop router.
 - Remove bean-name probing from the editor/TM bootstrap initializers and inject exact
   module-owned transaction wiring.
 - Keep non-Redis SaaS test contexts bootable through explicit test-fixture limiter wiring after the
@@ -155,7 +191,6 @@ The following facts were verified from the repository before writing this plan.
 
 After P31 implementation:
 
-- `app-platform` retains shared contracts only:
 - `app-platform` production component scan retains shared contracts only:
   - `DesktopAuthentication`
   - `DesktopAuthMode`
@@ -174,15 +209,17 @@ After P31 implementation:
 - `realtime-hub` depends on `DesktopRequestAuthState`, not on the concrete desktop filter class.
 - Non-desktop no-Redis test contexts get an explicit test-fixture `DistributedRateLimiter`
   fallback instead of relying on ambient production component scan from `app-platform`.
-- Editor and TM use-case boundaries declare transaction ownership explicitly through module-owned
-  composed annotations or explicit manager names.
+- Editor and TM use cases keep their current `@Transactional` annotations. In desktop, transaction
+  ownership remains package-based, but routing becomes fail-closed and startup-validated rather
+  than permissive and fallback-driven.
 - Standalone SaaS and desktop runtimes expose canonical alias names
   `editorTransactionManager` and `tmTransactionManager` consistently, without creating duplicate
-  independent transaction-manager instances.
+  independent transaction-manager instances, so bootstrap wiring can be explicit without changing
+  every transactional class.
 - Bootstrap initializers receive exact transaction wiring by injection, not by bean-name map
   probing.
-- `DesktopTransactionAttributeSourceConfig` is deleted and package-prefix inference no longer
-  exists as a supported runtime mechanism.
+- `DesktopTransactionAttributeSourceConfig` remains as the desktop routing seam, but only in a
+  hardened fail-closed form with no generic fallback and no ambiguous ownership.
 
 ## Constraints and Invariants
 
@@ -197,9 +234,12 @@ After P31 implementation:
 - Do not create a module cycle. `desktop-bundle` depends on `editor-service`, `tm-service`, and
   `realtime-hub`; those modules must not gain dependencies on `desktop-bundle`.
 - Do not reopen `P30` multipart contract hardening inside P31. `B111` is already resolved and
-  should remain closed while P31 focuses on runtime ownership and explicit transaction contracts.
+  should remain closed while P31 focuses on runtime ownership, fail-closed desktop routing, and
+  explicit bootstrap transaction wiring.
 - Keep repository-level explicit SQLite transaction-manager qualifiers intact unless they are being
   replaced by an equally explicit and safer contract.
+- Do not require a repo-wide rewrite of existing editor/TM `@Transactional` annotations. P31 must
+  not involve changing the `@Transactional` annotation on every class that already has it.
 
 ## Alternatives Considered and Decision Rationale
 
@@ -214,11 +254,26 @@ the amount of module movement without solving the current ownership bugs better 
 Rejected. This keeps the wrong ownership boundary in place and still requires desktop-specific
 behavior changes to flow through the shared foundation scan.
 
-### Alternative 3: Keep Package-Prefix Inference but Make It Fail Fast
+### Alternative 3: Keep Package-Based Routing but Harden It
 
-Rejected. Failing fast on unmapped packages is better than silent fallback, but it still leaves
-transaction ownership encoded as hidden runtime magic instead of explicit module-owned contracts at
-the call site.
+Accepted. Package-owned transaction routing is aligned with the current submodule/service
+architecture, especially in the aggregated desktop runtime. The problem is not the idea of routing
+by owning package; the problem is the permissive implementation. This alternative keeps desktop
+package-based routing but strengthens it in three ways:
+
+1. fail closed on unmapped transactional classes,
+2. reject overlapping or ambiguous package ownership at startup,
+3. remove fallback to generic `transactionManager` inside the desktop router.
+
+This preserves the architectural intent without forcing annotation churn across the existing
+editor/TM use-case layer.
+
+### Alternative 4: Introduce Module-Specific Transaction Annotations Across All Existing Use Cases
+
+Rejected. This would make ownership more visible at each call site, but it is broader than the
+actual defect, creates unnecessary code churn, and would require touching every existing
+editor/TM transactional class even though package-owned routing is already the intended
+architecture.
 
 ### Decision
 
@@ -227,11 +282,13 @@ Use the smallest architecture-correct fix:
 - keep shared contracts in `app-platform`,
 - move desktop-only runtime implementations to `desktop-bundle`,
 - introduce one tiny shared auth-state seam for `realtime-hub`,
-- make transaction ownership explicit through canonical alias names and module-owned transaction
-  annotations,
+- keep desktop transaction routing package-owned, but make the router fail closed and startup-
+  validated,
+- use canonical alias names only where explicit bootstrap injection requires a stable manager name,
 - separate in-memory limiter production bean ownership from any shared implementation/test helper
   type so the desktop runtime owns the bean while no-Redis tests stay explicit,
-- remove the inference router entirely after explicit wiring is in place.
+- keep the desktop router, but remove permissive fallback behavior and bean-name heuristics around
+  it.
 
 ## Interfaces / Types
 
@@ -257,34 +314,33 @@ Standardize the following bean names across runtimes:
 - `tmTransactionManager`
 
 These names already exist in desktop slice registration and SQLite repositories. P31 extends that
-consistency to the standalone runtimes so use cases can declare transaction ownership explicitly in
-one way across desktop and SaaS.
+consistency to the standalone runtimes so bootstrap initializers can inject the exact module-owned
+manager explicitly while the existing editor/TM use-case `@Transactional` annotations remain
+unchanged.
 
-### Module-Owned Transaction Annotations
+### Desktop Package-Owned Routing Contract
 
-Introduce explicit module-level composed annotations, such as:
+`DesktopTransactionAttributeSourceConfig` remains the desktop routing seam, but its contract
+changes:
 
-- `@EditorTransactional`
-- `@EditorReadTransactional`
-- `@TmTransactional`
-- `@TmReadTransactional`
-
-These should wrap `@Transactional(transactionManager = "...")` or equivalent explicit qualifier
-usage and preserve current `readOnly` intent where applicable. `P30` already moved multipart
-session mutators onto normal write transactions, so P31 should treat that split as the current
-baseline instead of re-litigating it.
+- descriptor-declared package ownership must be non-overlapping and unambiguous at startup,
+- any transactional class outside the owned package prefixes must fail closed instead of falling
+  back,
+- the router must not fall back to a generic `transactionManager`,
+- repository-level explicit qualifiers continue to override package routing as they do today.
 
 ## Anti-Patterns / Footguns to Avoid
 
 - Do not make `realtime-hub` depend on `desktop-bundle`.
-- Do not leave both the new explicit transaction annotations and the old package-inference router
-  active indefinitely.
+- Do not reframe package-owned routing itself as the bug. The bug is permissive/fallback-driven
+  routing.
 - Do not keep `Map<String, PlatformTransactionManager>` probing in the bootstrap initializers after
   explicit wiring is introduced.
 - Do not satisfy `editorTransactionManager` / `tmTransactionManager` by creating second independent
   transaction-manager instances; register aliases to the existing primary runtime manager.
 - Do not remove the shared in-memory limiter bean from production scan ownership until no-Redis
   test contexts have an explicit replacement path.
+- Do not mass-rewrite existing editor/TM `@Transactional` annotations as part of P31.
 - Do not expand P31 into multipart contract cleanup, public API changes, or a new desktop runtime
   module.
 - Do not move `DesktopAuthentication` out of `app-platform`; it is a shared principal contract, not
@@ -307,32 +363,31 @@ baseline instead of re-litigating it.
    fallback bean so no-Redis SaaS test contexts keep booting intentionally.
 7. Add or update ownership tests to prove `app-platform` no longer owns desktop runtime beans.
 
-### Phase 2: Make Transaction Ownership Explicit
+### Phase 2: Harden Desktop Package-Owned Routing
 
 1. Add canonical `editorTransactionManager` and `tmTransactionManager` aliases in standalone
    editor/TM runtimes; do not create second independent manager instances.
-2. Add module-owned transaction annotations for editor and TM use-case boundaries.
-3. Replace all unqualified editor/TM use-case `@Transactional` annotations, including
-   editor blob-transfer use cases and TM read/write use cases, with the matching module-owned
-   composed annotations while preserving current `readOnly` intent where still applicable.
-   `P30`'s multipart mutator split is already the baseline and should remain unchanged here.
-4. Keep explicit repository-level SQLite qualifiers unless and until the explicit module-owned
-   contract subsumes them cleanly.
+2. Update `DesktopTransactionAttributeSourceConfig` so descriptor-declared ownership is validated
+   at startup and overlapping or ambiguous routing fails immediately.
+3. Remove fallback to generic `transactionManager` inside the desktop router.
+4. Make unmapped transactional entrypoints fail closed instead of being routed implicitly.
+5. Keep existing editor/TM use-case `@Transactional` annotations unchanged; preserve current
+   repository-level explicit SQLite qualifiers.
 
-### Phase 3: Remove Hidden Desktop Transaction Inference
+### Phase 3: Make Bootstrap Transaction Wiring Explicit
 
 1. Change `ProjectDataInitializer`, `TranslationMemoryDataInitializer`, and
    `TranslationUnitDataInitializer` to inject a qualified `PlatformTransactionManager` or a
    prebuilt `TransactionTemplate`.
 2. Remove all bean-name selection heuristics from those initializers.
-3. Delete `DesktopTransactionAttributeSourceConfig`.
-4. Replace its tests with explicit contract tests that assert module-owned transaction annotations
-   resolve to the correct manager names.
+3. Replace desktop router tests with contract tests for fail-closed package-owned routing,
+   overlap rejection, and unmapped-package failure behavior.
 
 ### Phase 4: Guardrails and Documentation
 
 1. Add architecture/regression tests that forbid desktop runtime bean ownership in `app-platform`.
-2. Add a guard that editor/TM use-case entrypoints do not use plain unqualified `@Transactional`.
+2. Add a guard that all editor/TM transactional entrypoints live under descriptor-owned package
+   prefixes or use explicit repository qualifiers where intended.
 3. Update architecture and runtime documentation:
    - `AGENTS.md`
    - `proof-of-concept/README.md`
@@ -365,7 +420,8 @@ baseline instead of re-litigating it.
 - [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
       Repoint to the runtime-owned desktop filter in its new home.
 - [ ] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopTransactionAttributeSourceConfig.java`
-      Delete after explicit transaction ownership is in place.
+      Keep the desktop router but make it fail closed on unmapped packages, reject overlapping
+      ownership at startup, and remove fallback to generic `transactionManager`.
 - [ ] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`
       Inject exact editor transaction wiring instead of bean-name probing.
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
@@ -373,8 +429,8 @@ baseline instead of re-litigating it.
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
       Inject exact TM transaction wiring instead of bean-name probing.
 - [ ] Editor and TM use-case packages
-      Add and adopt explicit module-owned transaction annotations across all currently unqualified
-      editor and TM use cases.
+      Audit transactional entrypoints for package ownership only; do not bulk rewrite existing
+      `@Transactional` annotations.
 - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RuntimeWiringOwnershipTest.java`
       Update to assert `app-platform` no longer owns desktop runtime beans.
 - [ ] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/DesktopSecurityFilterTest.java`
@@ -383,7 +439,7 @@ baseline instead of re-litigating it.
       Keep or relocate limiter unit coverage after runtime bean ownership is removed from
       `app-platform`.
 - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopTransactionAttributeSourceConfigTest.java`
-      Delete or replace with explicit-annotation contract tests.
+      Replace with fail-closed routing tests for unmapped-package failure and overlap rejection.
 - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopSecretNegotiatorTest.java`
       Update imports and filter ownership after the desktop filter move.
 - [ ] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
@@ -430,8 +486,8 @@ baseline instead of re-litigating it.
 - Update realtime handshake tests to mock `DesktopRequestAuthState` instead of the concrete filter.
 - Keep in-memory limiter unit coverage at the final ownership location while removing ambient
   production bean scan ownership from `app-platform`.
-- Add explicit editor/TM transaction-annotation tests to prove use cases resolve to the canonical
-  alias names without desktop package inference.
+- Add desktop router tests that prove descriptor-owned package routing resolves to the canonical
+  alias names, rejects overlap at startup, and fails closed for unmapped transactional classes.
 
 ### Integration Tests
 
@@ -451,12 +507,13 @@ baseline instead of re-litigating it.
 ### Regression and Architecture Tests
 
 - Update `RuntimeWiringOwnershipTest` to fail if `app-platform` owns desktop runtime beans.
-- Add a guard that editor/TM use-case entrypoints do not use plain unqualified `@Transactional`.
+- Add a guard that editor/TM transactional entrypoints live under declared owned package prefixes
+  or use explicit repository qualifiers where intended.
 - Add a guard that bootstrap initializers do not inject `Map<String, PlatformTransactionManager>`.
 - Add a guard that standalone editor/TM alias wiring does not create duplicate independent
   transaction-manager instances just to satisfy canonical names.
-- Delete or replace `DesktopTransactionAttributeSourceConfigTest` with tests for explicit
-  annotation-based transaction ownership.
+- Replace `DesktopTransactionAttributeSourceConfigTest` with tests for fail-closed package-owned
+  routing semantics.
 
 ### Full Verification
 
@@ -489,14 +546,12 @@ safe sequence.
 ### Stage 2
 
 - Introduce canonical standalone transaction-manager aliases
-- Add explicit editor/TM transaction annotations
-- Migrate all unqualified editor/TM use-case transactions
+- Harden desktop package-owned routing and remove generic fallback
 - Require targeted editor/TM tests green before proceeding
 
 ### Stage 3
 
 - Inject explicit bootstrap transaction wiring
-- Delete `DesktopTransactionAttributeSourceConfig`
 - Add architecture guards
 - Run the full backend suite
 
@@ -507,7 +562,8 @@ safe sequence.
 
 ### Safe Stop Point
 
-- After Stage 1 or Stage 2, before deleting the old transaction router
+- After Stage 1 or Stage 2, before changing bootstrap wiring and before enabling fail-closed
+  routing enforcement in desktop
 
 ## Rollback Plan
 
@@ -524,7 +580,7 @@ Rollback is straightforward because this bucket changes runtime wiring, not pers
 
 1. Restore desktop runtime beans in `app-platform`
 2. Restore `DesktopTransactionAttributeSourceConfig`
-3. Revert explicit editor/TM transaction annotations if needed
+3. Revert desktop routing hardening or alias wiring if needed
 4. Revert bootstrap initializer injection changes
 5. Re-run targeted regression tests to confirm the pre-P31 state is restored
 
@@ -540,15 +596,15 @@ Rollback is straightforward because this bucket changes runtime wiring, not pers
 - Mitigation: introduce `DesktopRequestAuthState` first, update realtime tests first, and only then
   move the concrete filter
 
-### Risk 2: Explicit transaction-manager names break standalone SaaS runtimes
+### Risk 2: Canonical alias names break standalone SaaS runtimes
 
-- Mitigation: add canonical aliases before migrating annotations and keep targeted editor/TM tests
-  in the implementation sequence
+- Mitigation: add canonical aliases before explicit bootstrap injection changes and keep targeted
+  editor/TM tests in the implementation sequence
 
-### Risk 3: One missed unqualified `@Transactional` leaves hidden inference behind
+### Risk 3: Package-owned routing still leaves blind spots if transactional entrypoints escape the owned prefixes
 
-- Mitigation: add an explicit regression/architecture guard that forbids unqualified module
-  use-case transactions
+- Mitigation: add an explicit regression/architecture guard that proves all editor/TM
+  transactional entrypoints live under the owned prefixes or use explicit repository qualifiers
 
 ### Risk 4: Bootstrap initializers retain hidden bean-name dependencies
 
@@ -558,8 +614,8 @@ Rollback is straightforward because this bucket changes runtime wiring, not pers
 ### Residual Risk
 
 After implementation, the main residual risk is future contributors reintroducing desktop runtime
-beans into `app-platform` or adding plain `@Transactional` to editor/TM use cases. That residual
-risk is acceptable only if guarded by architecture tests and documentation updates.
+beans into `app-platform` or adding transactional entrypoints outside the owned package prefixes.
+That residual risk is acceptable only if guarded by architecture tests and documentation updates.
 
 ## Acceptance Criteria
 
@@ -569,10 +625,12 @@ risk is acceptable only if guarded by architecture tests and documentation updat
   shared production component scan.
 - `realtime-hub` no longer references the concrete desktop filter class.
 - `desktop-bundle` is the only runtime owner of desktop auth/filter and in-memory limiter behavior.
-- Editor and TM use-case transaction ownership no longer depends on package-prefix inference.
+- Desktop transaction routing remains package-owned, but it fails closed on unmapped packages and
+  rejects overlapping ownership at startup.
 - Standalone editor and TM runtimes expose `editorTransactionManager` / `tmTransactionManager`
   through canonical alias wiring, not duplicate independent managers.
 - No bootstrap initializer probes `Map<String, PlatformTransactionManager>` or bean names.
+- Existing editor/TM use-case `@Transactional` annotations are not mass-rewritten as part of P31.
 - Targeted tests pass for realtime handshake, desktop profile conditions, editor bootstrap, and TM
   bootstrap.
 - The full backend test suite passes.
@@ -591,7 +649,10 @@ implementation can proceed with the assumptions below.
 - Use `desktop-bundle`, not a new module, as the desktop runtime owner.
 - Introduce one tiny shared auth-state interface rather than preserving a concrete dependency on
   the desktop filter.
-- Standardize explicit module-owned transaction-manager names across desktop and SaaS.
+- Keep desktop transaction routing package-owned and harden that router instead of rewriting
+  `@Transactional` across the existing codebase.
+- Use canonical manager aliases only where explicit bootstrap injection requires a stable manager
+  name.
 - Treat `P30`'s resolved multipart transaction semantics as baseline input; P31 does not reopen
   that work.
 
@@ -600,8 +661,8 @@ implementation can proceed with the assumptions below.
 When the implementation lands, update the following documentation:
 
 - `AGENTS.md`
-  - replace package-prefix desktop transaction-routing guidance with explicit module-owned
-    transaction-manager conventions
+  - update package-prefix desktop transaction-routing guidance to document fail-closed routing,
+    overlap rejection, and explicit bootstrap injection
   - state that desktop auth/filter and in-memory limiter runtime ownership lives in
     `desktop-bundle`
 - `proof-of-concept/README.md`

@@ -23,7 +23,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <p><b>CRITICAL:</b> Do NOT annotate with {@code @Component}. Register via {@code
  * SecurityFilterChain.addFilterAfter()} to avoid double execution.
  *
- * <p><b>Registration:</b> Add to {@code JwtSecurityConfig} and {@code DesktopSecurityConfig} via:
+ * <p><b>Registration:</b> Add to {@code JwtSecurityConfig} and desktop runtime security config via:
  *
  * <pre>{@code
  * http.addFilterAfter(new TenantContextFilter(), AnonymousAuthenticationFilter.class)
@@ -31,7 +31,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * @see TenantContext
  * @see com.catnib.poc.platform.security.JwtSecurityConfig
- * @see com.catnib.poc.platform.security.DesktopSecurityConfig
+ * @see com.catnib.poc.desktop.security.DesktopSecurityConfig
  */
 public class TenantContextFilter extends OncePerRequestFilter {
   private static final Logger log = LoggerFactory.getLogger(TenantContextFilter.class);

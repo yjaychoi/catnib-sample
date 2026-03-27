@@ -1,7 +1,9 @@
-package com.catnib.poc.platform.security;
+package com.catnib.poc.desktop.security;
 
 import com.catnib.poc.platform.DesktopCondition;
 import com.catnib.poc.platform.rls.TenantContextFilter;
+import com.catnib.poc.platform.security.DesktopAuthMode;
+import com.catnib.poc.platform.security.DesktopAuthentication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;

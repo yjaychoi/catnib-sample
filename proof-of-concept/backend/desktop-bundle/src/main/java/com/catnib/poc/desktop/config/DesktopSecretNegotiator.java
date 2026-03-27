@@ -1,7 +1,7 @@
 package com.catnib.poc.desktop.config;
 
+import com.catnib.poc.desktop.security.DesktopSecurityFilter;
 import com.catnib.poc.platform.DesktopCondition;
-import com.catnib.poc.platform.security.DesktopSecurityFilter;
 import jakarta.annotation.PreDestroy;
 import java.io.BufferedReader;
 import java.io.IOException;

@@ -1,7 +1,7 @@
 package com.catnib.poc.desktop;
 
+import com.catnib.poc.desktop.security.DesktopSecurityFilter;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
-import com.catnib.poc.platform.security.DesktopSecurityFilter;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,7 +21,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class MultipartBlobTransferEndpointAbsenceTest {
 
-  private static final String DESKTOP_SECRET = "strict-test-secret";
+  private static final String DESKTOP_SECRET =
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
   @LocalServerPort private int port;
 

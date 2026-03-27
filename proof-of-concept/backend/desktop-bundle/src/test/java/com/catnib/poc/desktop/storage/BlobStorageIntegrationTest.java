@@ -2,10 +2,10 @@ package com.catnib.poc.desktop.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catnib.poc.desktop.security.DesktopSecurityFilter;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.platform.exception.PublicBadRequestException;
-import com.catnib.poc.platform.security.DesktopSecurityFilter;
 import com.catnib.poc.platform.storage.model.BlobKey;
 import com.catnib.poc.platform.storage.transfer.BlobTransferDescriptorResponse;
 import com.catnib.poc.platform.web.ErrorResponse;
@@ -37,7 +37,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class BlobStorageIntegrationTest {
 
-  private static final String DESKTOP_SECRET = "strict-test-secret";
+  private static final String DESKTOP_SECRET =
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
   @LocalServerPort
   @SuppressWarnings("NullAway")

@@ -5,16 +5,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.stereotype.Component;
 
 /**
  * In-memory fallback limiter.
  *
  * <p>Used by desktop runtime and by tests when Redis infrastructure is not present.
  */
-@Component
-@EnableConfigurationProperties(RateLimitProperties.class)
 public class InMemoryDistributedRateLimiter implements DistributedRateLimiter {
 
   private final Map<String, BucketState> states = new ConcurrentHashMap<>();
@@ -60,7 +56,7 @@ public class InMemoryDistributedRateLimiter implements DistributedRateLimiter {
         (long) Math.floor(Math.max(0.0, state.tokens())), Duration.ofMillis(retryMillis));
   }
 
-  void cleanupExpiredEntries() {
+  public void cleanupExpiredEntries() {
     cleanupExpiredEntries(Instant.now());
   }
 

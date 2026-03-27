@@ -1,26 +1,38 @@
-package com.catnib.poc.platform.ratelimit;
+package com.catnib.poc.desktop.config;
 
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.ratelimit.InMemoryDistributedRateLimiter;
+import com.catnib.poc.platform.ratelimit.RateLimitProperties;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.concurrent.ScheduledFuture;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.stereotype.Component;
 
-/** Managed cleanup infrastructure for in-memory fallback rate-limit state. */
-@Configuration
-public class InMemoryFallbackCleanupConfig {
+/** Desktop-owned in-memory rate-limiter wiring and cleanup lifecycle. */
+@Configuration(proxyBeanMethods = false)
+@Conditional(DesktopCondition.class)
+@EnableConfigurationProperties(RateLimitProperties.class)
+class DesktopInMemoryRateLimiterConfig {
 
-  public static final String IN_MEMORY_FALLBACK_CLEANUP_TASK_SCHEDULER_BEAN =
-      "inMemoryFallbackCleanupTaskScheduler";
+  static final String IN_MEMORY_RATE_LIMITER_CLEANUP_TASK_SCHEDULER_BEAN =
+      "desktopInMemoryRateLimiterCleanupTaskScheduler";
 
-  @Bean(name = IN_MEMORY_FALLBACK_CLEANUP_TASK_SCHEDULER_BEAN)
-  ThreadPoolTaskScheduler inMemoryFallbackCleanupTaskScheduler() {
+  @Bean
+  InMemoryDistributedRateLimiter distributedRateLimiter(RateLimitProperties properties) {
+    return new InMemoryDistributedRateLimiter(properties);
+  }
+
+  @Bean(name = IN_MEMORY_RATE_LIMITER_CLEANUP_TASK_SCHEDULER_BEAN)
+  ThreadPoolTaskScheduler inMemoryRateLimiterCleanupTaskScheduler() {
     ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
     scheduler.setThreadNamePrefix("ratelimit-fallback-cleanup-");
     scheduler.setPoolSize(1);
@@ -32,8 +44,9 @@ public class InMemoryFallbackCleanupConfig {
   }
 }
 
-/** Schedules bounded periodic cleanup for in-memory fallback limiter state. */
+/** Schedules bounded periodic cleanup for desktop in-memory limiter state. */
 @Component
+@Conditional(DesktopCondition.class)
 class InMemoryDistributedRateLimiterCleanupLifecycle {
 
   private static final Duration CLEANUP_INTERVAL = Duration.ofSeconds(30);
@@ -44,7 +57,8 @@ class InMemoryDistributedRateLimiterCleanupLifecycle {
 
   InMemoryDistributedRateLimiterCleanupLifecycle(
       InMemoryDistributedRateLimiter limiter,
-      @Qualifier(InMemoryFallbackCleanupConfig.IN_MEMORY_FALLBACK_CLEANUP_TASK_SCHEDULER_BEAN)
+      @Qualifier(
+              DesktopInMemoryRateLimiterConfig.IN_MEMORY_RATE_LIMITER_CLEANUP_TASK_SCHEDULER_BEAN)
           TaskScheduler cleanupScheduler) {
     this.limiter = limiter;
     this.cleanupScheduler = cleanupScheduler;
@@ -53,7 +67,8 @@ class InMemoryDistributedRateLimiterCleanupLifecycle {
   @PostConstruct
   void start() {
     cleanupFuture =
-        cleanupScheduler.scheduleWithFixedDelay(limiter::cleanupExpiredEntries, CLEANUP_INTERVAL);
+        cleanupScheduler.scheduleWithFixedDelay(
+            () -> limiter.cleanupExpiredEntries(), CLEANUP_INTERVAL);
   }
 
   @PreDestroy

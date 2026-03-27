@@ -1,6 +1,10 @@
-package com.catnib.poc.platform.security;
+package com.catnib.poc.desktop.security;
 
 import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.security.AuthErrorResponseWriter;
+import com.catnib.poc.platform.security.DesktopAuthMode;
+import com.catnib.poc.platform.security.DesktopAuthentication;
+import com.catnib.poc.platform.security.DesktopRequestAuthState;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,7 +37,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Component
 @Conditional(DesktopCondition.class)
-public class DesktopSecurityFilter extends OncePerRequestFilter {
+public class DesktopSecurityFilter extends OncePerRequestFilter implements DesktopRequestAuthState {
 
   private static final String AUTH_HEADER = "X-Catnib-Desktop-Auth";
   private static final Pattern SECRET_PATTERN = Pattern.compile("^[0-9a-f]{64}$");
@@ -56,16 +60,13 @@ public class DesktopSecurityFilter extends OncePerRequestFilter {
     this.expectedSecret = secret;
   }
 
-  /**
-   * Returns the expected secret for validation by other components (e.g., WebSocket interceptor).
-   *
-   * @return the expected secret, or null if not yet negotiated
-   */
+  @Override
   public @Nullable String getExpectedSecret() {
     return this.expectedSecret;
   }
 
   /** Returns true when desktop requests may proceed while no secret has been negotiated. */
+  @Override
   public boolean isPermissiveMode() {
     return authMode == DesktopAuthMode.PERMISSIVE;
   }

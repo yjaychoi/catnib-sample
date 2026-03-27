@@ -210,26 +210,32 @@ Desktop runtime wiring guardrails:
 5. `FlywayJpaDependencyConfig` adds Flyway→EMF dependency ordering (`BeanDefinitionRegistryPostProcessor`)
 6. `SqleanRegexLoader` verifies SHA-256 checksums and extracts the bundled sqlean regex extension for supported desktop platforms
 7. `DesktopPersistenceConfig` creates dual `EntityManagerFactory` and `PlatformTransactionManager` beans and wires regex-enabled SQLite slices through `ConnectionInitializingDataSource`
-8. `DesktopTransactionAttributeSourceConfig` routes transactions to correct manager based on package
+8. `DesktopTransactionAttributeSourceConfig` routes transactions to the correct manager based on package ownership, rejects overlapping `transactionalPackagePrefixes` at startup, and fails closed for unmapped transactional classes
 9. `DesktopSqliteSchemaManagementTool` filters FTS virtual/shadow tables during Hibernate schema validation for slices with `filterFtsVirtualTables=true`
-10. `DesktopSecurityFilter` initializes in strict mode by default (packaged runtime expects stdin
+10. `desktop-bundle`-owned `DesktopSecurityFilter` initializes in strict mode by default (packaged runtime expects stdin
    secret negotiation; local-dev permissive mode is explicit)
 11. `InProcessServerNameProvider` generates unique gRPC server names (e.g., `tm-service-a1b2c3d4`, `editor-service-a1b2c3d4`)
 12. TM + editor `InProcessGrpcServerRunner` components start authz gRPC servers with unique names
 13. gRPC clients create in-process channels to the TM/editor server names as needed
 14. `CaffeineCacheRegionFactory` initializes typed in-process cache regions from `catnib.cache.caffeine.*`
-15. `InMemoryEventBus` provides bounded async pub/sub (caller-runs on saturation) with protobuf messages
-16. `FileSystemBlobStore` initializes blob data at `${catnib.desktop.data-dir}/blobs/` and metadata sidecars at `${catnib.desktop.data-dir}/.blobs-metadata/`
+15. `DesktopInMemoryRateLimiterConfig` registers the desktop-owned in-memory limiter bean and bounded cleanup lifecycle
+16. `InMemoryEventBus` provides bounded async pub/sub (caller-runs on saturation) with protobuf messages
+17. `FileSystemBlobStore` initializes blob data at `${catnib.desktop.data-dir}/blobs/` and metadata sidecars at `${catnib.desktop.data-dir}/.blobs-metadata/`
     - desktop reads and conditional writes now require a valid sidecar with canonical `etag` state
-17. `WebSocketConfig` registers STOMP endpoint at `/ws`
-18. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out and delegates
+18. `WebSocketConfig` registers STOMP endpoint at `/ws`
+19. `EventBusSubscriber` subscribes to protobuf events for WebSocket fan-out and delegates
     translation-unit delivery to the bounded retry/dead-letter reliability path
-19. Project/TM/TU required system bootstrap initializers create the current startup rows
+20. Project/TM/TU required system bootstrap initializers create the current startup rows
     - always-on application bootstrap, not a `catnib.seed.enabled` demo toggle
     - current rows are temporary placeholder bootstrap content with nearby `TODO` markers in code
     - deterministic canonical IDs keep restarts idempotent; legacy lookalike rows no longer shadow
       bootstrap inserts
     - tenant/workspace provisioning remains separate from global startup bootstrap
+
+Desktop transaction-manager naming is also now explicit across runtimes:
+- standalone editor runtime registers alias `editorTransactionManager`
+- standalone TM runtime registers alias `tmTransactionManager`
+- bootstrap initializers inject those aliases directly instead of probing bean-name maps
 
 #### SaaS Mode (PostgreSQL + Kafka, Separate Processes)
 

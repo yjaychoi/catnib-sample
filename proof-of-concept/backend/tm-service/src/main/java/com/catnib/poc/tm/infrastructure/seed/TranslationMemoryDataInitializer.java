@@ -5,8 +5,8 @@ import com.catnib.poc.platform.security.PrincipalContext;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.infrastructure.seed.TmBootstrapCatalog.BootstrapTranslationMemory;
 import java.sql.SQLException;
-import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,17 +25,18 @@ class TranslationMemoryDataInitializer {
   CommandLineRunner bootstrapTranslationMemories(
       ObjectProvider<TranslationMemoryRepository> repositoryProvider,
       PrincipalContext principalContext,
-      Map<String, PlatformTransactionManager> transactionManagers) {
+      @Qualifier("tmTransactionManager")
+          ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
     return args -> {
-      if (transactionManagers.isEmpty()) {
+      PlatformTransactionManager transactionManager = transactionManagerProvider.getIfAvailable();
+      if (transactionManager == null) {
         return;
       }
       TranslationMemoryRepository repository = repositoryProvider.getIfAvailable();
       if (repository == null) {
         return;
       }
-      TransactionTemplate transactionTemplate =
-          new TransactionTemplate(resolveTransactionManager(transactionManagers));
+      TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
       principalContext.withSystemUserForTenant(
           TenantIds.DEFAULT_TENANT,
           () ->
@@ -94,20 +95,5 @@ class TranslationMemoryDataInitializer {
     return message.contains("duplicate key")
         || message.contains("UNIQUE constraint failed")
         || message.contains("unique constraint");
-  }
-
-  private PlatformTransactionManager resolveTransactionManager(
-      Map<String, PlatformTransactionManager> transactionManagers) {
-    if (transactionManagers.containsKey("tmTransactionManager")) {
-      return transactionManagers.get("tmTransactionManager");
-    }
-    if (transactionManagers.containsKey("transactionManager")) {
-      return transactionManagers.get("transactionManager");
-    }
-    if (transactionManagers.size() == 1) {
-      return transactionManagers.values().iterator().next();
-    }
-    throw new IllegalStateException(
-        "Unable to resolve transaction manager for TranslationMemoryDataInitializer");
   }
 }

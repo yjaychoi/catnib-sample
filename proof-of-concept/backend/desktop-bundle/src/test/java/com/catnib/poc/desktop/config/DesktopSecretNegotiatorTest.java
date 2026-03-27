@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
-import com.catnib.poc.platform.security.DesktopSecurityFilter;
+import com.catnib.poc.desktop.security.DesktopSecurityFilter;
 import java.io.BufferedReader;
 import java.io.StringReader;
 import java.util.concurrent.ExecutorService;

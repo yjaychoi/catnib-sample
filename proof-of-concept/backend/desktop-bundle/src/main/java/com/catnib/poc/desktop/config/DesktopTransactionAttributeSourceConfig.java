@@ -5,7 +5,10 @@ import com.catnib.poc.platform.desktop.DesktopPersistenceSliceDescriptor;
 import java.lang.reflect.Method;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -38,32 +41,69 @@ class DesktopTransactionAttributeSourceConfig {
   TransactionAttributeSource desktopTransactionAttributeSource() {
     ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
     Map<String, String> txManagersByPackagePrefix = buildTxManagersByPackagePrefix(classLoader);
-    return new PackageAwareTransactionAttributeSource(txManagersByPackagePrefix);
+    return new PackageOwnedTransactionAttributeSource(txManagersByPackagePrefix);
   }
 
   static Map<String, String> buildTxManagersByPackagePrefix(ClassLoader classLoader) {
-    Map<String, String> txManagersByPackagePrefix = new LinkedHashMap<>();
-    for (DesktopPersistenceSliceDescriptor slice :
+    return buildTxManagersByPackagePrefix(
         DesktopModuleDescriptorLoader.load(classLoader).stream()
             .flatMap(descriptor -> descriptor.persistenceSlices().stream())
+            .toList());
+  }
+
+  static Map<String, String> buildTxManagersByPackagePrefix(
+      List<DesktopPersistenceSliceDescriptor> slices) {
+    Map<String, String> txManagersByPackagePrefix = new LinkedHashMap<>();
+    for (DesktopPersistenceSliceDescriptor slice :
+        slices.stream()
             .sorted(
                 Comparator.comparingInt(
-                        (DesktopPersistenceSliceDescriptor slice) ->
-                            slice.transactionalPackagePrefixes().stream()
+                        (DesktopPersistenceSliceDescriptor descriptor) ->
+                            descriptor.transactionalPackagePrefixes().stream()
                                 .mapToInt(String::length)
                                 .max()
                                 .orElse(0))
                     .reversed())
             .toList()) {
       for (String packagePrefix : slice.transactionalPackagePrefixes()) {
+        validateNonOverlappingOwnership(
+            txManagersByPackagePrefix, packagePrefix, slice.transactionManagerBeanName());
         txManagersByPackagePrefix.put(packagePrefix, slice.transactionManagerBeanName());
       }
     }
     return Map.copyOf(txManagersByPackagePrefix);
   }
 
-  private static class PackageAwareTransactionAttributeSource
-      implements TransactionAttributeSource {
+  private static void validateNonOverlappingOwnership(
+      Map<String, String> txManagersByPackagePrefix,
+      String candidatePrefix,
+      String candidateTransactionManagerBeanName) {
+    for (Map.Entry<String, String> existingEntry : txManagersByPackagePrefix.entrySet()) {
+      String existingPrefix = existingEntry.getKey();
+      if (!overlaps(existingPrefix, candidatePrefix)) {
+        continue;
+      }
+      throw new IllegalStateException(
+          "Overlapping desktop transactional package ownership is not allowed: "
+              + existingPrefix
+              + " -> "
+              + existingEntry.getValue()
+              + ", "
+              + candidatePrefix
+              + " -> "
+              + candidateTransactionManagerBeanName);
+    }
+  }
+
+  private static boolean overlaps(String left, String right) {
+    return left.equals(right) || left.startsWith(right + ".") || right.startsWith(left + ".");
+  }
+
+  static Set<String> ownedTransactionalPackagePrefixes(ClassLoader classLoader) {
+    return new LinkedHashSet<>(buildTxManagersByPackagePrefix(classLoader).keySet());
+  }
+
+  static class PackageOwnedTransactionAttributeSource implements TransactionAttributeSource {
 
     private final org.springframework.transaction.annotation.AnnotationTransactionAttributeSource
         delegate =
@@ -71,7 +111,7 @@ class DesktopTransactionAttributeSourceConfig {
 
     private final Map<String, String> txManagersByPackagePrefix;
 
-    private PackageAwareTransactionAttributeSource(Map<String, String> txManagersByPackagePrefix) {
+    PackageOwnedTransactionAttributeSource(Map<String, String> txManagersByPackagePrefix) {
       this.txManagersByPackagePrefix = txManagersByPackagePrefix;
     }
 
@@ -96,7 +136,10 @@ class DesktopTransactionAttributeSourceConfig {
         qualifier = inferQualifierFromPackage(targetClass);
       }
       if (qualifier == null || qualifier.isEmpty()) {
-        return attr;
+        throw new IllegalStateException(
+            "No desktop transaction-manager mapping found for transactional class "
+                + targetClass.getName()
+                + ". Desktop transaction routing is fail-closed for unmapped packages.");
       }
       return new QualifiedTransactionAttribute(attr, qualifier);
     }

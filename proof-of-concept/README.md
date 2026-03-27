@@ -177,7 +177,7 @@ flowchart TB
 14. **ArchUnit Dependency Tests** — Enforce module boundaries at test time
 15. **JSpecify Null-Safety** — Compile-time null enforcement via NullAway; use `@Nullable` from `org.jspecify.annotations`
 16. **Exact Offset Pagination Windows** — list use cases support aligned and non-aligned offsets by over-fetching one page window and slicing to the exact requested `offset`/`limit`
-17. **Descriptor-Driven Transaction Routing** — SQLite repositories keep explicit class-level transaction-manager qualifiers where needed, while desktop use cases use plain `@Transactional` and inherit the correct manager from descriptor-declared `transactionalPackagePrefixes`
+17. **Descriptor-Driven Transaction Routing** — SQLite repositories keep explicit class-level transaction-manager qualifiers where needed, while desktop use cases use plain `@Transactional` and inherit the correct manager from descriptor-declared `transactionalPackagePrefixes`, with fail-closed unmapped-package behavior and startup rejection of overlapping ownership
 18. **Canonical BCP 47 Persistence + Duplicate Guards** — TM/TU write paths canonicalize language tags (`Locale.forLanguageTag(...).toLanguageTag()`) and reject canonical-equivalent duplicates before persistence
 19. **Bulk-First CRUD APIs** — Collection endpoints (`POST`, `PATCH`, `DELETE` on `/translation-units`) handle multiple entities (max 200 per batch); single-entity endpoints delegate internally
 20. **Multi-Mode Search** — `SearchMode` enum (`SUBSTRING_IC`, `SUBSTRING`, `REGEX`) with database-specific implementations. Both PostgreSQL (`omni_regex`) and SQLite (`sqlean`) use PCRE2 for consistent regex behavior.
@@ -283,15 +283,14 @@ proof-of-concept/
 │   │   │   ├── ratelimit/
 │   │   │   │   ├── DistributedRateLimiter.java      # Shared limiter contract
 │   │   │   │   ├── RedisDistributedRateLimiter.java # SaaS distributed limiter (@Primary)
-│   │   │   │   ├── InMemoryDistributedRateLimiter.java # Desktop/test fallback limiter
+│   │   │   │   ├── InMemoryDistributedRateLimiter.java # Shared in-memory token bucket type (desktop runtime/tests instantiate explicitly)
 │   │   │   │   ├── RateLimitProperties.java         # Bucket config by scope
 │   │   │   │   └── RateLimitDecision.java           # allow/deny + retry-after
 │   │   │   ├── search/
 │   │   │   │   └── SearchMode.java                  # SUBSTRING_IC, SUBSTRING, REGEX
 │   │   │   ├── security/
 │   │   │   │   ├── DesktopAuthentication.java       # Desktop mode auth token (default tenant/user)
-│   │   │   │   ├── DesktopSecurityFilter.java       # Validates X-Catnib-Desktop-Auth header
-│   │   │   │   ├── DesktopSecurityConfig.java       # @Conditional(DesktopCondition.class)
+│   │   │   │   ├── DesktopRequestAuthState.java     # Read-only desktop auth-state seam for lower modules
 │   │   │   │   └── JwtSecurityConfig.java           # @Conditional(SaasCondition.class)
 │   │   │   ├── storage/
 │   │   │   │   ├── BlobStore.java                   # Storage interface
@@ -593,6 +592,7 @@ proof-of-concept/
 │       │   │   ├── DesktopDataDirInitializer.java   # Creates configured catnib.desktop.data-dir
 │       │   │   ├── DesktopPersistenceConfig.java    # Descriptor-driven datasource/EMF/TM registrar
 │       │   │   ├── ConnectionInitializingDataSource.java # Physical SQLite connection initializer seam
+│       │   │   ├── DesktopInMemoryRateLimiterConfig.java # Desktop-owned limiter bean + cleanup lifecycle
 │       │   │   ├── DesktopTransactionAttributeSourceConfig.java  # Descriptor-driven multi-TM resolution
 │       │   │   ├── DesktopSecretNegotiator.java     # stdin secret protocol (strict runtime default)
 │       │   │   ├── FlywayJpaDependencyConfig.java   # Flyway→JPA ordering
@@ -601,6 +601,9 @@ proof-of-concept/
 │       │   ├── event/
 │       │   │   ├── InMemoryEventBus.java             # @Conditional(DesktopCondition.class)
 │       │   │   └── InMemoryEventBusProperties.java   # pool-size, queue-capacity, shutdown-timeout
+│       │   ├── security/
+│       │   │   ├── DesktopSecurityFilter.java        # Desktop-owned shared-secret auth filter
+│       │   │   └── DesktopSecurityConfig.java        # Desktop-owned filter-chain wiring
 │       │   └── storage/
 │       │       ├── FileSystemBlobStore.java          # @Conditional(DesktopCondition.class)
 │       │       ├── FileSystemStorageProperties.java
@@ -1871,7 +1874,7 @@ token buckets.
 | Implementation | Runtime | Notes |
 |----------------|---------|-------|
 | `RedisDistributedRateLimiter` | SaaS (when Redis is present) | Distributed, `@Primary`, Lua script for atomic token updates via `StringRedisTemplate`; no manual native connection ownership |
-| `InMemoryDistributedRateLimiter` | Desktop/tests fallback | Local process token bucket |
+| `InMemoryDistributedRateLimiter` | Desktop/tests fallback | Local process token bucket. Production bean ownership lives in `desktop-bundle`; no-Redis SaaS tests import explicit fixture wiring. |
 
 **Important behavior**
 
@@ -2728,8 +2731,9 @@ The desktop bundle has a specific startup sequence to ensure components initiali
    slice
 5. **FlywayJpaDependencyConfig** — adds `dependsOn` from descriptor-driven EMF beans to Flyway
    initialization
-6. **DesktopTransactionAttributeSourceConfig** — enables transaction management and routes plain
-   `@Transactional` methods to the correct manager from descriptor metadata
+6. **DesktopTransactionAttributeSourceConfig** — enables transaction management, routes plain
+   `@Transactional` methods to the correct manager from descriptor metadata, rejects overlapping
+   ownership at startup, and fails closed for unmapped transactional classes
 7. **SqleanRegexLoader** — verifies and extracts the bundled sqlean regex extension for supported
    desktop platforms when a slice opts into regex loading
 8. **DesktopSqliteSchemaManagementTool** — filters FTS virtual/shadow tables inside Hibernate’s
@@ -2767,7 +2771,11 @@ Current production slices:
 > **ONLY** SQLite repository implementations (e.g., `SqliteProjectRepository`) **must** be annotated with `@Transactional("someTransactionManager")` at the class level. This is required **only** because they run in the desktop bundle, where multiple transaction managers coexist. PostgreSQL repositories used in the SaaS profile do not need this.
 >
 > Use cases and other service classes can keep plain `@Transactional`. The desktop bundle maps them
-> to the correct manager from the descriptor-declared `transactionalPackagePrefixes`. `EntityManager`
+> to the correct manager from the descriptor-declared `transactionalPackagePrefixes`, but routing is
+> now fail-closed: overlapping ownership aborts startup, and unmapped transactional classes throw
+> instead of falling back to a generic `transactionManager`. Standalone editor/TM runtimes also
+> publish canonical aliases `editorTransactionManager` / `tmTransactionManager` so bootstrap
+> initializers can inject exact module-owned wiring without bean-name map probing. `EntityManager`
 > beans are created using `SharedEntityManagerCreator` to ensure they participate in these managed
 > transactions.
 

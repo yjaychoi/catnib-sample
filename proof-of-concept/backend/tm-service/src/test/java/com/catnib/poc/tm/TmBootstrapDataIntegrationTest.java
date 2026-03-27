@@ -42,6 +42,10 @@ class TmBootstrapDataIntegrationTest extends AbstractTmPostgresTest {
 
   @Autowired PlatformTransactionManager transactionManager;
 
+  @Autowired
+  @Qualifier("tmTransactionManager")
+  PlatformTransactionManager aliasedTransactionManager;
+
   private TransactionTemplate transactionTemplate;
 
   @BeforeEach
@@ -76,6 +80,11 @@ class TmBootstrapDataIntegrationTest extends AbstractTmPostgresTest {
     assertThat(translationUnitRepository.findAll())
         .extracting(TranslationUnit::getCreatedByUserId)
         .contains(UserIds.SYSTEM);
+  }
+
+  @Test
+  void tmTransactionManagerAliasResolvesToPrimaryManager() {
+    assertThat(aliasedTransactionManager).isSameAs(transactionManager);
   }
 
   @Test

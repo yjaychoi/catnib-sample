@@ -8,7 +8,7 @@ import com.catnib.poc.platform.ratelimit.RateLimitDecision;
 import com.catnib.poc.platform.ratelimit.RateLimitKey;
 import com.catnib.poc.platform.ratelimit.RateLimitScope;
 import com.catnib.poc.platform.security.AuthorityMappings;
-import com.catnib.poc.platform.security.DesktopSecurityFilter;
+import com.catnib.poc.platform.security.DesktopRequestAuthState;
 import com.catnib.poc.platform.security.JwtClaims;
 import java.time.Duration;
 import java.util.List;
@@ -41,8 +41,8 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
  * time, the connection is allowed but marked as auth-pending and must authenticate on STOMP
  * CONNECT.
  *
- * <p><strong>Desktop Mode:</strong> Validates the X-Catnib-Desktop-Auth header against the expected
- * secret from {@link DesktopSecurityFilter}.
+ * <p><strong>Desktop Mode:</strong> Validates the X-Catnib-Desktop-Auth header against the
+ * negotiated desktop request-auth state.
  */
 @Component
 public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
@@ -59,7 +59,7 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
   private static final String BEARER_PREFIX = "Bearer ";
   private static final String DEFAULT_AUTH_COOKIE_NAME = "catnib_auth";
 
-  private final @Nullable DesktopSecurityFilter desktopSecurityFilter;
+  private final @Nullable DesktopRequestAuthState desktopRequestAuthState;
   private final @Nullable JwtDecoder jwtDecoder;
   private final DistributedRateLimiter distributedRateLimiter;
   private final boolean trustForwardedFor;
@@ -67,14 +67,14 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
   @Autowired
   public WebSocketHandshakeInterceptor(
-      ObjectProvider<DesktopSecurityFilter> desktopSecurityFilterProvider,
+      ObjectProvider<DesktopRequestAuthState> desktopRequestAuthStateProvider,
       ObjectProvider<JwtDecoder> jwtDecoderProvider,
       DistributedRateLimiter distributedRateLimiter,
       @Value("${catnib.websocket.trust-forwarded-for:false}") boolean trustForwardedFor,
       @Value("${catnib.websocket.auth.cookie-name:" + DEFAULT_AUTH_COOKIE_NAME + "}")
           String authCookieName) {
     this(
-        desktopSecurityFilterProvider.getIfAvailable(),
+        desktopRequestAuthStateProvider.getIfAvailable(),
         jwtDecoderProvider.getIfAvailable(),
         distributedRateLimiter,
         trustForwardedFor,
@@ -82,12 +82,12 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
   }
 
   public WebSocketHandshakeInterceptor(
-      @Nullable DesktopSecurityFilter desktopSecurityFilter,
+      @Nullable DesktopRequestAuthState desktopRequestAuthState,
       @Nullable JwtDecoder jwtDecoder,
       DistributedRateLimiter distributedRateLimiter,
       boolean trustForwardedFor,
       String authCookieName) {
-    this.desktopSecurityFilter = desktopSecurityFilter;
+    this.desktopRequestAuthState = desktopRequestAuthState;
     this.jwtDecoder = jwtDecoder;
     this.distributedRateLimiter = distributedRateLimiter;
     this.trustForwardedFor = trustForwardedFor;
@@ -143,27 +143,27 @@ public class WebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
     // Desktop mode: Check desktop auth header
     String desktopAuth = headers.getFirst(DESKTOP_AUTH_HEADER);
-    if (desktopSecurityFilter != null) {
-      @Nullable String expectedSecret = desktopSecurityFilter.getExpectedSecret();
+    if (desktopRequestAuthState != null) {
+      @Nullable String expectedSecret = desktopRequestAuthState.getExpectedSecret();
       if (desktopAuth != null) {
         if (expectedSecret != null && !expectedSecret.equals(desktopAuth)) {
           log.warn("Invalid desktop auth secret");
           return rejectUnauthorizedWithThrottle(response, clientIp);
         }
-        if (expectedSecret == null && !desktopSecurityFilter.isPermissiveMode()) {
+        if (expectedSecret == null && !desktopRequestAuthState.isPermissiveMode()) {
           log.warn("Desktop WebSocket rejected before secret negotiation completed");
           return rejectUnauthorizedWithThrottle(response, clientIp);
         }
         return authenticateDesktop(attributes, response, "desktop secret");
       }
 
-      if (expectedSecret == null && desktopSecurityFilter.isPermissiveMode()) {
+      if (expectedSecret == null && desktopRequestAuthState.isPermissiveMode()) {
         return authenticateDesktop(attributes, response, "desktop permissive mode");
       }
     }
 
     // SaaS mode: allow handshake without token but require STOMP CONNECT auth
-    if (jwtDecoder != null && desktopSecurityFilter == null) {
+    if (jwtDecoder != null && desktopRequestAuthState == null) {
       RateLimitDecision decision =
           distributedRateLimiter.tryConsume(
               RateLimitKey.forFallback(RateLimitScope.WS_HANDSHAKE_IP, clientIp, "/ws"), 1);
