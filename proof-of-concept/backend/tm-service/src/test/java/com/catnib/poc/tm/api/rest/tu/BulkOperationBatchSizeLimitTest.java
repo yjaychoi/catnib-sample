@@ -2,8 +2,8 @@ package com.catnib.poc.tm.api.rest.tu;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
-import com.catnib.poc.common.web.ErrorResponse;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.web.ErrorResponse;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import java.util.ArrayList;
@@ -63,7 +63,8 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
     // Given - payload with 199 translation units
     Map<String, Object> payload = createBulkCreatePayload(199);
     HttpEntity<Map<String, Object>> request =
-        new HttpEntity<>(payload, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+        new HttpEntity<>(
+            payload, com.catnib.poc.platform.test.SecurityTestUtils.createAuthHeaders());
 
     // When
     ResponseEntity<Object> response =
@@ -79,7 +80,8 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
     // Given - payload with 200 translation units (exactly at limit)
     Map<String, Object> payload = createBulkCreatePayload(200);
     HttpEntity<Map<String, Object>> request =
-        new HttpEntity<>(payload, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+        new HttpEntity<>(
+            payload, com.catnib.poc.platform.test.SecurityTestUtils.createAuthHeaders());
 
     // When
     ResponseEntity<Object> response =
@@ -95,7 +97,8 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
     // Given - payload with 201 translation units (exceeds limit)
     Map<String, Object> payload = createBulkCreatePayload(201);
     HttpEntity<Map<String, Object>> request =
-        new HttpEntity<>(payload, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+        new HttpEntity<>(
+            payload, com.catnib.poc.platform.test.SecurityTestUtils.createAuthHeaders());
 
     // When
     ResponseEntity<ErrorResponse> response =
@@ -122,7 +125,7 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
     Map<String, Object> updatePayload = createBulkUpdatePayload(199, UUID.randomUUID());
     HttpEntity<Map<String, Object>> request =
         new HttpEntity<>(
-            updatePayload, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+            updatePayload, com.catnib.poc.platform.test.SecurityTestUtils.createAuthHeaders());
 
     // When
     ResponseEntity<Object> response =
@@ -143,7 +146,7 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
     Map<String, Object> updatePayload = createBulkUpdatePayload(200, UUID.randomUUID());
     HttpEntity<Map<String, Object>> request =
         new HttpEntity<>(
-            updatePayload, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+            updatePayload, com.catnib.poc.platform.test.SecurityTestUtils.createAuthHeaders());
 
     // When
     ResponseEntity<Object> response =
@@ -164,7 +167,7 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
     Map<String, Object> updatePayload = createBulkUpdatePayload(201, UUID.randomUUID());
     HttpEntity<Map<String, Object>> request =
         new HttpEntity<>(
-            updatePayload, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+            updatePayload, com.catnib.poc.platform.test.SecurityTestUtils.createAuthHeaders());
 
     // When
     ResponseEntity<ErrorResponse> response =
@@ -192,7 +195,7 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
     Map<String, Object> deletePayload = createBulkDeletePayload(199);
     HttpEntity<Map<String, Object>> request =
         new HttpEntity<>(
-            deletePayload, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+            deletePayload, com.catnib.poc.platform.test.SecurityTestUtils.createAuthHeaders());
 
     // When
     ResponseEntity<Void> response =
@@ -213,7 +216,7 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
     Map<String, Object> deletePayload = createBulkDeletePayload(200);
     HttpEntity<Map<String, Object>> request =
         new HttpEntity<>(
-            deletePayload, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+            deletePayload, com.catnib.poc.platform.test.SecurityTestUtils.createAuthHeaders());
 
     // When
     ResponseEntity<Void> response =
@@ -234,7 +237,7 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
     Map<String, Object> deletePayload = createBulkDeletePayload(201);
     HttpEntity<Map<String, Object>> request =
         new HttpEntity<>(
-            deletePayload, com.catnib.poc.common.test.SecurityTestUtils.createAuthHeaders());
+            deletePayload, com.catnib.poc.platform.test.SecurityTestUtils.createAuthHeaders());
 
     // When
     ResponseEntity<ErrorResponse> response =

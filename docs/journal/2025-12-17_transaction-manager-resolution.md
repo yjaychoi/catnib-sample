@@ -116,7 +116,7 @@ Spring Data allows configuring `transactionManagerRef` on `@EnableJpaRepositorie
 
 The solution was verified with:
 1.  **`SqliteTranslationUnitRepositoryTest`**: Integration tests confirming that `save`, `findAll`, and custom `keyset` pagination methods work correctly with the `tmTransactionManager`.
-2.  **Full Build**: Verified that `common-infrastructure`, `editor-service`, and `tm-service` all build and pass tests.
+2.  **Full Build**: Verified that `app-platform`, `editor-service`, and `tm-service` all build and pass tests.
 
 # Related Artifacts
 

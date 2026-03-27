@@ -154,10 +154,10 @@ Additional antipatterns discovered in the seeder:
 1. `PostgresTranslationUnitRepository` uses `SecurityTenantResolver` and explicit tenant predicates:
    - `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
 2. `SecurityTenantResolver.getCurrentTenant()` requires authenticated `SecurityContext`:
-   - `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java`
+   - `/REDACTED_PATH/proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityTenantResolver.java`
 3. SaaS native SQL fail-closed tenant enforcement is already centralized in RLS datasource wiring:
-   - `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceConfig.java`
-   - `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/rls/RlsTenantDataSource.java`
+   - `/REDACTED_PATH/proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceConfig.java`
+   - `/REDACTED_PATH/proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/rls/RlsTenantDataSource.java`
 4. Postgres role-binding stores are already explicit tenant-scoped:
    - `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/persistence/postgresql/PostgresEditorRoleBindingStore.java`
    - `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTmRoleBindingStore.java`
@@ -524,9 +524,9 @@ None.
 - `/REDACTED_PATH/docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 - `/REDACTED_PATH/proof-of-concept/ISSUES.md`
 - `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
-- `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java`
-- `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceConfig.java`
-- `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/rls/RlsTenantDataSource.java`
+- `/REDACTED_PATH/proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityTenantResolver.java`
+- `/REDACTED_PATH/proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceConfig.java`
+- `/REDACTED_PATH/proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/rls/RlsTenantDataSource.java`
 - `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`
 - `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectRepository.java`
 - `/REDACTED_PATH/proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V1__create_projects.sql`

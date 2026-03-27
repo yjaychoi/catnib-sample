@@ -1,17 +1,17 @@
 package com.catnib.poc.realtime.usecase;
 
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.cache.CacheLookup;
-import com.catnib.poc.common.cache.CacheRegion;
-import com.catnib.poc.common.cache.CacheRegionDefinition;
-import com.catnib.poc.common.cache.CacheRegionFactory;
-import com.catnib.poc.common.cache.CacheValue;
-import com.catnib.poc.common.cache.model.CacheTag;
-import com.catnib.poc.common.cache.model.CacheWriteRequest;
-import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.cache.CacheLookup;
+import com.catnib.poc.platform.cache.CacheRegion;
+import com.catnib.poc.platform.cache.CacheRegionDefinition;
+import com.catnib.poc.platform.cache.CacheRegionFactory;
+import com.catnib.poc.platform.cache.CacheValue;
+import com.catnib.poc.platform.cache.model.CacheTag;
+import com.catnib.poc.platform.cache.model.CacheWriteRequest;
+import com.catnib.poc.platform.security.PrincipalContext;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;

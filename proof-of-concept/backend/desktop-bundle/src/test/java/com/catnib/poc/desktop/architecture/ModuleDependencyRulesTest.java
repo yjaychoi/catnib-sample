@@ -2,7 +2,7 @@ package com.catnib.poc.desktop.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
+import com.catnib.poc.platform.desktop.DesktopModuleDescriptorLoader;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
  * <p>Rules:
  *
  * <ul>
- *   <li>common-infrastructure cannot depend on any other module
+ *   <li>app-platform cannot depend on any other module
  *   <li>editor-service cannot depend on tm-service
  *   <li>tm-service cannot depend on editor-service
  *   <li>No module except desktop-bundle can depend on desktop-bundle
@@ -31,7 +31,7 @@ class ModuleDependencyRulesTest {
 
   private static JavaClasses importedClasses;
 
-  private static final String COMMON_PKG = "com.catnib.poc.common..";
+  private static final String PLATFORM_PKG = "com.catnib.poc.platform..";
   private static final String EDITOR_PKG = "com.catnib.poc.editor..";
   private static final String TM_PKG = "com.catnib.poc.tm..";
   private static final String DESKTOP_PKG = "com.catnib.poc.desktop..";
@@ -44,7 +44,7 @@ class ModuleDependencyRulesTest {
     List<URL> urls = new ArrayList<>();
 
     List<Class<?>> anchorClasses = new ArrayList<>();
-    anchorClasses.add(com.catnib.poc.common.ProfileNames.class);
+    anchorClasses.add(com.catnib.poc.platform.ProfileNames.class);
     anchorClasses.add(com.catnib.poc.desktop.DesktopBundleApplication.class);
     DesktopModuleDescriptorLoader.load(Thread.currentThread().getContextClassLoader()).stream()
         .map(descriptor -> descriptor.configurationClass())
@@ -64,14 +64,14 @@ class ModuleDependencyRulesTest {
   }
 
   @Test
-  void common_infrastructure_should_not_depend_on_other_modules() {
+  void app_platform_should_not_depend_on_other_modules() {
     noClasses()
         .that()
-        .resideInAPackage(COMMON_PKG)
+        .resideInAPackage(PLATFORM_PKG)
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(EDITOR_PKG, TM_PKG, DESKTOP_PKG)
-        .because("common-infrastructure is the base module")
+        .because("app-platform is the base module")
         .check(importedClasses);
   }
 
@@ -103,7 +103,7 @@ class ModuleDependencyRulesTest {
   void only_desktop_bundle_can_import_desktop_package() {
     noClasses()
         .that()
-        .resideInAnyPackage(COMMON_PKG, EDITOR_PKG, TM_PKG)
+        .resideInAnyPackage(PLATFORM_PKG, EDITOR_PKG, TM_PKG)
         .should()
         .dependOnClassesThat()
         .resideInAPackage(DESKTOP_PKG)

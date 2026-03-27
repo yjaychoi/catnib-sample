@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.domain.tu.query;
 
-import com.catnib.poc.common.pagination.SortDirection;
-import com.catnib.poc.common.search.SearchMode;
+import com.catnib.poc.platform.pagination.SortDirection;
+import com.catnib.poc.platform.search.SearchMode;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;

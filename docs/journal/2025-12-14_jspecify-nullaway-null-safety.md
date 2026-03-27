@@ -127,7 +127,7 @@ Added `@Nullable` annotations and `@SuppressWarnings("NullAway.Init")` as needed
 
 | Module | File | Change |
 |--------|------|--------|
-| common-infrastructure | [ErrorResponse.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/ErrorResponse.java) | `@Nullable fieldErrors` |
+| app-platform | [ErrorResponse.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/ErrorResponse.java) | `@Nullable fieldErrors` |
 | editor-service | [Project.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/Project.java) | `@Nullable createdAt`, suppress JPA constructor |
 | editor-service | [ProjectResponse.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/dto/ProjectResponse.java) | `@Nullable createdAt` |
 | editor-service | [LastEventResponse.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/web/dto/LastEventResponse.java) | All fields `@Nullable` |

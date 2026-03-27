@@ -2,10 +2,10 @@ package com.catnib.poc.desktop.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.CommonPackageMarker;
-import com.catnib.poc.common.config.CommonInfrastructureAutoConfiguration;
 import com.catnib.poc.desktop.DesktopBundleApplication;
 import com.catnib.poc.editor.EditorServiceApplication;
+import com.catnib.poc.platform.AppPlatformPackageMarker;
+import com.catnib.poc.platform.config.AppPlatformAutoConfiguration;
 import com.catnib.poc.realtime.RealtimeHubApplication;
 import com.catnib.poc.tm.TmServiceApplication;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -30,22 +30,21 @@ class RuntimeWiringOwnershipTest {
   }
 
   @Test
-  void commonInfrastructureAutoConfigurationOwnsSharedComponentScan() {
-    ComponentScan scan =
-        CommonInfrastructureAutoConfiguration.class.getAnnotation(ComponentScan.class);
+  void appPlatformAutoConfigurationOwnsSharedComponentScan() {
+    ComponentScan scan = AppPlatformAutoConfiguration.class.getAnnotation(ComponentScan.class);
 
     assertThat(scan).isNotNull();
-    assertThat(scan.basePackageClasses()).containsExactly(CommonPackageMarker.class);
+    assertThat(scan.basePackageClasses()).containsExactly(AppPlatformPackageMarker.class);
     assertThat(scan.basePackages()).isEmpty();
     assertHasAutoConfigurationExclusion(scan);
   }
 
   @Test
-  void commonInfrastructurePackageDoesNotOwnProductionRestControllers() {
+  void appPlatformPackageDoesNotOwnProductionRestControllers() {
     List<Class<?>> offendingControllers =
         new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPackages(CommonPackageMarker.class.getPackageName())
+                .importPackages(AppPlatformPackageMarker.class.getPackageName())
                 .stream()
                 .filter(javaClass -> isRestController(javaClass.reflect()))
                 .<Class<?>>map(javaClass -> javaClass.reflect())
@@ -53,7 +52,7 @@ class RuntimeWiringOwnershipTest {
 
     assertThat(offendingControllers)
         .withFailMessage(
-            "Shared common-infrastructure packages must not own production REST controllers: %s",
+            "Shared app-platform packages must not own production REST controllers: %s",
             offendingControllers)
         .isEmpty();
   }

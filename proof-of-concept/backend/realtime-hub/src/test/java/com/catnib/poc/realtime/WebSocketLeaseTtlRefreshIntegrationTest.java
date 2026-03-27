@@ -2,7 +2,7 @@ package com.catnib.poc.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.Eventually;
+import com.catnib.poc.platform.test.Eventually;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireStatus;
 import com.catnib.poc.realtime.infrastructure.connection.RedisConnectionLeaseStore;

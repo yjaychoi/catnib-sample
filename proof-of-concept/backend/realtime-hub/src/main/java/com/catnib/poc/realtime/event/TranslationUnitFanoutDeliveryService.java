@@ -1,11 +1,11 @@
 package com.catnib.poc.realtime.event;
 
-import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.contracts.events.RealtimeEnvelope;
 import com.catnib.poc.contracts.events.RealtimeEventType;
 import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedRealtimePayload;
+import com.catnib.poc.platform.authz.ResourceType;
 import com.catnib.poc.realtime.dto.RealtimeMessage;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;
 import com.google.protobuf.util.Timestamps;

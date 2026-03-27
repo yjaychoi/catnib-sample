@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.dto.authz;
 
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.authz.ResourceType;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.authz.ResourceType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 

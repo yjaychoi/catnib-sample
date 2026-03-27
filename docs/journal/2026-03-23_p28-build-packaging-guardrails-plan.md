@@ -36,6 +36,22 @@ Current decision:
 
 This addendum is explicit so the historical direction is not silently rewritten.
 
+## Post-Completion Adjustment (2026-03-27)
+
+The strict dependency-verification default introduced by P28 created onboarding friction in VS
+Code/Cursor Java imports. The Java tooling resolves detached source/javadoc/pom/module artifacts
+that are outside the routine backend metadata refresh path, which caused import failures even
+though normal Gradle builds remained green.
+
+Current decision:
+
+- keep backend dependency locking enabled and keep the committed
+  `proof-of-concept/backend/gradle/verification-metadata.xml`,
+- change the repo-default verification mode in `proof-of-concept/backend/gradle.properties` from
+  `strict` to `lenient`,
+- treat this as a partial rollback of the strict-enforcement portion only, not a rollback of
+  lockfiles or committed checksum metadata.
+
 ## Implementation Result (2026-03-26)
 
 P28 is complete.
@@ -46,9 +62,9 @@ Delivered:
   `proof-of-concept/backend/build.gradle`,
 - explicit dependency-verification policy is committed in
   `proof-of-concept/backend/gradle.properties` via
-  `org.gradle.dependency.verification=strict`,
+  `org.gradle.dependency.verification=lenient`,
 - committed backend lockfiles now exist for:
-  - `common-infrastructure`
+  - `app-platform`
   - `contracts`
   - `editor-service`
   - `tm-service`
@@ -68,6 +84,10 @@ Implementation note:
   to be the start-parameter property `org.gradle.dependency.verification`, so the committed policy
   landed in `proof-of-concept/backend/gradle.properties` instead. That is the final source of truth
   for verification mode in this repository.
+- P28 originally landed with `strict` as the repo default. On 2026-03-27, that default was
+  relaxed to `lenient` so IDE onboarding would not fail on detached source/javadoc metadata
+  resolution. The committed lockfiles and verification metadata remain part of the final build
+  contract.
 
 Verification completed:
 
@@ -77,9 +97,9 @@ Verification completed:
 - SHA-256 comparisons of the committed backend `gradle.lockfile` files and
   `gradle/verification-metadata.xml` before/after the two write-mode runs showed no content churn
 - focused Kafka verification passed:
-  `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest" --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"`
+  `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusIntegrationTest" --tests "com.catnib.poc.platform.event.KafkaEventBusPublishTest"`
 - grep verification passed:
-  `rg -n "ConfluentKafkaContainer|confluentinc/cp-kafka" proof-of-concept/backend/common-infrastructure/src/test`
+  `rg -n "ConfluentKafkaContainer|confluentinc/cp-kafka" proof-of-concept/backend/app-platform/src/test`
 - repo frontend tests also passed:
   - `cd proof-of-concept/frontend/web-client && npm test`
   - `cd proof-of-concept/frontend/desktop && npm run test:electron-main`
@@ -111,7 +131,7 @@ The current local/dev/runtime standard is Apache Kafka `4.1.1`:
 - `proof-of-concept/BUILD_STEPS.md` also documents Kafka `4.1.1`.
 
 However,
-`proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`
+`proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java`
 still uses:
 
 - `org.testcontainers.kafka.ConfluentKafkaContainer`
@@ -189,7 +209,7 @@ Why this matters:
 
 Observed files:
 
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java`
 - `proof-of-concept/docker-compose.yml`
 - `proof-of-concept/README.md`
 - `proof-of-concept/BUILD_STEPS.md`
@@ -459,7 +479,7 @@ Verification gate:
 
 Primary file:
 
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java`
 
 Planned work:
 
@@ -503,7 +523,7 @@ Planned work:
   - make dependency-verification policy explicit in committed backend build config
 - [x] `proof-of-concept/backend/gradle/verification-metadata.xml`
   - add committed checksum verification metadata
-- [x] `proof-of-concept/backend/common-infrastructure/gradle.lockfile`
+- [x] `proof-of-concept/backend/app-platform/gradle.lockfile`
   - add committed lockfile
 - [x] `proof-of-concept/backend/contracts/gradle.lockfile`
   - add committed lockfile
@@ -518,7 +538,7 @@ Planned work:
 
 ### Kafka integration alignment
 
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java`
   - replace `ConfluentKafkaContainer`
   - pin Apache Kafka `4.1.1`
   - keep test behavior unchanged
@@ -563,13 +583,13 @@ Required commands:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :common-infrastructure:test \
-  --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest" \
-  --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"
+./gradlew :app-platform:test \
+  --tests "com.catnib.poc.platform.event.KafkaEventBusIntegrationTest" \
+  --tests "com.catnib.poc.platform.event.KafkaEventBusPublishTest"
 
 cd ../..
 rg -n "ConfluentKafkaContainer|confluentinc/cp-kafka" \
-  proof-of-concept/backend/common-infrastructure/src/test
+  proof-of-concept/backend/app-platform/src/test
 ```
 
 Expected result:
@@ -593,7 +613,7 @@ Required repository checks after implementation:
 
 ```bash
 rg -n "ConfluentKafkaContainer|confluentinc/cp-kafka" \
-  proof-of-concept/backend/common-infrastructure/src/test
+  proof-of-concept/backend/app-platform/src/test
 
 rg --files proof-of-concept/backend | rg "gradle.lockfile|verification-metadata.xml"
 
@@ -717,7 +737,7 @@ that belongs in agent-facing repo guidance.
 - `proof-of-concept/backend/build.gradle`
 - `proof-of-concept/backend/settings.gradle`
 - `proof-of-concept/backend/gradle/wrapper/gradle-wrapper.properties`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java`
 - `proof-of-concept/docker-compose.yml`
 - `proof-of-concept/README.md`
 - `proof-of-concept/BUILD_STEPS.md`

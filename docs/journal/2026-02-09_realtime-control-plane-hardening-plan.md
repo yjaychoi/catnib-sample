@@ -52,7 +52,7 @@ Implemented code changes:
 Verification snapshot:
 
 1. Targeted suites:
-   - `./gradlew :common-infrastructure:test --tests "*UserRateLimitFilterTest" :realtime-hub:test --tests "*RedisConnectionLeaseStoreTest" --tests "*WebSocketConnectionRegistryTest" --tests "*ActiveSessionLeaseRefresherTest" --tests "*AuthorizationChannelInterceptorTest" --tests "*WebSocketJwtAuthenticationTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest"`
+   - `./gradlew :app-platform:test --tests "*UserRateLimitFilterTest" :realtime-hub:test --tests "*RedisConnectionLeaseStoreTest" --tests "*WebSocketConnectionRegistryTest" --tests "*ActiveSessionLeaseRefresherTest" --tests "*AuthorizationChannelInterceptorTest" --tests "*WebSocketJwtAuthenticationTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest"`
    - Result: `BUILD SUCCESSFUL`.
 2. Full suite:
    - `./gradlew test`
@@ -88,7 +88,7 @@ These issues affect security semantics (auth/session enforcement), stability (fl
 - Replace non-Spring native Redis lease-store connection ownership with Spring-aligned Redis command execution boundaries.
 - Fix local session-subject cleanup lifecycle in `realtime-hub`.
 - Normalize limiter keying strategy to remove high-cardinality URI/destination variance in:
-  - `common-infrastructure` REST filter path,
+  - `app-platform` REST filter path,
   - `realtime-hub` STOMP subscribe path.
 - Add/adjust unit and integration tests for all affected paths.
 - Update issue/documentation status and behavior notes.
@@ -110,7 +110,7 @@ Validated from the pre-implementation baseline on 2026-02-10:
    - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
    - `acquire(...)` does `SET NX PX`; if not `"OK"` it immediately does `GET` and returns `AcquireResult.acquired()` when decode is empty.
 2. `A5` is still open in code:
-   - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java`
+   - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitFilter.java`
    - `routeKey` is currently `request.getMethod() + ":" + request.getRequestURI()`.
 3. `F1` exists in code:
    - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`
@@ -146,7 +146,7 @@ Validated from the pre-implementation baseline on 2026-02-10:
      - `(RedisClient) nativeClient).connect()`
    - class currently implements `DisposableBean` for manual connection-close lifecycle.
 10. Baseline targeted tests are green as of 2026-02-10 (rerun with fresh execution in this validation pass):
-   - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.web.UserRateLimitFilterTest" --rerun-tasks`
+   - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.web.UserRateLimitFilterTest" --rerun-tasks`
    - `./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest" --tests "com.catnib.poc.realtime.security.WebSocketJwtAuthenticationTest" --tests "com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistryTest" --tests "com.catnib.poc.realtime.infrastructure.session.ActiveSessionLeaseRefresherTest" --tests "com.catnib.poc.realtime.infrastructure.connection.RedisConnectionLeaseStoreTest" --rerun-tasks`
    - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest" --rerun-tasks`
    - these suites are still missing the new target behaviors:
@@ -350,9 +350,9 @@ Decision: **Option B**. Keep production wiring refactor and test fixture updates
   - Add test asserting local cleanup still returns remote release status accurately.
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/infrastructure/session/ActiveSessionLeaseRefresherTest.java`
   - Add stale-entry prune assertion for missing session handle case.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitFilter.java`
   - Replace high-cardinality URI route key with method-only discriminator.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/UserRateLimitFilterTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/UserRateLimitFilterTest.java`
   - Add key-capture tests proving `/api/projects/{id}` variants share same limiter bucket.
   - Add method-separation assertion (`GET` and `POST` buckets differ).
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`
@@ -429,8 +429,8 @@ Decision: **Option B**. Keep production wiring refactor and test fixture updates
 
 - Realtime module targeted suites:
   - `./gradlew :realtime-hub:test --tests "*RedisConnectionLeaseStoreTest" --tests "*WebSocketConnectionRegistryTest" --tests "*ActiveSessionLeaseRefresherTest" --tests "*AuthorizationChannelInterceptorTest" --tests "*WebSocketJwtAuthenticationTest"`
-- Common infrastructure targeted suite:
-  - `./gradlew :common-infrastructure:test --tests "*UserRateLimitFilterTest"`
+- App-platform targeted suite:
+  - `./gradlew :app-platform:test --tests "*UserRateLimitFilterTest"`
 - End-to-end regression sanity:
   - `./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"`
 - Static verification:
@@ -461,7 +461,7 @@ Decision: **Option B**. Keep production wiring refactor and test fixture updates
 ## Rollout Plan
 
 1. Merge changes behind normal CI gates with targeted + module test suites.
-2. Deploy updated `common-infrastructure` consumers (`editor-service`, `tm-service`, `desktop-bundle`) for A5 behavior.
+2. Deploy updated `app-platform` consumers (`editor-service`, `tm-service`, `desktop-bundle`) for A5 behavior.
 3. Deploy `realtime-hub` for A4/A10/F1/F2 runtime fixes and in-scope A32 cleanup.
 4. Monitor:
    - websocket lease-related errors and duplicate-session rejection behavior,
@@ -479,7 +479,7 @@ Rollback triggers:
 
 Rollback actions:
 
-1. Revert/deploy previous versions of `realtime-hub` and `common-infrastructure` consumers.
+1. Revert/deploy previous versions of `realtime-hub` and `app-platform` consumers.
 2. No data/schema rollback required (stateless/cache key behavior only).
 3. Redis limiter/lease keys naturally expire by TTL; no manual cleanup required.
 
@@ -571,7 +571,7 @@ Acceptance criteria result (2026-02-10): **All criteria met**.
 ## Addendum (2026-02-10 Implementation Completion)
 
 - Targeted execution completed with `BUILD SUCCESSFUL`:
-  - `./gradlew :common-infrastructure:test --tests "*UserRateLimitFilterTest" :realtime-hub:test --tests "*RedisConnectionLeaseStoreTest" --tests "*WebSocketConnectionRegistryTest" --tests "*ActiveSessionLeaseRefresherTest" --tests "*AuthorizationChannelInterceptorTest" --tests "*WebSocketJwtAuthenticationTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest"`
+  - `./gradlew :app-platform:test --tests "*UserRateLimitFilterTest" :realtime-hub:test --tests "*RedisConnectionLeaseStoreTest" --tests "*WebSocketConnectionRegistryTest" --tests "*ActiveSessionLeaseRefresherTest" --tests "*AuthorizationChannelInterceptorTest" --tests "*WebSocketJwtAuthenticationTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest"`
 - Full repository suite completed with `BUILD SUCCESSFUL`:
   - `./gradlew test`
   - Build summary: `BUILD SUCCESSFUL in 10m 57s` (`35 actionable tasks: 24 executed, 11 up-to-date`).
@@ -591,7 +591,7 @@ Acceptance criteria result (2026-02-10): **All criteria met**.
 - `proof-of-concept/VSCODE_DEBUGGING.md`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/ConnectionLeaseStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitFilter.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/WebSocketConnectionRegistry.java`

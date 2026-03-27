@@ -38,10 +38,10 @@ inconsistent metadata semantics.
 
 The affected boundary spans these files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobKey.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobMetadata.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/ListResult.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobKey.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobMetadata.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/ListResult.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemStorageProperties.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
@@ -103,7 +103,7 @@ This section records repo-observed facts that the implementation will change.
 
 ### 1. Shared Storage Contract Still Exposed Raw URLs for Backend-Internal Helpers
 
-`proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
+`proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`
 
 - At planning time, `BlobStore` still defined URL-returning backend helper methods.
 - Its Javadoc still said all client transfers used presigned URLs and that the backend never
@@ -113,7 +113,7 @@ This section records repo-observed facts that the implementation will change.
 
 ### 2. Blob Keys Are Opaque and Still Allow Reserved URI Characters
 
-`proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobKey.java`
+`proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobKey.java`
 
 - `BlobKey` rejects blank values, `..`, backslashes, and leading `/`.
 - It intentionally still allows spaces, `#`, `?`, `%`, and other URI-reserved characters.
@@ -122,7 +122,7 @@ This section records repo-observed facts that the implementation will change.
 
 ### 3. Blob Metadata Exposes Only One ETag Field
 
-`proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobMetadata.java`
+`proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobMetadata.java`
 
 - `BlobMetadata` has a single nullable `etag` field.
 - The current desktop fast-versus-strong split already violates the shared contract because the
@@ -130,7 +130,7 @@ This section records repo-observed facts that the implementation will change.
 
 ### 4. List Result Does Not Say Tokens Are Opaque
 
-`proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/ListResult.java`
+`proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/ListResult.java`
 
 - `ListResult` provides a `continuationToken`, but its Javadoc does not explicitly say the token is
   opaque.
@@ -215,7 +215,7 @@ This section records repo-observed facts that the implementation will change.
 
 `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobControllerTest.java`
 `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
-`proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
+`proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/storage/BlobStoreContractTest.java`
 
 - `BlobControllerTest` now covers encoded `/blobs/...` path round-trips.
 - `BlobStorageIntegrationTest` now uses returned descriptor URLs verbatim.
@@ -441,19 +441,19 @@ Goal: make the corrected behavior the new locked-in contract.
 
 ### Modified Source Files
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobKey.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobKey.java`
   - Javadoc-only update: reserved URI characters remain valid opaque key data and must be encoded
     by transport adapters instead of being rejected here.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobMetadata.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/ListResult.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobMetadata.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/ListResult.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemStorageProperties.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
 
 ### Modified Test Files
 
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/storage/BlobStoreContractTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/FileSystemBlobStoreTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobControllerTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
@@ -666,7 +666,7 @@ Update these documents during implementation:
 
 - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.FileSystemBlobStoreTest" --tests "com.catnib.poc.desktop.storage.BlobControllerTest" --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest"`  
   Result: passed
-- `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3BlobStoreIntegrationTest" --tests "com.catnib.poc.common.storage.transfer.S3BlobTransferIssuerTest"`  
+- `./gradlew :app-platform:test --tests "com.catnib.poc.platform.storage.s3.S3BlobStoreIntegrationTest" --tests "com.catnib.poc.platform.storage.transfer.S3BlobTransferIssuerTest"`  
   Result: passed
 - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.BlobTransferEndpointAbsenceTest"`  
   Result: passed after adding missing Boot 4 `spring-boot-restclient` test dependency
@@ -695,14 +695,14 @@ Update these documents during implementation:
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 - `docs/journal/2026-03-20_p14-blob-transfer-descriptor-contract-plan.md`
 - `proof-of-concept/ISSUES.md`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobKey.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobMetadata.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/ListResult.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobKey.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobMetadata.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/ListResult.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemStorageProperties.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/storage/BlobStoreContractTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/FileSystemBlobStoreTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobControllerTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`

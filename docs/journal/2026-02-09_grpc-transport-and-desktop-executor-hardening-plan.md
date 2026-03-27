@@ -39,7 +39,7 @@ Implemented in code/config:
 Verification snapshot:
 
 1. Focused gRPC tests passed:
-   - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.grpc.GrpcIngressChannelFactoryTest"`
+   - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.grpc.GrpcIngressChannelFactoryTest"`
    - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.infrastructure.grpc.GrpcPropertiesTest"`
    - `./gradlew :realtime-hub:test --tests "*Grpc*"`
 2. Full suite passes:
@@ -107,7 +107,7 @@ Validated against code and docs on 2026-02-10.
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/InProcessGrpcServerRunner.java`
 
 3. Desktop executor is unbounded:
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcExecutorConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcExecutorConfig.java`
 
 4. Legacy `grpc.port` is still wired in runtime/test tooling:
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/GrpcServerRunner.java`
@@ -257,7 +257,7 @@ Chosen approach:
 - Server runner properties (service-local):
   - `catnib.grpc.server-port`
 
-2. Introduce shared ingress channel factory seam in `common-infrastructure` for network channels.
+2. Introduce shared ingress channel factory seam in `app-platform` for network channels.
 - Centralize channel creation + interceptor application.
 - Centralize proxy-only validation logic.
 
@@ -331,12 +331,12 @@ Chosen approach:
 
 ## File-by-File Checklist
 
-### Common Infrastructure
+### App Platform
 
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcExecutorConfig.java`
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcProperties.java` (or new sibling properties type for desktop executor)
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/*` (shared ingress channel factory and validation seam)
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/*`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcExecutorConfig.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcProperties.java` (or new sibling properties type for desktop executor)
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/*` (shared ingress channel factory and validation seam)
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/grpc/*`
 
 ### Editor Service
 
@@ -443,7 +443,7 @@ Chosen approach:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :common-infrastructure:test
+./gradlew :app-platform:test
 ./gradlew :editor-service:test --tests "*Grpc*"
 ./gradlew :realtime-hub:test --tests "*Grpc*"
 ./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"
@@ -481,7 +481,7 @@ rg -n "@Autowired\(required\s*=\s*false\)" \
   proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java
 rg -n "ManagedChannelBuilder\.forAddress\(" proof-of-concept/backend/*/src/main/java
 rg -n "catnib:\\s*$|server-port:" proof-of-concept/backend/editor-service/src/main/resources/application.yml proof-of-concept/backend/tm-service/src/main/resources/application.yml
-rg -n "awaitTermination|shutdownNow" proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcExecutorConfig.java
+rg -n "awaitTermination|shutdownNow" proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcExecutorConfig.java
 rg -n "RealtimeHubApplication\.class" proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/GrpcHardeningRulesTest.java
 ./gradlew clean test --no-parallel --max-workers=1
 ./gradlew test
@@ -621,7 +621,7 @@ Preserved findings from prior addenda:
 
 4. Module-boundary and ownership clarifications:
 - service-owned upstream/server-port property models should remain service-local,
-  with only shared primitives in `common-infrastructure`.
+  with only shared primitives in `app-platform`.
 - gRPC-client A32 cleanup is a predecessor output consumed by the realtime control-plane plan.
 
 Superseded historical item:
@@ -658,8 +658,8 @@ Superseded historical item:
 - `docs/journal/2026-02-09_realtime-control-plane-hardening-plan.md`
 - `AGENTS.md`
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcExecutorConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcProperties.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcExecutorConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcProperties.java`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/TmGrpcClient.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/EditorGrpcClient.java`

@@ -1,10 +1,10 @@
 package com.catnib.poc.editor.domain.document;
 
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.authz.ResourceRole;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.authz.RolePermissionMatrix;
 import com.catnib.poc.editor.domain.authz.EditorResourceRoleBindingRecord;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.authz.ResourceRole;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.authz.RolePermissionMatrix;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.domain.Specification;

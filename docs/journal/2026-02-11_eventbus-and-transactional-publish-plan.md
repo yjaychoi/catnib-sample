@@ -9,14 +9,14 @@
 
 ## Implementation Validation Snapshot (2026-02-11)
 - Focused verification passed:
-  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest" --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"`
+  - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusIntegrationTest" --tests "com.catnib.poc.platform.event.TransactionalEventPublisherTest"`
   - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest" --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"`
   - `./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"`
 - Full-suite verification passed:
   - `./gradlew test`
 
 ## Sequential Compatibility Contract (P7 -> P8 -> P9)
-- This plan is the first slice in the requested execution order and introduces shared behavior in `common-infrastructure` (`KafkaEventBus`, `TransactionalEventPublisher`, new event metric/config keys).
+- This plan is the first slice in the requested execution order and introduces shared behavior in `app-platform` (`KafkaEventBus`, `TransactionalEventPublisher`, new event metric/config keys).
 - Downstream plans (P8/P9) must treat the following as stable unless they explicitly include a migration/update step:
   - `catnib.eventbus.kafka.instance-id`
   - `catnib.eventbus.publish-after-commit-failures`
@@ -52,7 +52,7 @@
 - Changing role-binding invalidation contracts (already after-commit and out of scope here).
 
 ## Validated Current State
-1. `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
+1. `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java`
   - `subscribe(...)` currently registers listener containers via `containers.computeIfAbsent(topic, ...)` and captures the first handler for that topic.
   - `startListener(...)` sets `groupId = consumerGroupId + "-" + topic.replace(".", "-")`, causing same-group consumption across service replicas.
 2. `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
@@ -60,9 +60,9 @@
 3. `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
   - `publishCreatedEvents(...)` is called directly after `saveAll(...)` and before transaction completion.
 4. Existing tests do not lock these semantics:
-  - `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java` only covers single handler + single bus instance.
+  - `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java` only covers single handler + single bus instance.
   - No dedicated test currently asserts TU-created events are suppressed on rollback.
-5. `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java`
+5. `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/TestSecurityConfig.java`
   - Provides a default no-op `EventBus` bean in integration contexts, so transactional publish semantics must use `@MockitoBean EventBus` to avoid false positives.
 
 ## Target State
@@ -163,7 +163,7 @@
 8. Document the handler isolation behavioral change: existing subscribers that throw (e.g., `EventBusSubscriber.handleTuCreated()` throwing `EventBusFanoutException`) will now be isolated per-handler (logged and continued) instead of failing the entire Kafka record. This is the correct fan-out behavior but changes the error propagation path — record-level retries for handler-originated failures will no longer occur, and any Kafka error-handler/DLT configuration will only trigger on parse/deserialization failures.
 
 ### Phase 2: TU Event Publish After Commit (A23)
-1. Extract a shared `TransactionalEventPublisher` `@Component` in `common-infrastructure` that:
+1. Extract a shared `TransactionalEventPublisher` `@Component` in `app-platform` that:
   - accepts any protobuf `Message` event,
   - registers publish action with `TransactionSynchronization.afterCommit` when a transaction is active and synchronization is available,
   - falls back to immediate publish only when no actual transaction is active,
@@ -204,17 +204,17 @@
 2. Update `ISSUES.md` entries `A21` and `A23` to resolved status with implementation date and summary, then recompute summary/fix-bucket counts from current `HEAD`.
 
 ## File-by-File Checklist
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java`
   - Refactor handler/container/type registry, group-id construction, and operational logging.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBusProperties.java` (new)
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBusProperties.java` (new)
   - `@ConfigurationProperties(prefix = "catnib.eventbus.kafka")` — typed configuration for EventBus instance identity (`instance-id`). Follows the `catnib.eventbus.inmemory` naming convention established by `InMemoryEventBusProperties`.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/TransactionalEventPublisher.java` (new)
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/TransactionalEventPublisher.java` (new)
   - Shared `@Component` that wraps `EventBus.publish(...)` in `TransactionSynchronization.afterCommit` with guarded error handling (catch, log at error with event context, increment `catnib.eventbus.publish-after-commit-failures` counter, do not rethrow). Immediate publish only when no actual transaction is active; transaction-active + sync-inactive path fails closed.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/EventBus.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/EventBus.java`
   - Clarify subscribe semantics (multiple handlers supported).
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java`
   - Add multi-handler, multi-instance broadcast, topic-mismatch fail-closed, and handler-isolation regression tests with deterministic readiness synchronization.
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/TransactionalEventPublisherTest.java` (new)
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/TransactionalEventPublisherTest.java` (new)
   - Add transaction-state branch coverage (no-tx immediate publish, tx after-commit publish, tx-active sync-missing fail-closed, post-commit failure metric increment).
 - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
   - Replace direct `eventBus.publish(...)` with `transactionalEventPublisher.publishAfterCommit(...)`. Remove private `publishCreatedEvents` method's direct EventBus dependency; build events in transactional context, delegate publish to shared component.
@@ -280,8 +280,8 @@
 ### Command-Level Verification Executed
 ```bash
 cd proof-of-concept/backend
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.TransactionalEventPublisherTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"
 ./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"
@@ -290,7 +290,7 @@ cd proof-of-concept/backend
 
 ## Rollout Plan
 1. Merge with tests + docs updates in one PR.
-2. Deploy/update all services consuming `common-infrastructure` together in SaaS environments (at least realtime-hub and tm-service).
+2. Deploy/update all services consuming `app-platform` together in SaaS environments (at least realtime-hub and tm-service).
 3. Post-deploy checks:
   - Verify Kafka consumers are active with per-instance group IDs.
   - Verify realtime event fan-out across instances.
@@ -306,7 +306,7 @@ cd proof-of-concept/backend
 
 ### Procedure
 1. Revert commit(s) for A21/A23 changes.
-2. Rebuild and redeploy affected services (`tm-service`, `realtime-hub`, and any service embedding updated `common-infrastructure`).
+2. Rebuild and redeploy affected services (`tm-service`, `realtime-hub`, and any service embedding updated `app-platform`).
 3. Re-run focused regression commands to confirm pre-change behavior restored.
 
 ### Expected Post-Rollback State
@@ -391,8 +391,8 @@ Deep-dive review of the current implementation and test harness identified three
 
 ## References
 - `proof-of-concept/ISSUES.md`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/TestSecurityConfig.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBusProperties.java` (namespace precedent: `catnib.eventbus.inmemory`)
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java`
@@ -400,6 +400,6 @@ Deep-dive review of the current implementation and test harness identified three
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/DeleteTranslationMemory.java`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/project/CreateProject.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java` (handler isolation impact)
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java`
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 - `AGENTS.md`

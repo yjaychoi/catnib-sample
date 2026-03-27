@@ -3,14 +3,14 @@ package com.catnib.poc.desktop.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
-import com.catnib.poc.common.storage.BlobStore;
-import com.catnib.poc.common.storage.BlobStoreContractTest;
-import com.catnib.poc.common.storage.exception.StorageException;
-import com.catnib.poc.common.storage.model.BlobKey;
-import com.catnib.poc.common.storage.model.BlobMetadata;
-import com.catnib.poc.common.storage.model.ListResult;
-import com.catnib.poc.common.storage.model.WriteSource;
+import com.catnib.poc.platform.desktop.DesktopRuntimeProperties;
+import com.catnib.poc.platform.storage.BlobStore;
+import com.catnib.poc.platform.storage.BlobStoreContractTest;
+import com.catnib.poc.platform.storage.exception.StorageException;
+import com.catnib.poc.platform.storage.model.BlobKey;
+import com.catnib.poc.platform.storage.model.BlobMetadata;
+import com.catnib.poc.platform.storage.model.ListResult;
+import com.catnib.poc.platform.storage.model.WriteSource;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -285,7 +285,7 @@ class FileSystemBlobStoreTest extends BlobStoreContractTest {
                     key,
                     new WriteSource.FromBytes("updated".getBytes(StandardCharsets.UTF_8)),
                     BlobMetadata.of(7, "text/plain")))
-        .isInstanceOf(com.catnib.poc.common.storage.exception.BlobAlreadyExistsException.class);
+        .isInstanceOf(com.catnib.poc.platform.storage.exception.BlobAlreadyExistsException.class);
 
     assertThat(seedStore.get(key).asInputStream().readAllBytes()).isEqualTo(original);
   }

@@ -126,7 +126,7 @@ This section records the observed current state that the revised plan is based o
 
 Observed file:
 
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootTest.java`
 
 Observed behavior:
 
@@ -145,7 +145,7 @@ Why this matters:
 
 Observed file:
 
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/TestSecurityConfig.java`
 
 Observed facts:
 
@@ -547,13 +547,13 @@ Chosen direction:
 
 Primary files:
 
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestJwtSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/SecurityTestUtils.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootNoKafkaTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/NoOpEventBusTestConfiguration.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/package-info.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/TestSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/TestJwtSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/SecurityTestUtils.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootNoKafkaTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/NoOpEventBusTestConfiguration.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/package-info.java`
 
 Planned work:
 
@@ -629,8 +629,8 @@ Verification gate:
 
 Primary files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/JpaConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/MutableClock.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/JpaConfig.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/MutableClock.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineTickerConfiguration.java` (new)
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheRegionFactory.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/AbstractCaffeineCacheRegionTest.java`
@@ -667,7 +667,7 @@ Primary files:
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/event/InMemoryEventBusTest.java`
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketLeaseTtlRefreshIntegrationTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/Eventually.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/Eventually.java`
 
 Planned work:
 
@@ -756,9 +756,9 @@ Completed verification on 2026-03-26:
 Required repository checks after implementation:
 
 ```bash
-rg -n "catnib\\.test\\.enabled|mockAuthorizationCheck\\(|testEventBus\\(" proof-of-concept/backend/common-infrastructure/src/testFixtures/java
+rg -n "catnib\\.test\\.enabled|mockAuthorizationCheck\\(|testEventBus\\(" proof-of-concept/backend/app-platform/src/testFixtures/java
 rg -n "TestSecurityConfig" \
-  proof-of-concept/backend/common-infrastructure/src/testFixtures/java \
+  proof-of-concept/backend/app-platform/src/testFixtures/java \
   proof-of-concept/backend/editor-service/src/test/java \
   proof-of-concept/backend/tm-service/src/test/java \
   proof-of-concept/backend/realtime-hub/src/test/java
@@ -961,7 +961,7 @@ The implementation must update these docs as part of delivery:
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
 - common test-fixture Javadocs and package docs under
-  `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/`
+  `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/`
 
 Post-implementation bookkeeping only:
 
@@ -973,9 +973,9 @@ Post-implementation bookkeeping only:
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 - `docs/journal/2026-03-20_p20-cache-backend-parity-hardening-plan.md`
 - `proof-of-concept/ISSUES.md`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestJwtSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/JpaConfig.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/TestJwtSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/JpaConfig.java`
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/AbstractEditorPostgresTest.java`
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/AbstractTmPostgresTest.java`
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/config/SaasProfileConditionsTest.java`

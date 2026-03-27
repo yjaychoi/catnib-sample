@@ -1,6 +1,6 @@
 package com.catnib.poc.desktop.cache;
 
-import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.platform.DesktopCondition;
 import com.github.benmanes.caffeine.cache.Ticker;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;

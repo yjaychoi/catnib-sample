@@ -84,7 +84,7 @@ Together, these create authorization inconsistency across REST/WebSocket/gRPC an
 ### B11 Evidence
 
 - Desktop REST allows when no negotiated secret exists:
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
 - Desktop WebSocket allows dev-mode handshake when no secret exists:
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
 - Secret negotiator timeout keeps permissive behavior:
@@ -100,9 +100,9 @@ Together, these create authorization inconsistency across REST/WebSocket/gRPC an
   - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`
   - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
 - Tenant metadata interceptor includes parser exception text:
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
 - Request validator includes raw invalid UUID value in status description and propagates through interceptors:
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcRequestValidator.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcRequestValidator.java`
   - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
   - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
 
@@ -304,7 +304,7 @@ plans build on this slice:
 - [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/authz/CheckResourceAccess.java`
 - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`
 - [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java`
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RolePermissionMatrix.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RolePermissionMatrix.java`
 - [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/authz/ProjectRoleBindingId.java`
 - [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/authz/ProjectRoleBindingRecord.java`
 - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/authz/TranslationMemoryRoleBindingId.java`
@@ -325,9 +325,9 @@ plans build on this slice:
 
 ### B11 Desktop Secret Enforcement
 
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java`
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopAuthMode.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityConfig.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopAuthMode.java`
 - [x] `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
 - [x] `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
 - [x] `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
@@ -340,9 +340,9 @@ plans build on this slice:
 
 - [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`
 - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcRequestValidator.java`
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcAuthorizationStatusDescriptions.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcRequestValidator.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcAuthorizationStatusDescriptions.java`
 - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
 - [x] `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
 
@@ -353,12 +353,12 @@ plans build on this slice:
 - [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/ProjectAuthorizationIntegrationTest.java` (new)
 - [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/authz/CheckResourceAccessTest.java`
 - [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/usecase/authz/CheckResourceAccessTest.java` (new)
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/DesktopSecurityFilterTest.java` (new)
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/DesktopSecurityFilterTest.java` (new)
 - [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java`
 - [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketJwtAuthenticationTest.java`
 - [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopSecretNegotiatorTest.java`
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/TenantContextServerInterceptorTest.java`
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/GrpcRequestValidatorTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptorTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/grpc/GrpcRequestValidatorTest.java`
 - [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandlerTest.java` (new)
 - [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandlerTest.java` (new)
 - [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/grpc/GrpcInterceptorIntegrationTest.java`
@@ -426,12 +426,12 @@ cd proof-of-concept/backend
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest"
 ./gradlew :editor-service:test --tests "com.catnib.poc.editor.ProjectAuthorizationIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.security.DesktopSecurityFilterTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.security.DesktopSecurityFilterTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.WebSocketJwtAuthenticationTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.grpc.TenantContextServerInterceptorTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.grpc.GrpcRequestValidatorTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.grpc.TenantContextServerInterceptorTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.grpc.GrpcRequestValidatorTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.grpc.GrpcInterceptorIntegrationTest"
 ./gradlew :editor-service:test --tests "*AuthorizationGrpcHandlerTest"
 ./gradlew :tm-service:test --tests "*AuthorizationGrpcHandlerTest"
@@ -599,15 +599,15 @@ Residual risks:
   - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/project/ProjectSpecifications.java`
   - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemorySpecifications.java`
 - Desktop strict-mode hardening:
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopAuthMode.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopAuthMode.java`
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
   - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
   - `proof-of-concept/frontend/desktop/electron/main.cjs`
 - gRPC sanitization:
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcAuthorizationStatusDescriptions.java`
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcRequestValidator.java`
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcAuthorizationStatusDescriptions.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcRequestValidator.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
   - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`
   - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
 - Verification support and docs:
@@ -639,7 +639,7 @@ Verified on 2026-03-08 with these commands:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.grpc.GrpcRequestValidatorTest" --tests "com.catnib.poc.common.grpc.TenantContextServerInterceptorTest" --tests "com.catnib.poc.common.security.DesktopSecurityFilterTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.grpc.GrpcRequestValidatorTest" --tests "com.catnib.poc.platform.grpc.TenantContextServerInterceptorTest" --tests "com.catnib.poc.platform.security.DesktopSecurityFilterTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.authz.CheckResourceAccessTest" --tests "com.catnib.poc.tm.usecase.tu.SearchMatchingTranslationUnitIndicesTest" --tests "com.catnib.poc.tm.api.grpc.authz.AuthorizationGrpcHandlerTest" --tests "com.catnib.poc.tm.grpc.GrpcInterceptorIntegrationTest"
 ./gradlew :editor-service:test --tests "com.catnib.poc.editor.usecase.authz.CheckResourceAccessTest" --tests "com.catnib.poc.editor.api.grpc.authz.AuthorizationGrpcHandlerTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest" --tests "com.catnib.poc.realtime.security.WebSocketJwtAuthenticationTest"
@@ -687,10 +687,10 @@ Outcomes:
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/ListTranslationMemories.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/ListTranslationUnits.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
 - `.vscode/launch.json`

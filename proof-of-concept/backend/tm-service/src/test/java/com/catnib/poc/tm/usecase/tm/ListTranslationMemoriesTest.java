@@ -6,7 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.catnib.poc.common.pagination.PageOf;
+import com.catnib.poc.platform.pagination.PageOf;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tm.ListTranslationMemoriesQuery;
@@ -74,20 +74,20 @@ class ListTranslationMemoriesTest {
       idField.setAccessible(true);
       idField.set(tm, id);
       java.lang.reflect.Field createdAtField =
-          com.catnib.poc.common.jpa.BaseEntity.class.getDeclaredField("createdAt");
+          com.catnib.poc.platform.jpa.BaseEntity.class.getDeclaredField("createdAt");
       createdAtField.setAccessible(true);
       createdAtField.set(tm, Instant.parse("2026-03-25T00:00:00Z"));
       java.lang.reflect.Field updatedAtField =
-          com.catnib.poc.common.jpa.BaseEntity.class.getDeclaredField("updatedAt");
+          com.catnib.poc.platform.jpa.BaseEntity.class.getDeclaredField("updatedAt");
       updatedAtField.setAccessible(true);
       updatedAtField.set(tm, Instant.parse("2026-03-25T00:00:01Z"));
       UUID userId = UUID.randomUUID();
       java.lang.reflect.Field createdByField =
-          com.catnib.poc.common.jpa.BaseEntity.class.getDeclaredField("createdByUserId");
+          com.catnib.poc.platform.jpa.BaseEntity.class.getDeclaredField("createdByUserId");
       createdByField.setAccessible(true);
       createdByField.set(tm, userId);
       java.lang.reflect.Field updatedByField =
-          com.catnib.poc.common.jpa.BaseEntity.class.getDeclaredField("updatedByUserId");
+          com.catnib.poc.platform.jpa.BaseEntity.class.getDeclaredField("updatedByUserId");
       updatedByField.setAccessible(true);
       updatedByField.set(tm, userId);
     } catch (ReflectiveOperationException e) {

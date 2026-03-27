@@ -2,8 +2,8 @@ package com.catnib.poc.editor.infrastructure.grpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.grpc.GrpcProperties;
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.grpc.GrpcProperties;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

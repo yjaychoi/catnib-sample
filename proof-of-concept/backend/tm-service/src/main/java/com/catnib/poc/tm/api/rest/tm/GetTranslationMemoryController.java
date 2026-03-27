@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.api.rest.tm;
 
-import com.catnib.poc.common.security.RequireReadScope;
-import com.catnib.poc.common.web.ErrorResponse;
+import com.catnib.poc.platform.security.RequireReadScope;
+import com.catnib.poc.platform.web.ErrorResponse;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import com.catnib.poc.tm.usecase.tm.GetTranslationMemory;
 import io.swagger.v3.oas.annotations.Operation;

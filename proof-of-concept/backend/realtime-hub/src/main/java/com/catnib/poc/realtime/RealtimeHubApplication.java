@@ -23,8 +23,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * <p>Typed application-class exclusions keep JDBC, JPA, and Flyway disabled in code so the hub does
  * not accidentally grow a persistence dependency through YAML string configuration drift.
  *
- * <p>Shared common-infrastructure beans are imported through Spring Boot auto-configuration rather
- * than broad package scanning from the application entry point.
+ * <p>Shared app-platform beans are imported through Spring Boot auto-configuration rather than
+ * broad package scanning from the application entry point.
  */
 @SpringBootApplication(
     exclude = {

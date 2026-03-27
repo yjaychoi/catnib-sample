@@ -1,9 +1,9 @@
 package com.catnib.poc.editor.api.rest.project;
 
-import com.catnib.poc.common.security.RequireReadScope;
-import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.project.GetProject;
+import com.catnib.poc.platform.security.RequireReadScope;
+import com.catnib.poc.platform.web.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

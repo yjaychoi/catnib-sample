@@ -1,11 +1,11 @@
 package com.catnib.poc.editor.domain.project;
 
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.authz.ResourceRole;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.authz.RolePermissionMatrix;
-import com.catnib.poc.common.search.LikePatternEscaper;
 import com.catnib.poc.editor.domain.authz.EditorResourceRoleBindingRecord;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.authz.ResourceRole;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.authz.RolePermissionMatrix;
+import com.catnib.poc.platform.search.LikePatternEscaper;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;

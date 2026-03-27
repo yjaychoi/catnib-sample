@@ -193,7 +193,7 @@ flowchart TB
 30. **gRPC Health Indicators** — Custom `HealthIndicator` implementations verify gRPC connectivity in SaaS mode using lightweight authorization checks; exposes service health via `/actuator/health` for Kubernetes readiness probes
 31. **WebSocket Connection Leases** — `WebSocketConnectionRegistry` enforces one active session per `(tenantId, userId)` with atomic lease acquire/refresh/release, active-session guards, and server-side duplicate close
 32. **Two-Layer Rate Limiting** — Traefik applies coarse per-IP edge throttling, while services enforce identity-based distributed limits through `DistributedRateLimiter` for REST and WebSocket flows
-33. **Shared Authorization Seams** — `common-infrastructure` defines reusable authorization primitives (`ResourceAction`, `AccessDecision`, `AuthorityBypassPolicy`) so services share one decision vocabulary
+33. **Shared Authorization Seams** — `app-platform` defines reusable authorization primitives (`ResourceAction`, `AccessDecision`, `AuthorityBypassPolicy`) so services share one decision vocabulary
 34. **Strict TM-Scoped TU Mutations** — TranslationUnit update/delete require both TM path scoping (`{tmId}`) and app-layer authorization; any missing/out-of-scope ID fails the whole request with 404
 35. **Action-Aware Authz Cache Keys + Tagged Invalidation** — Realtime authorization cache keys include action (`authz:v2:{tenant}:{resourceType}:{resourceId}:{action}:{user}`), while invalidation uses resource and resource-user cache tags to stale all affected action variants without prefix scans
 36. **Sanitized Runtime Error Responses** — REST runtime 500 responses always use a generic message; app-layer `AccessDeniedException` maps to stable `403` + `AUTH_FORBIDDEN`
@@ -216,8 +216,8 @@ proof-of-concept/
 │   ├── settings.gradle               # Module declarations
 │   ├── gradlew / gradlew.bat         # Gradle wrapper scripts
 │   │
-│   ├── common-infrastructure/        # Shared library module
-│   │   ├── src/main/java/com/catnib/poc/common/
+│   ├── app-platform/        # Shared library module
+│   │   ├── src/main/java/com/catnib/poc/platform/
 │   │   │   ├── ProfileNames.java                    # Constants: DESKTOP, SAAS
 │   │   │   ├── DesktopCondition.java                # @Conditional for desktop profile
 │   │   │   ├── SaasCondition.java                   # @Conditional for saas profile
@@ -247,7 +247,7 @@ proof-of-concept/
 │   │   │   │       ├── RedisTagVersionStore.java    # Region/tag invalidation metadata
 │   │   │   │       └── RedisCommandSupport.java     # Standardized Redis command failure mapping
 │   │   │   ├── config/
-│   │   │   │   └── CommonInfrastructureAutoConfiguration.java  # Shared common scan + runtime infrastructure beans
+│   │   │   │   └── AppPlatformAutoConfiguration.java  # Shared common scan + runtime infrastructure beans
 │   │   │   ├── desktop/
 │   │   │   │   ├── DesktopModule.java              # Service-owned desktop module annotation
 │   │   │   │   ├── DesktopPersistenceSlice.java    # Service-owned desktop persistence-slice annotation
@@ -322,7 +322,7 @@ proof-of-concept/
 │   │   │       └── GlobalErrorResponseOpenApiCustomizer.java  # OpenAPI error examples (incl. 429)
 │   │   ├── src/main/resources/META-INF/spring/
 │   │   │   └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
-│   │   ├── src/testFixtures/java/com/catnib/poc/common/
+│   │   ├── src/testFixtures/java/com/catnib/poc/platform/
 │   │   │   ├── storage/
 │   │   │   │   └── BlobStoreContractTest.java       # Abstract contract test for BlobStore
 │   │   │   └── test/
@@ -668,18 +668,18 @@ proof-of-concept/
 The tree above is intentionally condensed. The current authorization/routing implementation adds
 these critical files and seams:
 
-- `backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/`
+- `backend/app-platform/src/main/java/com/catnib/poc/platform/desktop/`
   - `DesktopModule`, `DesktopPersistenceSlice` (service-owned desktop registration annotations)
   - `DesktopModuleDescriptorLoader` (loads and validates descriptors from `AutoConfiguration.imports`)
   - `ModulePrefixedBeanNameGenerator` (shared bean-name collision guard for aggregated desktop modules)
-- `backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/`
+- `backend/app-platform/src/main/java/com/catnib/poc/platform/authz/`
   - `ApiScopeGate`, `ApiScopePolicy` (coarse API scope checks)
   - `ResourceAuthorizer`, `ResourceRole`, `RolePermissionMatrix` (shared final authorization engine)
   - `RoleBinding`, `RoleBindingQuery`, `RoleBindingMutation`, `RoleBindingStore` (generic binding contracts)
-- `backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/`
+- `backend/app-platform/src/main/java/com/catnib/poc/platform/security/`
   - `AuthorityMappings` (canonical scope/authority allowlist mapping)
   - `RequireReadScope`, `RequireWriteScope`, `RequireAdminScope` (method-security annotations)
-- `backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/`
+- `backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/`
   - `GrpcMetadataKeys` (`x-tenant-id`, `x-user-id`, `x-authority`)
   - `TenantPropagatingClientInterceptor` (outbound metadata propagation, fail-fast)
   - `TenantContextServerInterceptor` (inbound context reconstruction, fail-closed)
@@ -715,7 +715,7 @@ these critical files and seams:
 
 ```mermaid
 flowchart TB
-  CI["common-infrastructure<br>(Spring Boot foundation)"]
+  CI["app-platform<br>(Spring Boot foundation)"]
   Contracts["contracts<br>(gRPC stubs + transports)"]
   Editor["editor-service"]
   TM["tm-service"]
@@ -739,8 +739,8 @@ Dependencies are centralized in upstream modules to avoid redundancy:
 
 | Module | Exposes via `api` | Reason |
 |--------|-------------------|--------|
-| `common-infrastructure` | JPA, Flyway, JDBC, Web, Validation, Actuator, OpenAPI, `contracts` | Foundation for all services |
-| `contracts` | gRPC stubs, `grpc-netty`, `grpc-inprocess` | Exposed transitively via `common-infrastructure` |
+| `app-platform` | JPA, Flyway, JDBC, Web, Validation, Actuator, OpenAPI, `contracts` | Foundation for all services |
+| `contracts` | gRPC stubs, `grpc-netty`, `grpc-inprocess` | Exposed transitively via `app-platform` |
 
 ### Why gRPC Transports in Contracts?
 
@@ -748,13 +748,13 @@ All gRPC consumers run in **both** deployment modes:
 - **SaaS**: Network transport via `grpc-netty`
 - **Desktop**: In-process transport via `grpc-inprocess`
 
-Centralizing via `common-infrastructure` eliminates duplicate declarations in `editor-service`, `tm-service`, and `realtime-hub`.
+Centralizing via `app-platform` eliminates duplicate declarations in `editor-service`, `tm-service`, and `realtime-hub`.
 
 ### Module Responsibility
 
 | Module | Purpose |
 |--------|---------|
-| `common-infrastructure` | Shared utilities, JPA config, security, event bus, cache, distributed rate limiting, storage, exceptions |
+| `app-platform` | Shared utilities, JPA config, security, event bus, cache, distributed rate limiting, storage, exceptions |
 | `contracts` | gRPC proto definitions (authz, events) + generated Java stubs |
 | `editor-service` | Project management REST API + PROJECT authz gRPC server |
 | `tm-service` | Translation memory storage, gRPC authorization service, event publishing |
@@ -850,7 +850,7 @@ npm run dev
 
 ## Backend Services
 
-### Common Infrastructure (`common-infrastructure`)
+### App Platform (`app-platform`)
 
 Shared library providing cross-cutting concerns.
 
@@ -859,18 +859,18 @@ Shared library providing cross-cutting concerns.
 > [!IMPORTANT]
 > Spring Boot 4 now owns the shared Jackson mapper through its native Jackson 3 auto-configuration.
 
-`CommonInfrastructureAutoConfiguration` no longer defines a manual `ObjectMapper` bridge. Spring
+`AppPlatformAutoConfiguration` no longer defines a manual `ObjectMapper` bridge. Spring
 Boot provides the shared `tools.jackson.databind.ObjectMapper` / `JsonMapper` bean, while common
-infrastructure continues to own the shared `com.catnib.poc.common` component scan and any explicit
+infrastructure continues to own the shared `com.catnib.poc.platform` component scan and any explicit
 conditional infrastructure beans.
 
 ```java
 @AutoConfiguration
 @ComponentScan(
-    basePackageClasses = CommonPackageMarker.class,
+    basePackageClasses = AppPlatformPackageMarker.class,
     excludeFilters =
         @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class))
-public class CommonInfrastructureAutoConfiguration {
+public class AppPlatformAutoConfiguration {
 
   @Bean
   @ConditionalOnBean(LettuceConnectionFactory.class)
@@ -894,7 +894,7 @@ Authorization is intentionally split into two layers:
 
 This split prevents a common footgun where broad API scope is incorrectly treated as final resource permission.
 
-**Scope gate layer** (`common-infrastructure`):
+**Scope gate layer** (`app-platform`):
 
 - `ApiScopePolicy` defines canonical scope sets:
   - read-capable: `SCOPE_read`, `SCOPE_write`, `SCOPE_admin`, `SCOPE_system`
@@ -909,7 +909,7 @@ This split prevents a common footgun where broad API scope is incorrectly treate
 > [!NOTE]
 > Scope gates are mandatory but not sufficient. `SCOPE_write` alone must not bypass resource-level owner/role checks.
 
-**Resource authorization layer** (`common-infrastructure`):
+**Resource authorization layer** (`app-platform`):
 
 - `ResourceAuthorizer.decide(...)` is the shared final-decision engine.
 - Decision order is fixed and fail-closed:
@@ -946,9 +946,9 @@ sequence. Do not skip steps.
 **Primary files by layer (reference map):**
 
 - Shared contracts/policies:
-  - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceType.java`
-  - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/*`
-  - `backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/Require*Scope.java`
+  - `backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ResourceType.java`
+  - `backend/app-platform/src/main/java/com/catnib/poc/platform/authz/*`
+  - `backend/app-platform/src/main/java/com/catnib/poc/platform/security/Require*Scope.java`
 - Owning service authz path:
   - `backend/<owner-service>/src/main/java/.../usecase/authz/CheckResourceAccess.java`
   - `backend/<owner-service>/src/main/java/.../api/grpc/authz/AuthorizationGrpcHandler.java`
@@ -1183,7 +1183,7 @@ This avoids wrong windows for non-aligned requests (for example `offset=75&limit
 All REST endpoints automatically return structured errors. The system strictly separates **Public API Exceptions** from **Internal Infrastructure Exceptions**.
 
 **Public Client Error (4xx)**:
-Generated from exceptions in `com.catnib.poc.common.exception` (e.g., `InvalidLanguageCodeException`).
+Generated from exceptions in `com.catnib.poc.platform.exception` (e.g., `InvalidLanguageCodeException`).
 ```json
 {
   "code": "INVALID_LANGUAGE_CODE",
@@ -1251,7 +1251,7 @@ Query/model-binding/type-mismatch failures are normalized to deterministic
 
 #### Multi-Tenancy with @TenantId
 
-The common-infrastructure module provides **discriminator-column multi-tenancy** using Hibernate's `@TenantId` annotation. Each entity has a `tenant_id` column, and Hibernate automatically filters queries by the current tenant.
+The app-platform module provides **discriminator-column multi-tenancy** using Hibernate's `@TenantId` annotation. Each entity has a `tenant_id` column, and Hibernate automatically filters queries by the current tenant.
 
 **TenantIds Constants**
 
@@ -1419,9 +1419,9 @@ Multi-tenancy tests verify tenant isolation:
 - `SqliteMultiTenancyTest.java` (desktop-bundle)
 - `EditorServiceRlsTest.java` (editor-service - RLS-specific)
 - `TmServiceRlsTest.java` (tm-service - RLS-specific)
-- `RlsTenantDataSourceTest.java` (common-infrastructure - session variable set/reset)
-- `TenantContextFilterTest.java` (common-infrastructure - auth → TenantContext wiring)
-- `JpaConfigTest.java` (common-infrastructure - ddl-auto validate enforcement)
+- `RlsTenantDataSourceTest.java` (app-platform - session variable set/reset)
+- `TenantContextFilterTest.java` (app-platform - auth → TenantContext wiring)
+- `JpaConfigTest.java` (app-platform - ddl-auto validate enforcement)
 - `TestConfigIsolationTest.java` (tm-service - test config gating)
 - `EditorServiceRlsTest.java` / `TmServiceRlsTest.java` also verify that **all tenant_id tables**
   have RLS enabled with an `app_user` policy
@@ -1566,7 +1566,7 @@ spring:
     password: owner_password
 ```
 
-**DataSource wiring:** SaaS services use `RlsDataSourceConfig` in `common-infrastructure`, which:
+**DataSource wiring:** SaaS services use `RlsDataSourceConfig` in `app-platform`, which:
 - wraps the HikariCP pool with `RlsTenantDataSource`
 - exposes a dedicated `@FlywayDataSource` using `app_owner` credentials
 - preserves `connection-init-sql` so the schema search path stays correct
@@ -1686,7 +1686,7 @@ Canonical schema contract:
 
 **Security Auditor Implementation**
 
-The `SecurityAuditorAware` bean (`com.catnib.poc.common.jpa.SecurityAuditorAware`) extracts the current user from `SecurityContextHolder`:
+The `SecurityAuditorAware` bean (`com.catnib.poc.platform.jpa.SecurityAuditorAware`) extracts the current user from `SecurityContextHolder`:
 - In **SaaS mode**: Reads `user_id` claim from JWT
 - In **Desktop mode**: Returns `UserIds.DEFAULT_USER` from `DesktopAuthentication`
 - Without authenticated context: fails closed with `IllegalStateException`
@@ -2162,7 +2162,7 @@ To add a new internal gRPC service:
 | 3. gRPC handler | Map proto -> DTO -> use case -> proto | [`AuthorizationGrpcHandler.java`](backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java), [`AuthorizationGrpcHandler.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java) |
 | 4. Server runners | Add both SaaS (network) and desktop (in-process) runners | [`GrpcServerRunner.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/GrpcServerRunner.java), [`InProcessGrpcServerRunner.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/InProcessGrpcServerRunner.java) |
 | 5. Request validation | Add request/context validation interceptor for authz-style APIs | [`AuthorizationRequestValidationInterceptor.java`](backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java), [`AuthorizationRequestValidationInterceptor.java`](backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java) |
-| 6. In-process naming | Add stable name constant + provider accessor | [`GrpcServerNames.java`](backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java), [`InProcessServerNameProvider.java`](backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/InProcessServerNameProvider.java) |
+| 6. In-process naming | Add stable name constant + provider accessor | [`GrpcServerNames.java`](backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcServerNames.java), [`InProcessServerNameProvider.java`](backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/InProcessServerNameProvider.java) |
 
 #### ArchUnit Guardrails
 
@@ -2182,7 +2182,7 @@ See [GrpcHardeningRulesTest.java](backend/desktop-bundle/src/test/java/com/catni
 #### Future Evolution
 
 When the codebase has 3+ additional gRPC clients beyond current authz links, extract shared
-shutdown/metadata/deadline boilerplate to a reusable base in `common-infrastructure`.
+shutdown/metadata/deadline boilerplate to a reusable base in `app-platform`.
 
 
 ### TM Service (`tm-service`)
@@ -2884,7 +2884,7 @@ Highlights:
 The `desktop-bundle` module contains ArchUnit tests that verify codebase quality:
 
 **ModuleDependencyRulesTest** — Enforces module boundaries:
-- `common-infrastructure` cannot depend on other modules
+- `app-platform` cannot depend on other modules
 - `editor-service` cannot depend on `tm-service` (and vice versa)
 - Only `desktop-bundle` can import `desktop` package classes
 - Only `desktop-bundle` can aggregate both services
@@ -2895,7 +2895,7 @@ The `desktop-bundle` module contains ArchUnit tests that verify codebase quality
 - Verifies `@Nullable`, `@NullMarked`, `@NullUnmarked` are on classpath
 - Tests runtime behavior of nullable fields
 
-### Blob Storage (`common-infrastructure` + `editor-service` + `desktop-bundle`)
+### Blob Storage (`app-platform` + `editor-service` + `desktop-bundle`)
 
 Blob handling now has a strict split between the backend storage SPI and the public client
 contract:
@@ -2903,7 +2903,7 @@ contract:
   bytes
 - `editor-service` owns the public project-scoped blob transfer issuance endpoints under
   `/api/projects/{projectId}/blob-transfers/**`
-- `common-infrastructure` owns shared transfer models plus SaaS signing/descriptor assembly
+- `app-platform` owns shared transfer models plus SaaS signing/descriptor assembly
 - `desktop-bundle` owns the local byte execution endpoint (`/blobs/**`), but that surface is hidden
   from public OpenAPI/Orval clients
 
@@ -2974,7 +2974,7 @@ path. `ListResult.continuationToken` must be treated as opaque by callers.
 
 #### Supporting Types
 
-All shared storage model types are in `com.catnib.poc.common.storage.model`:
+All shared storage model types are in `com.catnib.poc.platform.storage.model`:
 
 ```java
 public record BlobKey(String value) {}
@@ -2999,8 +2999,8 @@ public interface ReadHandle extends AutoCloseable {
 
 #### S3BlobStore + SaaS Transfer Issuer
 
-**Implementation:** `com.catnib.poc.common.storage.s3.S3BlobStore` plus
-`com.catnib.poc.common.storage.transfer.S3BlobTransferIssuer`
+**Implementation:** `com.catnib.poc.platform.storage.s3.S3BlobStore` plus
+`com.catnib.poc.platform.storage.transfer.S3BlobTransferIssuer`
 
 **Features:**
 - AWS SDK v2 (`S3Client` + `S3Presigner`)
@@ -3103,7 +3103,7 @@ ${catnib.desktop.data-dir}/   # default: ~/.catnib-poc/
 
 #### Exception Hierarchy
 
-All storage exceptions are in `com.catnib.poc.common.storage.exception`:
+All storage exceptions are in `com.catnib.poc.platform.storage.exception`:
 
 ```java
 StorageException
@@ -3159,8 +3159,8 @@ Do not scatter deployment detection or descriptor execution logic across hooks/c
 
 **Run key storage tests:**
 ```bash
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3ClientConfigTest" \
-  --tests "com.catnib.poc.common.storage.transfer.S3BlobTransferIssuerTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.storage.s3.S3ClientConfigTest" \
+  --tests "com.catnib.poc.platform.storage.transfer.S3BlobTransferIssuerTest"
 
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.BlobControllerTest" \
   --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest" \
@@ -3805,8 +3805,10 @@ cd proof-of-concept/backend
 ```
 
 Keep `proof-of-concept/backend/gradle.properties` at
-`org.gradle.dependency.verification=strict`, and commit the updated lockfiles plus verification
-metadata together. Do not hand-edit the generated metadata in normal workflows.
+`org.gradle.dependency.verification=lenient`. The repository still keeps committed verification
+metadata, but the default mode is lenient so IDE imports do not fail on detached source/javadoc
+artifact resolution during onboarding. Commit the updated lockfiles plus verification metadata
+together. Do not hand-edit the generated metadata in normal workflows.
 
 Kafka integration coverage now uses the same Apache Kafka `4.1.1` line as
 `proof-of-concept/docker-compose.yml`.
@@ -3820,7 +3822,7 @@ cd proof-of-concept/backend
 ./gradlew test
 
 # Run specific module tests
-./gradlew :common-infrastructure:test
+./gradlew :app-platform:test
 ./gradlew :editor-service:test
 ./gradlew :tm-service:test
 ./gradlew :desktop-bundle:test
@@ -3890,7 +3892,7 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 ### Unit Tests
 
 ```bash
-./gradlew :common-infrastructure:test  # EventBus, GlobalExceptionHandler, Bcp47LanguageCodeValidator
+./gradlew :app-platform:test  # EventBus, GlobalExceptionHandler, Bcp47LanguageCodeValidator
 ./gradlew :editor-service:test          # OpenAPI, RLS, auth claims, JPA audit, multi-tenancy, optimistic locking, gRPC health
 ./gradlew :tm-service:test              # gRPC service, repositories, search modes
 ./gradlew :desktop-bundle:test          # Architecture tests, null-safety, SQLite repositories
@@ -3900,8 +3902,8 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 
 ```bash
 # Kafka integration test (uses Testcontainers)
-./gradlew :common-infrastructure:test --tests "KafkaEventBusIntegrationTest"
-./gradlew :common-infrastructure:test --tests "TransactionalEventPublisherTest"
+./gradlew :app-platform:test --tests "KafkaEventBusIntegrationTest"
+./gradlew :app-platform:test --tests "TransactionalEventPublisherTest"
 
 # gRPC and realtime authorization-path integration tests
 ./gradlew :tm-service:test --tests "GrpcInterceptorIntegrationTest"

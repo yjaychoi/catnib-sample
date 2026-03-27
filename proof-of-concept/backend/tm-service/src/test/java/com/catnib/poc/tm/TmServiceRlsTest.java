@@ -3,11 +3,11 @@ package com.catnib.poc.tm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.rls.TenantContext;
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
-import com.catnib.poc.common.test.RlsPolicyAssertions;
-import com.catnib.poc.common.test.SecurityTestUtils;
+import com.catnib.poc.platform.UserIds;
+import com.catnib.poc.platform.rls.TenantContext;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.test.RlsPolicyAssertions;
+import com.catnib.poc.platform.test.SecurityTestUtils;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import java.sql.ResultSet;

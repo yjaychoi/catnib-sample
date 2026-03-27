@@ -1,7 +1,7 @@
 package com.catnib.poc.desktop.config;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.security.DesktopSecurityFilter;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.security.DesktopSecurityFilter;
 import jakarta.annotation.PreDestroy;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -64,6 +65,7 @@ public class DesktopSecretNegotiator {
   private volatile @Nullable Future<?> secretReadTask;
   private volatile @Nullable ScheduledFuture<?> timeoutTask;
 
+  @Autowired
   public DesktopSecretNegotiator(
       DesktopSecurityFilter securityFilter,
       @Value("${catnib.desktop.secret-timeout-seconds:5}") int secretTimeoutSeconds,

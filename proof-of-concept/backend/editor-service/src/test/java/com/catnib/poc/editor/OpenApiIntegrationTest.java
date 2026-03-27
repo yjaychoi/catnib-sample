@@ -2,10 +2,6 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
-import com.catnib.poc.common.test.OpenApiProbeTestConfiguration;
-import com.catnib.poc.common.test.OpenApiPublicContractAssertions;
-import com.catnib.poc.common.test.OpenApiRequestContextProbe;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
 import com.catnib.poc.editor.usecase.blobtransfer.BindMultipartUpload;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueBlobDownload;
@@ -17,6 +13,10 @@ import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartPart;
 import com.catnib.poc.editor.usecase.project.CreateProject;
 import com.catnib.poc.editor.usecase.project.GetProject;
 import com.catnib.poc.editor.usecase.project.ListProjects;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.test.OpenApiProbeTestConfiguration;
+import com.catnib.poc.platform.test.OpenApiPublicContractAssertions;
+import com.catnib.poc.platform.test.OpenApiRequestContextProbe;
 import java.time.Duration;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.infrastructure.seed;
 
-import com.catnib.poc.common.TenantIds;
-import com.catnib.poc.common.security.PrincipalContext;
+import com.catnib.poc.platform.TenantIds;
+import com.catnib.poc.platform.security.PrincipalContext;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;

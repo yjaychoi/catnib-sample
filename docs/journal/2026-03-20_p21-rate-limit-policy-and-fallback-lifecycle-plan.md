@@ -35,7 +35,7 @@ Implementation notes:
 Verification completed:
 
 - focused backend verification:
-  `./gradlew :common-infrastructure:test --tests "*RateLimit*" --tests "*UserRateLimit*" :realtime-hub:test --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest" --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest" --tests "com.catnib.poc.realtime.infrastructure.connection.InMemoryConnectionLeaseStoreTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RestRateLimitRouteKeyIntegrationTest"`
+  `./gradlew :app-platform:test --tests "*RateLimit*" --tests "*UserRateLimit*" :realtime-hub:test --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest" --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest" --tests "com.catnib.poc.realtime.infrastructure.connection.InMemoryConnectionLeaseStoreTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RestRateLimitRouteKeyIntegrationTest"`
 - full backend suite:
   `./gradlew test`
 - frontend suite:
@@ -70,9 +70,9 @@ The implementation is intentionally narrow. It fixes P21 only and does not absor
 
 The P21 workstream addresses active issues [B40](../../proof-of-concept/ISSUES.md), [B44](../../proof-of-concept/ISSUES.md), [B66](../../proof-of-concept/ISSUES.md), and [B45](../../proof-of-concept/ISSUES.md). The problem is not one isolated bug. The current runtime combines four separate fallback/validation shortcuts into one broader policy drift:
 
-- [UserRateLimitFilter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java) runs in the security chain after authentication but before MVC route resolution and keys REST traffic by `request.getMethod()` only.
-- [RateLimitProperties.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java) defaults unknown scope strings to the `api` bucket.
-- [InMemoryDistributedRateLimiter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiter.java) and [RedisDistributedRateLimiter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java) both translate invalid bucket configuration into allow behavior (`UNBOUNDED`).
+- [UserRateLimitFilter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitFilter.java) runs in the security chain after authentication but before MVC route resolution and keys REST traffic by `request.getMethod()` only.
+- [RateLimitProperties.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java) defaults unknown scope strings to the `api` bucket.
+- [InMemoryDistributedRateLimiter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiter.java) and [RedisDistributedRateLimiter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiter.java) both translate invalid bucket configuration into allow behavior (`UNBOUNDED`).
 - [InMemoryConnectionLeaseStore.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/InMemoryConnectionLeaseStore.java) and the in-memory limiter keep expired state until the same key is touched again.
 
 The current repo documentation also encodes the now-problematic design as if it were a stable rule. [AGENTS.md](../../AGENTS.md) and [README.md](../../proof-of-concept/README.md) both describe REST limiter route keys as "HTTP method only", so fixing P21 requires a documentation correction, not just a code change.
@@ -86,7 +86,7 @@ This matters because the current fallback behavior is drifting away from the sta
 
 Affected systems and boundaries:
 
-- REST entry path in `common-infrastructure` security/web wiring
+- REST entry path in `app-platform` security/web wiring
 - shared limiter abstraction and both runtime implementations
 - realtime-hub in-memory fallback lease store
 - runtime docs and standards that currently document the superseded behavior
@@ -137,7 +137,7 @@ Additional architectural constraints:
 - Because only `RealtimeHubApplication` currently enables scheduling, P21 must not assume bare
   `@Scheduled` methods in shared/common fallback components will run in editor-service, tm-service,
   or desktop-bundle without explicitly adding runtime wiring.
-- `common-infrastructure` must not take a compile-time dependency on
+- `app-platform` must not take a compile-time dependency on
   `realtime-hub` classes to implement lease cleanup. Cleanup ownership has to respect the current
   module boundary: shared/common for limiter cleanup, realtime-hub for lease cleanup.
 - Runtime configuration continues to be profile-agnostic in shape; both desktop and SaaS consume the same `catnib.ratelimit.*` property contract.
@@ -193,19 +193,19 @@ Additional architectural constraints:
 
 ## Validated Current State
 
-1. [UserRateLimitFilter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java) currently derives `routeKey = request.getMethod()`.
-2. [JwtSecurityConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java) registers `UserRateLimitFilter` in the security chain before MVC handler resolution, proving the current REST limiter runs too early to access best-matching route-template metadata.
-3. [DesktopSecurityConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java) mirrors the same security-chain placement for desktop mode.
-4. [RateLimitProperties.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java) maps unknown scopes to `api` in `bucketForScope(...)`.
-5. [RateLimitProperties.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java) exposes `Bucket.ttl()` that manufactures a duration even when `refillPerSecond <= 0`.
-6. [RedisDistributedRateLimiter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java) returns `allow(..., "UNBOUNDED")` when refill or burst are non-positive.
-7. [InMemoryDistributedRateLimiter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiter.java) mirrors the same invalid-bucket allow path and stores state in an unbounded `ConcurrentHashMap`.
-8. [InMemoryDistributedRateLimiter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiter.java) removes expired entries only when the exact same limiter key is touched again.
+1. [UserRateLimitFilter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitFilter.java) currently derives `routeKey = request.getMethod()`.
+2. [JwtSecurityConfig.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java) registers `UserRateLimitFilter` in the security chain before MVC handler resolution, proving the current REST limiter runs too early to access best-matching route-template metadata.
+3. [DesktopSecurityConfig.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityConfig.java) mirrors the same security-chain placement for desktop mode.
+4. [RateLimitProperties.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java) maps unknown scopes to `api` in `bucketForScope(...)`.
+5. [RateLimitProperties.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java) exposes `Bucket.ttl()` that manufactures a duration even when `refillPerSecond <= 0`.
+6. [RedisDistributedRateLimiter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiter.java) returns `allow(..., "UNBOUNDED")` when refill or burst are non-positive.
+7. [InMemoryDistributedRateLimiter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiter.java) mirrors the same invalid-bucket allow path and stores state in an unbounded `ConcurrentHashMap`.
+8. [InMemoryDistributedRateLimiter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiter.java) removes expired entries only when the exact same limiter key is touched again.
 9. [InMemoryConnectionLeaseStore.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/InMemoryConnectionLeaseStore.java) uses an unbounded `ConcurrentHashMap` and prunes expired lease entries only on same-key `acquire`, `refreshIfOwner`, or `get`.
 10. [AGENTS.md](../../AGENTS.md) currently documents the REST limiter route-key invariant as "HTTP method only" and explicitly says not to attempt template reconstruction in the filter path.
 11. [README.md](../../proof-of-concept/README.md) currently documents REST per-user API limiting as using low-cardinality route keys of "HTTP method only."
-12. Existing tests in [UserRateLimitFilterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/UserRateLimitFilterTest.java) explicitly assert the method-only behavior, so the new implementation must replace these assertions rather than quietly layering on top of them.
-13. Existing limiter-focused tests in [InMemoryDistributedRateLimiterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiterTest.java), [RedisDistributedRateLimiterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiterTest.java), and [RateLimitDistributedIntegrationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RateLimitDistributedIntegrationTest.java) already use route keys such as `GET:/api/projects`. The route-key drift is therefore concentrated in REST entry-point wiring/docs, not in the limiter backends themselves.
+12. Existing tests in [UserRateLimitFilterTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/UserRateLimitFilterTest.java) explicitly assert the method-only behavior, so the new implementation must replace these assertions rather than quietly layering on top of them.
+13. Existing limiter-focused tests in [InMemoryDistributedRateLimiterTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiterTest.java), [RedisDistributedRateLimiterTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiterTest.java), and [RateLimitDistributedIntegrationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/RateLimitDistributedIntegrationTest.java) already use route keys such as `GET:/api/projects`. The route-key drift is therefore concentrated in REST entry-point wiring/docs, not in the limiter backends themselves.
 14. [WebSocketHandshakeInterceptor.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java) and [AuthorizationChannelInterceptor.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java) both construct limiter keys with `RateLimitScopes` string constants today. A typed-scope refactor will therefore touch realtime-hub call sites even though websocket semantics must remain unchanged.
 15. [WebSocketHandshakeInterceptorTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java) and [AuthorizationChannelInterceptorTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptorTest.java) already protect websocket limiter behavior such as `topic-type:UNKNOWN` fallback route-keying. Those tests are part of P21's regression surface, not optional collateral.
 16. Only [RealtimeHubApplication.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java) currently enables scheduling. [EditorServiceApplication.java](../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/EditorServiceApplication.java), [TmServiceApplication.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/TmServiceApplication.java), and [DesktopBundleApplication.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java) do not.
@@ -214,15 +214,15 @@ Additional architectural constraints:
     `ws-handshake-auth-failure`, and `ws-connect-auth-failure` scope ids/constants in production
     code and tests because P17 has landed. P21 must therefore treat those scopes as part of the
     current typed-scope migration surface, not as hypothetical downstream compatibility.
-19. [UserRateLimitInterceptorTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/UserRateLimitInterceptorTest.java),
-    [RateLimitPropertiesValidationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RateLimitPropertiesValidationTest.java),
+19. [UserRateLimitInterceptorTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/UserRateLimitInterceptorTest.java),
+    [RateLimitPropertiesValidationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/RateLimitPropertiesValidationTest.java),
     and
     [RestRateLimitRouteKeyIntegrationTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RestRateLimitRouteKeyIntegrationTest.java)
     do not exist yet in the current repository state; they are new files implied by this plan.
-20. [InMemoryDistributedRateLimiter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiter.java)
-    is owned by `common-infrastructure`, while
+20. [InMemoryDistributedRateLimiter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiter.java)
+    is owned by `app-platform`, while
     [InMemoryConnectionLeaseStore.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/InMemoryConnectionLeaseStore.java)
-    is owned by `realtime-hub`. A single common-infrastructure cleanup config cannot directly
+    is owned by `realtime-hub`. A single app-platform cleanup config cannot directly
     schedule both without violating the module-dependency rules already enforced in the repo.
 
 ## Target State
@@ -325,7 +325,7 @@ This is the smallest design that closes all four P21 issues without dragging in 
 5. Provide explicit managed cleanup-scheduler wiring instead of assuming bare `@Scheduled`
    coverage in runtimes that do not enable scheduling today.
 6. Keep cleanup ownership honest:
-   - `common-infrastructure` owns limiter cleanup wiring,
+   - `app-platform` owns limiter cleanup wiring,
    - `realtime-hub` owns lease cleanup wiring,
    - both may share a common managed scheduler bean/contract if that does not invert module
      dependencies.
@@ -355,7 +355,7 @@ Objective:
 
 Planned changes:
 
-1. Add a typed internal scope model in `com.catnib.poc.common.ratelimit`.
+1. Add a typed internal scope model in `com.catnib.poc.platform.ratelimit`.
 2. Keep the existing external scope ids as the stable serialized/configured values:
    - always: `api`, `ws-handshake`, `ws-handshake-ip`, `ws-connect`, `ws-subscribe`
    - current P17-added scopes: `ws-send`, `ws-handshake-auth-failure`, `ws-connect-auth-failure`
@@ -380,7 +380,7 @@ Objective:
 
 Planned changes:
 
-1. Replace [UserRateLimitFilter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java) with explicit MVC interceptor/config wiring.
+1. Replace [UserRateLimitFilter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitFilter.java) with explicit MVC interceptor/config wiring.
 2. Add a dedicated authenticated REST limiter interceptor (for example `UserRateLimitInterceptor`).
 3. Add a route-key resolver that prefers `HTTP_METHOD + ":" + bestMatchingPattern`.
 4. Add deterministic fallback behavior `HTTP_METHOD + ":" + ControllerClass#methodName` when best-matching pattern metadata is unexpectedly unavailable.
@@ -408,7 +408,7 @@ Planned changes:
 
 1. Add managed scavenging hooks for in-memory limiter state.
 2. Add managed scavenging hooks for in-memory websocket lease state from the owning
-   `realtime-hub` module rather than from `common-infrastructure`.
+   `realtime-hub` module rather than from `app-platform`.
 3. Keep on-access expiry checks as a secondary safeguard, but stop depending on them as the only cleanup path.
 4. Provide deterministic sweep helpers so tests can validate cleanup without `Thread.sleep(...)` as the primary oracle.
 5. Use explicit managed cleanup-scheduler wiring; do not rely on bare `@Scheduled` in shared
@@ -446,36 +446,36 @@ Failure semantics:
 
 ## File-by-File Change Checklist
 
-### Common-Infrastructure
+### App-Platform
 
-- [RateLimitProperties.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java)
+- [RateLimitProperties.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java)
   - make scope resolution exhaustive
   - add startup validation for positive bucket values
   - remove invalid-value fallback semantics
-- [RateLimitKey.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitKey.java)
+- [RateLimitKey.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitKey.java)
   - update to typed scope usage while preserving stable storage-key format
-- [RateLimitScopes.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitScopes.java)
+- [RateLimitScopes.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitScopes.java)
   - retain or refactor constant ownership depending on final typed-scope shape
 - new typed scope type in the same package (for example `RateLimitScope.java`)
   - define exhaustive internal scope model and external id mapping
-- new cleanup scheduler/configuration in common-infrastructure (for example `InMemoryFallbackCleanupConfig.java`)
-  - provide shared managed cleanup execution for common-infrastructure limiter cleanup without
+- new cleanup scheduler/configuration in app-platform (for example `InMemoryFallbackCleanupConfig.java`)
+  - provide shared managed cleanup execution for app-platform limiter cleanup without
     requiring broad runtime scheduling changes
-- [InMemoryDistributedRateLimiter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiter.java)
+- [InMemoryDistributedRateLimiter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiter.java)
   - remove `UNBOUNDED` invalid-config path
   - add proactive expiry cleanup
-- [RedisDistributedRateLimiter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java)
+- [RedisDistributedRateLimiter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiter.java)
   - remove invalid-config allow fallback
   - align with typed scope contract
-- replace [UserRateLimitFilter.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java) with:
+- replace [UserRateLimitFilter.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitFilter.java) with:
   - new `UserRateLimitInterceptor.java`
   - new `UserRateLimitRouteKeyResolver.java`
   - new `UserRateLimitWebMvcConfig.java`
   - keep exclusions and 429 contract
-- [JwtSecurityConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java)
+- [JwtSecurityConfig.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java)
   - remove filter registration
   - preserve OpenAPI filter ordering expectations
-- [DesktopSecurityConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java)
+- [DesktopSecurityConfig.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityConfig.java)
   - remove filter registration
   - preserve OpenAPI filter ordering expectations
 
@@ -485,7 +485,7 @@ Failure semantics:
   - add proactive expiry cleanup without weakening active lease semantics
 - new realtime-hub cleanup lifecycle/configuration (for example `InMemoryLeaseStoreCleanupLifecycle.java`)
   - own recurring lease scavenging from the `realtime-hub` module, optionally using a shared
-    managed scheduler bean from `common-infrastructure`
+    managed scheduler bean from `app-platform`
 - [WebSocketHandshakeInterceptor.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java)
   - align with typed scope usage while preserving `/ws` handshake route-key semantics
 - [AuthorizationChannelInterceptor.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java)
@@ -493,15 +493,15 @@ Failure semantics:
 
 ### Tests
 
-- replace [UserRateLimitFilterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/UserRateLimitFilterTest.java) with new [UserRateLimitInterceptorTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/UserRateLimitInterceptorTest.java)
+- replace [UserRateLimitFilterTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/UserRateLimitFilterTest.java) with new [UserRateLimitInterceptorTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/UserRateLimitInterceptorTest.java)
   - prove template-based route keys and deterministic fallback behavior
-- add new [RateLimitPropertiesValidationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RateLimitPropertiesValidationTest.java)
+- add new [RateLimitPropertiesValidationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/RateLimitPropertiesValidationTest.java)
   - prove invalid `catnib.ratelimit.*` values fail context startup
-- [InMemoryDistributedRateLimiterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiterTest.java)
+- [InMemoryDistributedRateLimiterTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiterTest.java)
   - add validation and scavenging coverage
-- [RedisDistributedRateLimiterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiterTest.java)
+- [RedisDistributedRateLimiterTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiterTest.java)
   - align with typed scope model and startup-valid config assumptions
-- [RateLimitDistributedIntegrationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RateLimitDistributedIntegrationTest.java)
+- [RateLimitDistributedIntegrationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/RateLimitDistributedIntegrationTest.java)
   - keep distributed shared-budget coverage with the new route-key conventions
 - [InMemoryConnectionLeaseStoreTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/infrastructure/connection/InMemoryConnectionLeaseStoreTest.java)
   - add proactive lease-expiry cleanup coverage
@@ -585,9 +585,9 @@ Regression coverage must explicitly prove:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :common-infrastructure:test --tests "*RateLimit*"
-./gradlew :common-infrastructure:test --tests "*UserRateLimit*"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.ratelimit.RateLimitPropertiesValidationTest"
+./gradlew :app-platform:test --tests "*RateLimit*"
+./gradlew :app-platform:test --tests "*UserRateLimit*"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.ratelimit.RateLimitPropertiesValidationTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.infrastructure.connection.InMemoryConnectionLeaseStoreTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest"
@@ -696,7 +696,7 @@ None.
 3. Fail startup on invalid bucket config.
 4. Use managed periodic scavenging, not touch-only cleanup.
 5. Use explicit managed cleanup-scheduler wiring rather than assuming bare `@Scheduled` support in runtimes that do not currently enable scheduling.
-6. Keep module ownership explicit: common-infrastructure does not directly schedule
+6. Keep module ownership explicit: app-platform does not directly schedule
    realtime-hub lease cleanup.
 
 No blocking open questions remain for implementation of P21 itself.

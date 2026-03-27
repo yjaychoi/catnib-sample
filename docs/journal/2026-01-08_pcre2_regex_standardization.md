@@ -241,7 +241,7 @@ private String extractRegexErrorMessage(DataAccessException e) {
 
 ### 5. Exception Infrastructure
 
-Created [InvalidRegexException.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/exception/InvalidRegexException.java):
+Created [InvalidRegexException.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/InvalidRegexException.java):
 
 ```java
 public class InvalidRegexException extends RuntimeException {
@@ -250,7 +250,7 @@ public class InvalidRegexException extends RuntimeException {
 }
 ```
 
-Added handler in [GlobalExceptionHandler.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java):
+Added handler in [GlobalExceptionHandler.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java):
 
 ```java
 @ExceptionHandler(InvalidRegexException.class)
@@ -395,14 +395,14 @@ If regex performance becomes an issue with very large TMs:
 | [Dockerfile.postgres](../../proof-of-concept/Dockerfile.postgres) | Custom PostgreSQL 18.1 with `omni_regex` |
 | [V9__enable_omni_regex.sql](../../proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V9__enable_omni_regex.sql) | Enable extension in TM schema |
 | [V7__enable_omni_regex.sql](../../proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V7__enable_omni_regex.sql) | Enable extension in Editor schema |
-| [InvalidRegexException.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/exception/InvalidRegexException.java) | New exception for database regex errors |
+| [InvalidRegexException.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/InvalidRegexException.java) | New exception for database regex errors |
 
 ### Modified Files
 
 | File | Changes |
 |------|---------|
 | [docker-compose.yml](../../proof-of-concept/docker-compose.yml) | Build from `Dockerfile.postgres` |
-| [GlobalExceptionHandler.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java) | Added `InvalidRegexException` handler |
+| [GlobalExceptionHandler.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java) | Added `InvalidRegexException` handler |
 | [PostgresTranslationUnitRepository.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java) | Use `regexp_like()`, add error handling, add logging |
 | [SqliteTranslationUnitRepository.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java) | Add error handling, add logging |
 | [ListTranslationUnitsQuery.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java) | Removed `@ValidSearchQuery` |

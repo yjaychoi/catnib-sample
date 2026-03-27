@@ -2,10 +2,10 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.UserIds;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
+import com.catnib.poc.platform.UserIds;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;

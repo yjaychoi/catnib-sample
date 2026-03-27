@@ -1,6 +1,6 @@
 package com.catnib.poc.desktop.test;
 
-import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
+import com.catnib.poc.platform.desktop.DesktopRuntimeProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

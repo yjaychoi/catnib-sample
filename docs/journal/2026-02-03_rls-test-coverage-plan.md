@@ -64,7 +64,7 @@ are visible to future contributors.
 
 **Goal:** Centralize RLS policy validation logic and enforce parity across services.
 
-1. **Add test fixture helper** in `common-infrastructure/src/testFixtures/java`:
+1. **Add test fixture helper** in `app-platform/src/testFixtures/java`:
    - `RlsPolicyAssertions` (or similarly named) with:
      - `assertRlsEnabled(schema, table)`
      - `assertForceRlsEnabled(schema, table)`
@@ -211,7 +211,7 @@ are visible to future contributors.
 ## File Change Summary (Planned)
 
 ### New Test Fixtures
-- `common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/RlsPolicyAssertions.java`
+- `app-platform/src/testFixtures/java/com/catnib/poc/platform/test/RlsPolicyAssertions.java`
 
 ### Modified Tests
 - `editor-service/src/test/java/com/catnib/poc/editor/EditorServiceRlsTest.java`

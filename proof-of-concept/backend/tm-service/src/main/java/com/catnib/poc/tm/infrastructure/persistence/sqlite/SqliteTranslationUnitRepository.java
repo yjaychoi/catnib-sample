@@ -1,14 +1,14 @@
 package com.catnib.poc.tm.infrastructure.persistence.sqlite;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.exception.InvalidRegexException;
-import com.catnib.poc.common.jdbc.RowValueExtractor;
-import com.catnib.poc.common.jpa.SecurityTenantResolver;
-import com.catnib.poc.common.pagination.MatchedIndices;
-import com.catnib.poc.common.pagination.PageOf;
-import com.catnib.poc.common.pagination.SortDirection;
-import com.catnib.poc.common.search.LikePatternEscaper;
-import com.catnib.poc.common.search.SearchMode;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.exception.InvalidRegexException;
+import com.catnib.poc.platform.jdbc.RowValueExtractor;
+import com.catnib.poc.platform.jpa.SecurityTenantResolver;
+import com.catnib.poc.platform.pagination.MatchedIndices;
+import com.catnib.poc.platform.pagination.PageOf;
+import com.catnib.poc.platform.pagination.SortDirection;
+import com.catnib.poc.platform.search.LikePatternEscaper;
+import com.catnib.poc.platform.search.SearchMode;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitVariant;

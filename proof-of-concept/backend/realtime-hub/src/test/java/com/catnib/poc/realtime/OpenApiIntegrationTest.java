@@ -1,10 +1,10 @@
 package com.catnib.poc.realtime;
 
-import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.common.test.BaseSpringBootTest;
-import com.catnib.poc.common.test.OpenApiProbeTestConfiguration;
-import com.catnib.poc.common.test.OpenApiPublicContractAssertions;
-import com.catnib.poc.common.test.OpenApiRequestContextProbe;
+import com.catnib.poc.platform.event.EventBus;
+import com.catnib.poc.platform.test.BaseSpringBootTest;
+import com.catnib.poc.platform.test.OpenApiProbeTestConfiguration;
+import com.catnib.poc.platform.test.OpenApiPublicContractAssertions;
+import com.catnib.poc.platform.test.OpenApiRequestContextProbe;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

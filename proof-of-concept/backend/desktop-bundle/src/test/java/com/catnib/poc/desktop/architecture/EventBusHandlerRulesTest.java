@@ -2,9 +2,9 @@ package com.catnib.poc.desktop.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.common.event.TenantAwareEventHandler;
-import com.catnib.poc.common.event.TenantScopedEventHandler;
+import com.catnib.poc.platform.event.EventBus;
+import com.catnib.poc.platform.event.TenantAwareEventHandler;
+import com.catnib.poc.platform.event.TenantScopedEventHandler;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
@@ -34,7 +34,7 @@ class EventBusHandlerRulesTest {
     List<URL> urls = new ArrayList<>();
 
     Class<?>[] anchorClasses = {
-      com.catnib.poc.common.ProfileNames.class,
+      com.catnib.poc.platform.ProfileNames.class,
       com.catnib.poc.editor.EditorServiceApplication.class,
       com.catnib.poc.tm.TmServiceApplication.class,
       com.catnib.poc.realtime.RealtimeHubApplication.class,

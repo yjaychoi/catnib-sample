@@ -1,10 +1,10 @@
 package com.catnib.poc.editor.usecase.project;
 
-import com.catnib.poc.common.exception.ResourceNotFoundException;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
+import com.catnib.poc.platform.exception.ResourceNotFoundException;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

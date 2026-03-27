@@ -1,7 +1,7 @@
 package com.catnib.poc.desktop.config;
 
-import com.catnib.poc.common.desktop.DesktopPathSecurity;
-import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
+import com.catnib.poc.platform.desktop.DesktopPathSecurity;
+import com.catnib.poc.platform.desktop.DesktopRuntimeProperties;
 import java.io.IOException;
 import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;

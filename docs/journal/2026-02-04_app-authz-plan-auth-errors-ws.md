@@ -67,7 +67,7 @@ A dedicated plan exists in `docs/journal/2026-02-04_app-layer-authz-plan.md`. Th
 Suggested verification commands:
 
 ```bash
-./gradlew :common-infrastructure:test
+./gradlew :app-platform:test
 ./gradlew :realtime-hub:test
 ./gradlew :editor-service:test
 ```

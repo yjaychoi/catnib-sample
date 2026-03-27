@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.dto.tu;
 
-import com.catnib.poc.common.validation.MaxCollectionSize;
+import com.catnib.poc.platform.validation.MaxCollectionSize;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.VariantInput;
 import com.catnib.poc.tm.validation.UniqueCanonicalVariantTargetLanguages;
 import io.swagger.v3.oas.annotations.media.Schema;

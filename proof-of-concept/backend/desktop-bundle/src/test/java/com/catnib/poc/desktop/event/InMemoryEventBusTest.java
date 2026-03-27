@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.catnib.poc.common.event.EventBusSchemaException;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
+import com.catnib.poc.platform.event.EventBusSchemaException;
 import com.google.protobuf.Message;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.concurrent.CountDownLatch;

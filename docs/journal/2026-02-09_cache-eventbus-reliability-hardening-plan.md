@@ -139,16 +139,16 @@ These are reliability and correctness defects in shared infrastructure paths and
 
 ### A20 Evidence: Null-caching contract is broken
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java:98`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java:98`
   - `Optional.of(deserialize(json))` fails if cached value decodes to `null`.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java:108`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java:108`
   - Typed path also uses `Optional.of(...)` on deserialized payload and can fail on cached `null`.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java:135`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java:135`
   - `Collectors.toMap(...)` rejects `null` decoded values in bulk read path.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java:311`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java:311`
   - Typed bulk path inserts deserialized values directly into the result map; JSON `null` payloads
     become `key -> null` entries, violating stable miss semantics for map-returning cache APIs.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java:115`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java:115`
   and `.../RedisCacheStore.java:139`
   - `put(...)` / `putAll(...)` write serialized null payloads regardless of `cacheNulls` option.
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java:165`
@@ -156,12 +156,12 @@ These are reliability and correctness defects in shared infrastructure paths and
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java:208`
   - `get(...)` treats `cache.getIfPresent(key) == null` as a miss; without sentinel representation,
     null-caching cannot suppress repeated recompute for known-missing values.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheWriteOptions.java`
   - Javadoc advertises null caching as supported behavior.
 
 ### A20 Test Coverage Gap
 
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java`
   - No tests currently cover `cacheNulls=true` read/write behavior or direct `put(null, ...)`
     semantics.
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`
@@ -169,16 +169,16 @@ These are reliability and correctness defects in shared infrastructure paths and
 
 ### A9 Evidence: Loader path can stall indefinitely
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java:221`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java:221`
   - Loader work uses `CompletableFuture.runAsync(...)` (default common pool).
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java:237`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java:237`
   - Callers wait via `future.join()` without timeout/cancellation.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java`
   - Existing tests validate deduplication but do not validate hung-loader timeout/cleanup.
 
 ### Validation Finding F1: Loader error typing bypasses cache exception taxonomy
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java:243`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java:243`
   - `catch (CompletionException e)` currently rethrows non-runtime causes as generic
     `new RuntimeException(e.getCause())`.
 - Existing cache exception hierarchy (`CacheException`, `CacheConnectionException`,
@@ -187,20 +187,20 @@ These are reliability and correctness defects in shared infrastructure paths and
 
 ### Validation Finding F2: Redis command/connection failure handling is not taxonomy-aligned
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java:84`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java:84`
   and `.../RedisCacheStore.java:88`
   - Store initialization currently uses raw native-client casting and direct connect ownership
     (`getNativeClient()` -> `(RedisClient)...connect()`).
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
   - Redis command invocations are not wrapped with cache-layer connection exception mapping, so
     provider-specific runtime failures can escape `CacheStore` boundaries.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/exception/CacheConnectionException.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception/CacheConnectionException.java`
   - Dedicated connection exception type exists but is currently effectively unused by
     `RedisCacheStore`.
 
 ### Validation Finding F3: Redis cache activation guard is missing (code/docs drift)
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
   - Class annotation block does not include `@ConditionalOnBean(LettuceConnectionFactory.class)`,
     despite optional cache infrastructure expectations documented in runtime docs.
 - `proof-of-concept/README.md`
@@ -208,7 +208,7 @@ These are reliability and correctness defects in shared infrastructure paths and
 
 ### Validation Finding F4: Native-client ownership pattern is duplicated in other Redis adapters
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiter.java`
   - Uses raw `getNativeClient()` cast + direct `connect()` ownership, mirroring cache store pattern.
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
   - Predecessor hardening is now landed (`StringRedisTemplate` + `alreadyExistsUnknown` acquire
@@ -217,8 +217,8 @@ These are reliability and correctness defects in shared infrastructure paths and
 
 ### Validation Finding F5: Constructor-time Redis connects bypass optional fallback semantics
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
-  and `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
+  and `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiter.java`
   - Both adapters currently open Redis connections in constructors (`...connect()`), introducing
     startup-time network I/O in bean creation.
 - This constructor-time connect pattern means startup can fail before nullable/conditional fallback
@@ -486,7 +486,7 @@ adapter-specific failure semantics.
 
 ### Phase 1: A20 Null-caching Contract Hardening
 
-- Introduce shared null-sentinel contract (common utility type/codec in `common-infrastructure`).
+- Introduce shared null-sentinel contract (common utility type/codec in `app-platform`).
 - Define a non-colliding sentinel envelope format (reserved marker field) for Redis serialization.
 - Update Redis cache read/write paths to encode/decode sentinel without NPE.
 - Ensure Redis `put(...)` / `putAll(...)` honor `cacheNulls=false` by skipping null writes.
@@ -554,16 +554,16 @@ adapter-specific failure semantics.
 
 ### Production Code
 
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java`
   - Clarify null-caching semantics in method Javadocs.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheWriteOptions.java`
   - Clarify `cacheNulls` semantics and Optional limitations.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheProperties.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheProperties.java`
   - Add loader timeout/executor properties with safe defaults (timeout default `PT5S`).
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCommandSupport.java` (new)
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCommandSupport.java` (new)
   - Shared Redis helper utilities for cache + rate-limiter adapters.
-  - Keep helper location in cache package (`com.catnib.poc.common.cache.redis`) per decision.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+  - Keep helper location in cache package (`com.catnib.poc.platform.cache.redis`) per decision.
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
   - Implement sentinel-aware null caching.
   - Make `put(...)` / `putAll(...)` honor `cacheNulls` consistently.
   - Implement bounded loader executor + timeout + cleanup.
@@ -577,14 +577,14 @@ adapter-specific failure semantics.
     boundaries.
   - Initialize loader executor lazily to avoid idle thread footprint.
   - Add diagnostics for timeout/saturation.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/exception/CacheLoadException.java` (new)
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception/CacheLoadException.java` (new)
   - Dedicated cache exception type for loader timeout/cancellation/executor failures (if
     introduced instead of reusing `CacheException`).
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullSentinel.java` (new)
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/internal/CacheNullSentinel.java` (new)
   - Internal sentinel type (single source of truth).
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullCodec.java` (new)
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/internal/CacheNullCodec.java` (new)
   - Shared encode/decode helpers to keep Redis/Caffeine behavior aligned.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiter.java`
   - Align Redis connection acquisition/ownership pattern with hardened cache conventions.
   - Remove constructor-time Redis `connect()` I/O while preserving fail-open decision semantics.
   - Preserve fail-open decision semantics on backend failures.
@@ -607,7 +607,7 @@ adapter-specific failure semantics.
 
 ### Automated Tests
 
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java`
   - Add hanging-loader timeout and in-flight cleanup tests.
   - Add null-caching tests for single and bulk paths.
   - Add bulk-read semantics tests confirming cached-null entries are omitted from external
@@ -621,7 +621,7 @@ adapter-specific failure semantics.
   - Add wiring tests proving cache bean conditional activation requires
     `LettuceConnectionFactory`.
   - Add lifecycle tests verifying bean construction has no constructor-time Redis connect I/O.
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiterTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiterTest.java`
   - Add regression coverage for connection-boundary refactor (behavioral parity + lifecycle).
   - Add lifecycle test verifying constructor does not require immediate Redis socket acquisition.
 - [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`
@@ -634,9 +634,9 @@ adapter-specific failure semantics.
   - Verify property binding/defaults for queue size, pool size, and shutdown timeout.
 - [x] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStoreTest.java`
   - Run as compatibility gate for predecessor hardening; extend only if predecessor left a coverage gap.
-- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheStoreNullCachingContractTest.java` (new)
+- [x] `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/cache/CacheStoreNullCachingContractTest.java` (new)
   - Cross-implementation contract tests.
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreNullCachingContractTest.java` (new)
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreNullCachingContractTest.java` (new)
   - Bind Redis impl to contract.
 - [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreNullCachingContractTest.java` (new)
   - Bind Caffeine impl to contract.
@@ -730,15 +730,15 @@ cd proof-of-concept/backend
 rg -n "getNativeClient\\(|\\)\\.connect\\(|orElseGet\\(AcquireResult::acquired\\)" realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java
 
 # In-scope constructor I/O guard (must be green for F5)
-rg -n "getNativeClient\\(|\\)\\.connect\\(" common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java
+rg -n "getNativeClient\\(|\\)\\.connect\\(" app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiter.java
 
 # Redis cache activation guard (must be present for F3)
-rg -n "@ConditionalOnBean\\(LettuceConnectionFactory.class\\)" common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java
+rg -n "@ConditionalOnBean\\(LettuceConnectionFactory.class\\)" app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java
 
 # Focused suites (this plan's implementation scope)
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisReplicationIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.ratelimit.RedisDistributedRateLimiterTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.RedisCacheStoreIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.RedisReplicationIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.ratelimit.RedisDistributedRateLimiterTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.CaffeineCacheStoreTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.event.InMemoryEventBusTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest"
@@ -749,7 +749,7 @@ rg -n "@ConditionalOnBean\\(LettuceConnectionFactory.class\\)" common-infrastruc
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.infrastructure.connection.RedisConnectionLeaseStoreTest"
 
 # Cross-module regression
-./gradlew :common-infrastructure:test :realtime-hub:test :desktop-bundle:test
+./gradlew :app-platform:test :realtime-hub:test :desktop-bundle:test
 
 # Final gate
 ./gradlew test
@@ -772,7 +772,7 @@ Pass criteria:
 - `rg -n "@ConditionalOnBean\\(LettuceConnectionFactory.class\\)" ...RedisCacheStore.java`
   - result: one match present.
 - Focused suites executed and green:
-  - `:common-infrastructure:test` with
+  - `:app-platform:test` with
     `RedisCacheStoreIntegrationTest*`, `RedisCacheStoreNullCachingContractTest`,
     `RedisReplicationIntegrationTest`, `RedisDistributedRateLimiterTest`,
     `RateLimitDistributedIntegrationTest`.
@@ -886,7 +886,7 @@ Residual risk:
 7. Defaults and naming decisions are implemented as planned:
    - Redis loader timeout default is `PT5S`.
    - Metric prefixes are `catnib.cache.*` and `catnib.eventbus.*`.
-   - Shared Redis helper location is in cache package (`com.catnib.poc.common.cache.redis`).
+   - Shared Redis helper location is in cache package (`com.catnib.poc.platform.cache.redis`).
 8. Documentation updated and consistent:
    - `AGENTS.md` + runtime docs reflect the new behavior and tuning knobs.
 9. Verification complete:
@@ -932,7 +932,7 @@ Residual risk:
 11. Set default Redis loader timeout to `PT5S`.
 12. Set default desktop EventBus queue capacity to `5000`.
 13. Use metric prefixes `catnib.cache.*` and `catnib.eventbus.*`.
-14. Place shared Redis helper utilities in cache package (`com.catnib.poc.common.cache.redis`).
+14. Place shared Redis helper utilities in cache package (`com.catnib.poc.platform.cache.redis`).
 
 ## Documentation Updates
 
@@ -952,20 +952,20 @@ Completed documentation sync as part of implementation completion:
 ## References
 
 - `proof-of-concept/ISSUES.md` (A9, A12, A20)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheProperties.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/exception/CacheException.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/exception/CacheConnectionException.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheProperties.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheWriteOptions.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception/CacheException.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception/CacheConnectionException.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiter.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiterTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisReplicationIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiterTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/event/InMemoryEventBusTest.java`
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/usecase/CheckResourceAccessTest.java`

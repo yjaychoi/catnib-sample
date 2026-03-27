@@ -1,7 +1,7 @@
 package com.catnib.poc.desktop.config;
 
-import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
-import com.catnib.poc.common.desktop.DesktopPersistenceSliceDescriptor;
+import com.catnib.poc.platform.desktop.DesktopModuleDescriptorLoader;
+import com.catnib.poc.platform.desktop.DesktopPersistenceSliceDescriptor;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.beans.BeansException;

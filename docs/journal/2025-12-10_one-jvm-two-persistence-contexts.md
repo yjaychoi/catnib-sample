@@ -66,8 +66,8 @@ When `editor-service` or `tm-service` run standalone (no `catnib.flyway.contexts
 
 | File | Purpose |
 |------|---------|
-| `common-infrastructure/.../FlywayContextProperties.java` | Context name, datasource, flyway settings |
-| `common-infrastructure/.../EarlyFlywayInitializer.java` | Loop contexts if defined |
+| `app-platform/.../FlywayContextProperties.java` | Context name, datasource, flyway settings |
+| `app-platform/.../EarlyFlywayInitializer.java` | Loop contexts if defined |
 | `desktop-bundle/.../application.yml` | Two contexts (editor, tm) |
 | `desktop-bundle/.../DesktopPersistenceConfig.java` | Dual datasources/EMFs/TxManagers |
 

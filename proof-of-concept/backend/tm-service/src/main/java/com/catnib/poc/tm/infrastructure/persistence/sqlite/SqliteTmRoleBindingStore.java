@@ -1,11 +1,11 @@
 package com.catnib.poc.tm.infrastructure.persistence.sqlite;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.authz.ResourceRole;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.authz.RoleBinding;
-import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.authz.RoleBindingQuery;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.authz.ResourceRole;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.authz.RoleBinding;
+import com.catnib.poc.platform.authz.RoleBindingMutation;
+import com.catnib.poc.platform.authz.RoleBindingQuery;
 import com.catnib.poc.tm.usecase.authz.TmRoleBindingStore;
 import java.util.Optional;
 import java.util.UUID;

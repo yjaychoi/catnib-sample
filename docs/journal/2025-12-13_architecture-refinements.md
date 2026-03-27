@@ -13,7 +13,7 @@ Several architectural issues needed addressing:
 
 1. **No dependency enforcement** — Nothing prevented accidental cross-module dependencies (e.g., editor-service importing tm-service classes directly)
 2. **Hardcoded profile strings** — `@Profile("desktop")` annotations couldn't use `ProfileNames.DESKTOP` constants
-3. **Desktop code in shared module** — `EarlyFlywayInitializer`, `DesktopDataDirInitializer` were in `common-infrastructure` despite being desktop-only
+3. **Desktop code in shared module** — `EarlyFlywayInitializer`, `DesktopDataDirInitializer` were in `app-platform` despite being desktop-only
 4. **Confusing contracts package** — gRPC contracts were in `com.catnib.poc.tm.contracts`, appearing to be part of tm-service
 
 ---
@@ -26,7 +26,7 @@ Created [ModuleDependencyRulesTest.java](../../proof-of-concept/backend/desktop-
 
 | Rule | Purpose |
 |------|---------|
-| `common-infrastructure` → `editor`, `tm`, `desktop` | Prohibited — base module has no dependencies |
+| `app-platform` → `editor`, `tm`, `desktop` | Prohibited — base module has no dependencies |
 | `editor-service` ↔ `tm-service` | Prohibited — services communicate via contracts/gRPC |
 | `*` → `desktop-bundle` | Prohibited — only desktop-bundle depends on itself |
 
@@ -40,8 +40,8 @@ Replaced `@Profile("desktop")` and `@Profile("saas")` with `@Conditional` using 
 
 | Class | Checks |
 |-------|--------|
-| [DesktopCondition.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/DesktopCondition.java) | `ProfileNames.DESKTOP` is active |
-| [SaasCondition.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/SaasCondition.java) | `ProfileNames.SAAS` is active |
+| [DesktopCondition.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/DesktopCondition.java) | `ProfileNames.DESKTOP` is active |
+| [SaasCondition.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/SaasCondition.java) | `ProfileNames.SAAS` is active |
 
 **Updated classes:**
 
@@ -56,13 +56,13 @@ Replaced `@Profile("desktop")` and `@Profile("saas")` with `@Conditional` using 
 
 ### 3. Desktop-Specific Code Relocated
 
-Moved from `common-infrastructure` to `desktop-bundle`:
+Moved from `app-platform` to `desktop-bundle`:
 
 | File | Old Location | New Location |
 |------|--------------|--------------|
-| `EarlyFlywayInitializer` → `DesktopFlywayInitializer` | `common-infrastructure/.../config/` | [desktop-bundle/.../config/DesktopFlywayInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java) |
-| `DesktopDataDirInitializer` | `common-infrastructure/.../config/` | [desktop-bundle/.../config/DesktopDataDirInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopDataDirInitializer.java) |
-| `FlywayJpaDependencyConfig` | `common-infrastructure/.../config/` | [desktop-bundle/.../config/FlywayJpaDependencyConfig.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/FlywayJpaDependencyConfig.java) |
+| `EarlyFlywayInitializer` → `DesktopFlywayInitializer` | `app-platform/.../config/` | [desktop-bundle/.../config/DesktopFlywayInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java) |
+| `DesktopDataDirInitializer` | `app-platform/.../config/` | [desktop-bundle/.../config/DesktopDataDirInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopDataDirInitializer.java) |
+| `FlywayJpaDependencyConfig` | `app-platform/.../config/` | [desktop-bundle/.../config/FlywayJpaDependencyConfig.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/FlywayJpaDependencyConfig.java) |
 
 **Renamed:** `EarlyFlywayInitializer` → `DesktopFlywayInitializer` (clearer purpose).
 
@@ -121,5 +121,5 @@ All tests pass:
 |--------|--------|-------|
 | Dependency rules | None (honor system) | ArchUnit enforces at test time |
 | Profile constants | Hardcoded strings in annotations | `ProfileNames` via `@Conditional` |
-| Desktop-only code | Mixed in `common-infrastructure` | Isolated in `desktop-bundle` |
+| Desktop-only code | Mixed in `app-platform` | Isolated in `desktop-bundle` |
 | gRPC contracts | `com.catnib.poc.tm.contracts` | `com.catnib.poc.contracts` |

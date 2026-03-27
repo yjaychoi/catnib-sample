@@ -519,7 +519,7 @@ Project and TM top-level name search will:
 
 ### 9. Literal LIKE escaping is centralized
 
-P26 introduces one shared `LikePatternEscaper` in `common-infrastructure` and uses it for:
+P26 introduces one shared `LikePatternEscaper` in `app-platform` and uses it for:
 
 1. TM top-level name search,
 2. project top-level name search,
@@ -542,7 +542,7 @@ interface. The updated guidance will distinguish:
 
 ### Architectural Constraints
 
-- Shared low-level helpers still live in `common-infrastructure`.
+- Shared low-level helpers still live in `app-platform`.
 - TM-specific transport-neutral repository support types remain owned by `tm-service`.
 - PostgreSQL and SQLite retain separate concrete implementations.
 - Concrete repository implementation classes remain one-per `(entity, database_infrastructure)`
@@ -859,7 +859,7 @@ Verification gate:
 
 Primary files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/search/LikePatternEscaper.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/search/LikePatternEscaper.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemoryRepository.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationMemoryRepository.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationMemoryRepository.java`
@@ -872,7 +872,7 @@ Primary files:
 
 Planned work:
 
-1. Add `LikePatternEscaper` in `common-infrastructure` to escape `%`, `_`, and `\\`.
+1. Add `LikePatternEscaper` in `app-platform` to escape `%`, `_`, and `\\`.
 2. Update TM and project specifications to use explicit escape semantics with the Criteria API
    `like(..., pattern, '\\')` overload.
 3. Update PostgreSQL and SQLite TU substring branches to use the same shared helper and remove the
@@ -968,7 +968,7 @@ Verification gate:
 
 ### TM List and Top-Level Search
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/search/LikePatternEscaper.java`
+- [ ] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/search/LikePatternEscaper.java`
   - new shared SQL LIKE escape helper
 - [ ] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
   - replace private TU LIKE escaping with `LikePatternEscaper`
@@ -1327,7 +1327,7 @@ P26 shipped on the planned architecture line:
 
 Primary implementation files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/search/LikePatternEscaper.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/search/LikePatternEscaper.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepository.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/TranslationUnit.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tu/query/*`

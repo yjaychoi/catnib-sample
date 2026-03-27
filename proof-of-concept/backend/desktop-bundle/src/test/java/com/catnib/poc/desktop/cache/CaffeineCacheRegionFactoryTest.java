@@ -3,9 +3,9 @@ package com.catnib.poc.desktop.cache;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.cache.CacheLookup;
-import com.catnib.poc.common.cache.CacheValue;
-import com.catnib.poc.common.cache.model.CacheWriteRequest;
+import com.catnib.poc.platform.cache.CacheLookup;
+import com.catnib.poc.platform.cache.CacheValue;
+import com.catnib.poc.platform.cache.model.CacheWriteRequest;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import tools.jackson.core.type.TypeReference;

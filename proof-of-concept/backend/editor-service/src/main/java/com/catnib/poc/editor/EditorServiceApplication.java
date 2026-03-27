@@ -13,7 +13,7 @@ import org.springframework.context.annotation.FilterType;
  * <p>Editor service is the primary user-facing service that manages translation projects, document
  * handling, and coordinates with other services (TM, document conversion) via gRPC.
  *
- * <p>Shared common-infrastructure beans are loaded via Spring Boot auto-configuration.
+ * <p>Shared app-platform beans are loaded via Spring Boot auto-configuration.
  */
 @SpringBootApplication
 @ComponentScan(

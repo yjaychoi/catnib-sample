@@ -1,9 +1,9 @@
 package com.catnib.poc.desktop.config;
 
-import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
-import com.catnib.poc.common.desktop.DesktopPathSecurity;
-import com.catnib.poc.common.desktop.DesktopPersistenceSliceDescriptor;
-import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
+import com.catnib.poc.platform.desktop.DesktopModuleDescriptorLoader;
+import com.catnib.poc.platform.desktop.DesktopPathSecurity;
+import com.catnib.poc.platform.desktop.DesktopPersistenceSliceDescriptor;
+import com.catnib.poc.platform.desktop.DesktopRuntimeProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;

@@ -3,12 +3,12 @@ package com.catnib.poc.desktop.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.exception.InvalidRegexException;
-import com.catnib.poc.common.jpa.SecurityTenantResolver;
-import com.catnib.poc.common.pagination.PageOf;
-import com.catnib.poc.common.search.SearchMode;
-import com.catnib.poc.common.test.MutableClock;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
+import com.catnib.poc.platform.exception.InvalidRegexException;
+import com.catnib.poc.platform.jpa.SecurityTenantResolver;
+import com.catnib.poc.platform.pagination.PageOf;
+import com.catnib.poc.platform.search.SearchMode;
+import com.catnib.poc.platform.test.MutableClock;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -119,8 +119,8 @@ class SqliteTranslationUnitRepositoryTest {
 
           // Ensure security context is set (redundant with @WithDefaultSecurityContext but ensures
           // test stability)
-          com.catnib.poc.common.test.SecurityTestUtils.setTenant(
-              com.catnib.poc.common.TenantIds.DEFAULT_TENANT);
+          com.catnib.poc.platform.test.SecurityTestUtils.setTenant(
+              com.catnib.poc.platform.TenantIds.DEFAULT_TENANT);
 
           // Create a test TM
           TranslationMemory testTm = new TranslationMemory("Test TM", "en", Set.of("es", "fr"));
@@ -360,7 +360,7 @@ class SqliteTranslationUnitRepositoryTest {
                       + "SET target_lang = 'ES' "
                       + "WHERE tu_id = :tuId AND tenant_id = :tenantId")
               .setParameter("tuId", translationUnit.getId())
-              .setParameter("tenantId", com.catnib.poc.common.TenantIds.DEFAULT_TENANT)
+              .setParameter("tenantId", com.catnib.poc.platform.TenantIds.DEFAULT_TENANT)
               .executeUpdate();
           tmEntityManager.clear();
 
@@ -401,7 +401,7 @@ class SqliteTranslationUnitRepositoryTest {
                       + "SET target_lang = 'ES' "
                       + "WHERE tu_id = :tuId AND tenant_id = :tenantId")
               .setParameter("tuId", translationUnit.getId())
-              .setParameter("tenantId", com.catnib.poc.common.TenantIds.DEFAULT_TENANT)
+              .setParameter("tenantId", com.catnib.poc.platform.TenantIds.DEFAULT_TENANT)
               .executeUpdate();
           tmEntityManager.clear();
 
@@ -409,7 +409,7 @@ class SqliteTranslationUnitRepositoryTest {
               new SearchMatchIndicesQuery(
                   "legado", SearchMode.SUBSTRING_IC, List.of("es"), null, null, null, null, null);
 
-          com.catnib.poc.common.pagination.MatchedIndices indices =
+          com.catnib.poc.platform.pagination.MatchedIndices indices =
               repository.matchIndicesByTm(testTmId, queryToCriteria(query));
 
           assertThat(indices.indices()).isEmpty();
@@ -518,7 +518,7 @@ class SqliteTranslationUnitRepositoryTest {
                   null,
                   null,
                   null);
-          com.catnib.poc.common.pagination.MatchedIndices indices =
+          com.catnib.poc.platform.pagination.MatchedIndices indices =
               repository.matchIndicesByTm(testTmId, queryToCriteria(indicesQuery));
           assertThat(indices.indices()).hasSize(1);
         });
@@ -757,7 +757,7 @@ class SqliteTranslationUnitRepositoryTest {
               new SearchMatchIndicesQuery(
                   searchTerm, searchMode, List.of(fieldName), null, null, null, null, null);
 
-          com.catnib.poc.common.pagination.MatchedIndices result =
+          com.catnib.poc.platform.pagination.MatchedIndices result =
               repository.matchIndicesByTm(testTmId, queryToCriteria(query));
 
           assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
@@ -791,7 +791,7 @@ class SqliteTranslationUnitRepositoryTest {
               new SearchMatchIndicesQuery(
                   searchTerm, searchMode, List.of(targetLang), null, null, null, null, null);
 
-          com.catnib.poc.common.pagination.MatchedIndices result =
+          com.catnib.poc.platform.pagination.MatchedIndices result =
               repository.matchIndicesByTm(testTmId, queryToCriteria(query));
 
           assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
@@ -867,7 +867,7 @@ class SqliteTranslationUnitRepositoryTest {
               new SearchMatchIndicesQuery(
                   searchTerm, searchMode, List.of(fieldName), filter, null, null, null, null);
 
-          com.catnib.poc.common.pagination.MatchedIndices result =
+          com.catnib.poc.platform.pagination.MatchedIndices result =
               repository.matchIndicesByTm(testTmId, queryToCriteria(query));
 
           assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);

@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
     importOptions = {ImportOption.DoNotIncludeTests.class})
 public class ExceptionArchitectureTest {
 
-  private static final String PUBLIC_EXCEPTION_PACKAGE = "com.catnib.poc.common.exception";
+  private static final String PUBLIC_EXCEPTION_PACKAGE = "com.catnib.poc.platform.exception";
 
   @ArchTest
   public static final ArchRule public_exceptions_must_have_error_code =

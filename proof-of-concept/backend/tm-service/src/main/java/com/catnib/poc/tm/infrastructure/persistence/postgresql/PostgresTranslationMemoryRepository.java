@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.infrastructure.persistence.postgresql;
 
-import com.catnib.poc.common.SaasCondition;
+import com.catnib.poc.platform.SaasCondition;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import jakarta.persistence.EntityManager;

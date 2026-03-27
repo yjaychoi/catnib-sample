@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.dto.tu;
 
-import com.catnib.poc.common.validation.Bcp47LanguageCode;
-import com.catnib.poc.common.validation.MaxCollectionSize;
+import com.catnib.poc.platform.validation.Bcp47LanguageCode;
+import com.catnib.poc.platform.validation.MaxCollectionSize;
 import com.catnib.poc.tm.validation.UniqueCanonicalVariantTargetLanguages;
 import com.catnib.poc.tm.validation.VariantTargetLanguageCarrier;
 import io.swagger.v3.oas.annotations.media.Schema;

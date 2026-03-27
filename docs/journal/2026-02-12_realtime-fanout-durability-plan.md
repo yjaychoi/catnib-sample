@@ -36,7 +36,7 @@ Current behavior is reliable for publish timing but not for fan-out durability:
    - Javadoc explicitly states best-effort semantics and TODOs dead-letter.
 2. `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
    - handler failures are logged and continued (no retry, no terminal sink).
-3. `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
+3. `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java`
    - handler failures are isolated/logged and continued (no retry, no dead-letter routing for handler exceptions).
 4. Existing tests cover cache invalidation and happy-path fan-out, but not retry/dlq durability:
    - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/AuthorizationCacheInvalidationTest.java`
@@ -74,7 +74,7 @@ Impact:
    - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
 2. EventBus layers do not perform retries for handler exceptions:
    - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
-   - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
+   - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java`
 3. B14 is open and explicitly scoped as durability gap:
    - `proof-of-concept/ISSUES.md`
 4. Prior EventBus work explicitly deferred this reliability step:
@@ -459,10 +459,10 @@ Residual risk:
 - `proof-of-concept/ISSUES.md`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/event/InMemoryEventBus.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/EventBus.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/EventBus.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/EventFanOutIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/TenantAwareEventHandlerTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/TenantAwareEventHandlerTest.java`
 - `docs/journal/2026-02-11_eventbus-and-transactional-publish-plan.md`
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 - `AGENTS.md`

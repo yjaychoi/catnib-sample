@@ -1,7 +1,7 @@
 package com.catnib.poc.desktop;
 
-import com.catnib.poc.common.desktop.ModulePrefixedBeanNameGenerator;
 import com.catnib.poc.desktop.config.DesktopFlywayInitializer;
+import com.catnib.poc.platform.desktop.ModulePrefixedBeanNameGenerator;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -26,9 +26,9 @@ import org.springframework.context.annotation.FilterType;
  * distribution. Uses SQLite databases, in-memory event bus, and in-process gRPC to avoid external
  * dependencies.
  *
- * <p>Component scanning covers desktop-bundle classes only. Shared common infrastructure and
- * service modules register through Spring Boot auto-configuration metadata, with service-owned
- * desktop auto-configurations performing their own explicit component scans. Uses {@link
+ * <p>Component scanning covers desktop-bundle classes only. Shared {@code app-platform} and service
+ * modules register through Spring Boot auto-configuration metadata, with service-owned desktop
+ * auto-configurations performing their own explicit component scans. Uses {@link
  * ModulePrefixedBeanNameGenerator} to automatically prefix bean names with their module name,
  * preventing conflicts when multiple modules define classes with the same name. The default
  * single-datasource/JPA and Redis auto-configuration paths are excluded because desktop persistence

@@ -7,9 +7,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
-import com.catnib.poc.common.ratelimit.RateLimitDecision;
-import com.catnib.poc.common.security.DesktopSecurityFilter;
+import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.platform.ratelimit.RateLimitDecision;
+import com.catnib.poc.platform.security.DesktopSecurityFilter;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.session.TrackingWebSocketHandlerDecoratorFactory;
 import com.catnib.poc.realtime.infrastructure.session.WebSocketSessionHandleRegistry;

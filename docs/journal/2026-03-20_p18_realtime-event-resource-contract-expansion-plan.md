@@ -39,7 +39,7 @@ Verification completed on 2026-03-22:
 ## Executive Summary
 
 P18 should be implemented as one coordinated compatibility-first contract migration across
-`contracts`, `common-infrastructure`, `editor-service`, `realtime-hub`, local-dev topology
+`contracts`, `app-platform`, `editor-service`, `realtime-hub`, local-dev topology
 configuration, and the project documentation set. The current repository already advertises
 `/topic/document/{documentId}` and broader architecture docs already place documents under
 editor-owned project storage, but the actual runtime still hard-denies `DOCUMENT`, the shared authz
@@ -68,7 +68,7 @@ The repository's stated direction and current runtime behavior no longer match.
   translation-unit-specific dead-letter records, so broader editor/document traffic would require a
   shared-contract rewrite rather than an additive extension.
 - The shared gRPC ingress validation still assumes the current TM/editor pair, so adding any third
-  upstream is not a normal configuration exercise; it requires edits to common infrastructure code
+  upstream is not a normal configuration exercise; it requires edits to app platform code
   plus matching edits in Traefik, VS Code launch configs, and VS Code tasks.
 
 P18 exists to remove those structural blockers before public document APIs, editor collaboration
@@ -123,9 +123,9 @@ The following facts were verified directly from repository code and requested co
   - `ResourceAccessRequest.resource_type` is `string`.
 - `proof-of-concept/backend/contracts/src/main/proto/tm_events.proto`
   - `ResourcePermissionsChangedEvent.resource_type` is `string`.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBinding.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingQuery.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingMutation.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBinding.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBindingQuery.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBindingMutation.java`
   - all use `String resourceType` rather than a closed enum.
 
 Consequence:
@@ -208,7 +208,7 @@ Consequence:
 
 ### 6. gRPC ingress topology is still hard-coded to the current TM/editor pair
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcIngressChannelFactory.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcIngressChannelFactory.java`
   - allowed local ingress ports are hard-coded to `50052` and `50053`.
   - disallowed direct local runtime ports are hard-coded to `50051` and `50054`.
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/grpc/TmGrpcClient.java`
@@ -279,7 +279,7 @@ Consequence:
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java`
   - currently deserialize websocket payloads as `TranslationUnitCreatedMessage` and assert the
     TM-specific dead-letter record shape directly.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/GrpcIngressChannelFactoryTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/grpc/GrpcIngressChannelFactoryTest.java`
   - currently validates only the fixed TM/editor ingress pair.
 
 Consequence:
@@ -619,18 +619,18 @@ plan, but the workstream has been carried through end to end as summarized in
 - [ ] Update `proof-of-concept/backend/contracts/src/main/proto/tm_events.proto`
 - [ ] Update `proof-of-concept/backend/contracts/src/main/proto/realtime_events.proto`
 
-### Common Infrastructure
+### App Platform
 
-- [ ] Add `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceType.java`
-- [ ] Update `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBinding.java`
-- [ ] Update `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingQuery.java`
-- [ ] Update `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingMutation.java`
-- [ ] Update `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingStore.java`
-- [ ] Remove the deprecated common-infrastructure resource-type shim after downstream callers migrate to `ResourceType`
-- [ ] Add `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcUpstreamRegistryProperties.java`
-- [ ] Update `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcIngressChannelFactory.java`
-- [ ] Extend `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/GrpcIngressChannelFactoryTest.java`
-- [ ] Extend `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/TransactionalEventPublisherTest.java`
+- [ ] Add `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ResourceType.java`
+- [ ] Update `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBinding.java`
+- [ ] Update `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBindingQuery.java`
+- [ ] Update `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBindingMutation.java`
+- [ ] Update `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBindingStore.java`
+- [ ] Remove the deprecated app-platform resource-type shim after downstream callers migrate to `ResourceType`
+- [ ] Add `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcUpstreamRegistryProperties.java`
+- [ ] Update `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcIngressChannelFactory.java`
+- [ ] Extend `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/grpc/GrpcIngressChannelFactoryTest.java`
+- [ ] Extend `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/TransactionalEventPublisherTest.java`
 
 ### Editor Service
 
@@ -756,8 +756,8 @@ including the full backend suite and frontend build/test verification noted abov
 ### Regression and Compatibility Checks
 
 - `./gradlew :contracts:generateProto`
-- `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"`
-- `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.grpc.GrpcIngressChannelFactoryTest"`
+- `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.TransactionalEventPublisherTest"`
+- `./gradlew :app-platform:test --tests "com.catnib.poc.platform.grpc.GrpcIngressChannelFactoryTest"`
 - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.usecase.authz.CheckResourceAccessTest" --tests "com.catnib.poc.editor.api.grpc.authz.AuthorizationGrpcHandlerTest" --tests "com.catnib.poc.editor.EditorServiceRlsTest"`
 - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.authz.CheckResourceAccessTest" --tests "com.catnib.poc.tm.api.grpc.authz.AuthorizationGrpcHandlerTest" --tests "com.catnib.poc.tm.grpc.GrpcInterceptorIntegrationTest"`
 - `./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.usecase.CheckResourceAccessTest" --tests "com.catnib.poc.realtime.security.TopicTypeTest" --tests "com.catnib.poc.realtime.security.RealtimeRouteRegistryTest" --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest" --tests "com.catnib.poc.realtime.event.AuthorizationCacheInvalidationTest" --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest"`

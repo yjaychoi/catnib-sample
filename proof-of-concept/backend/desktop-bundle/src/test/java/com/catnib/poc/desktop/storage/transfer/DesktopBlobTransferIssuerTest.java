@@ -3,11 +3,11 @@ package com.catnib.poc.desktop.storage.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.storage.model.BlobKey;
-import com.catnib.poc.common.storage.transfer.BlobTransferAuthRequirement;
-import com.catnib.poc.common.storage.transfer.BlobTransferDescriptor;
-import com.catnib.poc.common.storage.transfer.BlobTransferKind;
-import com.catnib.poc.common.storage.transfer.BlobTransferProperties;
+import com.catnib.poc.platform.storage.model.BlobKey;
+import com.catnib.poc.platform.storage.transfer.BlobTransferAuthRequirement;
+import com.catnib.poc.platform.storage.transfer.BlobTransferDescriptor;
+import com.catnib.poc.platform.storage.transfer.BlobTransferKind;
+import com.catnib.poc.platform.storage.transfer.BlobTransferProperties;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
 

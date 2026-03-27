@@ -1,13 +1,13 @@
 package com.catnib.poc.realtime.infrastructure.health;
 
-import com.catnib.poc.common.SaasCondition;
-import com.catnib.poc.common.TenantIds;
-import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import com.catnib.poc.contracts.authz.ResourceAction;
+import com.catnib.poc.platform.SaasCondition;
+import com.catnib.poc.platform.TenantIds;
+import com.catnib.poc.platform.UserIds;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.security.PrincipalContext;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.health.contributor.Health;

@@ -20,7 +20,7 @@ Final implementation notes that refine the original draft:
   `tools.jackson.databind.*`,
 - `com.fasterxml.jackson.annotation.*` remains an intentional allowed exception because Jackson 3
   still uses that annotation package,
-- `CommonInfrastructureAutoConfiguration` no longer declares a repo-owned `ObjectMapper` bean or
+- `AppPlatformAutoConfiguration` no longer declares a repo-owned `ObjectMapper` bean or
   `@AutoConfigureBefore(JacksonAutoConfiguration.class)`,
 - `DesktopTestConfig` was deleted after desktop tests moved onto Boot-owned Jackson 3 wiring.
 
@@ -73,7 +73,7 @@ The current runtime shape is close to correct, but it is still carrying four boo
 that should not survive into the next round of work.
 
 First,
-`proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
+`proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java`
 solves the Boot 4 / Jackson 2 timing problem, but it does so by creating the mapper manually:
 
 ```java
@@ -110,7 +110,7 @@ infrastructure startup boundary that should be diagnosable and testable.
 There is also a broader Jackson-specific reality that the original narrower draft did not capture:
 
 - shared abstractions such as `CacheRegionDefinition` still encode Jackson 2 types,
-- runtime code in common-infrastructure, editor-service, and realtime-hub still imports
+- runtime code in app-platform, editor-service, and realtime-hub still imports
   `com.fasterxml.jackson.*`,
 - desktop test support and multiple backend tests still construct or inject Jackson 2 mappers,
 - `AGENTS.md`, README, and VS Code debugging docs still describe the manual bridge as current
@@ -142,7 +142,7 @@ These are not just style issues:
   `com.fasterxml.jackson.datatype.*` to `tools.jackson.*`, while preserving the Jackson 3
   annotation-package exception for `com.fasterxml.jackson.annotation.*`.
 - Remove the manual Jackson 2 `ObjectMapper` bridge from
-  `CommonInfrastructureAutoConfiguration`.
+  `AppPlatformAutoConfiguration`.
 - Replace repository-owned Jackson 2 customization with Boot 4's native Jackson 3
   `JsonMapperBuilderCustomizer` / `JacksonProperties` / `JacksonModule` path where custom
   configuration is still required.
@@ -199,7 +199,7 @@ This section records the observed current state that the plan is based on.
 
 Observed file:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java`
 
 Observed behavior:
 
@@ -341,7 +341,7 @@ Why this matters:
 
 Observed files:
 
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
 
 Observed behavior:
@@ -447,10 +447,10 @@ Why this matters:
 
 Observed runtime files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionDefinition.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheRegionFactory.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorResponseWriter.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheRegionDefinition.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheRegionFactory.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/AuthErrorResponseWriter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitInterceptor.java`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/MultipartBlobTransferSessionStore.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/dto/RealtimePayload.java`
@@ -465,17 +465,17 @@ Observed behavior:
 Why this matters:
 
 - the migration surface includes shared runtime contracts and runtime code, not just the
-  `CommonInfrastructureAutoConfiguration` bridge.
+  `AppPlatformAutoConfiguration` bridge.
 
 ### 16. Test Support Still Normalizes the Old Jackson 2 Model
 
 Observed files:
 
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/DesktopTestConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/AuthErrorResponseWriterTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/DesktopSecurityFilterTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/UserRateLimitInterceptorTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/*`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/AuthErrorResponseWriterTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/DesktopSecurityFilterTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/UserRateLimitInterceptorTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/*`
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceRlsTest.java`
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmServiceRlsTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java`
@@ -533,7 +533,7 @@ The final P24 target state is fixed as follows.
   `com.fasterxml.jackson.datatype.*`.
 - `com.fasterxml.jackson.annotation.*` remains an accepted Jackson 3 annotation-package exception.
 - Shared abstractions such as `CacheRegionDefinition` use Jackson 3 types.
-- `CommonInfrastructureAutoConfiguration` no longer provides a permanent manual Jackson 2 bridge.
+- `AppPlatformAutoConfiguration` no longer provides a permanent manual Jackson 2 bridge.
 - Boot 4 owns the runtime JSON mapper natively.
 - If repo-owned customization is still required, it uses Boot 4's Jackson 3 seams:
   - `JsonMapperBuilderCustomizer`,
@@ -562,7 +562,7 @@ The final P24 target state is fixed as follows.
 
 ### Architectural Constraints
 
-- `CommonInfrastructureAutoConfiguration` remains the owner of shared common-infrastructure scan and
+- `AppPlatformAutoConfiguration` remains the owner of shared app-platform scan and
   bootstrap wiring, but the final architecture should not rely on a permanent manual Jackson 2
   bridge.
 - Prefer Boot 4 native Jackson 3 extension points over repository-local compatibility layers.
@@ -786,7 +786,7 @@ Decision:
 
 Primary files:
 
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/CommonInfrastructureJackson3BootstrapTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/config/AppPlatformJackson3BootstrapTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/Jackson3SourceImportContractTest.java`
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/config/RuntimeApplicationYamlContractTest.java`
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/config/RuntimeApplicationYamlContractTest.java`
@@ -816,21 +816,21 @@ Verification gate:
 
 Primary files:
 
-- `proof-of-concept/backend/common-infrastructure/build.gradle`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionDefinition.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheRegionFactory.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorResponseWriter.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitInterceptor.java`
+- `proof-of-concept/backend/app-platform/build.gradle`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheRegionDefinition.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheRegionFactory.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/AuthErrorResponseWriter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitInterceptor.java`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/MultipartBlobTransferSessionStore.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/dto/RealtimePayload.java`
-- desktop/common-infrastructure/editor-service/tm-service test files that still import Jackson 2
+- desktop/app-platform/editor-service/tm-service test files that still import Jackson 2
 
 Planned work:
 
 1. Remove the current manual Jackson 2 `ObjectMapper` bridge from
-   `CommonInfrastructureAutoConfiguration`.
+   `AppPlatformAutoConfiguration`.
 2. Remove direct repo-owned Jackson 2 dependencies from backend build files.
 3. Migrate shared abstractions and runtime call sites from
    `com.fasterxml.jackson.core.*`, `com.fasterxml.jackson.databind.*`, and
@@ -963,24 +963,24 @@ Verification gate:
 
 ## File-by-File Checklist
 
-### Common Infrastructure
+### App Platform
 
-- `proof-of-concept/backend/common-infrastructure/build.gradle`
+- `proof-of-concept/backend/app-platform/build.gradle`
   - remove direct repo-owned Jackson 2 dependency declarations,
   - add or rely on Jackson 3-compatible module support as needed.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java`
   - remove the manual Jackson 2 bridge,
-  - keep shared common-infrastructure ownership intact,
+  - keep shared app-platform ownership intact,
   - adopt native Boot 4 / Jackson 3 ownership.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionDefinition.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheRegionDefinition.java`
   - migrate shared `TypeReference` surface to Jackson 3.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheRegionFactory.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheRegionFactory.java`
   - migrate JSON types and parsing/serialization logic to Jackson 3.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorResponseWriter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/AuthErrorResponseWriter.java`
   - migrate mapper injection and usage to Jackson 3.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitInterceptor.java`
   - migrate mapper injection and usage to Jackson 3.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/CommonInfrastructureJackson3BootstrapTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/config/AppPlatformJackson3BootstrapTest.java`
   - add focused tests for native Boot 4 / Jackson 3 bootstrap and compatibility-sensitive config.
 
 ### Runtime Applications and Config
@@ -1046,13 +1046,13 @@ Verification gate:
   - remove or rewrite the Jackson 2 test-support mapper.
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
   - remove obsolete Jackson 2 support assumptions if Boot 4 now supplies the required mapper.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/AuthErrorResponseWriterTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/AuthErrorResponseWriterTest.java`
   - migrate JSON parsing/assertion helpers to Jackson 3.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/DesktopSecurityFilterTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/DesktopSecurityFilterTest.java`
   - migrate JSON parsing/assertion helpers to Jackson 3.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/UserRateLimitInterceptorTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/UserRateLimitInterceptorTest.java`
   - migrate test mapper setup to Jackson 3.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/*`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/*`
   - migrate cache-region test support and helper mappers to Jackson 3.
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceRlsTest.java`
   - migrate test-local JSON parsing helpers to Jackson 3.
@@ -1203,8 +1203,8 @@ Focused verification commands:
 ```bash
 cd proof-of-concept/backend
 
-./gradlew :common-infrastructure:test \
-  --tests "com.catnib.poc.common.config.CommonInfrastructureJackson3BootstrapTest"
+./gradlew :app-platform:test \
+  --tests "com.catnib.poc.platform.config.AppPlatformJackson3BootstrapTest"
 
 ./gradlew :desktop-bundle:test \
   --tests "com.catnib.poc.desktop.architecture.Jackson3SourceImportContractTest"
@@ -1410,12 +1410,12 @@ Post-implementation bookkeeping only:
 - `../../proof-of-concept/BUILD_STEPS.md`
 - `../../proof-of-concept/VSCODE_DEBUGGING.md`
 - `../../proof-of-concept/backend/build.gradle`
-- `../../proof-of-concept/backend/common-infrastructure/build.gradle`
-- `../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
-- `../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionDefinition.java`
-- `../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheRegionFactory.java`
-- `../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorResponseWriter.java`
-- `../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitInterceptor.java`
+- `../../proof-of-concept/backend/app-platform/build.gradle`
+- `../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java`
+- `../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheRegionDefinition.java`
+- `../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheRegionFactory.java`
+- `../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/AuthErrorResponseWriter.java`
+- `../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitInterceptor.java`
 - `../../proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/MultipartBlobTransferSessionStore.java`
 - `../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
 - `../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/dto/RealtimePayload.java`
@@ -1427,7 +1427,7 @@ Post-implementation bookkeeping only:
 - `../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java`
 - `../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java`
 - `../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java`
-- `../../proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
+- `../../proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootTest.java`
 - `../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
 - `../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/OpenApiIntegrationTest.java`
 - `../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopProfileConditionsTest.java`

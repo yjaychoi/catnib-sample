@@ -7,7 +7,7 @@ springBoot {
 }
 
 dependencies {
-    implementation project(':common-infrastructure')
+    implementation project(':app-platform')
     implementation "com.google.protobuf:protobuf-java-util:${rootProject.versions.protobuf}"
 
     // WebSocket with STOMP for real-time client communication
@@ -23,7 +23,7 @@ dependencies {
     testImplementation 'org.testcontainers:testcontainers'
     testImplementation 'org.testcontainers:junit-jupiter'
     testImplementation 'io.grpc:grpc-testing'
-    testImplementation testFixtures(project(':common-infrastructure'))
+    testImplementation testFixtures(project(':app-platform'))
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

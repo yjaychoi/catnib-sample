@@ -9,8 +9,8 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
-import com.catnib.poc.common.test.Eventually;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
+import com.catnib.poc.platform.test.Eventually;
 import com.catnib.poc.realtime.dto.RealtimeMessage;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;

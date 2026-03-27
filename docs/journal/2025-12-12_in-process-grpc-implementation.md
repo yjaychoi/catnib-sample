@@ -50,7 +50,7 @@ graph TB
 
 ### New Files
 
-#### [GrpcServerNames.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java)
+#### [GrpcServerNames.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcServerNames.java)
 Shared constants for in-process server names.
 
 ```java
@@ -139,7 +139,7 @@ Added component scan for editor/tm packages, excluding standalone application cl
 @ComponentScan(
     basePackages = {
         "com.catnib.poc.desktop",
-        "com.catnib.poc.common", 
+        "com.catnib.poc.platform", 
         "com.catnib.poc.editor",
         "com.catnib.poc.tm"
     },

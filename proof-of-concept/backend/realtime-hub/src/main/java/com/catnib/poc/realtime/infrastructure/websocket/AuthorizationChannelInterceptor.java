@@ -1,12 +1,12 @@
 package com.catnib.poc.realtime.infrastructure.websocket;
 
-import com.catnib.poc.common.authz.ApiScopePolicy;
-import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
-import com.catnib.poc.common.ratelimit.RateLimitDecision;
-import com.catnib.poc.common.ratelimit.RateLimitKey;
-import com.catnib.poc.common.ratelimit.RateLimitScope;
-import com.catnib.poc.common.security.AuthorityMappings;
-import com.catnib.poc.common.security.JwtClaims;
+import com.catnib.poc.platform.authz.ApiScopePolicy;
+import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.platform.ratelimit.RateLimitDecision;
+import com.catnib.poc.platform.ratelimit.RateLimitKey;
+import com.catnib.poc.platform.ratelimit.RateLimitScope;
+import com.catnib.poc.platform.security.AuthorityMappings;
+import com.catnib.poc.platform.security.JwtClaims;
 import com.catnib.poc.realtime.infrastructure.WebSocketConnectionRegistry;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.AcquireResult;
 import com.catnib.poc.realtime.infrastructure.connection.ConnectionLeaseStore.ConnectionInfo;

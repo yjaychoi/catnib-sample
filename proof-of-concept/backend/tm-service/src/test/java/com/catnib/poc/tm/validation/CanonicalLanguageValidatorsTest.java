@@ -2,7 +2,7 @@ package com.catnib.poc.tm.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.validation.Bcp47LanguageCode;
+import com.catnib.poc.platform.validation.Bcp47LanguageCode;
 import com.catnib.poc.tm.dto.tu.CreateTranslationUnitsCommand.VariantInput;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Valid;

@@ -2,9 +2,9 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.desktop.DesktopModuleDescriptor;
-import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
 import com.catnib.poc.fixture.usecase.FixtureProbeService;
+import com.catnib.poc.platform.desktop.DesktopModuleDescriptor;
+import com.catnib.poc.platform.desktop.DesktopModuleDescriptorLoader;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

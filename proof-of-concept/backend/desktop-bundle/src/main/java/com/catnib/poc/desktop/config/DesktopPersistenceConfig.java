@@ -1,9 +1,9 @@
 package com.catnib.poc.desktop.config;
 
-import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
-import com.catnib.poc.common.desktop.DesktopPersistenceSliceDescriptor;
-import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
-import com.catnib.poc.common.jpa.SecurityTenantResolver;
+import com.catnib.poc.platform.desktop.DesktopModuleDescriptorLoader;
+import com.catnib.poc.platform.desktop.DesktopPersistenceSliceDescriptor;
+import com.catnib.poc.platform.desktop.DesktopRuntimeProperties;
+import com.catnib.poc.platform.jpa.SecurityTenantResolver;
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.HashMap;
 import java.util.List;

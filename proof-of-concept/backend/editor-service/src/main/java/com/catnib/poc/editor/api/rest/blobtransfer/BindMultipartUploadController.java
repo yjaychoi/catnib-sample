@@ -1,9 +1,9 @@
 package com.catnib.poc.editor.api.rest.blobtransfer;
 
-import com.catnib.poc.common.security.RequireWriteScope;
-import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.editor.dto.blobtransfer.BindMultipartUploadCommand;
 import com.catnib.poc.editor.usecase.blobtransfer.BindMultipartUpload;
+import com.catnib.poc.platform.security.RequireWriteScope;
+import com.catnib.poc.platform.web.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

@@ -216,7 +216,7 @@ Decision:
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
   - Add HTTP `Range` parsing and response handling.
   - Return `206`/`416` with required headers and deterministic `400` for malformed ranges.
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/storage/BlobStoreContractTest.java`
   - Add metadata parity assertions shared by desktop and S3 implementations.
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/FileSystemBlobStoreTest.java`
   - Add sidecar persistence and legacy fallback tests.
@@ -270,14 +270,14 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.FileSystemBlobStoreTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.BlobControllerTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3BlobStoreIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.storage.s3.S3BlobStoreIntegrationTest"
 ```
 
 Optional full-module safety pass:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :desktop-bundle:test :common-infrastructure:test
+./gradlew :desktop-bundle:test :app-platform:test
 ```
 
 Manual verification:
@@ -420,7 +420,7 @@ Planned updates:
   - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
   - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
 - Automated verification coverage:
-  - `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
+  - `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/storage/BlobStoreContractTest.java`
   - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/FileSystemBlobStoreTest.java`
   - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobControllerTest.java`
   - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
@@ -457,7 +457,7 @@ Outcome: `BUILD SUCCESSFUL`
 
 ```bash
 cd proof-of-concept/backend
-env TESTCONTAINERS_RYUK_DISABLED=true ./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3BlobStoreIntegrationTest"
+env TESTCONTAINERS_RYUK_DISABLED=true ./gradlew :app-platform:test --tests "com.catnib.poc.platform.storage.s3.S3BlobStoreIntegrationTest"
 ```
 
 Outcome: `BUILD SUCCESSFUL`
@@ -513,7 +513,7 @@ Verified against the running app:
 - `proof-of-concept/ISSUES.md` (`B13`)
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/storage/BlobStoreContractTest.java`
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 
 ## Addendum (2026-03-26)

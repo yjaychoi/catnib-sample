@@ -7,7 +7,7 @@ springBoot {
 }
 
 dependencies {
-    implementation project(':common-infrastructure')
+    implementation project(':app-platform')
     runtimeOnly 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
@@ -17,7 +17,7 @@ dependencies {
     testImplementation 'org.testcontainers:junit-jupiter'
     testImplementation 'org.testcontainers:postgresql'
     testImplementation 'org.springframework.security:spring-security-test'
-    testImplementation testFixtures(project(':common-infrastructure'))
+    testImplementation testFixtures(project(':app-platform'))
     testRuntimeOnly 'com.h2database:h2'
 }
 

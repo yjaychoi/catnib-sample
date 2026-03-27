@@ -11,7 +11,7 @@ Comprehensive plan to address 24 identified issues in the Catnib Phase 0 prototy
 
 ### 1.4 Fix Data Directory (`user.home` vs `user.dir`)
 
-#### [MODIFY] [DesktopDataDirInitializer.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/DesktopDataDirInitializer.java)
+#### [MODIFY] [DesktopDataDirInitializer.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/DesktopDataDirInitializer.java)
 - Change `Path.of(System.getProperty("user.dir"), ".data")` → `Path.of(System.getProperty("user.home"), ".catnib-poc")`
 
 #### [MODIFY] [application.yml](../../proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml)
@@ -24,7 +24,7 @@ Comprehensive plan to address 24 identified issues in the Catnib Phase 0 prototy
 
 ### 2.1 Desktop-Only Flyway Initializers
 
-#### [MODIFY] [CommonInfrastructureAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java)
+#### [MODIFY] [AppPlatformAutoConfiguration.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java)
 - Remove `EarlyFlywayInitializer.class` and `FlywayJpaDependencyConfig.class` from `@Import`
 - These classes already have `@Profile("desktop")` but are manually added via `app.addInitializers()` in Application classes
 
@@ -62,8 +62,8 @@ protobuf {
 
 #### [MODIFY] [settings.gradle](../../proof-of-concept/backend/settings.gradle)
 ```diff
--include 'common-infrastructure', 'editor-service', 'tm-service', 'desktop-bundle'
-+include 'common-infrastructure', 'contracts', 'editor-service', 'tm-service', 'desktop-bundle'
+-include 'app-platform', 'editor-service', 'tm-service', 'desktop-bundle'
++include 'app-platform', 'contracts', 'editor-service', 'tm-service', 'desktop-bundle'
 ```
 
 #### [MODIFY] editor-service & tm-service `build.gradle`
@@ -72,9 +72,9 @@ protobuf {
 
 ---
 
-### 2.3 Add common-infrastructure Tests
+### 2.3 Add app-platform Tests
 
-#### [NEW] Test files in `common-infrastructure/src/test/java/com/catnib/poc/common/`
+#### [NEW] Test files in `app-platform/src/test/java/com/catnib/poc/platform/`
 - `event/InMemoryEventBusTest.java` - Move from editor-service
 - `event/KafkaEventBusTest.java` - Move from editor-service
 - `config/EarlyFlywayInitializerTest.java`
@@ -84,7 +84,7 @@ protobuf {
 
 ### 2.4 Structured DomainEvent in EventBus
 
-#### [NEW] [DomainEvent.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/DomainEvent.java)
+#### [NEW] [DomainEvent.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/DomainEvent.java)
 ```java
 public record DomainEvent(
     String eventType,
@@ -94,7 +94,7 @@ public record DomainEvent(
 ) {}
 ```
 
-#### [MODIFY] [EventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/EventBus.java)
+#### [MODIFY] [EventBus.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/EventBus.java)
 ```diff
 -void publish(String topic, String payload);
 -void subscribe(String topic, Consumer<String> handler);
@@ -102,10 +102,10 @@ public record DomainEvent(
 +void subscribe(String topic, Consumer<DomainEvent> handler);
 ```
 
-#### [MODIFY] [InMemoryEventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/InMemoryEventBus.java)
+#### [MODIFY] [InMemoryEventBus.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/InMemoryEventBus.java)
 - Update to use `DomainEvent`
 
-#### [MODIFY] [KafkaEventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java)
+#### [MODIFY] [KafkaEventBus.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java)
 - Add JSON serialization/deserialization for `DomainEvent`
 - Use `spring-kafka` `JsonSerializer`/`JsonDeserializer`
 
@@ -144,7 +144,7 @@ Add documentation to:
 
 ### 3.2 Profile Name Constants
 
-#### [NEW] [ProfileNames.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ProfileNames.java)
+#### [NEW] [ProfileNames.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ProfileNames.java)
 ```java
 public final class ProfileNames {
     public static final String DESKTOP = "desktop";
@@ -183,7 +183,7 @@ private String name;
 
 ### 3.5 Global Exception Handler
 
-#### [NEW] [GlobalExceptionHandler.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java)
+#### [NEW] [GlobalExceptionHandler.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java)
 ```java
 @ControllerAdvice
 public class GlobalExceptionHandler {
@@ -195,7 +195,7 @@ public class GlobalExceptionHandler {
 }
 ```
 
-#### [NEW] [ErrorResponse.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/ErrorResponse.java)
+#### [NEW] [ErrorResponse.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/ErrorResponse.java)
 ```java
 public record ErrorResponse(
     String code,
@@ -252,7 +252,7 @@ ext {
 
 ### 4.3 Flyway Version Consistency
 
-#### [MODIFY] [build.gradle (common-infrastructure)](../../proof-of-concept/backend/common-infrastructure/build.gradle)
+#### [MODIFY] [build.gradle (app-platform)](../../proof-of-concept/backend/app-platform/build.gradle)
 - Remove explicit Flyway versions, use Spring Boot BOM, or add comment explaining override reason
 
 ---
@@ -361,13 +361,13 @@ export default defineConfig({
 
 ### 6.1 Replace Embedded Kafka with Testcontainers
 
-#### [MODIFY] [build.gradle (common-infrastructure)](../../proof-of-concept/backend/common-infrastructure/build.gradle)
+#### [MODIFY] [build.gradle (app-platform)](../../proof-of-concept/backend/app-platform/build.gradle)
 ```gradle
 testImplementation 'org.testcontainers:kafka'
 testImplementation 'org.testcontainers:junit-jupiter'
 ```
 
-#### [NEW] [KafkaEventBusIT.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIT.java)
+#### [NEW] [KafkaEventBusIT.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIT.java)
 ```java
 @Testcontainers
 class KafkaEventBusIT {
@@ -391,7 +391,7 @@ class KafkaEventBusIT {
 
 ### 6.3 Profile-Based Bean Loading Tests
 
-#### [NEW] [ProfileConditionsTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/ProfileConditionsTest.java)
+#### [NEW] [ProfileConditionsTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/config/ProfileConditionsTest.java)
 ```java
 @SpringBootTest
 @ActiveProfiles("desktop")

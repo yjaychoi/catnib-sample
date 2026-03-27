@@ -54,12 +54,12 @@ Validation performed by full-file review of infrastructure, service config, gRPC
 These are already implemented and should remain unchanged by this routing work:
 
 - gRPC tenant/user metadata propagation on client side
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantPropagatingClientInterceptor.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantPropagatingClientInterceptor.java`
 - gRPC server-side context setup + metadata validation
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
   - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
 - Ordered interceptor registration on server
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcInterceptors.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcInterceptors.java`
 
 Implication: Traefik routing must preserve gRPC metadata headers (`x-tenant-id`, `x-user-id`) end-to-end.
 

@@ -1,14 +1,14 @@
 package com.catnib.poc.desktop.cache;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.cache.CacheLookup;
-import com.catnib.poc.common.cache.CacheRegion;
-import com.catnib.poc.common.cache.CacheRegionDefinition;
-import com.catnib.poc.common.cache.CacheRegionFactory;
-import com.catnib.poc.common.cache.CacheRegionMetrics;
-import com.catnib.poc.common.cache.CacheValue;
-import com.catnib.poc.common.cache.model.CacheTag;
-import com.catnib.poc.common.cache.model.CacheWriteRequest;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.cache.CacheLookup;
+import com.catnib.poc.platform.cache.CacheRegion;
+import com.catnib.poc.platform.cache.CacheRegionDefinition;
+import com.catnib.poc.platform.cache.CacheRegionFactory;
+import com.catnib.poc.platform.cache.CacheRegionMetrics;
+import com.catnib.poc.platform.cache.CacheValue;
+import com.catnib.poc.platform.cache.model.CacheTag;
+import com.catnib.poc.platform.cache.model.CacheWriteRequest;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;

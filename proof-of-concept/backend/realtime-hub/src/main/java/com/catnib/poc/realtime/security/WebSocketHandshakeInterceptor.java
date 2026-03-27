@@ -1,15 +1,15 @@
 package com.catnib.poc.realtime.security;
 
-import com.catnib.poc.common.Authorities;
-import com.catnib.poc.common.TenantIds;
-import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
-import com.catnib.poc.common.ratelimit.RateLimitDecision;
-import com.catnib.poc.common.ratelimit.RateLimitKey;
-import com.catnib.poc.common.ratelimit.RateLimitScope;
-import com.catnib.poc.common.security.AuthorityMappings;
-import com.catnib.poc.common.security.DesktopSecurityFilter;
-import com.catnib.poc.common.security.JwtClaims;
+import com.catnib.poc.platform.Authorities;
+import com.catnib.poc.platform.TenantIds;
+import com.catnib.poc.platform.UserIds;
+import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.platform.ratelimit.RateLimitDecision;
+import com.catnib.poc.platform.ratelimit.RateLimitKey;
+import com.catnib.poc.platform.ratelimit.RateLimitScope;
+import com.catnib.poc.platform.security.AuthorityMappings;
+import com.catnib.poc.platform.security.DesktopSecurityFilter;
+import com.catnib.poc.platform.security.JwtClaims;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;

@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.usecase.tu;
 
-import com.catnib.poc.common.exception.ResourceNotFoundException;
-import com.catnib.poc.common.pagination.PageOf;
+import com.catnib.poc.platform.exception.ResourceNotFoundException;
+import com.catnib.poc.platform.pagination.PageOf;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;

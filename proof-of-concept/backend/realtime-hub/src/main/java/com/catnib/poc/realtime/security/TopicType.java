@@ -1,6 +1,6 @@
 package com.catnib.poc.realtime.security;
 
-import com.catnib.poc.common.authz.ResourceType;
+import com.catnib.poc.platform.authz.ResourceType;
 
 /** Category metadata for registry-owned realtime routes. */
 public enum TopicType {

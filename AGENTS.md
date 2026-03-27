@@ -91,7 +91,7 @@ import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 
 @AutoConfiguration
 @AutoConfigureBefore(JacksonAutoConfiguration.class)
-public class CommonInfrastructureAutoConfiguration { ... }
+public class AppPlatformAutoConfiguration { ... }
 ```
 
 ---
@@ -182,7 +182,7 @@ public final class EntityNameSpecifications {
 
 ### Jackson Ownership
 
-- `CommonInfrastructureAutoConfiguration` must **not** declare a manual `ObjectMapper` bean.
+- `AppPlatformAutoConfiguration` must **not** declare a manual `ObjectMapper` bean.
 - Shared mapper ownership stays with Spring Boot's native Jackson 3 auto-configuration
   (`org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration`).
 - First-party backend JSON code should use:
@@ -199,7 +199,7 @@ public final class EntityNameSpecifications {
 
 ### Boot-Owned Shared Component Scanning
 
-- `CommonInfrastructureAutoConfiguration` owns the shared `com.catnib.poc.common` component scan.
+- `AppPlatformAutoConfiguration` owns the shared `com.catnib.poc.platform` component scan.
 - Service application entry points scan only their own local packages, preserve Spring Boot's
   `TypeExcludeFilter`, and exclude `@AutoConfiguration` classes.
 - Most shared infrastructure beans are still regular `@Service` / `@Component` beans discovered
@@ -207,7 +207,7 @@ public final class EntityNameSpecifications {
 - When a shared bean depends on auto-configured infrastructure that may not have bean definitions
   available during component-scan condition evaluation (for example Redis connection/template
   beans), declare that bean with an explicit `@Bean` method in
-  `CommonInfrastructureAutoConfiguration` instead of relying on `@ConditionalOnBean` on a
+  `AppPlatformAutoConfiguration` instead of relying on `@ConditionalOnBean` on a
   component-scanned class.
 
 ### Correct Pattern for Infrastructure Beans
@@ -219,7 +219,7 @@ Use these rules instead:
 
 - keep ordinary shared infrastructure beans as component-scanned `@Service` / `@Component` beans
 - if a shared bean is conditional on other auto-configured infrastructure beans, prefer an
-  explicit `@Bean` method in `CommonInfrastructureAutoConfiguration` so condition evaluation
+  explicit `@Bean` method in `AppPlatformAutoConfiguration` so condition evaluation
   happens at the auto-configuration seam instead of during component scanning
 
 **Correct Configuration:**
@@ -227,10 +227,10 @@ Use these rules instead:
 ```java
 @AutoConfiguration
 @ComponentScan(
-    basePackageClasses = CommonPackageMarker.class,
+    basePackageClasses = AppPlatformPackageMarker.class,
     excludeFilters =
         @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = AutoConfiguration.class))
-public class CommonInfrastructureAutoConfiguration {
+public class AppPlatformAutoConfiguration {
 
   @Bean
   @ConditionalOnBean(LettuceConnectionFactory.class)
@@ -252,9 +252,9 @@ public class CommonInfrastructureAutoConfiguration {
 
 ### Ownership Rule
 
-- Shared `common-infrastructure` beans are owned by `CommonInfrastructureAutoConfiguration`.
+- Shared `app-platform` beans are owned by `AppPlatformAutoConfiguration`.
 - Runtime application entry points (`editor-service`, `tm-service`, `realtime-hub`, `desktop-bundle`)
-  must not broad-scan `com.catnib.poc.common`.
+  must not broad-scan `com.catnib.poc.platform`.
 - When replacing Spring Boot's default scan with an explicit local `@ComponentScan`, preserve
   `TypeExcludeFilter` so test fixtures and `@TestConfiguration` classes do not leak into runtime
   scans.
@@ -284,7 +284,7 @@ Before adding a dependency to a submodule, check if it's already exposed via `ap
 
 | Module | Exposes via `api` |
 |--------|-------------------|
-| `common-infrastructure` | JPA, Flyway, JDBC, Web, Validation, Actuator, Swagger, OpenAPI, `contracts` |
+| `app-platform` | JPA, Flyway, JDBC, Web, Validation, Actuator, Swagger, OpenAPI, `contracts` |
 | `contracts` | gRPC stubs (`grpc-protobuf`, `grpc-stub`), transports (`grpc-netty`, `grpc-inprocess`) |
 
 > [!CAUTION]
@@ -294,7 +294,7 @@ Before adding a dependency to a submodule, check if it's already exposed via `ap
 ```
 contracts (gRPC API + transports)
      ↓ api
-common-infrastructure (foundation)
+app-platform (foundation)
      ↓ implementation
 editor-service / tm-service / realtime-hub
      ↓ implementation
@@ -310,7 +310,10 @@ desktop-bundle (aggregator)
   - one `gradle.lockfile` per backend module
   - `proof-of-concept/backend/gradle/verification-metadata.xml`
   - `proof-of-concept/backend/gradle.properties` with
-    `org.gradle.dependency.verification=strict`
+    `org.gradle.dependency.verification=lenient`
+- Repository default verification mode is lenient so IDE imports do not fail on detached
+  source/javadoc metadata resolution during onboarding. Keep the committed verification metadata;
+  do **not** delete it as part of this policy.
 - When intentionally changing backend dependencies, refresh metadata with:
   1. `cd proof-of-concept/backend`
   2. `./gradlew build --write-locks`
@@ -472,7 +475,7 @@ Authorization role bindings are service-owned and stored in a **single generic t
 
 ### Architecture Rules
 
-- Keep shared contracts/engine in `common-infrastructure` (`RoleBinding*`, `ResourceAuthorizer`).
+- Keep shared contracts/engine in `app-platform` (`RoleBinding*`, `ResourceAuthorizer`).
 - Keep persistence service-local (`tm-service` and `editor-service` own their own tables/stores).
 - Always scope binding queries by tenant and resource tuple.
 - Do **not** introduce per-entity binding schemas (`*_role_bindings` per entity).
@@ -546,9 +549,9 @@ updates. This section is mandatory; treating it as optional will cause auth/rout
 ### Primary Files To Touch (Reference Map)
 
 - Shared resource/auth contracts:
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceType.java`
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/*`
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/Require*Scope.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ResourceType.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/*`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/Require*Scope.java`
 - Owning service authz:
   - `proof-of-concept/backend/<owner-service>/src/main/java/.../usecase/authz/CheckResourceAccess.java`
   - `proof-of-concept/backend/<owner-service>/src/main/java/.../api/grpc/authz/AuthorizationGrpcHandler.java`
@@ -568,7 +571,7 @@ updates. This section is mandatory; treating it as optional will cause auth/rout
 ### Step 1: Declare Resource Ownership (MANDATORY)
 
 1. Choose one owning service for final authorization decisions.
-2. Add the canonical `ResourceType` enum value in `common-infrastructure`.
+2. Add the canonical `ResourceType` enum value in `app-platform`.
 3. Decide topic and route mapping (for example `/topic/my-entity/{id}` -> `MY_ENTITY` -> owner service).
 4. If resource type is not yet implemented in authz, fail explicitly (do not allow implicit fallthrough).
 
@@ -642,7 +645,7 @@ updates. This section is mandatory; treating it as optional will cause auth/rout
 
 ### Step 10: Required Tests Before Merge
 
-1. Common-infrastructure:
+1. App-platform:
    - authority mapping (`scope`/`scp`)
    - scope gate behavior
    - gRPC metadata propagation/reconstruction
@@ -1378,7 +1381,7 @@ When adding a new backend service to desktop:
 Rules:
 - each backend service keeps its own datasource/EMF/transaction manager in desktop just as it owns
   its schema/storage in SaaS
-- shared `common-infrastructure` beans arrive via Boot auto-configuration, not via broad package
+- shared `app-platform` beans arrive via Boot auto-configuration, not via broad package
   scans from runtime application entry points
 - do **not** introduce a shared or catch-all desktop persistence context
 - do **not** widen repository/entity/transactional package ownership so one service can see another
@@ -1399,7 +1402,7 @@ Rules:
 For domain/invalidation events emitted from transactional write flows:
 
 - Use `TransactionalEventPublisher.publishAfterCommit(...)` (shared component in
-  `common-infrastructure`).
+  `app-platform`).
 - Do **not** call `EventBus.publish(...)` directly inside an active transaction.
 - Behavior contract:
   - no active transaction -> immediate publish
@@ -1711,8 +1714,8 @@ public void canAccessResource(ResourceAccessRequest request, StreamObserver<Acce
 
 We use **ArchUnit tests** (`ExceptionArchitectureTest`) to enforce a "Pit of Success". The build will **FAIL** if you violate these rules:
 
-1.  **Public Contract**: Any exception in `com.catnib.poc.common.exception` **MUST** define a `public static final String ERROR_CODE` field.
-2.  **Internal Safety**: Any exception with an `ERROR_CODE` field **MUST** reside in `com.catnib.poc.common.exception`. This prevents internal exceptions (like `StorageException`) from defining error codes.
+1.  **Public Contract**: Any exception in `com.catnib.poc.platform.exception` **MUST** define a `public static final String ERROR_CODE` field.
+2.  **Internal Safety**: Any exception with an `ERROR_CODE` field **MUST** reside in `com.catnib.poc.platform.exception`. This prevents internal exceptions (like `StorageException`) from defining error codes.
 3.  **Handler Discipline**: `GlobalExceptionHandler` (`@ControllerAdvice`) **MUST NOT** handle custom exceptions unless they are in the public package.
 4.  **Annotation Discipline**: Exceptions annotated with `@ResponseStatus` **MUST** reside in the public package.
 
@@ -1720,13 +1723,13 @@ We use **ArchUnit tests** (`ExceptionArchitectureTest`) to enforce a "Pit of Suc
 
 These exceptions represent **client errors** (invalid input, resource not found, business rule violation).
 
-*   **Location**: `com.catnib.poc.common.exception`
+*   **Location**: `com.catnib.poc.platform.exception`
 *   **Structure**: Must have `ERROR_CODE` constant.
 *   **Documentation**: Automatically scanned by `GlobalErrorResponseOpenApiCustomizer` and added to OpenAPI examples.
 
 **Example:**
 ```java
-package com.catnib.poc.common.exception;
+package com.catnib.poc.platform.exception;
 
 public class InvalidLanguageCodeException extends RuntimeException {
   public static final String ERROR_CODE = "INVALID_LANGUAGE_CODE"; // Required!
@@ -1739,7 +1742,7 @@ public class InvalidLanguageCodeException extends RuntimeException {
 
 These exceptions represent **server/infrastructure failures** (database down, S3 unreachable, serialization error).
 
-*   **Location**: Module-specific packages (e.g., `com.catnib.poc.common.storage.exception`).
+*   **Location**: Module-specific packages (e.g., `com.catnib.poc.platform.storage.exception`).
 *   **Structure**: **NO** `ERROR_CODE`.
 *   **Behavior**: They bubble up to `GlobalExceptionHandler.handleRuntimeException()`.
 *   **Response**: Always return `500 Internal Server Error` with code `INTERNAL_ERROR`.
@@ -1748,7 +1751,7 @@ These exceptions represent **server/infrastructure failures** (database down, S3
 
 **Example:**
 ```java
-package com.catnib.poc.common.storage.exception;
+package com.catnib.poc.platform.storage.exception;
 
 public class StorageException extends RuntimeException {
   // NO ERROR_CODE here!
@@ -1760,10 +1763,10 @@ public class StorageException extends RuntimeException {
 
 | Scenario | Action |
 | :--- | :--- |
-| **Client sent bad data** | Create new exception in `common.exception` with `ERROR_CODE`. Add `@ExceptionHandler` mapping to 400/404/409. |
+| **Client sent bad data** | Create new exception in `platform.exception` with `ERROR_CODE`. Add `@ExceptionHandler` mapping to 400/404/409. |
 | **Authorization denied in use-case/application layer** | Throw `AccessDeniedException`; map to `403` + `AUTH_FORBIDDEN` with stable `"Forbidden"` message. |
 | **Database/Network failed** | Throw existing `StorageException` or `CacheException`. Do **NOT** create a handler. Let it return 500. |
-| **Business rule violation** | Create new exception in `common.exception` with `ERROR_CODE`. Map to 409 Conflict or 422 Unprocessable Entity. |
+| **Business rule violation** | Create new exception in `platform.exception` with `ERROR_CODE`. Map to 409 Conflict or 422 Unprocessable Entity. |
 
 **Public 400 rule:**
 
@@ -1841,14 +1844,14 @@ public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<U
 
 ### Authority Vocabulary and Bypass Rules
 
-Authority constants are centralized in `com.catnib.poc.common.Authorities`:
+Authority constants are centralized in `com.catnib.poc.platform.Authorities`:
 
 - `SCOPE_read`
 - `SCOPE_write`
 - `SCOPE_admin`
 - `SCOPE_system`
 
-Shared bypass logic must use `com.catnib.poc.common.authz.AuthorityBypassPolicy`.
+Shared bypass logic must use `com.catnib.poc.platform.authz.AuthorityBypassPolicy`.
 
 - Global bypass in shared policy is **admin/system only**.
 - Do **not** add global `read`/`write` bypass rules to shared policy.
@@ -1909,7 +1912,7 @@ Canonical authority mapping is centralized in `AuthorityMappings`:
 
 All SaaS services use the shared config:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceConfig.java`
 
 **What it does:**
 - Wraps the HikariCP pool with `RlsTenantDataSource` (sets `app.tenant_id` on checkout, resets on close)

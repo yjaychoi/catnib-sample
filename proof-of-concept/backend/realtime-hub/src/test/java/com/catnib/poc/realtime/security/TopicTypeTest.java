@@ -2,7 +2,7 @@ package com.catnib.poc.realtime.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.authz.ResourceType;
+import com.catnib.poc.platform.authz.ResourceType;
 import org.junit.jupiter.api.Test;
 
 /** Unit tests for {@link TopicType} metadata. */

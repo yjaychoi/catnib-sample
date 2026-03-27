@@ -2,8 +2,8 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.authz.ResourceType;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
+import com.catnib.poc.platform.authz.ResourceType;
 import com.catnib.poc.realtime.dto.RealtimeEventType;
 import com.catnib.poc.realtime.dto.RealtimeMessage;
 import com.catnib.poc.realtime.dto.TranslationUnitCreatedPayload;

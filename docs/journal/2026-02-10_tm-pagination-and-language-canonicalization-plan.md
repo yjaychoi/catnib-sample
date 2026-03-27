@@ -202,9 +202,9 @@ Rationale: fail fast, predictable error payloads, lower amplification risk befor
   - case-insensitive `target_lang` predicate for target-branch search/match.
 - [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
   - case-insensitive `target_lang` predicate for target-branch search/match.
-- [x] `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
   - deterministic validation response mapping for query/model-binding validation exceptions.
-- [x] `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/validation/` (new files)
+- [x] `/REDACTED_PATH/proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/validation/` (new files)
   - search-target token validation annotation + validator.
 - [x] `/REDACTED_PATH/proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/` (new files as needed)
   - language canonicalization utility and canonical-duplicate validators.
@@ -220,7 +220,7 @@ Rationale: fail fast, predictable error payloads, lower amplification risk befor
   - target-language match compatibility for mixed-case stored target tags.
 - [x] `/REDACTED_PATH/proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java`
   - same mixed-case target-language search compatibility coverage for SQLite.
-- [x] `/REDACTED_PATH/proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/GlobalExceptionHandlerTest.java`
+- [x] `/REDACTED_PATH/proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalExceptionHandlerTest.java`
   - query/model-binding validation mapping regression tests.
 - [x] `/REDACTED_PATH/proof-of-concept/README.md`
   - exact-offset semantics; target-list constraints; canonical language persistence.
@@ -243,7 +243,7 @@ Rationale: fail fast, predictable error payloads, lower amplification risk befor
 - Test hardening delivered: OpenAPI integration test now forces `catnib.grpc.server-port=0` in its
   lightweight context to avoid fixed-port bind collisions.
 - Targeted verification completed:
-  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.web.GlobalExceptionHandlerTest" --tests "com.catnib.poc.common.validation.SearchTargetTokenValidatorTest"`
+  - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.web.GlobalExceptionHandlerTest" --tests "com.catnib.poc.platform.validation.SearchTargetTokenValidatorTest"`
   - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.PostgresFlywayIntegrationTest"`
   - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.OpenApiIntegrationTest"`
   - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest" --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest" --tests "com.catnib.poc.tm.domain.tu.TranslationUnitRepositoryIntegrationTest" --tests "com.catnib.poc.tm.language.LanguageTagCanonicalizerTest" --tests "com.catnib.poc.tm.validation.CanonicalLanguageValidatorsTest"`
@@ -298,7 +298,7 @@ Rationale: fail fast, predictable error payloads, lower amplification risk befor
 ### Command-Level Verification
 ```bash
 cd /REDACTED_PATH/proof-of-concept/backend
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.web.GlobalExceptionHandlerTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.web.GlobalExceptionHandlerTest"
 ./gradlew :editor-service:test --tests "com.catnib.poc.editor.PostgresFlywayIntegrationTest"
 ./gradlew :editor-service:test --tests "com.catnib.poc.editor.OpenApiIntegrationTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tm.TranslationMemoryControllerIntegrationTest"

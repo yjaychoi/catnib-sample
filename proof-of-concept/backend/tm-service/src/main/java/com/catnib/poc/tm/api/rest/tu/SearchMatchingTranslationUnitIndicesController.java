@@ -1,8 +1,8 @@
 package com.catnib.poc.tm.api.rest.tu;
 
-import com.catnib.poc.common.pagination.MatchedIndices;
-import com.catnib.poc.common.security.RequireReadScope;
-import com.catnib.poc.common.web.ErrorResponse;
+import com.catnib.poc.platform.pagination.MatchedIndices;
+import com.catnib.poc.platform.security.RequireReadScope;
+import com.catnib.poc.platform.web.ErrorResponse;
 import com.catnib.poc.tm.dto.tu.SearchMatchIndicesQuery;
 import com.catnib.poc.tm.usecase.tu.SearchMatchingTranslationUnitIndices;
 import io.swagger.v3.oas.annotations.Operation;

@@ -6,11 +6,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.common.event.TenantAwareEventHandler;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.event.EventBus;
+import com.catnib.poc.platform.event.TenantAwareEventHandler;
 import com.catnib.poc.realtime.usecase.CheckResourceAccess;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;

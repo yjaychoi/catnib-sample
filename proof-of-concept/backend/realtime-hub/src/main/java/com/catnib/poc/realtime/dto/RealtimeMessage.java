@@ -1,6 +1,6 @@
 package com.catnib.poc.realtime.dto;
 
-import com.catnib.poc.common.authz.ResourceType;
+import com.catnib.poc.platform.authz.ResourceType;
 import java.time.Instant;
 
 /**

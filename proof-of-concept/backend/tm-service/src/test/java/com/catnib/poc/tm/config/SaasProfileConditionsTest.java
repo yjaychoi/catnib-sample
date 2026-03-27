@@ -2,9 +2,9 @@ package com.catnib.poc.tm.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.common.event.KafkaEventBus;
-import com.catnib.poc.common.test.BaseSpringBootTest;
+import com.catnib.poc.platform.event.EventBus;
+import com.catnib.poc.platform.event.KafkaEventBus;
+import com.catnib.poc.platform.test.BaseSpringBootTest;
 import com.catnib.poc.tm.TmServiceApplication;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import org.junit.jupiter.api.Test;

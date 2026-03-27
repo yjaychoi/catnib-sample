@@ -2,11 +2,11 @@ package com.catnib.poc.editor.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.common.event.KafkaEventBus;
-import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.editor.EditorServiceApplication;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
+import com.catnib.poc.platform.event.EventBus;
+import com.catnib.poc.platform.event.KafkaEventBus;
+import com.catnib.poc.platform.test.BaseSpringBootTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;

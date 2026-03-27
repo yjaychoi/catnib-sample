@@ -2,11 +2,11 @@ package com.catnib.poc.tm.api.rest.tu;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.authz.ResourceRole;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
-import com.catnib.poc.common.web.ErrorResponse;
+import com.catnib.poc.platform.authz.ResourceRole;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.authz.RoleBindingMutation;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.web.ErrorResponse;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -707,9 +707,9 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
                         0,
                         10,
                         com.catnib.poc.tm.domain.tu.query.TranslationUnitSortField.CREATED_AT,
-                        com.catnib.poc.common.pagination.SortDirection.DESC,
+                        com.catnib.poc.platform.pagination.SortDirection.DESC,
                         "Canonical source",
-                        com.catnib.poc.common.search.SearchMode.SUBSTRING_IC,
+                        com.catnib.poc.platform.search.SearchMode.SUBSTRING_IC,
                         List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE)))
                 .items()
                 .getFirst()
@@ -759,9 +759,9 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
                         0,
                         10,
                         com.catnib.poc.tm.domain.tu.query.TranslationUnitSortField.CREATED_AT,
-                        com.catnib.poc.common.pagination.SortDirection.DESC,
+                        com.catnib.poc.platform.pagination.SortDirection.DESC,
                         "Original",
-                        com.catnib.poc.common.search.SearchMode.SUBSTRING_IC,
+                        com.catnib.poc.platform.search.SearchMode.SUBSTRING_IC,
                         List.of(ListTranslationUnitsQuery.SEARCH_TARGET_SOURCE)))
                 .items()
                 .getFirst()

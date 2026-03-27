@@ -3,7 +3,7 @@
 **Date:** 2026-03-21
 **Type:** Implementation Plan
 **Status:** Implemented on 2026-03-21 and fully verified on 2026-03-22
-**Scope:** Replace the current misleading blob public boundary with editor-service-owned transfer issuance endpoints, common-infrastructure-owned shared blob logic, direct-to-S3 SaaS data-plane execution, and desktop-bundle-owned filesystem execution endpoints.
+**Scope:** Replace the current misleading blob public boundary with editor-service-owned transfer issuance endpoints, app-platform-owned shared blob logic, direct-to-S3 SaaS data-plane execution, and desktop-bundle-owned filesystem execution endpoints.
 **Target Issues:** B29, B70, B76
 
 > Implementation update: the work described by this plan shipped on 2026-03-21. The remaining
@@ -17,7 +17,7 @@
 
 ### Delivered Scope
 
-- Added shared blob transfer descriptor/signing infrastructure in `common-infrastructure`,
+- Added shared blob transfer descriptor/signing infrastructure in `app-platform`,
   including `BlobTransferDescriptor`, issuance response types, transfer capabilities/properties,
   `BlobTransferDescriptorResponse`, `MultipartCreateDescriptorResponse`, and
   `S3BlobTransferIssuer`.
@@ -54,11 +54,11 @@ The current repository still mixes an internal storage SPI (`BlobStore`), a misl
 surface (`/api/blobs` via Traefik), and a desktop-only byte controller (`BlobController`) without a
 single honest frontend contract. The previous P14 draft corrected part of that problem but still
 chose the wrong API ownership model by pushing public transfer API wiring into
-`common-infrastructure`. That is not the right fit for this codebase or for the issue bucket.
+`app-platform`. That is not the right fit for this codebase or for the issue bucket.
 
 This revised plan makes the ownership split explicit and non-negotiable:
 
-- `common-infrastructure` owns shared blob functionality, transfer contracts, descriptor models,
+- `app-platform` owns shared blob functionality, transfer contracts, descriptor models,
   S3 presigning helpers, validation, and storage hardening.
 - `editor-service` owns the public REST issuance endpoints for the PoC control plane.
 - SaaS blob bytes flow directly between client and S3 through presigned requests.
@@ -78,12 +78,12 @@ presigns stop being browser-compatible unless checksum validation is disabled ex
 therefore has to cover presigner configuration and LocalStack bucket CORS, not just controller
 ownership and descriptor JSON shape.
 
-The third high-impact finding is architectural and repo-specific: `CommonInfrastructureAutoConfiguration`
-component-scans the full `com.catnib.poc.common` package, and the desktop Orval client consumes the
-entire desktop-bundle OpenAPI surface. `common-infrastructure` does not currently expose REST
+The third high-impact finding is architectural and repo-specific: `AppPlatformAutoConfiguration`
+component-scans the full `com.catnib.poc.platform` package, and the desktop Orval client consumes the
+entire desktop-bundle OpenAPI surface. `app-platform` does not currently expose REST
 endpoints, but this scan topology means P14 cannot rely on convention alone. It needs an explicit
 ownership guard so transfer-related `@RestController` classes cannot be introduced under
-`com.catnib.poc.common` by mistake, and it needs the desktop byte execution endpoint hidden from
+`com.catnib.poc.platform` by mistake, and it needs the desktop byte execution endpoint hidden from
 the generated public API surface so the descriptor contract remains the only advertised
 feature-level contract.
 
@@ -108,10 +108,10 @@ That mismatch is already recorded in the issue tracker:
   exercise the strict contract.
 
 The prior draft also pointed the architecture in the wrong direction by proposing
-config-enabled public API wiring inside `common-infrastructure`. That is not compatible with the
+config-enabled public API wiring inside `app-platform`. That is not compatible with the
 service-owned REST boundary already established elsewhere in this repo. Shared infrastructure should
 not auto-map public blob issuance controllers. The public issuance endpoints belong in
-`editor-service`; shared blob logic belongs in `common-infrastructure`; desktop execution endpoints
+`editor-service`; shared blob logic belongs in `app-platform`; desktop execution endpoints
 belong in `desktop-bundle`.
 
 ## Scope and Non-Goals
@@ -119,10 +119,10 @@ belong in `desktop-bundle`.
 ### In Scope
 
 - Reframe the public blob contract around transfer descriptors and presigned requests.
-- Move the planned public transfer issuance endpoints out of `common-infrastructure` and into
+- Move the planned public transfer issuance endpoints out of `app-platform` and into
   `editor-service`.
 - Keep shared blob/storage logic, descriptor types, and S3 presigning support in
-  `common-infrastructure`.
+  `app-platform`.
 - Keep SaaS data-plane execution direct to S3.
 - Keep desktop data-plane execution in `desktop-bundle`.
 - Resolve the multipart control-flow question with official S3 documentation and current SDK
@@ -150,7 +150,7 @@ This section records observed repository state, not proposed behavior.
 
 File:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`
 
 Observed facts:
 
@@ -227,7 +227,7 @@ Files:
 
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
 
 Observed facts:
 
@@ -247,7 +247,7 @@ Implication:
 
 Files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobKey.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobKey.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
 
@@ -285,7 +285,7 @@ Implication:
 
 Files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3BlobStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3BlobStore.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 
 Observed facts:
@@ -304,7 +304,7 @@ Implication:
 
 Files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3ClientConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3ClientConfig.java`
 - AWS SDK source for `software.amazon.awssdk:s3:2.41.0` (verified from the locally installed
   Gradle source JAR during plan validation)
 - `proof-of-concept/docker-compose.yml`
@@ -326,22 +326,22 @@ Implication:
 - P14 must include concrete presigner/browser-compat changes in `S3ClientConfig` and concrete
   LocalStack bucket-CORS provisioning in local-dev infrastructure.
 
-### 10. Shared component scanning makes common-infrastructure controller ownership a real runtime risk
+### 10. Shared component scanning makes app-platform controller ownership a real runtime risk
 
 Files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RuntimeWiringOwnershipTest.java`
 
 Observed facts:
 
-- `CommonInfrastructureAutoConfiguration` component-scans the entire `com.catnib.poc.common`
+- `AppPlatformAutoConfiguration` component-scans the entire `com.catnib.poc.platform`
   package.
 - Runtime wiring tests intentionally assert that shared common scanning is owned there.
-- A repo scan over `common-infrastructure` production sources currently finds no `@RestController`
+- A repo scan over `app-platform` production sources currently finds no `@RestController`
   classes there.
-- If a transfer-related `@RestController` were later added under `com.catnib.poc.common` by
-  mistake, it would be auto-registered in every runtime that imports common infrastructure.
+- If a transfer-related `@RestController` were later added under `com.catnib.poc.platform` by
+  mistake, it would be auto-registered in every runtime that imports app platform.
 
 Implication:
 
@@ -372,9 +372,9 @@ Implication:
 
 Files:
 
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/s3/S3BlobStoreIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3ClientConfig.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/storage/BlobStoreContractTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/storage/s3/S3BlobStoreIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3ClientConfig.java`
 
 Observed facts:
 
@@ -434,7 +434,7 @@ Implication:
 
 The implemented P14 target state must use this split:
 
-- `common-infrastructure`
+- `app-platform`
   - owns all shared blob/storage functionality,
   - owns transfer descriptor types and validation,
   - owns dedicated transfer-signing/orchestration components that use `S3Presigner` directly,
@@ -478,7 +478,7 @@ It owns:
 - retry behavior,
 - normalized error handling.
 
-The descriptor must come from a shared transfer-issuance seam in `common-infrastructure`, not from
+The descriptor must come from a shared transfer-issuance seam in `app-platform`, not from
 reusing raw `BlobStore.presign*()` return values as the public contract. `BlobStore` remains a
 backend-internal storage SPI; descriptor assembly uses richer presigned-request data that can carry:
 
@@ -584,10 +584,10 @@ Implication:
 
 ## Constraints and Invariants
 
-1. `common-infrastructure` must not own public blob issuance REST controller mappings for P14.
+1. `app-platform` must not own public blob issuance REST controller mappings for P14.
 2. `editor-service` owns the public issuance endpoints for the PoC.
 3. All shared blob logic, presigning, descriptor assembly, validation, and storage hardening stay
-   in `common-infrastructure`.
+   in `app-platform`.
 4. SaaS blob bytes must flow directly between client and S3 for all operations that S3 presigned
    requests can handle.
 5. `desktop-bundle` remains the only app-hosted client byte execution surface.
@@ -613,7 +613,7 @@ Implication:
     part of the implementation, not as undocumented manual environment setup.
 17. Dedicated transfer-signing/descriptor components, not `S3BlobStore` or `FileSystemBlobStore`,
     own public descriptor assembly and multipart request signing.
-18. Because `CommonInfrastructureAutoConfiguration` component-scans `com.catnib.poc.common`, the
+18. Because `AppPlatformAutoConfiguration` component-scans `com.catnib.poc.platform`, the
     implementation must add an architecture guard that fails if any production `@RestController`
     classes are introduced under shared common packages.
 19. Desktop byte execution endpoints are transport-level internals and must not remain part of the
@@ -625,7 +625,7 @@ Implication:
 
 ## Alternatives Considered and Decision Rationale
 
-### Alternative A: Common-infrastructure-owned public REST controllers
+### Alternative A: App-platform-owned public REST controllers
 
 Rejected.
 
@@ -683,7 +683,7 @@ Why:
 
 Use:
 
-- shared descriptor and storage logic in `common-infrastructure`,
+- shared descriptor and storage logic in `app-platform`,
 - thin public issuance endpoints in `editor-service`,
 - direct-to-S3 SaaS execution,
 - desktop-bundle filesystem execution,
@@ -691,7 +691,7 @@ Use:
 
 ## Anti-Patterns / Footguns to Avoid
 
-1. Reintroducing config-gated common blob controllers in `common-infrastructure`.
+1. Reintroducing config-gated common blob controllers in `app-platform`.
 2. Adding any SaaS app-hosted upload/download byte endpoint for normal client flows.
 3. Leaving `/api/blobs` in Traefik as a misleading SaaS route.
 4. Keeping `tm-service` storage enabled by default without a real owner workflow.
@@ -707,7 +707,7 @@ Use:
 12. Leaving desktop `/blobs/**` endpoints visible in generated public OpenAPI clients as if they
     were the supported feature API.
 13. Relying on reviewer memory instead of an automated ownership guard to keep public controllers
-    out of `common-infrastructure`.
+    out of `app-platform`.
 14. Treating the shared frontend storage client as a thin fetch wrapper instead of the owner of
     progress, cancellation, retry, and normalized error behavior.
 15. Treating non-null presigned URLs as proof that runtime-configured requests are actually
@@ -717,18 +717,18 @@ Use:
 
 ## Implementation Plan (Phased)
 
-### Phase 1: Reset the shared boundary in common-infrastructure
+### Phase 1: Reset the shared boundary in app-platform
 
 Objectives:
 
 - Make `BlobStore` explicitly backend-internal.
-- Add shared transfer descriptor models and helpers in `common-infrastructure`.
+- Add shared transfer descriptor models and helpers in `app-platform`.
 - Add B70 hardening to the shared S3 implementation.
 
 Planned work:
 
 - Reword `BlobStore` Javadoc and contract tests.
-- Add `com.catnib.poc.common.storage.transfer.*` for descriptor types, common orchestration, and a
+- Add `com.catnib.poc.platform.storage.transfer.*` for descriptor types, common orchestration, and a
   shared transfer-issuance seam.
 - Keep richer presign/signing logic in dedicated transfer components that use `S3Presigner`
   directly; do not expand `BlobStore` implementations into the public descriptor seam.
@@ -751,7 +751,7 @@ Planned work:
 - Add runtime-aligned presigner tests that execute or inspect requests built through
   `S3ClientConfig`, not only hand-built test presigners.
 - Add an ownership guard proving production `@RestController` classes are not introduced under
-  `com.catnib.poc.common`.
+  `com.catnib.poc.platform`.
 
 ### Phase 2: Add thin issuance endpoints in editor-service
 
@@ -832,29 +832,29 @@ Planned work:
 
 ## File-by-File Change Checklist
 
-### Shared common-infrastructure work
+### Shared app-platform work
 
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`
   - Reframe as backend-internal SPI.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/transfer/*`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/transfer/*`
   - Add descriptor models, enums, validation, continuation helpers, dedicated transfer-signing
     components, presign orchestration, and the shared transfer-issuance seam.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3BlobStore.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3BlobStore.java`
   - Add B70 hardening only; do not turn the BlobStore implementation into the public descriptor
     seam.
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3ClientConfig.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3ClientConfig.java`
   - Make LocalStack/path-style presigns browser-compatible and descriptor-friendly.
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/s3/S3ClientConfigTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/storage/s3/S3ClientConfigTest.java`
   - Add runtime-aligned coverage for the `S3ClientConfig` presigner branch, including
     browser-compatibility expectations under LocalStack/path-style settings.
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/transfer/*`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/storage/transfer/*`
   - Add browser-compatibility and multipart-signing coverage for the dedicated transfer seam.
-- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/storage/BlobStoreContractTest.java`
   - Keep internal SPI coverage separate from public transfer-contract coverage, and stop treating
     non-null URL assertions as sufficient presign verification.
   - No fixture code change was required; the new descriptor/runtime coverage landed in dedicated
     transfer/configuration tests instead.
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/s3/S3BlobStoreIntegrationTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/storage/s3/S3BlobStoreIntegrationTest.java`
   - Add invalid-input and error-mapping coverage for `list(...)`, and align integration coverage
     with the runtime presigner configuration path.
 
@@ -902,7 +902,7 @@ Planned work:
   - Expand coverage so blob HTTP controllers are included.
 - [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RuntimeWiringOwnershipTest.java`
   - Add a guard that fails if production `@RestController` classes are introduced under
-    `com.catnib.poc.common`.
+    `com.catnib.poc.platform`.
 
 ### Frontend
 
@@ -1017,9 +1017,9 @@ Planned work:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :common-infrastructure:test --tests "*BlobTransfer*"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3ClientConfigTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.storage.s3.S3BlobStoreIntegrationTest"
+./gradlew :app-platform:test --tests "*BlobTransfer*"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.storage.s3.S3ClientConfigTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.storage.s3.S3BlobStoreIntegrationTest"
 ./gradlew :editor-service:test --tests "*BlobTransfer*"
 ./gradlew :desktop-bundle:test --tests "*BlobStorage*"
 ./gradlew :desktop-bundle:test --tests "*BlobController*"
@@ -1157,7 +1157,7 @@ Residual risk:
 
 ## Acceptance Criteria
 
-1. `common-infrastructure` owns shared blob logic and descriptor models, but not public blob REST
+1. `app-platform` owns shared blob logic and descriptor models, but not public blob REST
    controller mappings.
 2. `editor-service` owns the public transfer issuance endpoints for the PoC.
 3. No SaaS app-hosted byte upload/download endpoint exists for normal client flows.
@@ -1204,8 +1204,8 @@ happy-path design.
 ### Resolved Decisions
 
 1. Public transfer issuance endpoints belong in `editor-service`, not in
-   `common-infrastructure`.
-2. Shared blob logic, descriptor types, and S3 presigning stay in `common-infrastructure`.
+   `app-platform`.
+2. Shared blob logic, descriptor types, and S3 presigning stay in `app-platform`.
 3. SaaS data-plane execution stays direct to S3.
 4. Desktop data-plane execution stays in `desktop-bundle`.
 5. No happy-path S3 multipart control operation remains server-executed by the application.
@@ -1217,7 +1217,7 @@ happy-path design.
    secret itself.
 10. Dedicated transfer-signing components stay separate from `BlobStore` implementations.
 11. Desktop byte execution endpoints stay off the generated public OpenAPI/Orval surface.
-12. `common-infrastructure` is not a current REST API owner; the ownership guard exists to prevent
+12. `app-platform` is not a current REST API owner; the ownership guard exists to prevent
     accidental future drift via any production `@RestController` in shared common packages.
 13. Frontend verification for the shared storage client must add explicit test tooling/scripting in
     the same implementation slice; build-only verification is insufficient.
@@ -1252,12 +1252,12 @@ Documented outcomes:
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 - `AGENTS.md`
 - `proof-of-concept/ISSUES.md`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3ClientConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3BlobStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/storage/s3/S3BlobStoreIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/storage/BlobStoreContractTest.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3ClientConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3BlobStore.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/storage/s3/S3BlobStoreIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/storage/BlobStoreContractTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RuntimeWiringOwnershipTest.java`

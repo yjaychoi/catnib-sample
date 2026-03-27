@@ -1,6 +1,5 @@
 package com.catnib.poc.editor.usecase.project;
 
-import com.catnib.poc.common.pagination.PageOf;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.domain.project.ProjectSpecifications;
@@ -8,6 +7,7 @@ import com.catnib.poc.editor.dto.project.ListProjectsQuery;
 import com.catnib.poc.editor.dto.project.ListProjectsQuery.ProjectSortField;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
+import com.catnib.poc.platform.pagination.PageOf;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -61,7 +61,7 @@ public class ListProjects {
   }
 
   private Sort buildSort(
-      ProjectSortField sortField, com.catnib.poc.common.pagination.SortDirection dir) {
+      ProjectSortField sortField, com.catnib.poc.platform.pagination.SortDirection dir) {
     Sort.Direction direction = dir.toSpring();
     // Always add id as tiebreaker for stable ordering
     return Sort.by(direction, sortField.fieldName()).and(Sort.by(direction, "id"));

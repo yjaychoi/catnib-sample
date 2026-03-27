@@ -248,7 +248,7 @@ Execution contract:
 - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndices.java`
 - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/SearchMatchingTranslationUnitIndicesController.java`
 - [x] `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/ListTranslationUnitsController.java`
-- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/RlsPolicyAssertions.java`
+- [x] `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/RlsPolicyAssertions.java`
 - [x] `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceRlsTest.java`
 - [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmServiceRlsTest.java`
 - [x] `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tu/SearchMatchingTranslationUnitIndicesTest.java` (new)

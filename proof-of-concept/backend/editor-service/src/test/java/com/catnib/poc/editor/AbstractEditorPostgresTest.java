@@ -1,6 +1,6 @@
 package com.catnib.poc.editor;
 
-import com.catnib.poc.common.test.SharedPostgresContainer;
+import com.catnib.poc.platform.test.SharedPostgresContainer;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;

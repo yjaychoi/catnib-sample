@@ -1,9 +1,9 @@
 package com.catnib.poc.editor.infrastructure.seed;
 
-import com.catnib.poc.common.TenantIds;
-import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
+import com.catnib.poc.platform.TenantIds;
+import com.catnib.poc.platform.security.PrincipalContext;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;

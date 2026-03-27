@@ -1,9 +1,9 @@
 package com.catnib.poc.tm.infrastructure.grpc;
 
-import com.catnib.poc.common.grpc.GrpcAuthorizationStatusDescriptions;
-import com.catnib.poc.common.grpc.GrpcMetadataKeys;
-import com.catnib.poc.common.grpc.GrpcRequestValidator;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.catnib.poc.platform.grpc.GrpcAuthorizationStatusDescriptions;
+import com.catnib.poc.platform.grpc.GrpcMetadataKeys;
+import com.catnib.poc.platform.grpc.GrpcRequestValidator;
 import io.grpc.ForwardingServerCallListener.SimpleForwardingServerCallListener;
 import io.grpc.Metadata;
 import io.grpc.ServerCall;

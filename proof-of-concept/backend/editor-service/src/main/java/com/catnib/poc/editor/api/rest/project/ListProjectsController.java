@@ -1,10 +1,10 @@
 package com.catnib.poc.editor.api.rest.project;
 
-import com.catnib.poc.common.pagination.PageOf;
-import com.catnib.poc.common.security.RequireReadScope;
 import com.catnib.poc.editor.dto.project.ListProjectsQuery;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.project.ListProjects;
+import com.catnib.poc.platform.pagination.PageOf;
+import com.catnib.poc.platform.security.RequireReadScope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;

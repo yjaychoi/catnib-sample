@@ -1,12 +1,12 @@
 package com.catnib.poc.editor.infrastructure.persistence.sqlite;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.authz.ResourceRole;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.authz.RoleBinding;
-import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.authz.RoleBindingQuery;
 import com.catnib.poc.editor.usecase.authz.EditorRoleBindingStore;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.authz.ResourceRole;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.authz.RoleBinding;
+import com.catnib.poc.platform.authz.RoleBindingMutation;
+import com.catnib.poc.platform.authz.RoleBindingQuery;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;

@@ -1,6 +1,6 @@
 package com.catnib.poc.desktop.config;
 
-import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.platform.DesktopCondition;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;

@@ -1,10 +1,10 @@
 package com.catnib.poc.tm.infrastructure.grpc;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.grpc.GrpcInterceptors;
-import com.catnib.poc.common.grpc.GrpcProperties;
-import com.catnib.poc.common.grpc.InProcessServerNameProvider;
-import com.catnib.poc.common.grpc.TenantContextServerInterceptor;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.grpc.GrpcInterceptors;
+import com.catnib.poc.platform.grpc.GrpcProperties;
+import com.catnib.poc.platform.grpc.InProcessServerNameProvider;
+import com.catnib.poc.platform.grpc.TenantContextServerInterceptor;
 import io.grpc.BindableService;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessServerBuilder;

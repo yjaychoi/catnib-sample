@@ -1,8 +1,8 @@
 package com.catnib.poc.realtime.event;
 
-import com.catnib.poc.common.SaasCondition;
-import com.catnib.poc.common.event.EventBus;
 import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
+import com.catnib.poc.platform.SaasCondition;
+import com.catnib.poc.platform.event.EventBus;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
 

@@ -2,10 +2,10 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.security.AuthErrorCodes;
-import com.catnib.poc.common.security.AuthErrorMessages;
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
-import com.catnib.poc.common.test.TestJwtSecurityConfig;
+import com.catnib.poc.platform.security.AuthErrorCodes;
+import com.catnib.poc.platform.security.AuthErrorMessages;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.test.TestJwtSecurityConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;

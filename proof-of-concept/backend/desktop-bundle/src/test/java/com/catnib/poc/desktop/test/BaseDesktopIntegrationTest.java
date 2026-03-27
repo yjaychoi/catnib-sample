@@ -1,9 +1,9 @@
 package com.catnib.poc.desktop.test;
 
-import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.common.test.WithDefaultSecurityContext;
 import com.catnib.poc.desktop.DesktopBundleApplication;
 import com.catnib.poc.desktop.config.DesktopFlywayInitializer;
+import com.catnib.poc.platform.ProfileNames;
+import com.catnib.poc.platform.test.WithDefaultSecurityContext;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

@@ -264,7 +264,7 @@ DTOs are organized by scope, not dumped in a single package:
 
 | Tier | Package | Purpose | Example |
 |------|---------|---------|---------|
-| **Common** | `dto/common/` | Cross-domain, protocol-agnostic | `PageRequest`, `PageResponse` |
+| **Common** | `dto/platform/` | Cross-domain, protocol-agnostic | `PageRequest`, `PageResponse` |
 | **Domain** | `dto/{entity}/` | Entity-specific, embeddable | `ProjectSummary`, `CreateProjectCommand` |
 | **API-specific** | Controllers use shared DTOs | Protocol-bound (if needed) | N/A (we use shared DTOs) |
 
@@ -474,7 +474,7 @@ The following old structure was removed:
 
 To reduce code bloat and avoid creating a specific exception class for every domain entity (e.g., `ProjectNotFoundException`, `TranslationMemoryNotFoundException`), we use a generic `ResourceNotFoundException`.
 
-**Common Infrastructure**:
+**App Platform**:
 ```java
 public class ResourceNotFoundException extends RuntimeException {
     public ResourceNotFoundException(String message) {

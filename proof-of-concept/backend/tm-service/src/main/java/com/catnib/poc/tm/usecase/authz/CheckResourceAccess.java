@@ -1,14 +1,14 @@
 package com.catnib.poc.tm.usecase.authz;
 
-import com.catnib.poc.common.authz.AccessDecision;
-import com.catnib.poc.common.authz.AuthorityBypassPolicy;
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.authz.ResourceAuthorizer;
-import com.catnib.poc.common.authz.ResourceRole;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.authz.RoleBinding;
-import com.catnib.poc.common.authz.RoleBindingQuery;
-import com.catnib.poc.common.security.PrincipalContext;
+import com.catnib.poc.platform.authz.AccessDecision;
+import com.catnib.poc.platform.authz.AuthorityBypassPolicy;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.authz.ResourceAuthorizer;
+import com.catnib.poc.platform.authz.ResourceRole;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.authz.RoleBinding;
+import com.catnib.poc.platform.authz.RoleBindingQuery;
+import com.catnib.poc.platform.security.PrincipalContext;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.authz.ResourceAccessInfo;

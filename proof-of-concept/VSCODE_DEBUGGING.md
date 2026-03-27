@@ -150,7 +150,7 @@ All tasks are defined in `.vscode/tasks.json`.
 
 The simplest setup for local development with a single JVM.
 
-Shared `common-infrastructure` beans are loaded through Boot auto-configuration, while each
+Shared `app-platform` beans are loaded through Boot auto-configuration, while each
 service-owned `Desktop*AutoConfiguration` class performs its own explicit component scan when the
 desktop bundle imports it from `AutoConfiguration.imports`.
 
@@ -944,7 +944,7 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
 3. Search console output for `CONDITIONS EVALUATION REPORT`
 4. Verify Spring Boot's Jackson 3 auto-configuration matched
    (`org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration`)
-5. Verify `CommonInfrastructureAutoConfiguration` no longer tries to supply a manual mapper bridge
+5. Verify `AppPlatformAutoConfiguration` no longer tries to supply a manual mapper bridge
 6. For Redis-backed beans (`RedisCacheRegionFactory`, `RedisDistributedRateLimiter`), verify
    `LettuceConnectionFactory` is present; these beans are `@ConditionalOnBean(LettuceConnectionFactory.class)`
 

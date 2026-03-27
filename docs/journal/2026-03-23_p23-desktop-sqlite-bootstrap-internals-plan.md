@@ -234,12 +234,12 @@ Why this matters:
 
 Observed files:
 
-- [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java)
-- [CommonInfrastructureAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java)
+- [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceHealthAutoConfiguration.java)
+- [AppPlatformAutoConfiguration.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java)
 
 Observed facts:
 
-1. `CommonInfrastructureAutoConfiguration` imports `RlsDataSourceHealthAutoConfiguration`.
+1. `AppPlatformAutoConfiguration` imports `RlsDataSourceHealthAutoConfiguration`.
 2. The current class reimplements the structure of Boot’s datasource health auto-configuration:
    - candidate resolution through `SimpleAutowireCandidateResolver.resolveAutowireCandidates(...)`
    - `CompositeDataSourcePoolMetadataProvider`
@@ -258,9 +258,9 @@ Why this matters:
 
 Observed files:
 
-- [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java)
-- [SecurityTenantResolver.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java)
-- [RlsTenantContextGuard.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/rls/RlsTenantContextGuard.java)
+- [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/EmfBuildPhaseConfig.java)
+- [SecurityTenantResolver.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityTenantResolver.java)
+- [RlsTenantContextGuard.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/rls/RlsTenantContextGuard.java)
 
 Observed facts:
 
@@ -285,7 +285,7 @@ Observed test coverage:
 - [DesktopFlywayInitializerTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopFlywayInitializerTest.java)
 - [DbHealthIntegrationTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/DbHealthIntegrationTest.java)
 - [SecurityTenantResolverRuntimeTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SecurityTenantResolverRuntimeTest.java)
-- [RlsTenantDataSourceTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/rls/RlsTenantDataSourceTest.java)
+- [RlsTenantDataSourceTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/rls/RlsTenantDataSourceTest.java)
 - [TmGrpcHealthIndicatorTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/infrastructure/health/TmGrpcHealthIndicatorTest.java)
   and analogous realtime tests
 
@@ -702,9 +702,9 @@ Verification gate:
 
 Primary files:
 
-- [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java)
-- [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java)
-- [SecurityTenantResolver.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java)
+- [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceHealthAutoConfiguration.java)
+- [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/EmfBuildPhaseConfig.java)
+- [SecurityTenantResolver.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityTenantResolver.java)
 - new
   [DbHealthIntegrationTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/DbHealthIntegrationTest.java)
 
@@ -730,7 +730,7 @@ Verification gate:
 
 Primary files:
 
-- focused tests in `common-infrastructure`, `desktop-bundle`, and `editor-service`
+- focused tests in `app-platform`, `desktop-bundle`, and `editor-service`
 - [README.md](../../proof-of-concept/README.md)
 - [BUILD_STEPS.md](../../proof-of-concept/BUILD_STEPS.md)
 - [VSCODE_DEBUGGING.md](../../proof-of-concept/VSCODE_DEBUGGING.md)
@@ -780,12 +780,12 @@ Verification gate:
 
 ### Shared RLS Health and EMF Lifecycle
 
-- [x] [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java)
+- [x] [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceHealthAutoConfiguration.java)
   - remove mirrored Boot assembly,
   - replace with contributor wrapping only.
-- [x] [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java)
+- [x] [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/EmfBuildPhaseConfig.java)
   - add failed-initialization cleanup path.
-- [x] [SecurityTenantResolver.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java)
+- [x] [SecurityTenantResolver.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityTenantResolver.java)
   - keep resolver semantics, but align cleanup assumptions with the new lifecycle.
 
 ### Tests
@@ -799,12 +799,12 @@ Verification gate:
 - [x] new
   [DesktopSqliteSchemaManagementToolTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopSqliteSchemaManagementToolTest.java)
 - [x] new
-  [RlsDataSourceHealthAutoConfigurationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfigurationTest.java)
+  [RlsDataSourceHealthAutoConfigurationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/config/RlsDataSourceHealthAutoConfigurationTest.java)
 - [x] new
-  [EmfBuildPhaseConfigTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfigTest.java)
+  [EmfBuildPhaseConfigTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/jpa/EmfBuildPhaseConfigTest.java)
 - [x] [SecurityTenantResolverRuntimeTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SecurityTenantResolverRuntimeTest.java)
   - extend for failed-bootstrap cleanup regression.
-- [x] [RlsTenantDataSourceTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/rls/RlsTenantDataSourceTest.java)
+- [x] [RlsTenantDataSourceTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/rls/RlsTenantDataSourceTest.java)
   - keep validation-window behavior green.
 - [x] new
   [DbHealthIntegrationTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/DbHealthIntegrationTest.java)
@@ -878,7 +878,7 @@ Required integration coverage:
    [SecurityTenantResolverRuntimeTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SecurityTenantResolverRuntimeTest.java)
    with the new cleanup semantics,
 3. re-run
-   [RlsTenantDataSourceTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/rls/RlsTenantDataSourceTest.java)
+   [RlsTenantDataSourceTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/rls/RlsTenantDataSourceTest.java)
    to preserve validate-only allowance behavior,
 4. re-run
    [SqliteTranslationUnitRepositoryTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/SqliteTranslationUnitRepositoryTest.java)
@@ -892,7 +892,7 @@ Required repository checks after implementation:
 ```bash
 rg -n "FtsFilteringDataSource" proof-of-concept/backend
 rg -n "setConnectionInitSql\\(|load_extension\\('" proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config
-rg -n "SimpleAutowireCandidateResolver.resolveAutowireCandidates|CompositeDataSourcePoolMetadataProvider|RoutingDataSourceHealthContributor" proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config
+rg -n "SimpleAutowireCandidateResolver.resolveAutowireCandidates|CompositeDataSourcePoolMetadataProvider|RoutingDataSourceHealthContributor" proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config
 rg -n "return null" proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java
 rg -n "FtsFilteringDataSource|setConnectionInitSql\\(\" proof-of-concept/README.md proof-of-concept/BUILD_STEPS.md proof-of-concept/VSCODE_DEBUGGING.md AGENTS.md
 ```
@@ -925,7 +925,7 @@ Expected final result:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.config.RlsDataSourceHealthAutoConfigurationTest" --tests "com.catnib.poc.common.jpa.EmfBuildPhaseConfigTest" --tests "com.catnib.poc.common.rls.RlsTenantDataSourceTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.config.RlsDataSourceHealthAutoConfigurationTest" --tests "com.catnib.poc.platform.jpa.EmfBuildPhaseConfigTest" --tests "com.catnib.poc.platform.rls.RlsTenantDataSourceTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.config.SqleanRegexLoaderTest" --tests "com.catnib.poc.desktop.config.ConnectionInitializingDataSourceTest" --tests "com.catnib.poc.desktop.config.DesktopFlywayInitializerTest" --tests "com.catnib.poc.desktop.config.DesktopSqliteSchemaManagementToolTest" --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest" --tests "com.catnib.poc.desktop.integration.FlywayEmfOrderingTest"
 ./gradlew :editor-service:test --tests "com.catnib.poc.editor.DbHealthIntegrationTest" --tests "com.catnib.poc.editor.SecurityTenantResolverRuntimeTest"
 ./gradlew test
@@ -935,7 +935,7 @@ cd proof-of-concept/backend
 
 ### Rollout Sequence
 
-1. land the common-infrastructure lifecycle changes first:
+1. land the app-platform lifecycle changes first:
    - DB-health wrapping
    - EMF-build cleanup
 2. land the desktop loader and Flyway datasource changes second,
@@ -1082,8 +1082,8 @@ The implementation must update these documents as part of delivery:
   - [SqleanRegexLoaderTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/SqleanRegexLoaderTest.java)
   - [ConnectionInitializingDataSourceTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/ConnectionInitializingDataSourceTest.java)
   - [DesktopSqliteSchemaManagementToolTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopSqliteSchemaManagementToolTest.java)
-  - [RlsDataSourceHealthAutoConfigurationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfigurationTest.java)
-  - [EmfBuildPhaseConfigTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfigTest.java)
+  - [RlsDataSourceHealthAutoConfigurationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/config/RlsDataSourceHealthAutoConfigurationTest.java)
+  - [EmfBuildPhaseConfigTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/jpa/EmfBuildPhaseConfigTest.java)
   - [DbHealthIntegrationTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/DbHealthIntegrationTest.java)
 - Deleted:
   - [FtsFilteringDataSource.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/FtsFilteringDataSource.java)
@@ -1091,8 +1091,8 @@ The implementation must update these documents as part of delivery:
   - [SqleanRegexLoader.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java)
   - [DesktopPersistenceConfig.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopPersistenceConfig.java)
   - [DesktopFlywayInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java)
-  - [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java)
-  - [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java)
+  - [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceHealthAutoConfiguration.java)
+  - [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/EmfBuildPhaseConfig.java)
   - [SQLEAN_VERSION](../../proof-of-concept/backend/desktop-bundle/src/main/resources/native/sqlean/SQLEAN_VERSION)
   - [DesktopFlywayInitializerTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopFlywayInitializerTest.java)
   - [SecurityTenantResolverRuntimeTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SecurityTenantResolverRuntimeTest.java)
@@ -1104,16 +1104,16 @@ The implementation must update these documents as part of delivery:
 
 ### Implementation Deviations from Plan
 
-1. [SecurityTenantResolver.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java)
+1. [SecurityTenantResolver.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityTenantResolver.java)
    did not require a production code change. The lifecycle hardening was completed in
-   [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java),
+   [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/EmfBuildPhaseConfig.java),
    and the resolver semantics were preserved and re-verified by the runtime and unit regression
    tests.
 2. [DbHealthIntegrationTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/DbHealthIntegrationTest.java)
    verifies the authenticated `/actuator/health` payload rather than `/actuator/health/db` or a
    `components.db` subtree. In this Boot 4 test profile the endpoint exposes top-level health plus
    health groups only; the actual `db` contributor wrapping behavior is locked by the focused
-   [RlsDataSourceHealthAutoConfigurationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfigurationTest.java)
+   [RlsDataSourceHealthAutoConfigurationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/config/RlsDataSourceHealthAutoConfigurationTest.java)
    coverage.
 
 ### Verification Snapshot
@@ -1121,9 +1121,9 @@ The implementation must update these documents as part of delivery:
 Focused verification commands run from `proof-of-concept/backend`:
 
 ```bash
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.config.RlsDataSourceHealthAutoConfigurationTest" --tests "com.catnib.poc.common.jpa.EmfBuildPhaseConfigTest" --tests "com.catnib.poc.common.rls.RlsTenantDataSourceTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.config.RlsDataSourceHealthAutoConfigurationTest" --tests "com.catnib.poc.platform.jpa.EmfBuildPhaseConfigTest" --tests "com.catnib.poc.platform.rls.RlsTenantDataSourceTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.config.SqleanRegexLoaderTest" --tests "com.catnib.poc.desktop.config.ConnectionInitializingDataSourceTest" --tests "com.catnib.poc.desktop.config.DesktopFlywayInitializerTest" --tests "com.catnib.poc.desktop.config.DesktopSqliteSchemaManagementToolTest" --tests "com.catnib.poc.desktop.integration.SqliteTranslationUnitRepositoryTest" --tests "com.catnib.poc.desktop.integration.FlywayEmfOrderingTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.config.RlsDataSourceHealthAutoConfigurationTest" --tests "com.catnib.poc.common.jpa.EmfBuildPhaseConfigTest" --tests "com.catnib.poc.common.rls.RlsTenantDataSourceTest" :editor-service:test --tests "com.catnib.poc.editor.DbHealthIntegrationTest" --tests "com.catnib.poc.editor.SecurityTenantResolverRuntimeTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.config.RlsDataSourceHealthAutoConfigurationTest" --tests "com.catnib.poc.platform.jpa.EmfBuildPhaseConfigTest" --tests "com.catnib.poc.platform.rls.RlsTenantDataSourceTest" :editor-service:test --tests "com.catnib.poc.editor.DbHealthIntegrationTest" --tests "com.catnib.poc.editor.SecurityTenantResolverRuntimeTest"
 ./gradlew :editor-service:test --tests "com.catnib.poc.editor.DbHealthIntegrationTest"
 ./gradlew test
 ```
@@ -1139,7 +1139,7 @@ Outcomes:
 ```bash
 rg -n "FtsFilteringDataSource" proof-of-concept/backend
 rg -n "setConnectionInitSql\\(|load_extension\\('" proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config
-rg -n "SimpleAutowireCandidateResolver.resolveAutowireCandidates|CompositeDataSourcePoolMetadataProvider|RoutingDataSourceHealthContributor" proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config
+rg -n "SimpleAutowireCandidateResolver.resolveAutowireCandidates|CompositeDataSourcePoolMetadataProvider|RoutingDataSourceHealthContributor" proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config
 rg -n "return null" proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/SqleanRegexLoader.java
 rg -n "FtsFilteringDataSource|setConnectionInitSql\\(|load_extension\\('|Linux support is not bundled|compile sqlean manually" proof-of-concept/README.md proof-of-concept/BUILD_STEPS.md proof-of-concept/VSCODE_DEBUGGING.md AGENTS.md
 ```
@@ -1176,12 +1176,12 @@ rg -n "FtsFilteringDataSource|setConnectionInitSql\\(|load_extension\\('|Linux s
 - [DesktopFlywayInitializer.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java)
 - [FtsFilteringDataSource.java](../../proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/FtsFilteringDataSource.java)
 - [DesktopTmAutoConfiguration.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/config/DesktopTmAutoConfiguration.java)
-- [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java)
-- [CommonInfrastructureAutoConfiguration.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java)
-- [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java)
-- [SecurityTenantResolver.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java)
-- [RlsTenantContextGuard.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/rls/RlsTenantContextGuard.java)
+- [RlsDataSourceHealthAutoConfiguration.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceHealthAutoConfiguration.java)
+- [AppPlatformAutoConfiguration.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java)
+- [EmfBuildPhaseConfig.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/EmfBuildPhaseConfig.java)
+- [SecurityTenantResolver.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityTenantResolver.java)
+- [RlsTenantContextGuard.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/rls/RlsTenantContextGuard.java)
 - [SqliteTranslationUnitRepository.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java)
 - [DesktopFlywayInitializerTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopFlywayInitializerTest.java)
 - [SecurityTenantResolverRuntimeTest.java](../../proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/SecurityTenantResolverRuntimeTest.java)
-- [RlsTenantDataSourceTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/rls/RlsTenantDataSourceTest.java)
+- [RlsTenantDataSourceTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/rls/RlsTenantDataSourceTest.java)

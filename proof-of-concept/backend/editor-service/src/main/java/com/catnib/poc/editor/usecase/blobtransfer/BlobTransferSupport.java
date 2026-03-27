@@ -1,13 +1,13 @@
 package com.catnib.poc.editor.usecase.blobtransfer;
 
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.exception.ResourceNotFoundException;
-import com.catnib.poc.common.security.PrincipalContext;
-import com.catnib.poc.common.storage.model.BlobKey;
-import com.catnib.poc.common.storage.transfer.BlobTransferIssuer;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.exception.ResourceNotFoundException;
+import com.catnib.poc.platform.security.PrincipalContext;
+import com.catnib.poc.platform.storage.model.BlobKey;
+import com.catnib.poc.platform.storage.transfer.BlobTransferIssuer;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -56,8 +56,8 @@ class BlobTransferSupport {
     return blobTransferIssuer;
   }
 
-  com.catnib.poc.common.storage.transfer.BlobTransferCapabilities capabilities() {
-    return new com.catnib.poc.common.storage.transfer.BlobTransferCapabilities(
+  com.catnib.poc.platform.storage.transfer.BlobTransferCapabilities capabilities() {
+    return new com.catnib.poc.platform.storage.transfer.BlobTransferCapabilities(
         blobTransferIssuer.capabilities().multipartUploadSupported()
             && multipartSessionStore.supported());
   }

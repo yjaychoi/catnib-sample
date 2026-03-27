@@ -59,8 +59,8 @@ Delivered result:
 Verification completed on 2026-03-23:
 
 - targeted regression checks:
-  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheRegionFactoryIntegrationTest"`
-  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.*"`
+  - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.RedisCacheRegionFactoryIntegrationTest"`
+  - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.*"`
   - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.cache.*"`
   - `./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.usecase.CheckResourceAccessTest"`
   - `./gradlew :editor-service:test --tests "com.catnib.poc.editor.BlobTransferIntegrationTest"`
@@ -111,8 +111,8 @@ forcing Redis and Caffeine to expose the wrong semantics.
 
 Today the public cache contract is defined by:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheWriteOptions.java`
 
 That contract currently combines five independent concerns into one backend-shaped interface:
 
@@ -229,7 +229,7 @@ This section records the observed current state that the revised plan is based o
 
 Observed file:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java`
 
 Observed behavior:
 
@@ -282,7 +282,7 @@ Why this matters:
 
 Observed file:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
 
 Observed facts:
 
@@ -404,10 +404,10 @@ Why this matters:
 
 Observed tests:
 
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheStoreNullCachingContractTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/cache/CacheStoreNullCachingContractTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisReplicationIntegrationTest.java`
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/usecase/CheckResourceAccessTest.java`
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/BlobTransferIntegrationTest.java`
 
@@ -665,7 +665,7 @@ The implementation must preserve these constraints.
 
 ### Architectural Constraints
 
-- Shared cache contracts live in `common-infrastructure`.
+- Shared cache contracts live in `app-platform`.
 - Service-local region definitions and region-specific tags stay owned by the consuming service
   module.
 - SaaS/Desktop conditional activation remains intact.
@@ -895,15 +895,15 @@ Chosen direction:
 
 Primary files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegion.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionDefinition.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheLookup.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheValue.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionFactory.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteRequest.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheTag.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheWriteOptions.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheRegion.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheRegionDefinition.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheLookup.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheValue.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheRegionFactory.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheWriteRequest.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheTag.java`
 
 Planned work:
 
@@ -960,11 +960,11 @@ Verification gate:
 
 Primary files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheProperties.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCommandSupport.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheRegionFactory.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisTagVersionStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheProperties.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCommandSupport.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheRegionFactory.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisTagVersionStore.java`
 
 Planned work:
 
@@ -1020,7 +1020,7 @@ Verification gate:
 
 Primary files:
 
-- cache tests in `common-infrastructure`, `desktop-bundle`, `realtime-hub`, and `editor-service`
+- cache tests in `app-platform`, `desktop-bundle`, `realtime-hub`, and `editor-service`
 - `proof-of-concept/README.md`
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
@@ -1045,31 +1045,31 @@ Verification gate:
 
 ### Contract and Shared Infrastructure
 
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java`
   - remove from the final merged state
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheWriteOptions.java`
   - replace with explicit write request type
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegion.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheRegion.java`
   - new typed region contract
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionDefinition.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheRegionDefinition.java`
   - new typed region definition
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheLookup.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheLookup.java`
   - explicit `Miss` / `KnownMissing` / `Hit` model
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheValue.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheValue.java`
   - explicit write payload model
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheRegionFactory.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheRegionFactory.java`
   - typed region factory/registry seam
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteRequest.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheWriteRequest.java`
   - explicit write request model
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheTag.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheTag.java`
   - explicit tag invalidation model
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullCodec.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/internal/CacheNullCodec.java`
   - remove or rewrite for purely internal envelope handling
   - final public contract must not rely on sentinel semantics
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullSentinel.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/internal/CacheNullSentinel.java`
   - remove if no longer needed by the new internal model
 - [x] new cache contract files under
-  `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/`
+  `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/`
   - typed region contract
   - explicit lookup states
   - explicit write request model
@@ -1078,10 +1078,10 @@ Verification gate:
 
 ### Redis Backend
 
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
   - remove from the final merged state or reduce to a short-lived migration bridge that is deleted
     before merge
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheRegionFactory.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheRegionFactory.java`
   - new Redis typed-region backend
   - remain conditional on `LettuceConnectionFactory` bean presence
   - preserve `catnib.cache.redis.enabled` or replace it with an equivalent explicit opt-out updated
@@ -1093,13 +1093,13 @@ Verification gate:
   - remove split bulk TTL writes
   - remove prefix scan invalidation
   - remove hidden loader-executor/public load-through semantics
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheProperties.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheProperties.java`
   - replace property model so it matches the new backend contract only
   - drop strong-write, loader, and prefix config if those are no longer supported
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCommandSupport.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCommandSupport.java`
   - preserve cache exception mapping and Spring-managed Redis command boundaries for the refactored
     backend
-- [x] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisTagVersionStore.java`
+- [x] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisTagVersionStore.java`
   - Redis tag/version invalidation state handling
 
 ### Desktop Backend
@@ -1130,22 +1130,22 @@ Verification gate:
 
 ### Tests
 
-- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheStoreNullCachingContractTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/cache/CacheStoreNullCachingContractTest.java`
   - replace with explicit known-missing contract coverage or retire in favor of new fixture names
-- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheRegionKnownMissingContractTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/cache/CacheRegionKnownMissingContractTest.java`
   - shared explicit known-missing contract
-- [x] `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheTagInvalidationContractTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/cache/CacheTagInvalidationContractTest.java`
   - shared tag invalidation contract
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java`
   - update for new backend and new metrics contract
   - cover atomic bulk writes, tag invalidation, strong-write-surface removal, and lifecycle behavior
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisReplicationIntegrationTest.java`
   - retire or replace after strong-write/WAIT support leaves the supported cache surface
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreNullCachingContractTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreNullCachingContractTest.java`
   - replace/rename to the new known-missing contract concrete class
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheRegionKnownMissingContractTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheRegionKnownMissingContractTest.java`
   - concrete Redis execution of the shared known-missing contract
-- [x] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheTagInvalidationContractTest.java`
+- [x] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheTagInvalidationContractTest.java`
   - concrete Redis execution of the shared tag invalidation contract
 - [x] `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`
   - replace parser-centric assertions with typed-property and tag invalidation
@@ -1219,8 +1219,8 @@ Add coverage for:
 Required command-level verification:
 
 ```bash
-./gradlew :common-infrastructure:test \
-  --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
+./gradlew :app-platform:test \
+  --tests "com.catnib.poc.platform.cache.redis.RedisCacheStoreIntegrationTest"
 ./gradlew :desktop-bundle:test \
   --tests "*Caffeine*Cache*" \
   --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest" \
@@ -1263,7 +1263,7 @@ Required repository checks after implementation:
 ```bash
 rg -n "interface CacheStore|putStrong\\(|getStrong\\(|invalidateByPrefix\\(|get\\(String key, Function<String, .*CacheWriteOptions|getAll\\(Collection<String> keys, Function<Collection<String>, .*CacheWriteOptions" proof-of-concept/backend
 rg -n "spring\\.cache\\.caffeine\\.spec|spring-boot-starter-cache|strong-write-min-replicas|strong-write-timeout|prefix-invalidation-|catnib\\.cache\\.loader|catnib\\.cache\\.redis\\.loader" proof-of-concept/backend proof-of-concept/README.md proof-of-concept/BUILD_STEPS.md proof-of-concept/VSCODE_DEBUGGING.md AGENTS.md docs/journal/2026-01-03_cache-abstraction.md
-rg -n "getMethod\\(\"waitForReplication\"|InvocationTargetException|Method waitMethod" proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis
+rg -n "getMethod\\(\"waitForReplication\"|InvocationTargetException|Method waitMethod" proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis
 ```
 
 Expected result in the final merged state:
@@ -1423,21 +1423,21 @@ Post-implementation bookkeeping only:
 
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 - `proof-of-concept/ISSUES.md`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullCodec.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/internal/CacheNullSentinel.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheProperties.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCommandSupport.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheWriteOptions.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/internal/CacheNullCodec.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/internal/CacheNullSentinel.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheProperties.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCommandSupport.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
 - `proof-of-concept/backend/desktop-bundle/build.gradle`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/MultipartBlobTransferSessionStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/cache/CacheStoreNullCachingContractTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/cache/CacheStoreNullCachingContractTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisReplicationIntegrationTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/cache/CaffeineCacheStoreTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`

@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.dto.tm;
 
-import com.catnib.poc.common.pagination.SortDirection;
+import com.catnib.poc.platform.pagination.SortDirection;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

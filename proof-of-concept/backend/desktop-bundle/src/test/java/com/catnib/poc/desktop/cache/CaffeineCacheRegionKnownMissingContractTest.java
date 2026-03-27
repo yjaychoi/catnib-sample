@@ -1,7 +1,7 @@
 package com.catnib.poc.desktop.cache;
 
-import com.catnib.poc.common.cache.CacheRegion;
-import com.catnib.poc.common.cache.CacheRegionKnownMissingContractTest;
+import com.catnib.poc.platform.cache.CacheRegion;
+import com.catnib.poc.platform.cache.CacheRegionKnownMissingContractTest;
 import java.time.Duration;
 import tools.jackson.core.type.TypeReference;
 

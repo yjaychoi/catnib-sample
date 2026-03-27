@@ -1,6 +1,6 @@
 package com.catnib.poc.desktop.storage.transfer;
 
-import com.catnib.poc.common.storage.model.BlobKey;
+import com.catnib.poc.platform.storage.model.BlobKey;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;

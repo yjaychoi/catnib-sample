@@ -13,7 +13,7 @@ import org.springframework.context.annotation.FilterType;
  * <p>TM service manages translation memories and provides fuzzy matching capabilities via REST and
  * gRPC APIs. Runs as a separate process in SaaS mode, or in-process within the desktop bundle.
  *
- * <p>Shared common-infrastructure beans are loaded via Spring Boot auto-configuration.
+ * <p>Shared app-platform beans are loaded via Spring Boot auto-configuration.
  */
 @SpringBootApplication
 @ComponentScan(

@@ -157,7 +157,7 @@ Impact:
 
 Validated canonical entity state:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/BaseEntity.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/BaseEntity.java`
   marks `createdAt` and `updatedAt` as non-nullable audit timestamps.
 
 Validated migration drift:
@@ -190,7 +190,7 @@ Impact:
 
 Validated stale Javadocs:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityAuditorAware.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityAuditorAware.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java`
 
@@ -658,7 +658,7 @@ This checklist is the expected implementation surface for P27. It is intentional
 
 ### 12.5 Stale Javadoc Cleanup Set
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityAuditorAware.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityAuditorAware.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java`
 

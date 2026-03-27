@@ -1,15 +1,15 @@
 package com.catnib.poc.realtime.infrastructure.grpc;
 
-import com.catnib.poc.common.ProfileNames;
-import com.catnib.poc.common.grpc.GrpcIngressChannelFactory;
-import com.catnib.poc.common.grpc.GrpcProperties;
-import com.catnib.poc.common.grpc.GrpcUpstreamRegistryProperties;
-import com.catnib.poc.common.grpc.InProcessServerNameProvider;
-import com.catnib.poc.common.grpc.TenantPropagatingClientInterceptor;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc;
 import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc.AuthorizationServiceBlockingStub;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.catnib.poc.platform.ProfileNames;
+import com.catnib.poc.platform.grpc.GrpcIngressChannelFactory;
+import com.catnib.poc.platform.grpc.GrpcProperties;
+import com.catnib.poc.platform.grpc.GrpcUpstreamRegistryProperties;
+import com.catnib.poc.platform.grpc.InProcessServerNameProvider;
+import com.catnib.poc.platform.grpc.TenantPropagatingClientInterceptor;
 import io.grpc.ManagedChannel;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import jakarta.annotation.PreDestroy;

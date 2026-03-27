@@ -2,8 +2,8 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
+import com.catnib.poc.platform.desktop.DesktopModuleDescriptorLoader;
 import java.util.Arrays;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;

@@ -36,7 +36,7 @@ class Jackson3SourceImportContractTest {
   @Test
   void backendBuildFilesDoNotDeclareRepositoryOwnedJackson2Dependencies() throws IOException {
     String buildFile =
-        Files.readString(backendRoot().resolve("common-infrastructure").resolve("build.gradle"));
+        Files.readString(backendRoot().resolve("app-platform").resolve("build.gradle"));
 
     assertThat(buildFile).doesNotContain("com.fasterxml.jackson.datatype");
     assertThat(buildFile).doesNotContain("jackson-datatype-jsr310");

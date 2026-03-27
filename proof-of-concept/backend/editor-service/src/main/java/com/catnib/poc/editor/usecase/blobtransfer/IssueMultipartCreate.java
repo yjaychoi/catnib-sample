@@ -1,9 +1,9 @@
 package com.catnib.poc.editor.usecase.blobtransfer;
 
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.storage.model.BlobKey;
-import com.catnib.poc.common.storage.transfer.MultipartCreateDescriptorResponse;
 import com.catnib.poc.editor.dto.blobtransfer.IssueMultipartCreateCommand;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.storage.model.BlobKey;
+import com.catnib.poc.platform.storage.transfer.MultipartCreateDescriptorResponse;
 import java.net.URI;
 import java.util.UUID;
 import org.springframework.stereotype.Service;

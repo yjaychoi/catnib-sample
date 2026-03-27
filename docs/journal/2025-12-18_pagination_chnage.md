@@ -307,7 +307,7 @@ Use cases use plain `@Transactional` or `@Transactional(readOnly = true)` withou
 
 ## Files Created/Modified
 
-### common-infrastructure
+### app-platform
 
 | File | Purpose |
 |------|---------|

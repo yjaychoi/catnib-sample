@@ -1,9 +1,9 @@
 package com.catnib.poc.tm.config;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.desktop.DesktopModule;
-import com.catnib.poc.common.desktop.DesktopPersistenceSlice;
-import com.catnib.poc.common.desktop.ModulePrefixedBeanNameGenerator;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.desktop.DesktopModule;
+import com.catnib.poc.platform.desktop.DesktopPersistenceSlice;
+import com.catnib.poc.platform.desktop.ModulePrefixedBeanNameGenerator;
 import com.catnib.poc.tm.TmServiceApplication;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.TypeExcludeFilter;

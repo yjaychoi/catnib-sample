@@ -12,9 +12,9 @@ After follow-up review, the tenant-directory placeholder clients were removed be
 unused and against the project’s existing backend-to-backend client convention.
 
 Deleted classes:
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/tenant/TenantDirectoryClient.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/tenant/NoopTenantDirectoryClient.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/tenant/GrpcTenantDirectoryClient.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/tenant/TenantDirectoryClient.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/tenant/NoopTenantDirectoryClient.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/tenant/GrpcTenantDirectoryClient.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/tenant/DesktopTenantDirectoryClient.java`
 
 Required replacement when users/tenants service is introduced:
@@ -103,7 +103,7 @@ message ResourcePermissionsChangedEvent {
 
 ### Phase 1: PrincipalContext Foundation
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/`
 
 #### 1.1 System Constants
 
@@ -124,7 +124,7 @@ public static final UUID DEFAULT_USER = UUID.fromString("00000000-0000-0000-0000
 **New constants (ADD):**
 
 ```java
-// Authorities.java - NEW (common-infrastructure)
+// Authorities.java - NEW (app-platform)
 public static final String SCOPE_ANONYMOUS = "SCOPE_anonymous";
 public static final String SCOPE_SYSTEM = "SCOPE_system";
 public static final String SCOPE_READ = "SCOPE_read"; // matches existing test scopes
@@ -145,7 +145,7 @@ public static final String SCOPE_READ = "SCOPE_read"; // matches existing test s
 
 ```java
 // PrincipalContext.java
-package com.catnib.poc.common.security;
+package com.catnib.poc.platform.security;
 
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -232,12 +232,12 @@ public interface PrincipalContext {
 
 ```java
 // DefaultPrincipalContext.java
-package com.catnib.poc.common.security;
+package com.catnib.poc.platform.security;
 
-import com.catnib.poc.common.rls.TenantContext;
-import com.catnib.poc.common.TenantIds;
-import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.Authorities;
+import com.catnib.poc.platform.rls.TenantContext;
+import com.catnib.poc.platform.TenantIds;
+import com.catnib.poc.platform.UserIds;
+import com.catnib.poc.platform.Authorities;
 import java.util.List;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -373,10 +373,10 @@ public class DefaultPrincipalContext implements PrincipalContext {
 
 #### 1.4 Centralize Authorities (No Magic Strings)
 
-**File:** `common-infrastructure/Authorities.java` (NEW)
+**File:** `app-platform/Authorities.java` (NEW)
 
 ```java
-package com.catnib.poc.common;
+package com.catnib.poc.platform;
 
 /**
  * Well-known authority names for internal and default access.
@@ -430,10 +430,10 @@ in `SecurityTestUtils` and `SecurityContextTestExecutionListener`.
 
 #### 1.5 JwtClaims Constants
 
-**File:** `common-infrastructure/security/JwtClaims.java` (NEW)
+**File:** `app-platform/security/JwtClaims.java` (NEW)
 
 ```java
-package com.catnib.poc.common.security;
+package com.catnib.poc.platform.security;
 
 /**
  * Well-known JWT claim names used across services.
@@ -451,12 +451,12 @@ public final class JwtClaims {
 
 #### 1.6 Centralize Claim Extraction (PrincipalIdsExtractor)
 
-**File:** `common-infrastructure/security/PrincipalIdsExtractor.java` (NEW)
+**File:** `app-platform/security/PrincipalIdsExtractor.java` (NEW)
 
 ```java
-package com.catnib.poc.common.security;
+package com.catnib.poc.platform.security;
 
-import com.catnib.poc.common.security.DesktopAuthentication;
+import com.catnib.poc.platform.security.DesktopAuthentication;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
@@ -521,10 +521,10 @@ public final class PrincipalIdsExtractor {
 
 #### 1.7 InternalPrincipalAuthentication (Avoid Synthetic JWT)
 
-**File:** `common-infrastructure/security/InternalPrincipalAuthentication.java` (NEW)
+**File:** `app-platform/security/InternalPrincipalAuthentication.java` (NEW)
 
 ```java
-package com.catnib.poc.common.security;
+package com.catnib.poc.platform.security;
 
 import java.util.Collection;
 import java.util.UUID;
@@ -580,7 +580,7 @@ Internal auth has no credentials; returning null aligns with Spring conventions.
 
 #### 2.1 Update SecurityTenantResolver
 
-**File:** `common-infrastructure/jpa/SecurityTenantResolver.java`
+**File:** `app-platform/jpa/SecurityTenantResolver.java`
 
 **Change note:** Resolver is read-only; it must not set `TenantContext`. Context is set only by
 `TenantContextFilter` (HTTP) and `PrincipalContext` / gRPC interceptors (non-HTTP).
@@ -730,10 +730,10 @@ public class SecurityTenantResolver implements CurrentTenantIdentifierResolver<U
 
 #### 2.1.1 EMF Build Phase Tracking
 
-**File:** `common-infrastructure/jpa/EmfBuildPhaseConfig.java` (NEW)
+**File:** `app-platform/jpa/EmfBuildPhaseConfig.java` (NEW)
 
 ```java
-package com.catnib.poc.common.jpa;
+package com.catnib.poc.platform.jpa;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -925,7 +925,7 @@ public class FlywayJpaDependencyConfig
 
 #### 2.2 Update SecurityAuditorAware
 
-**File:** `common-infrastructure/jpa/SecurityAuditorAware.java`
+**File:** `app-platform/jpa/SecurityAuditorAware.java`
 
 ```java
 @Component("auditorAware")
@@ -956,14 +956,14 @@ public class SecurityAuditorAware implements AuditorAware<UUID> {
 
 #### 2.3 Harden RlsTenantDataSource (Issue #5)
 
-**File:** `common-infrastructure/rls/RlsTenantDataSource.java`
+**File:** `app-platform/rls/RlsTenantDataSource.java`
 
 **Goal:** Fail fast when runtime code attempts to access tenant-scoped data without a tenant context.
 Allow missing context only during EMF validation (validate-only) or when explicitly opted in for
 diagnostics.
 
 **Approach:**
-- Add a small guard helper in `common-infrastructure/rls` (e.g., `RlsTenantContextGuard`) that
+- Add a small guard helper in `app-platform/rls` (e.g., `RlsTenantContextGuard`) that
   reports whether missing tenant context is allowed on the current thread.
 - Default behavior: **throw** if `TenantContext.get()` is null.
 - Allowlist conditions:
@@ -1087,16 +1087,16 @@ class TranslationUnitDataInitializer {
 
 ### Phase 3: gRPC Tenant/User Propagation (Issue #4)
 
-**Location:** `common-infrastructure/grpc/`
+**Location:** `app-platform/grpc/`
 
 #### 3.0 Dedicated gRPC Executor (Desktop Runtime)
 
-**File:** `common-infrastructure/grpc/GrpcExecutorConfig.java` (NEW)
+**File:** `app-platform/grpc/GrpcExecutorConfig.java` (NEW)
 
 ```java
-package com.catnib.poc.common.grpc;
+package com.catnib.poc.platform.grpc;
 
-import com.catnib.poc.common.DesktopCondition;
+import com.catnib.poc.platform.DesktopCondition;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.springframework.context.annotation.Bean;
@@ -1137,7 +1137,7 @@ public class GrpcExecutorConfig {
 
 ```java
 // GrpcMetadataKeys.java
-package com.catnib.poc.common.grpc;
+package com.catnib.poc.platform.grpc;
 
 import io.grpc.Metadata;
 
@@ -1155,9 +1155,9 @@ public final class GrpcMetadataKeys {
 
 ```java
 // TenantPropagatingClientInterceptor.java
-package com.catnib.poc.common.grpc;
+package com.catnib.poc.platform.grpc;
 
-import com.catnib.poc.common.security.PrincipalContext;
+import com.catnib.poc.platform.security.PrincipalContext;
 import io.grpc.*;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -1226,12 +1226,12 @@ public class TenantPropagatingClientInterceptor implements ClientInterceptor {
 
 ```java
 // TenantContextServerInterceptor.java
-package com.catnib.poc.common.grpc;
+package com.catnib.poc.platform.grpc;
 
-import com.catnib.poc.common.rls.TenantContext;
-import com.catnib.poc.common.Authorities;
-import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.security.InternalPrincipalAuthentication;
+import com.catnib.poc.platform.rls.TenantContext;
+import com.catnib.poc.platform.Authorities;
+import com.catnib.poc.platform.UserIds;
+import com.catnib.poc.platform.security.InternalPrincipalAuthentication;
 import io.grpc.*;
 import java.util.List;
 import java.util.UUID;
@@ -1359,12 +1359,12 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
 
 #### 3.4 Shared gRPC Request Validator
 
-**File:** `common-infrastructure/grpc/GrpcRequestValidator.java` (NEW)
+**File:** `app-platform/grpc/GrpcRequestValidator.java` (NEW)
 
 **Used by:** `AuthorizationRequestValidationInterceptor` and `AuthorizationGrpcHandler` to keep validation logic consistent.
 
 ```java
-package com.catnib.poc.common.grpc;
+package com.catnib.poc.platform.grpc;
 
 import io.grpc.Status;
 import java.util.UUID;
@@ -1413,8 +1413,8 @@ public final class GrpcRequestValidator {
 ```java
 package com.catnib.poc.tm.api.grpc.authz;
 
-import com.catnib.poc.common.grpc.GrpcMetadataKeys;
-import com.catnib.poc.common.grpc.GrpcRequestValidator;
+import com.catnib.poc.platform.grpc.GrpcMetadataKeys;
+import com.catnib.poc.platform.grpc.GrpcRequestValidator;
 import io.grpc.*;
 import io.grpc.ForwardingServerCallListener.SimpleForwardingServerCallListener;
 import java.util.UUID;
@@ -1473,10 +1473,10 @@ public final class AuthorizationRequestValidationInterceptor implements ServerIn
 
 #### 3.6 Interceptor Ordering Helper (Strict Order)
 
-**File:** `common-infrastructure/grpc/GrpcInterceptors.java` (NEW)
+**File:** `app-platform/grpc/GrpcInterceptors.java` (NEW)
 
 ```java
-package com.catnib.poc.common.grpc;
+package com.catnib.poc.platform.grpc;
 
 import io.grpc.ServerInterceptor;
 import io.grpc.ServerInterceptors;
@@ -1976,12 +1976,12 @@ public class CreateTranslationUnits {
 
 #### 4.3 Create TenantAwareEventHandler
 
-**File:** `common-infrastructure/event/TenantAwareEventHandler.java`
+**File:** `app-platform/event/TenantAwareEventHandler.java`
 
 ```java
-package com.catnib.poc.common.event;
+package com.catnib.poc.platform.event;
 
-import com.catnib.poc.common.security.PrincipalContext;
+import com.catnib.poc.platform.security.PrincipalContext;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -2129,10 +2129,10 @@ executor option for strict ordering when required.
 > Superseded by the 2026-02-06 addendum at the top of this journal. The placeholder client classes
 > described in this section were deleted.
 
-**File:** `common-infrastructure/tenant/TenantDirectoryClient.java`
+**File:** `app-platform/tenant/TenantDirectoryClient.java`
 
 ```java
-package com.catnib.poc.common.tenant;
+package com.catnib.poc.platform.tenant;
 
 import java.util.List;
 import java.util.UUID;
@@ -2163,9 +2163,9 @@ public interface TenantDirectoryClient {
 ```java
 package com.catnib.poc.desktop.tenant;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.TenantIds;
-import com.catnib.poc.common.tenant.TenantDirectoryClient;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.TenantIds;
+import com.catnib.poc.platform.tenant.TenantDirectoryClient;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.context.annotation.Conditional;
@@ -2190,7 +2190,7 @@ public class DesktopTenantDirectoryClient implements TenantDirectoryClient {
 **SaaS Placeholder (to be implemented when Accounts service exists):**
 
 ```java
-// Future: common-infrastructure or accounts-client module
+// Future: app-platform or accounts-client module
 @Component
 @Conditional(SaasCondition.class)
 @ConditionalOnProperty(name = "catnib.accounts.enabled", havingValue = "true")
@@ -2246,13 +2246,13 @@ public class NoopTenantDirectoryClient implements TenantDirectoryClient {
 
 | Test Class | Location | Coverage |
 |------------|----------|----------|
-| `PrincipalContextTest` | common-infrastructure/test/.../security/ | `withPrincipal()` sets SecurityContext + TenantContext; nesting restores previous; `tenantId()` throws when not set; `withSystemUserForTenant()` uses SYSTEM_USER; `withSystemContext()` uses SYSTEM tenant/user |
-| `PrincipalIdsExtractorTest` | common-infrastructure/test/.../security/ | Extracts tenant/user from InternalPrincipalAuthentication + JWT + DesktopAuthentication; rejects malformed UUID claims |
-| `TenantAwareEventHandlerTest` | common-infrastructure/test/.../event/ | Wrapper sets context; throws on missing tenant_id; restores after handler |
-| `TenantContextServerInterceptorTest` | common-infrastructure/test/.../grpc/ | Rejects missing metadata; sets context per callback; cleans up; handles streaming; nested restore order |
-| `TenantPropagatingClientInterceptorTest` | common-infrastructure/test/.../grpc/ | **Fail-fast behavior**: throws IllegalStateException when tenant missing, when user missing, when both missing; message may originate from PrincipalContext (claims missing) or interceptor (missing context); propagates headers when context present |
-| `GrpcRequestValidatorTest` | common-infrastructure/test/.../grpc/ | Validates request/context matching and UUID parsing error paths |
-| `RlsTenantDataSourceTest` | common-infrastructure/test/.../rls/ | Fails fast without TenantContext; allows EMF-validate allowlist; honors debug escape hatch |
+| `PrincipalContextTest` | app-platform/test/.../security/ | `withPrincipal()` sets SecurityContext + TenantContext; nesting restores previous; `tenantId()` throws when not set; `withSystemUserForTenant()` uses SYSTEM_USER; `withSystemContext()` uses SYSTEM tenant/user |
+| `PrincipalIdsExtractorTest` | app-platform/test/.../security/ | Extracts tenant/user from InternalPrincipalAuthentication + JWT + DesktopAuthentication; rejects malformed UUID claims |
+| `TenantAwareEventHandlerTest` | app-platform/test/.../event/ | Wrapper sets context; throws on missing tenant_id; restores after handler |
+| `TenantContextServerInterceptorTest` | app-platform/test/.../grpc/ | Rejects missing metadata; sets context per callback; cleans up; handles streaming; nested restore order |
+| `TenantPropagatingClientInterceptorTest` | app-platform/test/.../grpc/ | **Fail-fast behavior**: throws IllegalStateException when tenant missing, when user missing, when both missing; message may originate from PrincipalContext (claims missing) or interceptor (missing context); propagates headers when context present |
+| `GrpcRequestValidatorTest` | app-platform/test/.../grpc/ | Validates request/context matching and UUID parsing error paths |
+| `RlsTenantDataSourceTest` | app-platform/test/.../rls/ | Fails fast without TenantContext; allows EMF-validate allowlist; honors debug escape hatch |
 
 ### Integration Tests (New)
 
@@ -2422,24 +2422,24 @@ After modifying `.proto` files in `contracts/`:
 
 | File | Purpose |
 |------|---------|
-| `common-infrastructure/security/PrincipalContext.java` | Interface |
-| `common-infrastructure/security/DefaultPrincipalContext.java` | Implementation |
-| `common-infrastructure/security/PrincipalIdsExtractor.java` | Centralized tenant/user claim extraction |
-| `common-infrastructure/security/JwtClaims.java` | Centralized JWT claim names |
-| `common-infrastructure/security/InternalPrincipalAuthentication.java` | Internal auth for non-HTTP contexts |
-| `common-infrastructure/Authorities.java` | Centralized authority names (no magic strings) |
-| `common-infrastructure/jpa/EmfBuildPhaseConfig.java` | Tracks EMF build phases for multi-tenant fallback |
-| `common-infrastructure/grpc/GrpcExecutorConfig.java` | Dedicated executor for in-process gRPC (desktop runtime) |
-| `common-infrastructure/grpc/GrpcMetadataKeys.java` | Metadata key constants |
-| `common-infrastructure/grpc/GrpcRequestValidator.java` | Shared request/context validation |
-| `common-infrastructure/grpc/GrpcInterceptors.java` | Strict ordering helper for server interceptors |
-| `common-infrastructure/grpc/TenantPropagatingClientInterceptor.java` | Client interceptor |
-| `common-infrastructure/grpc/TenantContextServerInterceptor.java` | Server interceptor |
-| `common-infrastructure/event/TenantAwareEventHandler.java` | Event wrapper |
-| `common-infrastructure/rls/RlsTenantContextGuard.java` | Allowlist for missing TenantContext (EMF validate/debug) |
-| `common-infrastructure/tenant/TenantDirectoryClient.java` | Interface |
+| `app-platform/security/PrincipalContext.java` | Interface |
+| `app-platform/security/DefaultPrincipalContext.java` | Implementation |
+| `app-platform/security/PrincipalIdsExtractor.java` | Centralized tenant/user claim extraction |
+| `app-platform/security/JwtClaims.java` | Centralized JWT claim names |
+| `app-platform/security/InternalPrincipalAuthentication.java` | Internal auth for non-HTTP contexts |
+| `app-platform/Authorities.java` | Centralized authority names (no magic strings) |
+| `app-platform/jpa/EmfBuildPhaseConfig.java` | Tracks EMF build phases for multi-tenant fallback |
+| `app-platform/grpc/GrpcExecutorConfig.java` | Dedicated executor for in-process gRPC (desktop runtime) |
+| `app-platform/grpc/GrpcMetadataKeys.java` | Metadata key constants |
+| `app-platform/grpc/GrpcRequestValidator.java` | Shared request/context validation |
+| `app-platform/grpc/GrpcInterceptors.java` | Strict ordering helper for server interceptors |
+| `app-platform/grpc/TenantPropagatingClientInterceptor.java` | Client interceptor |
+| `app-platform/grpc/TenantContextServerInterceptor.java` | Server interceptor |
+| `app-platform/event/TenantAwareEventHandler.java` | Event wrapper |
+| `app-platform/rls/RlsTenantContextGuard.java` | Allowlist for missing TenantContext (EMF validate/debug) |
+| `app-platform/tenant/TenantDirectoryClient.java` | Interface |
 | `desktop-bundle/tenant/DesktopTenantDirectoryClient.java` | Desktop impl |
-| `common-infrastructure/tenant/NoopTenantDirectoryClient.java` | SaaS fallback when Accounts disabled |
+| `app-platform/tenant/NoopTenantDirectoryClient.java` | SaaS fallback when Accounts disabled |
 | `tm-service/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java` | Request vs metadata validation |
 
 ### Modified Files
@@ -2447,11 +2447,11 @@ After modifying `.proto` files in `contracts/`:
 | File | Changes |
 |------|---------|
 | `contracts/src/main/proto/tm_events.proto` | Add tenant_id to TranslationUnitCreatedEvent |
-| `common-infrastructure/security/DefaultPrincipalContext.java` | Use PrincipalIdsExtractor for claim parsing; document AnonymousAuthenticationToken behavior; set InternalPrincipalAuthentication for internal contexts |
-| `common-infrastructure/jpa/SecurityTenantResolver.java` | Add per-EMF ThreadLocal tracking + ddl-auto validate-only check; throw at runtime without context; use PrincipalIdsExtractor |
-| `common-infrastructure/jpa/SecurityAuditorAware.java` | Always throw without auth; use PrincipalIdsExtractor |
-| `common-infrastructure/rls/TenantContextFilter.java` | Use PrincipalIdsExtractor for tenant/user extraction |
-| `common-infrastructure/rls/RlsTenantDataSource.java` | Fail fast when TenantContext missing; allowlist for EMF validation/debug |
+| `app-platform/security/DefaultPrincipalContext.java` | Use PrincipalIdsExtractor for claim parsing; document AnonymousAuthenticationToken behavior; set InternalPrincipalAuthentication for internal contexts |
+| `app-platform/jpa/SecurityTenantResolver.java` | Add per-EMF ThreadLocal tracking + ddl-auto validate-only check; throw at runtime without context; use PrincipalIdsExtractor |
+| `app-platform/jpa/SecurityAuditorAware.java` | Always throw without auth; use PrincipalIdsExtractor |
+| `app-platform/rls/TenantContextFilter.java` | Use PrincipalIdsExtractor for tenant/user extraction |
+| `app-platform/rls/RlsTenantDataSource.java` | Fail fast when TenantContext missing; allowlist for EMF validation/debug |
 | `proof-of-concept/backend/build.gradle` | Pin grpc-java version to ensure interceptForward ordering helper is available |
 | `desktop-bundle/config/FlywayJpaDependencyConfig.java` | Add named EMFs (editorEntityManagerFactory, tmEntityManagerFactory); add Flyway-enabled guard |
 | `tm-service/usecase/tu/CreateTranslationUnits.java` | Inject PrincipalContext; add tenant_id to events |
@@ -2465,10 +2465,10 @@ After modifying `.proto` files in `contracts/`:
 | `realtime-hub/event/EventBusSubscriber.java` | Use TenantAwareEventHandler |
 | `editor-service/infrastructure/health/TmGrpcHealthIndicator.java` | Wrap in withSystemContext(); use UserIds.SYSTEM |
 | `realtime-hub/infrastructure/health/TmGrpcHealthIndicator.java` | Wrap in withSystemContext(); use UserIds.SYSTEM |
-| `common-infrastructure/security/DesktopAuthentication.java` | Return Authorities.SCOPE_READ instead of empty list |
-| `common-infrastructure/security/JwtSecurityConfig.java` | Reference Authorities constants for any authority checks/mapping |
-| `common-infrastructure/TenantIds.java` | Clarify Javadoc: SYSTEM is for system-owned records (seed data uses DEFAULT_TENANT + SYSTEM user) |
-| `common-infrastructure/tenant/GrpcTenantDirectoryClient.java` | Guard with `catnib.accounts.enabled`; avoid runtime throw unless explicitly enabled |
+| `app-platform/security/DesktopAuthentication.java` | Return Authorities.SCOPE_READ instead of empty list |
+| `app-platform/security/JwtSecurityConfig.java` | Reference Authorities constants for any authority checks/mapping |
+| `app-platform/TenantIds.java` | Clarify Javadoc: SYSTEM is for system-owned records (seed data uses DEFAULT_TENANT + SYSTEM user) |
+| `app-platform/tenant/GrpcTenantDirectoryClient.java` | Guard with `catnib.accounts.enabled`; avoid runtime throw unless explicitly enabled |
 | `editor-service/infrastructure/seed/ProjectDataInitializer.java` | Use withSystemUserForTenant |
 | `tm-service/infrastructure/seed/TranslationMemoryDataInitializer.java` | Use withSystemUserForTenant; preserve @Order(1) |
 | `tm-service/infrastructure/seed/TranslationUnitDataInitializer.java` | Use withSystemUserForTenant; preserve @Order(2) |
@@ -2486,7 +2486,7 @@ After modifying `.proto` files in `contracts/`:
 
 | File                                   | Note                                                                     |
 |----------------------------------------|--------------------------------------------------------------------------|
-| `common-infrastructure/UserIds.java`   | Already has `UNKNOWN`, `SYSTEM`, `DEFAULT_USER` constants - no changes needed |
+| `app-platform/UserIds.java`   | Already has `UNKNOWN`, `SYSTEM`, `DEFAULT_USER` constants - no changes needed |
 
 ---
 
@@ -2584,7 +2584,7 @@ After modifying `.proto` files in `contracts/`:
   `PrincipalContext.withSystemContext()`, preventing `/actuator/health` failures after the
   RLS hardening (overrides Boot's default db health contributor).
 - **Auto-configuration registration**: `RlsDataSourceHealthAutoConfiguration` is now imported
-  via `CommonInfrastructureAutoConfiguration` (removed from the `AutoConfiguration.imports`
+  via `AppPlatformAutoConfiguration` (removed from the `AutoConfiguration.imports`
   file) to keep the module’s auto-config entrypoint centralized.
 - **OpenAPI system context**: Added `OpenApiSystemContextFilter` and registered it in
   `JwtSecurityConfig` + `DesktopSecurityConfig` to wrap OpenAPI/Swagger requests in

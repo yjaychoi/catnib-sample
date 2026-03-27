@@ -141,7 +141,7 @@ WHERE [SEARCH_CLAUSE]
 ### DTOs
 - [`ListTranslationUnitsQuery.java`](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/ListTranslationUnitsQuery.java)
 - [`SearchMatchIndicesQuery.java`](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/tu/SearchMatchIndicesQuery.java)
-- [`MatchedIndices.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/pagination/MatchedIndices.java)
+- [`MatchedIndices.java`](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/pagination/MatchedIndices.java)
 
 ### Controllers
 - [`ListTranslationUnitsController.java`](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/rest/tu/ListTranslationUnitsController.java)

@@ -95,9 +95,9 @@ Affected boundaries:
 
 Observed files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/OpenApiSystemContextFilter.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/OpenApiSystemContextFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityConfig.java`
 
 Observed behavior:
 
@@ -110,7 +110,7 @@ Observed behavior:
 
 Observed files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
 
 Observed behavior:
@@ -124,7 +124,7 @@ Observed behavior:
 
 Observed files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
 
 Observed behavior:
@@ -138,8 +138,8 @@ Observed behavior:
 
 Observed files:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorResponseWriter.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/AuthErrorResponseWriter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
 
 Observed behavior:
 
@@ -154,7 +154,7 @@ Observed files:
 
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
 
@@ -170,7 +170,7 @@ Observed behavior:
 
 Observed file:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
 
 Observed behavior:
 
@@ -180,7 +180,7 @@ Observed behavior:
 Known HTTP-reachable throw sites from current static audit:
 
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobKey.java` via blob HTTP path callers
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobKey.java` via blob HTTP path callers
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/postgresql/PostgresTranslationUnitRepository.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/persistence/sqlite/SqliteTranslationUnitRepository.java`
 
@@ -413,7 +413,7 @@ Observed behavior:
 
 ### Phase 4: Explicit public 400 path and removal of blanket IllegalArgumentException mapping
 
-1. Add `PublicBadRequestException` to `common.exception` with fixed error code `BAD_REQUEST`.
+1. Add `PublicBadRequestException` to `platform.exception` with fixed error code `BAD_REQUEST`.
 2. Add an explicit handler for `PublicBadRequestException` in `GlobalExceptionHandler`.
 3. Remove the `IllegalArgumentException` handler entirely from `GlobalExceptionHandler`.
 4. Convert currently known REST-reachable deliberate 400 paths to `PublicBadRequestException`:
@@ -467,34 +467,34 @@ Observed behavior:
 
 ### Shared security and web boundary
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorResponseWriter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/AuthErrorResponseWriter.java`
   - sanitize invalid-token messages and make it injectable.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorMessages.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/AuthErrorMessages.java` (new)
   - central public auth message constants.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java`
   - keep bearer-only REST invariant explicit, remove docs system-context filter registration, and
     re-anchor `UserRateLimitFilter`.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityConfig.java`
   - remove docs system-context filter registration and re-anchor `UserRateLimitFilter`.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
   - replace `sendError(...)` with structured auth error writing and keep docs routes public in
     strict desktop mode.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/OpenApiSystemContextFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/OpenApiSystemContextFilter.java`
   - remove from production path; delete if unused.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
   - remove blanket `IllegalArgumentException` handler; add explicit public bad-request handler.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/exception/PublicBadRequestException.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/PublicBadRequestException.java` (new)
   - explicit typed 400 exception.
 
 ### Shared gRPC auth boundary
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcAuthorizationStatusDescriptions.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcAuthorizationStatusDescriptions.java`
   - expand to full shared sanitized auth vocabulary.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcAuthorizationRequestError.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcAuthorizationRequestError.java` (new)
   - typed request-error reason enum.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcAuthorizationRequestException.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcAuthorizationRequestException.java` (new)
   - typed exception used by handlers.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
   - use shared descriptions only.
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/AuthorizationRequestValidationInterceptor.java`
   - use shared descriptions only.
@@ -524,22 +524,22 @@ Observed behavior:
 
 ### Shared test fixtures
 
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/OpenApiPublicContractAssertions.java` (new)
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/OpenApiRequestContextProbe.java` (new)
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/OpenApiProbeTestConfiguration.java` (new)
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/OpenApiPublicContractAssertions.java` (new)
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/OpenApiRequestContextProbe.java` (new)
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/OpenApiProbeTestConfiguration.java` (new)
 
 ### Tests
 
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/AuthErrorResponseWriterTest.java` (new)
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/AuthErrorResponseWriterTest.java` (new)
   - prove sanitized 401 message mapping directly at the writer seam.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/RequiredJwtClaimsValidatorTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/RequiredJwtClaimsValidatorTest.java`
   - keep missing-claims and invalid-token contract assertions aligned with the new sanitized
     policy.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/DesktopSecurityFilterTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/DesktopSecurityFilterTest.java`
   - assert structured JSON auth failures.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/GlobalExceptionHandlerTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalExceptionHandlerTest.java`
   - update 400/500 expectations.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/TenantContextServerInterceptorTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptorTest.java`
   - assert shared sanitized descriptions for missing/invalid metadata.
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/OpenApiIntegrationTest.java`
   - refactor to shared fixture while preserving class-local mock/properties needed for the docs-only
@@ -635,10 +635,10 @@ Observed behavior:
 ```bash
 cd proof-of-concept/backend
 
-./gradlew :common-infrastructure:test \
-  --tests "com.catnib.poc.common.web.GlobalExceptionHandlerTest" \
-  --tests "com.catnib.poc.common.security.RequiredJwtClaimsValidatorTest" \
-  --tests "com.catnib.poc.common.security.DesktopSecurityFilterTest"
+./gradlew :app-platform:test \
+  --tests "com.catnib.poc.platform.web.GlobalExceptionHandlerTest" \
+  --tests "com.catnib.poc.platform.security.RequiredJwtClaimsValidatorTest" \
+  --tests "com.catnib.poc.platform.security.DesktopSecurityFilterTest"
 
 ./gradlew :editor-service:test \
   --tests "com.catnib.poc.editor.OpenApiIntegrationTest" \
@@ -677,7 +677,7 @@ Expected pass criteria:
 
 Gate check:
 
-- common-infrastructure unit tests green.
+- app-platform unit tests green.
 
 ### Gate 2: Shared security-chain and REST boundary hardening
 
@@ -768,7 +768,7 @@ Data implications:
    - Mitigation: static audit of HTTP-reachable throw sites and targeted conversion before removing
      the handler.
 3. Representative bearer-only REST testing could under-cover other services.
-   - Mitigation: the shared security chain lives in common-infrastructure; editor-service provides
+   - Mitigation: the shared security chain lives in app-platform; editor-service provides
      the representative full-stack proof, while OpenAPI wrappers cover all runnable applications.
 4. Shared gRPC description changes may break brittle text assertions.
    - Mitigation: update all handler/interceptor tests to use shared constants; keep wording stable
@@ -851,7 +851,7 @@ Residual risk:
   `PublicBadRequestException` translation at the known HTTP boundaries, including desktop blob
   validation, TM search preconditions, and editor multipart-session misuse.
 - Added final `DELETE` authorization in `DeleteTranslationMemory` and focused regression coverage.
-- Factored shared OpenAPI request-context assertions into `common-infrastructure` test fixtures and
+- Factored shared OpenAPI request-context assertions into `app-platform` test fixtures and
   added thin editor/TM/realtime/desktop wrappers. Desktop also now enables
   `server.forward-headers-strategy=framework` so the forwarded-prefix contract passes there too.
 
@@ -868,21 +868,21 @@ Residual risk:
 - `docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md`
 - `AGENTS.md`
 - `proof-of-concept/ISSUES.md`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/OpenApiSystemContextFilter.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorResponseWriter.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/RequiredJwtClaimsValidator.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcAuthorizationStatusDescriptions.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/OpenApiSystemContextFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/AuthErrorResponseWriter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/RequiredJwtClaimsValidator.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcAuthorizationStatusDescriptions.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/grpc/authz/AuthorizationGrpcHandler.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tm/DeleteTranslationMemory.java`
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/OpenApiIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/AuthErrorResponseWriterTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/grpc/TenantContextServerInterceptorTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/AuthErrorResponseWriterTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptorTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootTest.java`
 - `docs-internal/journal/2026-02-09_auth-tenancy-authorization-consolidated-private.md`

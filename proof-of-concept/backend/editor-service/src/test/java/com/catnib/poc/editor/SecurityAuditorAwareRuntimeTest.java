@@ -3,8 +3,8 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.Authorities;
-import com.catnib.poc.common.jpa.SecurityAuditorAware;
+import com.catnib.poc.platform.Authorities;
+import com.catnib.poc.platform.jpa.SecurityAuditorAware;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

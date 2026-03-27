@@ -2,10 +2,10 @@ package com.catnib.poc.desktop.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
-import com.catnib.poc.common.ratelimit.RateLimitDecision;
-import com.catnib.poc.common.ratelimit.RateLimitKey;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
+import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.platform.ratelimit.RateLimitDecision;
+import com.catnib.poc.platform.ratelimit.RateLimitKey;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;

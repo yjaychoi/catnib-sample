@@ -34,12 +34,12 @@ Implemented on 2026-03-23.
 
 The current event-delivery path already has the right high-level shape for post-commit publication and bounded retry fan-out, but two implementation seams still undermine the durability story:
 
-- `B59`: [KafkaEventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java) serializes the protobuf event, calls `kafkaTemplate.send(...)`, discards the returned future, and returns immediately. In practice this means the caller observes “published” before Kafka has accepted or rejected the record.
+- `B59`: [KafkaEventBus.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java) serializes the protobuf event, calls `kafkaTemplate.send(...)`, discards the returned future, and returns immediately. In practice this means the caller observes “published” before Kafka has accepted or rejected the record.
 - `B80`: [TranslationUnitFanoutDeliveryService.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java) allocates a private `ScheduledThreadPoolExecutor(2)` and manually manages shutdown. That bypasses Spring’s normal task lifecycle and observability seams.
 
 These gaps matter because the current stack already promises stronger behavior than the runtime actually enforces:
 
-- [TransactionalEventPublisher.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/TransactionalEventPublisher.java) is designed so post-commit publication failures are logged and counted instead of rolling back the committed write.
+- [TransactionalEventPublisher.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/TransactionalEventPublisher.java) is designed so post-commit publication failures are logged and counted instead of rolling back the committed write.
 - [README.md](../../proof-of-concept/README.md), [BUILD_STEPS.md](../../proof-of-concept/BUILD_STEPS.md), [VSCODE_DEBUGGING.md](../../proof-of-concept/VSCODE_DEBUGGING.md), and [AGENTS.md](../../AGENTS.md) already describe a bounded at-least-once fan-out path with retry and dead-letter behavior.
 - The current TM write path in [CreateTranslationUnits.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java) already publishes translation-unit events after commit, so this is not speculative infrastructure. It is active runtime behavior.
 
@@ -63,7 +63,7 @@ The result is a mismatch between documented guarantees and observed runtime trut
 - No protobuf contract changes in [realtime_events.proto](../../proof-of-concept/backend/contracts/src/main/proto/realtime_events.proto).
 - No change to the current generic dead-letter payload schema (`RealtimeFanoutDeadLetterEvent`
   carrying `RealtimeEnvelope`) or protobuf timestamp field types.
-- No change to the EventBus interface shape in [EventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/EventBus.java).
+- No change to the EventBus interface shape in [EventBus.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/EventBus.java).
 - No change to frontend behavior, websocket topic contracts, or authz routing.
 - No general repository-wide test-flake cleanup beyond tests touched by P19.
 - No broader runtime-config cleanup such as removing committed `spring.profiles.active`.
@@ -73,12 +73,12 @@ The result is a mismatch between documented guarantees and observed runtime trut
 
 Validation was performed from the repository state already reviewed for this task, plus targeted reads of the active implementation files.
 
-- [KafkaEventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java) currently does:
+- [KafkaEventBus.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java) currently does:
   - `String json = jsonPrinter.print(event);`
   - `var unused = kafkaTemplate.send(topic, json);`
   - immediate return
 - The same file currently throws a raw `RuntimeException("Failed to serialize protobuf event", e)` for publish-path failure, so the publish path still lacks a typed delivery exception.
-- [TransactionalEventPublisher.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/TransactionalEventPublisher.java) already catches publish exceptions inside `afterCommit()` and increments `catnib.eventbus.publish-after-commit-failures`. This means P19 should strengthen what `eventBus.publish(...)` can surface, not redesign the transaction boundary.
+- [TransactionalEventPublisher.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/TransactionalEventPublisher.java) already catches publish exceptions inside `afterCommit()` and increments `catnib.eventbus.publish-after-commit-failures`. This means P19 should strengthen what `eventBus.publish(...)` can surface, not redesign the transaction boundary.
 - [CreateTranslationUnits.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java) already emits one `TranslationUnitCreatedEvent` per saved TU through `transactionalEventPublisher.publishAfterCommit(event)`.
 - [tm-service `application.yml`](../../proof-of-concept/backend/tm-service/src/main/resources/application.yml), [editor-service `application.yml`](../../proof-of-concept/backend/editor-service/src/main/resources/application.yml), and [realtime-hub `application.yml`](../../proof-of-concept/backend/realtime-hub/src/main/resources/application.yml) currently set Kafka bootstrap servers and producer `client-id`, but do not explicitly set producer durability properties such as `acks` or `delivery.timeout.ms`.
 - [TranslationUnitFanoutDeliveryService.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java) currently:
@@ -96,7 +96,7 @@ Validation was performed from the repository state already reviewed for this tas
 - Repository-wide search found no existing production `TaskScheduler`, `ThreadPoolTaskScheduler`, or `SchedulingConfigurer` bean. In the current state, `@Scheduled` lease refresh therefore relies on Spring's default scheduler infrastructure. Adding exactly one managed scheduler bean for fan-out would be a footgun because Spring could then start using that same bean for `@Scheduled` tasks unless scheduler ownership is made explicit.
 - [TranslationUnitFanoutPropertiesTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutPropertiesTest.java) currently covers retry/DLQ property binding only.
 - [TranslationUnitFanoutDeliveryServiceTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryServiceTest.java) covers retry success, retry exhaustion, non-retryable failures, dead-letter failures, and retry-capacity exhaustion, but not managed-scheduler wiring.
-- [KafkaEventBusIntegrationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java) covers multi-handler and multi-instance subscription semantics, but not publish-future acknowledgement behavior.
+- [KafkaEventBusIntegrationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java) covers multi-handler and multi-instance subscription semantics, but not publish-future acknowledgement behavior.
 - That same integration test still runs on `confluentinc/cp-kafka:7.4.0` rather than the repo’s documented local runtime line `apache/kafka:4.1.1`. P19 should therefore use unit tests as the authoritative proof for future-completion publish semantics and keep any integration extension narrow, leaving broker-line alignment to `B89`.
 - [CreateTranslationUnitsTransactionalPublishTest.java](../../proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnitsTransactionalPublishTest.java) already proves:
   - no publish before commit
@@ -190,7 +190,7 @@ Rejected.
 
 ### Phase 1: Make Kafka publish semantics caller-observable
 
-1. Update [KafkaEventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java) so `publish(...)`:
+1. Update [KafkaEventBus.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java) so `publish(...)`:
    - serializes the protobuf message to JSON,
    - calls `kafkaTemplate.send(topic, json)`,
    - waits for future completion,
@@ -198,7 +198,7 @@ Rejected.
    - throws a typed publish exception on producer failure,
    - restores the interrupt flag on `InterruptedException`,
    - logs event type, topic, and failure reason in sanitized form.
-2. Add a new typed exception in `common-infrastructure`, `EventBusPublishException`, for publish-path failure classification. It should cover serialization failure, interrupted publish waiting, and producer-send failure, while keeping existing consume-side deserialization/schema exceptions unchanged.
+2. Add a new typed exception in `app-platform`, `EventBusPublishException`, for publish-path failure classification. It should cover serialization failure, interrupted publish waiting, and producer-send failure, while keeping existing consume-side deserialization/schema exceptions unchanged.
 3. Add Micrometer metrics in `KafkaEventBus`:
    - `catnib.eventbus.kafka.publish-successes`
    - `catnib.eventbus.kafka.publish-failures`
@@ -236,13 +236,13 @@ Rejected.
 
 ### Phase 4: Prove behavior with focused tests
 
-1. Add a new unit test in `common-infrastructure`, `KafkaEventBusPublishTest`, that uses a mocked `KafkaTemplate` and controlled futures to verify:
+1. Add a new unit test in `app-platform`, `KafkaEventBusPublishTest`, that uses a mocked `KafkaTemplate` and controlled futures to verify:
    - success path waits for completion and increments success metrics,
    - execution failure throws `EventBusPublishException` and increments failure metrics,
    - interrupt restores thread interrupt state and throws `EventBusPublishException`,
    - serialization failure remains a publish-path exception with sanitized logging.
-2. Extend [KafkaEventBusIntegrationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java) only where useful for narrow real-broker confirmation, without turning it into a flaky broker-shutdown suite or treating it as broker-line parity work.
-3. Keep [TransactionalEventPublisherTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/TransactionalEventPublisherTest.java) as the core proof that after-commit failures remain counted and non-throwing.
+2. Extend [KafkaEventBusIntegrationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java) only where useful for narrow real-broker confirmation, without turning it into a flaky broker-shutdown suite or treating it as broker-line parity work.
+3. Keep [TransactionalEventPublisherTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/TransactionalEventPublisherTest.java) as the core proof that after-commit failures remain counted and non-throwing.
 4. Expand [TranslationUnitFanoutPropertiesTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutPropertiesTest.java) for new scheduler properties and validation.
 5. Update [TranslationUnitFanoutDeliveryServiceTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryServiceTest.java) to inject a managed scheduler instance rather than relying on hidden service-owned concurrency.
 6. Keep [RealtimeFanoutDurabilityIntegrationTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java) green end-to-end after the scheduler refactor.
@@ -258,17 +258,17 @@ Rejected.
 
 ## File-by-File Checklist
 
-- [proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java): make publish synchronous on producer completion, add typed failure handling, logging, and publish metrics.
-- [proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/EventBusPublishException.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/EventBusPublishException.java): add new typed publish-path exception for serialization, interrupt, and producer-send failure.
+- [proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java): make publish synchronous on producer completion, add typed failure handling, logging, and publish metrics.
+- [proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/EventBusPublishException.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/EventBusPublishException.java): add new typed publish-path exception for serialization, interrupt, and producer-send failure.
 - [proof-of-concept/backend/tm-service/src/main/resources/application.yml](../../proof-of-concept/backend/tm-service/src/main/resources/application.yml): add explicit Kafka producer durability settings.
 - [proof-of-concept/backend/editor-service/src/main/resources/application.yml](../../proof-of-concept/backend/editor-service/src/main/resources/application.yml): add explicit Kafka producer durability settings.
 - [proof-of-concept/backend/realtime-hub/src/main/resources/application.yml](../../proof-of-concept/backend/realtime-hub/src/main/resources/application.yml): add explicit Kafka producer durability settings and new fanout scheduler properties.
 - [proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutProperties.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutProperties.java): add retry scheduler pool-size and shutdown-timeout properties plus validation.
 - [proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/RealtimeFanoutSchedulerConfig.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/RealtimeFanoutSchedulerConfig.java): add dedicated managed scheduler bean, explicit scheduler isolation from `@Scheduled` control-plane work, and instrumentation wiring.
 - [proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java): inject managed scheduler, remove private executor ownership, preserve retry semantics.
-- [proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusPublishTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusPublishTest.java): add publish-future success/failure/interrupt coverage.
-- [proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java): extend where needed for integration-level confirmation.
-- [proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/TransactionalEventPublisherTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/TransactionalEventPublisherTest.java): keep after-commit failure counting and non-throwing semantics aligned with the stronger Kafka publish path.
+- [proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusPublishTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusPublishTest.java): add publish-future success/failure/interrupt coverage.
+- [proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java): extend where needed for integration-level confirmation.
+- [proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/TransactionalEventPublisherTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/TransactionalEventPublisherTest.java): keep after-commit failure counting and non-throwing semantics aligned with the stronger Kafka publish path.
 - [proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutPropertiesTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutPropertiesTest.java): bind and validate scheduler properties.
 - [proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/RealtimeFanoutSchedulerConfigTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/RealtimeFanoutSchedulerConfigTest.java): prove fan-out retry scheduling remains isolated from the scheduler used by `@Scheduled` lease-refresh work.
 - [proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryServiceTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryServiceTest.java): update to managed scheduler injection and retain retry/DLQ assertions.
@@ -283,8 +283,8 @@ Rejected.
 
 ### Unit Tests
 
-- `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"`
-- `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"`
+- `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusPublishTest"`
+- `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.TransactionalEventPublisherTest"`
 - `./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest"`
 - `./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutPropertiesTest"`
 
@@ -299,7 +299,7 @@ Unit assertions must prove:
 
 ### Integration Tests
 
-- `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"`
+- `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusIntegrationTest"`
 - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"`
 - `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest"`
 
@@ -343,7 +343,7 @@ Integration assertions must prove:
 Verified on 2026-03-23 with:
 
 - Focused P19 tests:
-  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest" --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest" :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest" --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutPropertiesTest" --tests "com.catnib.poc.realtime.event.RealtimeFanoutSchedulerConfigTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest" :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"`
+  - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusPublishTest" --tests "com.catnib.poc.platform.event.TransactionalEventPublisherTest" :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest" --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutPropertiesTest" --tests "com.catnib.poc.realtime.event.RealtimeFanoutSchedulerConfigTest" :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest" :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"`
 - Full backend suite:
   - `./gradlew test`
 
@@ -351,8 +351,8 @@ Both passed.
 
 ## Rollout Plan
 
-1. Land the `common-infrastructure` Kafka publish change and the realtime-hub scheduler refactor in one change set because both are part of the same P19 durability story.
-2. Deploy updated common-infrastructure consumers and producers together in non-production SaaS.
+1. Land the `app-platform` Kafka publish change and the realtime-hub scheduler refactor in one change set because both are part of the same P19 durability story.
+2. Deploy updated app-platform consumers and producers together in non-production SaaS.
 3. Verify all three SaaS services boot with the explicit Kafka producer settings.
 4. Verify normal TU-create fan-out still works end-to-end.
 5. Verify a forced Kafka failure increments `catnib.eventbus.publish-after-commit-failures` without changing request success semantics after commit.
@@ -374,7 +374,7 @@ The safe stop point is after code deployment and before issue-status/documentati
 
 ### Rollback Procedure
 
-1. Revert the application code changes in `common-infrastructure` and `realtime-hub`.
+1. Revert the application code changes in `app-platform` and `realtime-hub`.
 2. Remove the new Kafka producer durability settings from affected `application.yml` files.
 3. Remove the new fan-out scheduler properties from realtime-hub config.
 4. Redeploy prior service binaries.
@@ -446,12 +446,12 @@ The safe stop point is after code deployment and before issue-status/documentati
 - [docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md](../../docs/IMPLEMENTATION_PLAN_AUTHORING_STANDARD.md)
 - [proof-of-concept/ISSUES.md](../../proof-of-concept/ISSUES.md)
 - [AGENTS.md](../../AGENTS.md)
-- [proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java)
-- [proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/TransactionalEventPublisher.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/event/TransactionalEventPublisher.java)
+- [proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java)
+- [proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/TransactionalEventPublisher.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/event/TransactionalEventPublisher.java)
 - [proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryService.java)
 - [proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutProperties.java](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/TranslationUnitFanoutProperties.java)
 - [proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java](../../proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnits.java)
-- [proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/event/KafkaEventBusIntegrationTest.java)
+- [proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/event/KafkaEventBusIntegrationTest.java)
 - [proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnitsTransactionalPublishTest.java](../../proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/usecase/tu/CreateTranslationUnitsTransactionalPublishTest.java)
 - [proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryServiceTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutDeliveryServiceTest.java)
 - [proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeFanoutDurabilityIntegrationTest.java)

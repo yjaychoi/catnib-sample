@@ -10,7 +10,7 @@ This implementation adds database-level tenant isolation to the Catnib proof-of-
 
 ## Key Components
 
-### 1. Core Infrastructure (common-infrastructure)
+### 1. Core Infrastructure (app-platform)
 
 - **TenantContext.java** - ThreadLocal storage for current tenant ID
 - **TenantContextFilter.java** - HTTP filter that sets tenant context from authenticated user
@@ -33,7 +33,7 @@ This implementation adds database-level tenant isolation to the Catnib proof-of-
 
 ### 3. DataSource Configuration
 
-- **common-infrastructure/config/RlsDataSourceConfig.java** - Shared SaaS DataSource wiring
+- **app-platform/config/RlsDataSourceConfig.java** - Shared SaaS DataSource wiring
   - Wraps HikariCP with `RlsTenantDataSource`
   - Exposes a dedicated `@FlywayDataSource` that connects as `app_owner`
   - Preserves `spring.datasource.hikari.connection-init-sql` to keep the schema `search_path` correct

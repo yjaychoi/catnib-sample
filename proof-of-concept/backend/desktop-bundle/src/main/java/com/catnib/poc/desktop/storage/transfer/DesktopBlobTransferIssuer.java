@@ -1,15 +1,15 @@
 package com.catnib.poc.desktop.storage.transfer;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.storage.model.BlobKey;
-import com.catnib.poc.common.storage.model.PartETag;
-import com.catnib.poc.common.storage.transfer.BlobTransferAuthRequirement;
-import com.catnib.poc.common.storage.transfer.BlobTransferCapabilities;
-import com.catnib.poc.common.storage.transfer.BlobTransferDescriptor;
-import com.catnib.poc.common.storage.transfer.BlobTransferHttpMethod;
-import com.catnib.poc.common.storage.transfer.BlobTransferIssuer;
-import com.catnib.poc.common.storage.transfer.BlobTransferKind;
-import com.catnib.poc.common.storage.transfer.BlobTransferProperties;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.storage.model.BlobKey;
+import com.catnib.poc.platform.storage.model.PartETag;
+import com.catnib.poc.platform.storage.transfer.BlobTransferAuthRequirement;
+import com.catnib.poc.platform.storage.transfer.BlobTransferCapabilities;
+import com.catnib.poc.platform.storage.transfer.BlobTransferDescriptor;
+import com.catnib.poc.platform.storage.transfer.BlobTransferHttpMethod;
+import com.catnib.poc.platform.storage.transfer.BlobTransferIssuer;
+import com.catnib.poc.platform.storage.transfer.BlobTransferKind;
+import com.catnib.poc.platform.storage.transfer.BlobTransferProperties;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;

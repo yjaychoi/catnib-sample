@@ -1,8 +1,8 @@
 package com.catnib.poc.realtime.config;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.desktop.DesktopModule;
-import com.catnib.poc.common.desktop.ModulePrefixedBeanNameGenerator;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.desktop.DesktopModule;
+import com.catnib.poc.platform.desktop.ModulePrefixedBeanNameGenerator;
 import com.catnib.poc.realtime.RealtimeHubApplication;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.TypeExcludeFilter;

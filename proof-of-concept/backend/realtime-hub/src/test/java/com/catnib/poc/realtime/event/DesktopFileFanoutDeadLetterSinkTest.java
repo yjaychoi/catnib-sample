@@ -3,12 +3,12 @@ package com.catnib.poc.realtime.event;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import com.catnib.poc.contracts.events.RealtimeEnvelope;
 import com.catnib.poc.contracts.events.RealtimeEventType;
 import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedRealtimePayload;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.desktop.DesktopRuntimeProperties;
 import com.google.protobuf.util.JsonFormat;
 import com.google.protobuf.util.Timestamps;
 import java.nio.file.Files;

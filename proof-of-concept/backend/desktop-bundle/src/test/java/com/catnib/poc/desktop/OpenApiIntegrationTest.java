@@ -2,10 +2,10 @@ package com.catnib.poc.desktop;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.OpenApiProbeTestConfiguration;
-import com.catnib.poc.common.test.OpenApiPublicContractAssertions;
-import com.catnib.poc.common.test.OpenApiRequestContextProbe;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
+import com.catnib.poc.platform.test.OpenApiProbeTestConfiguration;
+import com.catnib.poc.platform.test.OpenApiPublicContractAssertions;
+import com.catnib.poc.platform.test.OpenApiRequestContextProbe;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

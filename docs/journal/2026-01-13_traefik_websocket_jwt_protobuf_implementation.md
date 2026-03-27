@@ -1515,7 +1515,7 @@ public class ModulePrefixedBeanNameGenerator extends AnnotationBeanNameGenerator
     nameGenerator = ModulePrefixedBeanNameGenerator.class,
     basePackages = {
         "com.catnib.poc.desktop",
-        "com.catnib.poc.common",
+        "com.catnib.poc.platform",
         "com.catnib.poc.editor",
         "com.catnib.poc.tm",
         "com.catnib.poc.realtime"  // NEW
@@ -1604,7 +1604,7 @@ if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
     nameGenerator = ModulePrefixedBeanNameGenerator.class,
     basePackages = {
         "com.catnib.poc.desktop",
-        "com.catnib.poc.common",
+        "com.catnib.poc.platform",
         "com.catnib.poc.editor",
         "com.catnib.poc.tm",
         "com.catnib.poc.realtime"  // NEW
@@ -1868,7 +1868,7 @@ static {
 **After**: Singleton container in `testFixtures`:
 
 ```java
-// common-infrastructure/src/testFixtures/.../SharedPostgresContainer.java
+// app-platform/src/testFixtures/.../SharedPostgresContainer.java
 public final class SharedPostgresContainer extends PostgreSQLContainer<SharedPostgresContainer> {
     
     private static @Nullable SharedPostgresContainer container;
@@ -1976,7 +1976,7 @@ Phase 0's hello/greeting endpoints served a **documentation purpose**: demonstra
 
 | Test Class | Lines | Replacement |
 |------------|-------|-------------|
-| `ProfileConditionsTest.java` (common-infrastructure) | 74 | `DesktopProfileConditionsTest.java`, `SaasProfileConditionsTest.java` |
+| `ProfileConditionsTest.java` (app-platform) | 74 | `DesktopProfileConditionsTest.java`, `SaasProfileConditionsTest.java` |
 | `SaasGrpcIntegrationTest.java` | 120 | Authorization gRPC integration tests (TODO) |
 | `DesktopGrpcIntegrationTest.java` | 93 | `RealtimeEventFlowIntegrationTest.java` |
 | `TmGrpcClientTest.java` | 52 | Relay Pattern demonstrated by `CheckResourceAccess` |
@@ -2334,7 +2334,7 @@ catnib:
 
 ## 13. Dependencies Added
 
-### 13.1 common-infrastructure
+### 13.1 app-platform
 
 **Security:**
 ```groovy
@@ -2357,13 +2357,13 @@ implementation 'com.google.guava:guava'  // CaseFormat for topic naming
 
 ```groovy
 dependencies {
-    implementation project(':common-infrastructure')  // EventBus, security, cache
+    implementation project(':app-platform')  // EventBus, security, cache
     implementation project(':contracts')  // Authz proto
     implementation 'org.springframework.boot:spring-boot-starter-websocket'  // STOMP
 }
 ```
 
-**Notable absence**: No direct database dependencies or repositories. Hub is stateless (subscriptions in-memory, authz cached). Database libraries are available transitively via `common-infrastructure`, but realtime-hub defines no entities or repositories of its own.
+**Notable absence**: No direct database dependencies or repositories. Hub is stateless (subscriptions in-memory, authz cached). Database libraries are available transitively via `app-platform`, but realtime-hub defines no entities or repositories of its own.
 
 ### 13.3 desktop-bundle
 
@@ -2622,8 +2622,8 @@ For teams upgrading existing Phase 0 codebases, this checklist covers all breaki
 
 #### Update Dependencies
 
-- [ ] Add Security starters to `common-infrastructure/build.gradle`
-- [ ] Add `protobuf-java-util` and `guava` to `common-infrastructure`
+- [ ] Add Security starters to `app-platform/build.gradle`
+- [ ] Add `protobuf-java-util` and `guava` to `app-platform`
 - [ ] Add WebSocket starter to `realtime-hub/build.gradle`
 - [ ] Add `testFixtures` dependencies to test modules
 
@@ -2896,7 +2896,7 @@ Topic derivation from class names, module-prefixed bean names, and security cont
 - Net: +1,742 lines
 
 **Key modules affected**:
-- `common-infrastructure`: Security, EventBus, test fixtures
+- `app-platform`: Security, EventBus, test fixtures
 - `contracts`: New proto definitions
 - `editor-service`: Demo removal, security integration
 - `tm-service`: Authorization handler, security integration

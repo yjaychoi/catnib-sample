@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>This serves as a guardrail to prevent regressions when new gRPC APIs are added.
  *
- * @see com.catnib.poc.common.grpc.GrpcProperties
+ * @see com.catnib.poc.platform.grpc.GrpcProperties
  */
 class GrpcHardeningRulesTest {
 
@@ -40,7 +40,7 @@ class GrpcHardeningRulesTest {
     List<URL> urls = new ArrayList<>();
 
     Class<?>[] anchorClasses = {
-      com.catnib.poc.common.ProfileNames.class,
+      com.catnib.poc.platform.ProfileNames.class,
       com.catnib.poc.editor.EditorServiceApplication.class,
       com.catnib.poc.tm.TmServiceApplication.class,
       com.catnib.poc.realtime.RealtimeHubApplication.class,
@@ -73,7 +73,7 @@ class GrpcHardeningRulesTest {
         .haveSimpleNameEndingWith("GrpcClient")
         .should()
         .dependOnClassesThat()
-        .haveFullyQualifiedName("com.catnib.poc.common.grpc.GrpcProperties")
+        .haveFullyQualifiedName("com.catnib.poc.platform.grpc.GrpcProperties")
         .because("gRPC clients must use GrpcProperties for deadline configuration")
         .check(importedClasses);
   }
@@ -90,7 +90,7 @@ class GrpcHardeningRulesTest {
         .haveSimpleNameEndingWith("GrpcServerRunner")
         .should()
         .dependOnClassesThat()
-        .haveFullyQualifiedName("com.catnib.poc.common.grpc.GrpcProperties")
+        .haveFullyQualifiedName("com.catnib.poc.platform.grpc.GrpcProperties")
         .because("gRPC server runners must use GrpcProperties for shutdown timeout configuration")
         .check(importedClasses);
   }
@@ -104,7 +104,7 @@ class GrpcHardeningRulesTest {
   void grpc_channel_builders_should_only_be_used_in_grpc_packages() {
     noClasses()
         .that()
-        .resideOutsideOfPackages("..infrastructure.grpc..", "..common.grpc..")
+        .resideOutsideOfPackages("..infrastructure.grpc..", "..platform.grpc..")
         .should()
         .dependOnClassesThat()
         .haveFullyQualifiedName("io.grpc.ManagedChannelBuilder")
@@ -119,7 +119,7 @@ class GrpcHardeningRulesTest {
   void managed_channel_for_address_should_only_be_called_from_ingress_channel_factory() {
     noClasses()
         .that()
-        .doNotHaveFullyQualifiedName("com.catnib.poc.common.grpc.GrpcIngressChannelFactory")
+        .doNotHaveFullyQualifiedName("com.catnib.poc.platform.grpc.GrpcIngressChannelFactory")
         .should()
         .callMethod(ManagedChannelBuilder.class, "forAddress", String.class, int.class)
         .because(

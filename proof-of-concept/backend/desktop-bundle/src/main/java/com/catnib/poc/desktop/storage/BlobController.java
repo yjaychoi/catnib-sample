@@ -1,16 +1,16 @@
 package com.catnib.poc.desktop.storage;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.exception.PublicBadRequestException;
-import com.catnib.poc.common.security.RequireReadScope;
-import com.catnib.poc.common.security.RequireWriteScope;
-import com.catnib.poc.common.storage.BlobStore;
-import com.catnib.poc.common.storage.exception.BlobNotFoundException;
-import com.catnib.poc.common.storage.model.BlobKey;
-import com.catnib.poc.common.storage.model.BlobMetadata;
-import com.catnib.poc.common.storage.model.ReadHandle;
-import com.catnib.poc.common.storage.model.WriteSource;
 import com.catnib.poc.desktop.storage.transfer.DesktopBlobTransferPathCodec;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.exception.PublicBadRequestException;
+import com.catnib.poc.platform.security.RequireReadScope;
+import com.catnib.poc.platform.security.RequireWriteScope;
+import com.catnib.poc.platform.storage.BlobStore;
+import com.catnib.poc.platform.storage.exception.BlobNotFoundException;
+import com.catnib.poc.platform.storage.model.BlobKey;
+import com.catnib.poc.platform.storage.model.BlobMetadata;
+import com.catnib.poc.platform.storage.model.ReadHandle;
+import com.catnib.poc.platform.storage.model.WriteSource;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;

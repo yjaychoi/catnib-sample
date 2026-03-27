@@ -1,6 +1,6 @@
 package com.catnib.poc.tm;
 
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

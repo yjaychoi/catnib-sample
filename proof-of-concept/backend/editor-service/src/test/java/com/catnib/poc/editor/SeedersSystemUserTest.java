@@ -2,10 +2,10 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
+import com.catnib.poc.platform.UserIds;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

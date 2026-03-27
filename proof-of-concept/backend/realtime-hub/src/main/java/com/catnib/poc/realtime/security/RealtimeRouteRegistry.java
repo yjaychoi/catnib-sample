@@ -1,7 +1,7 @@
 package com.catnib.poc.realtime.security;
 
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.authz.ResourceType;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.authz.ResourceType;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;

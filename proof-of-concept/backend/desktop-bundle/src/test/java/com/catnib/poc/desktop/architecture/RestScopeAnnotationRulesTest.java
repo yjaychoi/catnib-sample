@@ -2,10 +2,10 @@ package com.catnib.poc.desktop.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.desktop.DesktopModuleDescriptorLoader;
-import com.catnib.poc.common.security.RequireAdminScope;
-import com.catnib.poc.common.security.RequireReadScope;
-import com.catnib.poc.common.security.RequireWriteScope;
+import com.catnib.poc.platform.desktop.DesktopModuleDescriptorLoader;
+import com.catnib.poc.platform.security.RequireAdminScope;
+import com.catnib.poc.platform.security.RequireReadScope;
+import com.catnib.poc.platform.security.RequireWriteScope;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;

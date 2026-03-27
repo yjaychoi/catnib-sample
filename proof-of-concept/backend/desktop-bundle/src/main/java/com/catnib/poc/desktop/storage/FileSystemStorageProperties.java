@@ -1,6 +1,6 @@
 package com.catnib.poc.desktop.storage;
 
-import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
+import com.catnib.poc.platform.desktop.DesktopRuntimeProperties;
 import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;

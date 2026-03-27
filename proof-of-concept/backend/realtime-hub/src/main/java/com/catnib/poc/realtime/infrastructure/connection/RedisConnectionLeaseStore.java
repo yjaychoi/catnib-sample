@@ -1,6 +1,6 @@
 package com.catnib.poc.realtime.infrastructure.connection;
 
-import com.catnib.poc.common.SaasCondition;
+import com.catnib.poc.platform.SaasCondition;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;

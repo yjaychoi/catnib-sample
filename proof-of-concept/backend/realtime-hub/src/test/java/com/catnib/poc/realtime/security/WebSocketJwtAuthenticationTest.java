@@ -7,11 +7,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.catnib.poc.common.Authorities;
-import com.catnib.poc.common.ratelimit.DistributedRateLimiter;
-import com.catnib.poc.common.ratelimit.RateLimitDecision;
-import com.catnib.poc.common.ratelimit.RateLimitKey;
-import com.catnib.poc.common.security.DesktopSecurityFilter;
+import com.catnib.poc.platform.Authorities;
+import com.catnib.poc.platform.ratelimit.DistributedRateLimiter;
+import com.catnib.poc.platform.ratelimit.RateLimitDecision;
+import com.catnib.poc.platform.ratelimit.RateLimitKey;
+import com.catnib.poc.platform.security.DesktopSecurityFilter;
 import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.List;

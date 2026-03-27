@@ -1,9 +1,9 @@
 package com.catnib.poc.editor.infrastructure.grpc;
 
-import com.catnib.poc.common.SaasCondition;
-import com.catnib.poc.common.grpc.GrpcInterceptors;
-import com.catnib.poc.common.grpc.GrpcProperties;
-import com.catnib.poc.common.grpc.TenantContextServerInterceptor;
+import com.catnib.poc.platform.SaasCondition;
+import com.catnib.poc.platform.grpc.GrpcInterceptors;
+import com.catnib.poc.platform.grpc.GrpcProperties;
+import com.catnib.poc.platform.grpc.TenantContextServerInterceptor;
 import io.grpc.BindableService;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;

@@ -1,11 +1,11 @@
 package com.catnib.poc.editor;
 
-import com.catnib.poc.common.UserIds;
-import com.catnib.poc.common.rls.TenantContext;
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
-import com.catnib.poc.common.test.SecurityTestUtils;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
+import com.catnib.poc.platform.UserIds;
+import com.catnib.poc.platform.rls.TenantContext;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.test.SecurityTestUtils;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

@@ -1,10 +1,10 @@
 package com.catnib.poc.tm.domain.tm;
 
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.authz.ResourceRole;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.authz.RolePermissionMatrix;
-import com.catnib.poc.common.search.LikePatternEscaper;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.authz.ResourceRole;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.authz.RolePermissionMatrix;
+import com.catnib.poc.platform.search.LikePatternEscaper;
 import com.catnib.poc.tm.domain.authz.TranslationMemoryRoleBindingRecord;
 import java.util.Locale;
 import java.util.Set;

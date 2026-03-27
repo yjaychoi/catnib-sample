@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.usecase.tm;
 
-import com.catnib.poc.common.pagination.PageOf;
-import com.catnib.poc.common.pagination.SortDirection;
+import com.catnib.poc.platform.pagination.PageOf;
+import com.catnib.poc.platform.pagination.SortDirection;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tm.TranslationMemorySpecifications;

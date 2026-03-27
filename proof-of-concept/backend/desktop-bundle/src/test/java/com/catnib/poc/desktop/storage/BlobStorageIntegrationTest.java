@@ -2,13 +2,13 @@ package com.catnib.poc.desktop.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.exception.PublicBadRequestException;
-import com.catnib.poc.common.security.DesktopSecurityFilter;
-import com.catnib.poc.common.storage.model.BlobKey;
-import com.catnib.poc.common.storage.transfer.BlobTransferDescriptorResponse;
-import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
+import com.catnib.poc.platform.exception.PublicBadRequestException;
+import com.catnib.poc.platform.security.DesktopSecurityFilter;
+import com.catnib.poc.platform.storage.model.BlobKey;
+import com.catnib.poc.platform.storage.transfer.BlobTransferDescriptorResponse;
+import com.catnib.poc.platform.web.ErrorResponse;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;

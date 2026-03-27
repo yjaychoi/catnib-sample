@@ -6,12 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.rls.TenantContext;
-import com.catnib.poc.common.security.DefaultPrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
 import com.catnib.poc.contracts.authz.ResourceAction;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.rls.TenantContext;
+import com.catnib.poc.platform.security.DefaultPrincipalContext;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.util.function.Function;

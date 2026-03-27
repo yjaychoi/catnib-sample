@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.api.rest.tm;
 
-import com.catnib.poc.common.security.RequireWriteScope;
-import com.catnib.poc.common.web.ErrorResponse;
+import com.catnib.poc.platform.security.RequireWriteScope;
+import com.catnib.poc.platform.web.ErrorResponse;
 import com.catnib.poc.tm.dto.tm.CreateTranslationMemoryCommand;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import com.catnib.poc.tm.usecase.tm.CreateTranslationMemory;

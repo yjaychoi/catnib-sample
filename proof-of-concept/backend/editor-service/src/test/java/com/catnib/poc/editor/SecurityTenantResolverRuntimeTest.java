@@ -3,10 +3,10 @@ package com.catnib.poc.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.Authorities;
-import com.catnib.poc.common.TenantIds;
-import com.catnib.poc.common.jpa.SecurityTenantResolver;
-import com.catnib.poc.common.rls.TenantContext;
+import com.catnib.poc.platform.Authorities;
+import com.catnib.poc.platform.TenantIds;
+import com.catnib.poc.platform.jpa.SecurityTenantResolver;
+import com.catnib.poc.platform.rls.TenantContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

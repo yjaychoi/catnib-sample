@@ -1,9 +1,9 @@
 package com.catnib.poc.realtime.event;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.desktop.DesktopPathSecurity;
-import com.catnib.poc.common.desktop.DesktopRuntimeProperties;
 import com.catnib.poc.contracts.events.RealtimeFanoutDeadLetterEvent;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.desktop.DesktopPathSecurity;
+import com.catnib.poc.platform.desktop.DesktopRuntimeProperties;
 import com.google.protobuf.util.JsonFormat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

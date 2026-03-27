@@ -1,8 +1,8 @@
 package com.catnib.poc.editor.infrastructure.persistence.postgresql;
 
-import com.catnib.poc.common.SaasCondition;
 import com.catnib.poc.editor.domain.document.Document;
 import com.catnib.poc.editor.domain.document.DocumentRepository;
+import com.catnib.poc.platform.SaasCondition;
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
 import javax.sql.DataSource;

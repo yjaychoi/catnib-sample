@@ -1,16 +1,16 @@
 package com.catnib.poc.editor.usecase.project;
 
-import com.catnib.poc.common.authz.ResourceRole;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.event.TransactionalEventPublisher;
-import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.events.ResourcePermissionsChangedEvent;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.project.CreateProjectCommand;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.authz.EditorRoleBindingStore;
+import com.catnib.poc.platform.authz.ResourceRole;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.authz.RoleBindingMutation;
+import com.catnib.poc.platform.event.TransactionalEventPublisher;
+import com.catnib.poc.platform.security.PrincipalContext;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;

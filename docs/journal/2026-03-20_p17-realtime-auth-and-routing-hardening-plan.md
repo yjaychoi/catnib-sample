@@ -46,7 +46,7 @@ These are not isolated cleanups. They all sit on the same control path and shoul
 - STOMP `CONNECT` / `SUBSCRIBE` / `SEND` interception in [`AuthorizationChannelInterceptor.java`](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java)
 - Route parsing in [`TopicType.java`](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java)
 - Final authz and authz cache behavior in [`CheckResourceAccess.java`](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java)
-- Shared rate-limit scope configuration in [`RateLimitScopes.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitScopes.java) and [`RateLimitProperties.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java)
+- Shared rate-limit scope configuration in [`RateLimitScopes.java`](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitScopes.java) and [`RateLimitProperties.java`](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java)
 
 ### Assumptions
 
@@ -83,12 +83,12 @@ These are not isolated cleanups. They all sit on the same control path and shoul
 3. [`WebSocketHandshakeInterceptor.java`](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java) consumes `ws-handshake` only after successful JWT/desktop authentication and consumes `ws-handshake-ip` only for the no-token auth-pending SaaS path. Invalid bearer format, invalid JWT, invalid JWT cookie, missing claims, and strict desktop rejections return 401 without charging a distributed limiter bucket.
 4. [`AuthorizationChannelInterceptor.java`](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java) consumes `ws-connect` only after a valid auth-pending `CONNECT` JWT has already been decoded and accepted. Missing or malformed `Authorization` headers and invalid JWTs on auth-pending `CONNECT` return STOMP ERROR before any distributed throttling.
 5. [`CheckResourceAccess.java`](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java) injects `CacheStore<Boolean>` and stores only allow/deny booleans under `authz:{tenant}:{resourceType}:{resourceId}:{action}:{user}`. On a cached negative result it returns `AuthzResult.deny("Cached denial")` instead of the original sanitized denial reason. Because the write path is also typed as `Boolean`, moving to structured cached decisions requires widening the cache value type, not just switching reads to the typed `TypeReference` overload.
-6. [`CacheStore.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java) already exposes typed `TypeReference` lookup APIs because Redis-backed structured values require typed deserialization. [`RedisCacheStore.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java) returns generic decoded `Object` values from the untyped `getIfPresent(key)` path, so a structured cached authorization decision cannot be read back safely through that overload.
+6. [`CacheStore.java`](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java) already exposes typed `TypeReference` lookup APIs because Redis-backed structured values require typed deserialization. [`RedisCacheStore.java`](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java) returns generic decoded `Object` values from the untyped `getIfPresent(key)` path, so a structured cached authorization decision cannot be read back safely through that overload.
 7. [`AuthorizationChannelInterceptor.java`](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/AuthorizationChannelInterceptor.java) still returns `"Active session id is ..."` when duplicate lease metadata is available.
 8. [`WebSocketConfig.java`](../../proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/websocket/WebSocketConfig.java) defines `/app` as the application destination prefix, but repository-wide search found no `@MessageMapping` or other business `SEND` handlers. Existing frontend and integration flow only subscribe to `/topic/...` destinations and receive fan-out traffic.
 9. Current focused tests are [`AuthorizationChannelInterceptorTest.java`](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptorTest.java), [`WebSocketHandshakeInterceptorTest.java`](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java), [`TopicTypeTest.java`](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/TopicTypeTest.java), [`CheckResourceAccessTest.java`](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/usecase/CheckResourceAccessTest.java), and desktop websocket integration coverage in [`RealtimeEventFlowIntegrationTest.java`](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeEventFlowIntegrationTest.java). They currently institutionalize the superseded contract: `/app/ping` `SEND` is still unit-tested as pass-through lease refresh, `TopicTypeTest` still treats the enum as the parser owner, and no current suite asserts `SEND` fail-closed behavior, handshake client-IP persistence for later auth-failure limiting, or preservation of denial reasons on cache hits.
 10. [`WebSocketDuplicateConnectionIntegrationTest.java`](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketDuplicateConnectionIntegrationTest.java) already proves that the Redis-backed lease layer preserves existing-session metadata across nodes. P17 must keep that internal diagnostic seam intact even while removing the session ID from client-facing STOMP ERROR payloads.
-11. [`RedisCacheStoreIntegrationTest.java`](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java) already covers typed `TypeReference` deserialization for maps, lists, and strong reads, so the remaining gap is not generic typed-cache support but a record-shaped round-trip matching the realtime cached authorization decision.
+11. [`RedisCacheStoreIntegrationTest.java`](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java) already covers typed `TypeReference` deserialization for maps, lists, and strong reads, so the remaining gap is not generic typed-cache support but a record-shaped round-trip matching the realtime cached authorization decision.
 12. Current repo docs in [`AGENTS.md`](../../AGENTS.md) and [`README.md`](../../proof-of-concept/README.md) still describe subscribe routing as owned by `TopicType.parse(...)`, describe distributed websocket limiting only in terms of handshake/connect/subscribe, and describe `SEND` as lease enforcement plus refresh rather than explicit route-registered authorization.
 
 ## Target State
@@ -113,7 +113,7 @@ These are not isolated cleanups. They all sit on the same control path and shoul
 - Existing TM and project subscribe destination shapes must remain wire-compatible.
 - Document routes remain explicit deny through the owning-service authorization path; this workstream must not silently allow them.
 - No legitimate `SEND` route exists at the end of P17. If a route is not registered, it must not pass through.
-- Shared rate-limit scopes in [`RateLimitScopes.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitScopes.java) and [`RateLimitProperties.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java) must be updated together.
+- Shared rate-limit scopes in [`RateLimitScopes.java`](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitScopes.java) and [`RateLimitProperties.java`](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java) must be updated together.
 - Desktop and SaaS websocket behavior must stay aligned at the interceptor layer even though the backing transport and auth material differ.
 - Structured cached authorization decisions must use the type-safe cache API (`TypeReference`) on read; the untyped cache lookup path is not a safe contract for Redis-backed JSON objects.
 - Duplicate-lease metadata must remain available for server-side diagnostics and existing Redis lease integration coverage; only the client-facing STOMP ERROR surface becomes generic.
@@ -255,7 +255,7 @@ If lease metadata includes the existing session ID, log it with tenant/user cont
 
 ### Phase 6: Update config, tests, and documentation
 
-Add the new limiter scopes to [`RateLimitScopes.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitScopes.java) and [`RateLimitProperties.java`](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java):
+Add the new limiter scopes to [`RateLimitScopes.java`](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitScopes.java) and [`RateLimitProperties.java`](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java):
 
 - `ws-send`
 - `ws-handshake-auth-failure`
@@ -276,12 +276,12 @@ Update docs so the explicit project contract becomes:
 
 ## File-by-File Checklist
 
-### Common Infrastructure
+### App Platform
 
-- [x] [RateLimitScopes.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitScopes.java): add `WS_SEND`, `WS_HANDSHAKE_AUTH_FAILURE`, and `WS_CONNECT_AUTH_FAILURE`.
-- [x] [RateLimitProperties.java](../../proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java): add new bucket properties, getters/setters, defaults, and exhaustive scope mapping for the new scopes.
-- [x] [RedisDistributedRateLimiterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiterTest.java): add scope coverage for the new websocket buckets.
-- [x] [InMemoryDistributedRateLimiterTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiterTest.java): add scope coverage for the new websocket buckets.
+- [x] [RateLimitScopes.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitScopes.java): add `WS_SEND`, `WS_HANDSHAKE_AUTH_FAILURE`, and `WS_CONNECT_AUTH_FAILURE`.
+- [x] [RateLimitProperties.java](../../proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java): add new bucket properties, getters/setters, defaults, and exhaustive scope mapping for the new scopes.
+- [x] [RedisDistributedRateLimiterTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiterTest.java): add scope coverage for the new websocket buckets.
+- [x] [InMemoryDistributedRateLimiterTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiterTest.java): add scope coverage for the new websocket buckets.
 
 ### Realtime Runtime
 
@@ -302,7 +302,7 @@ Update docs so the explicit project contract becomes:
 - [x] [CheckResourceAccessTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/usecase/CheckResourceAccessTest.java): add structured cached-denial coverage, `authz:v2:` key assertions, and test the typed cache-read path rather than the untyped boolean lookup path.
 - [x] [AuthorizationCacheInvalidationTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/AuthorizationCacheInvalidationTest.java): keep invalidation semantics green under the versioned cache prefix.
 - [x] [WebSocketDuplicateConnectionIntegrationTest.java](../../proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/WebSocketDuplicateConnectionIntegrationTest.java): keep Redis-backed duplicate lease metadata coverage green so internal diagnostics remain available even though the STOMP error becomes generic.
-- [x] [RedisCacheStoreIntegrationTest.java](../../proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java): extend the existing `TypeReference` deserialization suite with a typed record round-trip assertion proving structured realtime authz decisions deserialize correctly through the shared cache backend.
+- [x] [RedisCacheStoreIntegrationTest.java](../../proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java): extend the existing `TypeReference` deserialization suite with a typed record round-trip assertion proving structured realtime authz decisions deserialize correctly through the shared cache backend.
 - [x] [RealtimeSendAuthorizationIntegrationTest.java](../../proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/RealtimeSendAuthorizationIntegrationTest.java): new desktop STOMP integration test proving invalid `SEND` destinations fail closed and duplicate connect errors stay generic.
 
 ### Documentation
@@ -376,12 +376,12 @@ Use both desktop and SaaS manual flows after implementation:
 ```bash
 cd proof-of-concept/backend
 
-./gradlew :common-infrastructure:testClasses :realtime-hub:testClasses :desktop-bundle:testClasses
+./gradlew :app-platform:testClasses :realtime-hub:testClasses :desktop-bundle:testClasses
 
-./gradlew :common-infrastructure:test \
-  --tests "com.catnib.poc.common.ratelimit.RedisDistributedRateLimiterTest" \
-  --tests "com.catnib.poc.common.ratelimit.InMemoryDistributedRateLimiterTest" \
-  --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest" \
+./gradlew :app-platform:test \
+  --tests "com.catnib.poc.platform.ratelimit.RedisDistributedRateLimiterTest" \
+  --tests "com.catnib.poc.platform.ratelimit.InMemoryDistributedRateLimiterTest" \
+  --tests "com.catnib.poc.platform.cache.redis.RedisCacheStoreIntegrationTest" \
   :realtime-hub:test \
   --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest" \
   --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest" \
@@ -400,7 +400,7 @@ cd proof-of-concept/backend
 **Verification Result (2026-03-22):**
 
 - Focused compile/test-class checks passed.
-- Focused realtime/common/desktop verification passed.
+- Focused realtime/platform/desktop verification passed.
 - Full backend suite passed via `./gradlew test` (`BUILD SUCCESSFUL`).
 - The new desktop STOMP integration test proves fail-closed behavior end to end, but the Spring
   STOMP client did not reliably surface the exact ERROR-frame text for invalid `SEND`. Exact
@@ -409,7 +409,7 @@ cd proof-of-concept/backend
 ## Rollout Plan
 
 1. Land the code and documentation changes together in one PR because the runtime contract, tests, and docs all change in lockstep.
-2. Verify common-infrastructure and realtime-hub unit suites first, then desktop websocket integration coverage, then the full backend `test` task if time and environment allow.
+2. Verify app-platform and realtime-hub unit suites first, then desktop websocket integration coverage, then the full backend `test` task if time and environment allow.
 3. Deploy SaaS runtime changes with realtime-hub as the only behavior-changing service. Rebuild editor-service and tm-service artifacts only if shared-library version alignment requires it, but no runtime behavior change is expected there.
 4. Rebuild desktop-bundle so desktop websocket behavior matches SaaS websocket behavior.
 5. After deploy, validate:
@@ -432,7 +432,7 @@ cd proof-of-concept/backend
    - desktop websocket integration becomes unstable,
    - handshake or connect auth rejections regress into false positives for valid clients,
    - authz cache deserialization errors appear in logs after deployment.
-2. Revert realtime-hub and common-infrastructure changes together so scope constants and runtime config stay aligned.
+2. Revert realtime-hub and app-platform changes together so scope constants and runtime config stay aligned.
 3. Old `authz:` boolean entries do not require cleanup. New `authz:v2:` entries are versioned and TTL-based, so rollback can simply stop writing them.
 4. Revert documentation updates in the same rollback so docs do not describe route-registry behavior that is no longer deployed.
 

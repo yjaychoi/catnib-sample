@@ -1,10 +1,10 @@
 package com.catnib.poc.editor.api.rest.blobtransfer;
 
-import com.catnib.poc.common.security.RequireWriteScope;
-import com.catnib.poc.common.storage.transfer.MultipartCreateDescriptorResponse;
-import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.editor.dto.blobtransfer.IssueMultipartCreateCommand;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartCreate;
+import com.catnib.poc.platform.security.RequireWriteScope;
+import com.catnib.poc.platform.storage.transfer.MultipartCreateDescriptorResponse;
+import com.catnib.poc.platform.web.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

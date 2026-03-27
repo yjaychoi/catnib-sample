@@ -17,7 +17,7 @@ It is intentionally structured as **Plan 1** in a two-plan sequence:
 
 Key compatibility decisions in this revision:
 
-- Introduce shared action/decision primitives in `common-infrastructure` now (`ResourceAction`, `AccessDecision`, authority bypass helper) so Plan 2 can plug into existing call sites instead of reworking them.
+- Introduce shared action/decision primitives in `app-platform` now (`ResourceAction`, `AccessDecision`, authority bypass helper) so Plan 2 can plug into existing call sites instead of reworking them.
 - Make realtime authz cache keys action-aware now to avoid a second key migration later.
 - Keep `SCOPE_WRITE` delete compatibility explicitly scoped to TM TU write paths (via the single TM authorization service), not as a global cross-resource bypass rule.
 - Do not introduce global `SCOPE_READ`/`SCOPE_WRITE` bypass behavior in the shared policy seam; keep Plan 1 transitional compatibility localized to TM TU write paths.
@@ -47,7 +47,7 @@ Affected boundaries:
 
 - REST write endpoints in `tm-service` (`PATCH`/`DELETE` TranslationUnit paths)
 - Event-driven invalidation in `realtime-hub`
-- Cross-service/shared error semantics in `common-infrastructure`
+- Cross-service/shared error semantics in `app-platform`
 
 Assumptions:
 
@@ -101,14 +101,14 @@ Observed directly in code:
   - contract text says missing IDs are silently ignored.
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/TranslationUnitControllerIntegrationTest.java`
   - currently covers happy-path CRUD and validation/not-found cases, but does not yet cover cross-TM scoping enforcement or role-sensitive write authorization outcomes.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/Authorities.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/Authorities.java`
   - currently defines `SCOPE_READ`/`SCOPE_SYSTEM` only; no first-class constants for `SCOPE_WRITE`/`SCOPE_ADMIN`.
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/TestSecurityConfig.java`
   - mock `JwtDecoder` emits `scope: "read write"` for HTTP integration requests unless overridden.
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/SecurityContextTestExecutionListener.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/SecurityContextTestExecutionListener.java`
   - default per-test SecurityContext is seeded with `SCOPE_read`; request-path authority behavior in controller integration tests still comes from decoded bearer token.
   - role-sensitive HTTP deny-path tests therefore need explicit token-to-scope decoding control.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DefaultPrincipalContext.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DefaultPrincipalContext.java`
   - synthetic principal contexts use `SCOPE_read` for non-system users and `SCOPE_system` for system context only; `write/admin` checks must read current `Authentication` authorities, not `PrincipalContext` alone.
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
   - tenant-wide invalidation path currently logs warning and does not invalidate.
@@ -117,32 +117,32 @@ Observed directly in code:
   - supports per-user+resource invalidation key; key format is `authz:{tenantId}:{userId}:{resourceType}:{resourceId}`.
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptorTest.java`
   - stubs current actionless `CheckResourceAccess.canAccessResource(tenant,user,resourceType,resourceId)` signature; action threading must update this test path.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopAuthentication.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopAuthentication.java`
   - desktop principal currently has `SCOPE_read` only.
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
   - TM seed data is created under `SYSTEM_USER` (not desktop default user).
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
   - runtime handler returns `"INTERNAL_ERROR"` with raw `ex.getMessage()`.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`
-  and `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/AuthErrorResponseWriter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java`
+  and `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/AuthErrorResponseWriter.java`
   - security-filter-chain auth failures already map to JSON `AUTH_FORBIDDEN`/`AUTH_INVALID_TOKEN`; A7 hardening is still needed for use-case/runtime exceptions that bypass those handlers.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalErrorResponseOpenApiCustomizer.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizer.java`
   - already provides and injects a `403` forbidden example using `AUTH_FORBIDDEN`; A7 work should focus on runtime handler semantics, not OpenAPI component scaffolding.
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/SecurityTestUtils.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/SecurityTestUtils.java`
   - `createAuthHeaders()` always uses fixed `TEST_TOKEN`; authorization-variant integration tests must supply distinct bearer token values to exercise read/write/admin paths.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java`
   - no prefix invalidation capability exists today; only concrete implementations are `RedisCacheStore` and `CaffeineCacheStore`.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java`
   - manually constructs `RedisCacheProperties` in many test paths; property-shape changes for prefix invalidation must update this suite too.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisReplicationIntegrationTest.java`
   - manually constructs `RedisCacheProperties` in multiple test paths; property-shape changes for prefix invalidation must update this suite too.
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/AuthorizationCacheInvalidationTest.java`
   - currently validates only specific-user invalidation; no test yet covers empty `affected_user_ids` tenant-wide semantics.
 - `proof-of-concept/backend/contracts/src/main/proto/authorization.proto`
   - request has tenant/user/resourceType/resourceId only; no `action`.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcMetadataKeys.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcMetadataKeys.java`
   - gRPC metadata contains only tenant/user keys.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
   - server-side non-system gRPC auth is normalized to `SCOPE_read`.
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/health/TmGrpcHealthIndicator.java`
   and `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/health/TmGrpcHealthIndicator.java`
@@ -262,7 +262,7 @@ Alternative 2 (selected): generic runtime message + explicit access-denied mappi
 
 ### Phase 0: Compatibility Seams (Pre-work for A1/A3)
 
-1. Add shared authz primitives in `common-infrastructure` under `com.catnib.poc.common.authz`:
+1. Add shared authz primitives in `app-platform` under `com.catnib.poc.platform.authz`:
    - `ResourceAction` enum: `READ`, `WRITE`, `DELETE`, `SUBSCRIBE`, `MANAGE_PERMISSIONS`.
    - `AccessDecision` record: `allowed`, `reason`, optional `matchedRole` placeholder not required in Plan 1.
    - `AuthorityBypassPolicy` helper for platform scope checks (`admin/system`) and desktop/system bypass behavior:
@@ -364,27 +364,27 @@ Alternative 2 (selected): generic runtime message + explicit access-denied mappi
 
 ## File-by-File Checklist
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
   - sanitize 500 message, add logging, explicit access-denied mapping.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/web/GlobalExceptionHandlerTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalExceptionHandlerTest.java`
   - update/add assertions for A7 behavior.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/Authorities.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/Authorities.java`
   - add `SCOPE_WRITE` and `SCOPE_ADMIN` constants.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceAction.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ResourceAction.java` (new)
   - shared action vocabulary seam for Plan 2 compatibility.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/AccessDecision.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/AccessDecision.java` (new)
   - shared decision shape seam for Plan 2 compatibility.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/AuthorityBypassPolicy.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/AuthorityBypassPolicy.java` (new)
   - centralized bypass helper (global admin/system bypass only) + desktop/system support; TM `SCOPE_WRITE` transitional logic remains scoped in TM service authorization logic.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java`
   - add prefix invalidation contract method.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheProperties.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheProperties.java`
   - add prefix invalidation scan/batch/safety-limit properties.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
   - implement prefix invalidation.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisCacheStoreIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisCacheStoreIntegrationTest.java`
   - add prefix invalidation integration coverage.
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisReplicationIntegrationTest.java`
   - update `RedisCacheProperties` constructor usage and ensure strong-write replication tests still pass after property-shape changes.
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
   - implement prefix invalidation.
@@ -485,9 +485,9 @@ Verification commands:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.web.GlobalExceptionHandlerTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisReplicationIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.web.GlobalExceptionHandlerTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.RedisCacheStoreIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.RedisReplicationIntegrationTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.AuthorizationCacheInvalidationTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.usecase.CheckResourceAccessTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest"
@@ -510,9 +510,9 @@ Manual verification (SaaS + Desktop local-dev):
 
 ## Rollout Plan
 
-1. Merge and run targeted module tests (`common-infrastructure`, `tm-service`, `realtime-hub`, `desktop-bundle`).
+1. Merge and run targeted module tests (`app-platform`, `tm-service`, `realtime-hub`, `desktop-bundle`).
 2. Deploy to local-dev/staging stack:
-   - `common-infrastructure` consumers (`tm-service`, `realtime-hub`, desktop bundle where relevant).
+   - `app-platform` consumers (`tm-service`, `realtime-hub`, desktop bundle where relevant).
 3. Flush existing `authz:*` keys during rollout due key-format migration.
 4. Gate checks after deployment:
    - no 5xx regression spike on TM write endpoints.
@@ -536,7 +536,7 @@ Rollback triggers:
 Rollback procedure:
 
 1. Revert change set commit(s) for Plan 1 (A1/A3/A7 + compatibility seams).
-2. Redeploy previous artifacts for `tm-service`, `realtime-hub`, and `common-infrastructure` consumers.
+2. Redeploy previous artifacts for `tm-service`, `realtime-hub`, and `app-platform` consumers.
 3. If needed, clear authz cache keys created by new action-aware format.
 
 Expected state after rollback:
@@ -596,7 +596,7 @@ Residual risk:
 ### What Was Implemented
 
 - Implemented all planned Phase 0 compatibility seams:
-  - shared `ResourceAction`, `AccessDecision`, and `AuthorityBypassPolicy` in `common-infrastructure`.
+  - shared `ResourceAction`, `AccessDecision`, and `AuthorityBypassPolicy` in `app-platform`.
   - `Authorities` expanded with `SCOPE_WRITE` and `SCOPE_ADMIN`.
   - realtime authorization call paths updated to action-aware method signatures and constructor injection in touched classes.
 - Implemented all planned Phase 1 (A7) changes:
@@ -618,8 +618,8 @@ Residual risk:
 
 ### File Change Summary
 
-- `common-infrastructure`:
-  - Added shared authz seam files under `com.catnib.poc.common.authz`.
+- `app-platform`:
+  - Added shared authz seam files under `com.catnib.poc.platform.authz`.
   - Updated cache abstraction + Redis implementation/properties.
   - Updated global exception handling and related tests.
 - `tm-service`:
@@ -646,9 +646,9 @@ Targeted verification executed successfully after implementation:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.web.GlobalExceptionHandlerTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheStoreIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisReplicationIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.web.GlobalExceptionHandlerTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.RedisCacheStoreIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.RedisReplicationIntegrationTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.AuthorizationCacheInvalidationTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.usecase.CheckResourceAccessTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.security.AuthorizationChannelInterceptorTest"
@@ -728,13 +728,13 @@ cd proof-of-concept/backend
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopAuthentication.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopAuthentication.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/Authorities.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcMetadataKeys.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/Authorities.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcMetadataKeys.java`
 - `proof-of-concept/backend/contracts/src/main/proto/authorization.proto`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/SecurityContextTestExecutionListener.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/cache/redis/RedisReplicationIntegrationTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/TestSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/SecurityContextTestExecutionListener.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/cache/redis/RedisReplicationIntegrationTest.java`
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/domain/tu/TranslationUnitRepositoryIntegrationTest.java`

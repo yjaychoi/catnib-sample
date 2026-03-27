@@ -297,7 +297,7 @@ Understanding the module structure is essential for determining where to add ins
 backend/
 ├── build.gradle                    # Root build config (plugins, versions)
 ├── settings.gradle                 # Module includes
-├── common-infrastructure/          # Shared utilities (no service dependencies)
+├── app-platform/          # Shared utilities (no service dependencies)
 ├── contracts/                      # gRPC protobuf definitions
 ├── editor-service/                 # User-facing REST API + gRPC client
 ├── tm-service/                     # Translation Memory CRUD + gRPC server
@@ -326,7 +326,7 @@ backend/
                   └──────────────────┬─────────────────┘
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                          common-infrastructure                              │
+│                          app-platform                              │
 │  Shared utilities, auto-configured via Spring Boot starter pattern          │
 │  Event bus abstraction, pagination, validation, exceptions                  │
 │  CANNOT import: editor, tm, desktop, contracts                              │
@@ -344,7 +344,7 @@ backend/
 
 | Module | OTel Approach | Notes |
 |--------|---------------|-------|
-| `common-infrastructure` | Add `logback-spring.xml` here | Shared by all modules via classpath |
+| `app-platform` | Add `logback-spring.xml` here | Shared by all modules via classpath |
 | `contracts` | **None needed** | Agent auto-instruments gRPC stubs |
 | `editor-service` | Java Agent at runtime | Auto-instruments REST, gRPC, Kafka |
 | `tm-service` | Java Agent at runtime | Auto-instruments REST, gRPC, JDBC |
@@ -352,7 +352,7 @@ backend/
 
 ### 4.4 Key Insight: Single Logback Config
 
-Since all modules depend on `common-infrastructure`, a **single `logback-spring.xml`** placed there applies to all deployments. Profile activation (`desktop` vs `saas`) controls which appenders are active.
+Since all modules depend on `app-platform`, a **single `logback-spring.xml`** placed there applies to all deployments. Profile activation (`desktop` vs `saas`) controls which appenders are active.
 
 ---
 
@@ -1109,7 +1109,7 @@ public void publish(String topic, DomainEvent event) {
 
 ### 11.1 Single Logback Configuration
 
-Place in `common-infrastructure/src/main/resources/logback-spring.xml`:
+Place in `app-platform/src/main/resources/logback-spring.xml`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1484,7 +1484,7 @@ Collaborative editing can explode event volume. Add:
    - Download JAR to `build/` directory
    - Update launch scripts
 
-2. **Create `logback-spring.xml`** in `common-infrastructure`
+2. **Create `logback-spring.xml`** in `app-platform`
    - Profile-based appenders (console, file)
    - Include `trace_id`, `span_id` in pattern
 

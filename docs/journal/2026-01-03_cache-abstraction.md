@@ -471,7 +471,7 @@ spring:
 
 ## 6. Dependencies
 
-### 6.1 common-infrastructure/build.gradle
+### 6.1 app-platform/build.gradle
 ```groovy
 dependencies {
     // Cache (Redis for SaaS) - Spring Data Redis includes Lettuce
@@ -619,23 +619,23 @@ Unit tests without external dependencies covering configuration parsing, basic o
 
 | File | Location | Purpose |
 |------|----------|---------|
-| `CacheStore.java` | common-infrastructure | Interface defining cache operations |
-| `CacheWriteOptions.java` | common-infrastructure | Write options record (TTL, cacheNulls) |
-| `RedisCacheStore.java` | common-infrastructure | Redis implementation with Lettuce |
-| `RedisCacheProperties.java` | common-infrastructure | Validated configuration properties |
+| `CacheStore.java` | app-platform | Interface defining cache operations |
+| `CacheWriteOptions.java` | app-platform | Write options record (TTL, cacheNulls) |
+| `RedisCacheStore.java` | app-platform | Redis implementation with Lettuce |
+| `RedisCacheProperties.java` | app-platform | Validated configuration properties |
 | `CaffeineCacheStore.java` | desktop-bundle | In-process Caffeine implementation |
-| `CacheException.java` | common-infrastructure | Base exception |
-| `CacheConnectionException.java` | common-infrastructure | Connection failure exception |
-| `CacheReplicationException.java` | common-infrastructure | WAIT command failure exception |
-| `CacheSerializationException.java` | common-infrastructure | JSON serialization exception |
+| `CacheException.java` | app-platform | Base exception |
+| `CacheConnectionException.java` | app-platform | Connection failure exception |
+| `CacheReplicationException.java` | app-platform | WAIT command failure exception |
+| `CacheSerializationException.java` | app-platform | JSON serialization exception |
 
 ### 8.2 Test Code
 
 | File | Location | Purpose |
 |------|----------|---------|
-| `RedisCacheStoreIntegrationTest.java` | common-infrastructure | Redis integration tests with Testcontainers |
+| `RedisCacheStoreIntegrationTest.java` | app-platform | Redis integration tests with Testcontainers |
 | `CaffeineCacheStoreTest.java` | desktop-bundle | Caffeine unit tests |
-| `application-redis-config-test.yml` | common-infrastructure/test/resources | Test configuration for Redis property binding |
+| `application-redis-config-test.yml` | app-platform/test/resources | Test configuration for Redis property binding |
 | `application-caffeine-config-test.yml` | desktop-bundle/test/resources | Test configuration for Caffeine |
 
 ---

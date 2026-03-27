@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.infrastructure.persistence.sqlite;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.jpa.SecurityTenantResolver;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.jpa.SecurityTenantResolver;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import jakarta.persistence.EntityManager;

@@ -116,7 +116,7 @@ PATCH /api/translation-memories/{tmId}/translation-units/{tuId}
 
 ## Files Created/Modified
 
-### common-infrastructure
+### app-platform
 
 | File | Purpose |
 |------|---------|

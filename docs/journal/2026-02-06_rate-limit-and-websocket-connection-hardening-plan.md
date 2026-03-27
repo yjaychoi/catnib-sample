@@ -124,10 +124,10 @@ The result is misleading protections: limits and one-connection policy appear co
 
 ### 3.10 CacheStore currently has no atomic CAS/NX primitives
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/CacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/CacheStore.java`
   - Exposes get/put/invalidate APIs but no `putIfAbsent` / compare-and-set operations needed for
     race-safe distributed lease ownership.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
   - Uses standard Redis commands through Lettuce, but no lease-specific Lua/CAS semantics today.
 
 ### 3.11 WebSocket origin policy is currently wildcard
@@ -160,7 +160,7 @@ The result is misleading protections: limits and one-connection policy appear co
 
 ### 3.15 Rate-limit source package is currently absent in `src/main`
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/`
   is currently empty in source.
 - Existing compiled classes under `build/classes` are not source-of-truth and must not be treated
   as implemented runtime code.
@@ -293,8 +293,8 @@ Changes:
 
 ### B1. Add rate limiting abstraction
 
-New package (common-infrastructure):
-- `com.catnib.poc.common.ratelimit`
+New package (app-platform):
+- `com.catnib.poc.platform.ratelimit`
 
 New types:
 - `RateLimitDecision` (`allowed`, `retryAfter`, `remaining`, `reason`)
@@ -346,7 +346,7 @@ Rationale:
 ### B5. REST enforcement filter (Milestone 2, mandatory)
 
 New class:
-- `UserRateLimitFilter` in common-infrastructure security/web layer
+- `UserRateLimitFilter` in app-platform security/web layer
 
 Behavior:
 - Runs after authentication so tenant/user are available.
@@ -373,8 +373,8 @@ catnib:
 ### B6. Security filter chain wiring
 
 Files:
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityConfig.java`
 
 Behavior:
 - Register `UserRateLimitFilter` after authentication filters and before controller invocation.
@@ -383,8 +383,8 @@ Behavior:
 ### B7. Consistent 429 payload + OpenAPI example wiring
 
 Files:
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalErrorResponseOpenApiCustomizer.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizer.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitFilter.java` (new)
 
 Behavior:
 - Return structured JSON `ErrorResponse` with code `RATE_LIMIT_EXCEEDED` for enforced limits.
@@ -573,9 +573,9 @@ Recommended path remains dedicated `ConnectionLeaseStore` to avoid broad cache A
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/config/WebSocketConfig.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java` (or equivalent scheduling config)
 - `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalErrorResponseOpenApiCustomizer.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizer.java`
 - `proof-of-concept/README.md`
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
@@ -583,12 +583,12 @@ Recommended path remains dedicated `ConnectionLeaseStore` to avoid broad cache A
 
 ### New (planned)
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/DistributedRateLimiter.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiter.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitErrorCodes.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/DistributedRateLimiter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitErrorCodes.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitFilter.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/ConnectionLeaseStore.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/RedisConnectionLeaseStore.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/InMemoryConnectionLeaseStore.java`
@@ -686,7 +686,7 @@ Recommended path remains dedicated `ConnectionLeaseStore` to avoid broad cache A
 Suggested commands:
 
 ```bash
-./gradlew :common-infrastructure:test
+./gradlew :app-platform:test
 ./gradlew :realtime-hub:test
 ./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"
 ```

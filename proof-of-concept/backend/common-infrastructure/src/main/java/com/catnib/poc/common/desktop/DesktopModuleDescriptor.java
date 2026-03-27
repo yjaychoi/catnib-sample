@@ -1,9 +1,0 @@
-package com.catnib.poc.common.desktop;
-
-import java.util.List;
-
-/** Runtime descriptor for one desktop module declared through {@link DesktopModule}. */
-public record DesktopModuleDescriptor(
-    String moduleId,
-    Class<?> configurationClass,
-    List<DesktopPersistenceSliceDescriptor> persistenceSlices) {}

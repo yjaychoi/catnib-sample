@@ -47,7 +47,7 @@ This plan resolves desktop bucket P8 in one delivery slice: deterministic blob l
 cd proof-of-concept/backend
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.storage.FileSystemBlobStoreTest" --tests "com.catnib.poc.desktop.config.DesktopFlywayInitializerTest" --tests "com.catnib.poc.desktop.config.DesktopSecretNegotiatorTest" --tests "com.catnib.poc.desktop.integration.FlywayEmfOrderingTest" --tests "com.catnib.poc.desktop.storage.BlobStorageIntegrationTest"
 ./gradlew :desktop-bundle:test
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest" --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusIntegrationTest" --tests "com.catnib.poc.platform.event.TransactionalEventPublisherTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"
 ./gradlew test
 
@@ -59,8 +59,8 @@ npm run test:electron-main
 
 - This plan executes after P7 (`A21/A23`) and must not regress shared EventBus/after-commit behavior introduced there.
 - Precondition before starting implementation: P7 branch/tests are green, including:
-  - `:common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"`
-  - `:common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"`
+  - `:app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusIntegrationTest"`
+  - `:app-platform:test --tests "com.catnib.poc.platform.event.TransactionalEventPublisherTest"`
   - `:tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"`
 - Shared docs (`README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, `ISSUES.md`) are edited in all three sequential plans; updates in this plan must be merged on latest `HEAD` and preserve prior-plan changes.
 - `ISSUES.md` summary/fix-bucket counts must be recalculated from the current file state after status changes (no static carry-forward).
@@ -146,7 +146,7 @@ Therefore, strict secret-required enforcement would currently break desktop debu
   - desktop compound launch runs backend and Electron independently.
 - `proof-of-concept/frontend/desktop/electron/main.cjs`
   - dev branch does not spawn backend child or send stdin secret.
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
   - fallback allows requests when no secret was negotiated.
 
 ### Test coverage gaps
@@ -430,8 +430,8 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:test
 
 # P7 regression guardrails (shared behavior touched by sequential plan set)
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.TransactionalEventPublisherTest"
 ./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"
 
 # Electron lifecycle helper tests (Node 22 built-in runner)
@@ -556,7 +556,7 @@ A second validation pass against current source and test wiring surfaced additio
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopFlywayInitializer.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
 - `proof-of-concept/frontend/desktop/electron/main.cjs`
 - `.vscode/launch.json`
 - `proof-of-concept/frontend/desktop/package.json`

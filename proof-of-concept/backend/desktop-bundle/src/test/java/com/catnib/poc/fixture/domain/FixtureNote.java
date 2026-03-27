@@ -1,6 +1,6 @@
 package com.catnib.poc.fixture.domain;
 
-import com.catnib.poc.common.jpa.BaseEntity;
+import com.catnib.poc.platform.jpa.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

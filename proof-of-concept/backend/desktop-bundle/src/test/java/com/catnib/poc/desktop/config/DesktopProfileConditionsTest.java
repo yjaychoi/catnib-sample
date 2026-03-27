@@ -2,10 +2,10 @@ package com.catnib.poc.desktop.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.common.event.KafkaEventBus;
 import com.catnib.poc.desktop.event.InMemoryEventBus;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
+import com.catnib.poc.platform.event.EventBus;
+import com.catnib.poc.platform.event.KafkaEventBus;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

@@ -1,9 +1,9 @@
 package com.catnib.poc.tm.dto.tu;
 
-import com.catnib.poc.common.pagination.SortDirection;
-import com.catnib.poc.common.search.SearchMode;
-import com.catnib.poc.common.validation.MaxCollectionSize;
-import com.catnib.poc.common.validation.SearchTargetToken;
+import com.catnib.poc.platform.pagination.SortDirection;
+import com.catnib.poc.platform.search.SearchMode;
+import com.catnib.poc.platform.validation.MaxCollectionSize;
+import com.catnib.poc.platform.validation.SearchTargetToken;
 import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
 import com.catnib.poc.tm.domain.tu.query.TranslationUnitSortField;
 import com.catnib.poc.tm.language.LanguageTagCanonicalizer;

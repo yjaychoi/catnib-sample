@@ -2,7 +2,7 @@ package com.catnib.poc.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;

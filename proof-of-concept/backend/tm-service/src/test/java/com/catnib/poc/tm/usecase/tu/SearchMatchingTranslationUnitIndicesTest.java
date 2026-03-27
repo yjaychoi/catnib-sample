@@ -7,9 +7,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.catnib.poc.common.exception.PublicBadRequestException;
-import com.catnib.poc.common.exception.ResourceNotFoundException;
-import com.catnib.poc.common.pagination.MatchedIndices;
+import com.catnib.poc.platform.exception.PublicBadRequestException;
+import com.catnib.poc.platform.exception.ResourceNotFoundException;
+import com.catnib.poc.platform.pagination.MatchedIndices;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnitRepository;

@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.dto.tm;
 
-import com.catnib.poc.common.validation.Bcp47LanguageCode;
+import com.catnib.poc.platform.validation.Bcp47LanguageCode;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.validation.UniqueCanonicalLanguageTags;
 import io.swagger.v3.oas.annotations.media.Schema;

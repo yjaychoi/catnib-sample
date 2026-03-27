@@ -301,13 +301,13 @@ SimpleJpaRepository<TranslationUnit, UUID>
 
 ## Files Created/Modified
 
-### common-infrastructure
+### app-platform
 
 | File | Purpose |
 |------|---------|
-| [SeekPage.java](backend/common-infrastructure/src/main/java/com/catnib/poc/common/pagination/SeekPage.java) | Generic pagination response wrapper |
-| [CursorCodec.java](backend/common-infrastructure/src/main/java/com/catnib/poc/common/pagination/CursorCodec.java) | HMAC-signed cursor encoding/decoding |
-| [SortDirection.java](backend/common-infrastructure/src/main/java/com/catnib/poc/common/pagination/SortDirection.java) | Common sort direction enum |
+| [SeekPage.java](backend/app-platform/src/main/java/com/catnib/poc/platform/pagination/SeekPage.java) | Generic pagination response wrapper |
+| [CursorCodec.java](backend/app-platform/src/main/java/com/catnib/poc/platform/pagination/CursorCodec.java) | HMAC-signed cursor encoding/decoding |
+| [SortDirection.java](backend/app-platform/src/main/java/com/catnib/poc/platform/pagination/SortDirection.java) | Common sort direction enum |
 
 ### editor-service
 

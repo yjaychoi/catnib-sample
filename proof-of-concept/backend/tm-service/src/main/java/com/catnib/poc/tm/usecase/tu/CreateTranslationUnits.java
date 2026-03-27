@@ -1,10 +1,10 @@
 package com.catnib.poc.tm.usecase.tu;
 
-import com.catnib.poc.common.event.TransactionalEventPublisher;
-import com.catnib.poc.common.exception.InvalidLanguageCodeException;
-import com.catnib.poc.common.exception.ResourceNotFoundException;
-import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
+import com.catnib.poc.platform.event.TransactionalEventPublisher;
+import com.catnib.poc.platform.exception.InvalidLanguageCodeException;
+import com.catnib.poc.platform.exception.ResourceNotFoundException;
+import com.catnib.poc.platform.security.PrincipalContext;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.TranslationUnit;
@@ -75,7 +75,7 @@ public class CreateTranslationUnits {
             .findById(tmId)
             .orElseThrow(() -> new ResourceNotFoundException("TranslationMemory", tmId));
     checkResourceAccess.requireTranslationMemoryWriteAccess(
-        tm, com.catnib.poc.common.authz.ResourceAction.WRITE);
+        tm, com.catnib.poc.platform.authz.ResourceAction.WRITE);
 
     // Normalize TM target languages for comparison
     Set<String> tmTargets =

@@ -50,7 +50,7 @@ Verification executed on 2026-03-09:
   - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/ModulePrefixedBeanNameGenerator.java`
   - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/DesktopBundleApplication.java`
 - Test meta-annotations intentionally enable overriding (must remain test-only):
-  - `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
+  - `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootTest.java`
   - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
 - JPA-backed runtime configs do not currently set OSIV:
   - `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
@@ -88,7 +88,7 @@ Observed validation point:
 1. Desktop production config sets override true:
    - `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
 2. Test scaffolding sets override true intentionally:
-   - `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
+   - `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootTest.java`
    - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
 3. Desktop bundling already uses module-prefixed component names:
    - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/ModulePrefixedBeanNameGenerator.java`
@@ -365,5 +365,5 @@ None.
 - `proof-of-concept/backend/desktop-bundle/src/main/resources/application.yml`
 - `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
 - `proof-of-concept/backend/tm-service/src/main/resources/application.yml`
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java`
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`

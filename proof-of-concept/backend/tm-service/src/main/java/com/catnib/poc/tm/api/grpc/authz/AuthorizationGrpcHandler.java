@@ -1,15 +1,15 @@
 package com.catnib.poc.tm.api.grpc.authz;
 
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.grpc.GrpcAuthorizationRequestError;
-import com.catnib.poc.common.grpc.GrpcAuthorizationRequestException;
-import com.catnib.poc.common.grpc.GrpcAuthorizationStatusDescriptions;
-import com.catnib.poc.common.grpc.GrpcRequestValidator;
-import com.catnib.poc.common.security.PrincipalContext;
 import com.catnib.poc.contracts.authz.AccessResponse;
 import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc;
 import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.grpc.GrpcAuthorizationRequestError;
+import com.catnib.poc.platform.grpc.GrpcAuthorizationRequestException;
+import com.catnib.poc.platform.grpc.GrpcAuthorizationStatusDescriptions;
+import com.catnib.poc.platform.grpc.GrpcRequestValidator;
+import com.catnib.poc.platform.security.PrincipalContext;
 import com.catnib.poc.tm.dto.authz.ResourceAccessInfo;
 import com.catnib.poc.tm.dto.authz.ResourceAccessQuery;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;

@@ -1,7 +1,7 @@
 package com.catnib.poc.desktop.cache;
 
-import com.catnib.poc.common.cache.CacheRegion;
-import com.catnib.poc.common.cache.CacheRegionDefinition;
+import com.catnib.poc.platform.cache.CacheRegion;
+import com.catnib.poc.platform.cache.CacheRegionDefinition;
 import com.github.benmanes.caffeine.cache.Ticker;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;

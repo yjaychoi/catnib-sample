@@ -432,7 +432,7 @@ Created abstract `BlobStoreContractTest` with 18 tests enforcing behavioral cont
 **Key Decision:** Use component scanning with `@Conditional`, not `@Import`.
 
 **Why:**
-- Initial attempt used `@Import({S3ClientConfig.class, S3BlobStore.class})` in `CommonInfrastructureAutoConfiguration`
+- Initial attempt used `@Import({S3ClientConfig.class, S3BlobStore.class})` in `AppPlatformAutoConfiguration`
 - Problem: `@Import` eagerly loads classes **before** evaluating `@Conditional`
 - Result: S3Client instantiation failed in desktop mode (missing S3 properties)
 
@@ -440,10 +440,10 @@ Created abstract `BlobStoreContractTest` with 18 tests enforcing behavioral cont
 
 ```java
 // EditorServiceApplication.java
-@ComponentScan(basePackages = {"com.catnib.poc.editor", "com.catnib.poc.common"})
+@ComponentScan(basePackages = {"com.catnib.poc.editor", "com.catnib.poc.platform"})
 ```
 
-This scans `com.catnib.poc.common.storage.s3.*` and discovers `S3ClientConfig` (annotated with `@Configuration` + `@Conditional(SaasCondition.class)`).
+This scans `com.catnib.poc.platform.storage.s3.*` and discovers `S3ClientConfig` (annotated with `@Configuration` + `@Conditional(SaasCondition.class)`).
 
 **Evaluation order:**
 1. Component scanning finds `S3ClientConfig`

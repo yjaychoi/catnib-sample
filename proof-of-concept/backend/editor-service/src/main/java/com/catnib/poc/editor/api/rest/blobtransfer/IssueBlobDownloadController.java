@@ -1,10 +1,10 @@
 package com.catnib.poc.editor.api.rest.blobtransfer;
 
-import com.catnib.poc.common.security.RequireReadScope;
-import com.catnib.poc.common.storage.transfer.BlobTransferDescriptorResponse;
-import com.catnib.poc.common.web.ErrorResponse;
 import com.catnib.poc.editor.dto.blobtransfer.IssueBlobDownloadCommand;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueBlobDownload;
+import com.catnib.poc.platform.security.RequireReadScope;
+import com.catnib.poc.platform.storage.transfer.BlobTransferDescriptorResponse;
+import com.catnib.poc.platform.web.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.domain.authz;
 
-import com.catnib.poc.common.authz.ResourceType;
+import com.catnib.poc.platform.authz.ResourceType;
 import java.io.Serializable;
 import java.util.Objects;
 import java.util.UUID;

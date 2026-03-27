@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.api.rest.tm;
 
-import com.catnib.poc.common.pagination.PageOf;
-import com.catnib.poc.common.security.RequireReadScope;
+import com.catnib.poc.platform.pagination.PageOf;
+import com.catnib.poc.platform.security.RequireReadScope;
 import com.catnib.poc.tm.dto.tm.ListTranslationMemoriesQuery;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import com.catnib.poc.tm.usecase.tm.ListTranslationMemories;

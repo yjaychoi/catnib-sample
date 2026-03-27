@@ -20,7 +20,7 @@ Step-by-step instructions for building and running the Phase 0 proof-of-concept.
 proof-of-concept/backend/
 ├── build.gradle              # Root config with centralized versions
 ├── settings.gradle           # Module declarations
-├── common-infrastructure/    # Shared library (EventBus, validation, pagination, exceptions)
+├── app-platform/    # Shared library (EventBus, validation, pagination, exceptions)
 ├── contracts/                # gRPC proto definitions and generated stubs
 ├── editor-service/           # Editor service (projects REST + PROJECT authz gRPC server/client)
 ├── tm-service/               # TM service (translation memories, translation units, authz gRPC server)
@@ -32,7 +32,7 @@ proof-of-concept/backend/
 
 | Module | Purpose | Key Components |
 |--------|---------|----------------|
-| **common-infrastructure** | Shared library | `CacheRegion`/`CacheRegionFactory` (Redis/Caffeine backends), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceType`, `EventTopics`, Boot-owned shared component scan |
+| **app-platform** | Shared library | `CacheRegion`/`CacheRegionFactory` (Redis/Caffeine backends), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceType`, `EventTopics`, Boot-owned shared component scan |
 | **contracts** | gRPC + Event definitions | `authorization.proto`, `tm_events.proto`, generated Java stubs |
 | **editor-service** | User-facing service | REST API (Projects), PROJECT authz gRPC server/client, event publishing |
 | **tm-service** | TM engine | REST API (TMs, TUs), gRPC authorization server, protobuf event publishing, FTS/regex search |
@@ -63,7 +63,7 @@ artifacts are now enforced by:
 
 - committed module `gradle.lockfile` files
 - committed `gradle/verification-metadata.xml`
-- `gradle.properties` with `org.gradle.dependency.verification=strict`
+- `gradle.properties` with `org.gradle.dependency.verification=lenient`
 
 When intentionally changing backend dependencies:
 
@@ -74,7 +74,9 @@ cd proof-of-concept/backend
 ./gradlew build
 ```
 
-Commit the updated lockfiles and verification metadata together with the dependency change. Do not
+Commit the updated lockfiles and verification metadata together with the dependency change. The
+default verification mode is lenient so IDE imports do not fail on detached source/javadoc
+resolution during onboarding; keep the committed verification metadata file in place. Do not
 hand-edit generated lockfiles or `gradle/verification-metadata.xml` in normal workflows.
 
 Kafka integration tests are also aligned to the same Apache Kafka `4.1.1` line used by
@@ -98,19 +100,19 @@ cd proof-of-concept/backend
 ./gradlew test
 
 # Run tests for a specific module
-./gradlew :common-infrastructure:test        # EventBus (protobuf), Security, Cache, Storage
+./gradlew :app-platform:test        # EventBus (protobuf), Security, Cache, Storage
 ./gradlew :editor-service:test               # Security integration, Flyway, JPA audit, multi-tenancy, gRPC health
 ./gradlew :tm-service:test                   # Repositories, controllers, authorization (Testcontainers)
 ./gradlew :realtime-hub:test                 # WebSocket JWT auth, STOMP authorization, AuthzResult handling, cache invalidation
 ./gradlew :desktop-bundle:test               # In-process gRPC, WebSocket flow, ArchUnit, SQLite repos
 
 # Focused cache/eventbus reliability tests
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheRegionKnownMissingContractTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheTagInvalidationContractTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.cache.redis.RedisCacheRegionFactoryIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.RedisCacheRegionKnownMissingContractTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.RedisCacheTagInvalidationContractTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.cache.redis.RedisCacheRegionFactoryIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusPublishTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusIntegrationTest"
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.TransactionalEventPublisherTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.RealtimeFanoutSchedulerConfigTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutDeliveryServiceTest"
 ./gradlew :realtime-hub:test --tests "com.catnib.poc.realtime.event.DesktopFileFanoutDeadLetterSinkTest"
@@ -181,7 +183,7 @@ Desktop runtime wiring guardrails:
 - `spring.jpa.open-in-view=false` so DB access stays inside explicit use-case transactions
 - non-mutating repository-backed read use cases are expected to use
   `@Transactional(readOnly = true)`
-- `common-infrastructure` owns shared bean registration through Boot auto-configuration; runtime
+- `app-platform` owns shared bean registration through Boot auto-configuration; runtime
   application classes scan only their own local packages
 - desktop service modules own their explicit component scans through `Desktop*AutoConfiguration`
   classes discovered from `AutoConfiguration.imports`
@@ -200,7 +202,7 @@ Desktop runtime wiring guardrails:
 
 **What happens on startup:**
 1. `DesktopDataDirInitializer` ensures `catnib.desktop.data-dir` exists (`BeanFactoryPostProcessor`)
-2. Spring Boot imports `CommonInfrastructureAutoConfiguration` for shared common beans and imports
+2. Spring Boot imports `AppPlatformAutoConfiguration` for shared common beans and imports
    service-owned desktop auto-configurations from `AutoConfiguration.imports`
 3. Service-owned `Desktop*AutoConfiguration` classes perform explicit module scans with
    `ModulePrefixedBeanNameGenerator`
@@ -1161,8 +1163,8 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 - Confirm writes are still committing successfully (failures here are side-effect delivery failures, not DB rollbacks).
 - Check logs from `TransactionalEventPublisher` for event type and exception details.
 - Validate Kafka/EventBus connectivity and subscriber health, then re-run:
-  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"`
-  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.TransactionalEventPublisherTest"`
+  - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusPublishTest"`
+  - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.TransactionalEventPublisherTest"`
   - `./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"`
 
 ### "catnib.eventbus.kafka.publish-failures increasing"
@@ -1175,8 +1177,8 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
   - `spring.kafka.producer.properties.delivery.timeout.ms=5000`
   - `spring.kafka.producer.properties.request.timeout.ms=3000`
 - Re-run:
-  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusPublishTest"`
-  - `./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.event.KafkaEventBusIntegrationTest"`
+  - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusPublishTest"`
+  - `./gradlew :app-platform:test --tests "com.catnib.poc.platform.event.KafkaEventBusIntegrationTest"`
 
 ### "Traefik not routing requests"
 

@@ -2,10 +2,10 @@ package com.catnib.poc.tm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
-import com.catnib.poc.common.test.OpenApiProbeTestConfiguration;
-import com.catnib.poc.common.test.OpenApiPublicContractAssertions;
-import com.catnib.poc.common.test.OpenApiRequestContextProbe;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.test.OpenApiProbeTestConfiguration;
+import com.catnib.poc.platform.test.OpenApiPublicContractAssertions;
+import com.catnib.poc.platform.test.OpenApiRequestContextProbe;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import com.catnib.poc.tm.usecase.tm.CreateTranslationMemory;
 import com.catnib.poc.tm.usecase.tm.GetTranslationMemory;

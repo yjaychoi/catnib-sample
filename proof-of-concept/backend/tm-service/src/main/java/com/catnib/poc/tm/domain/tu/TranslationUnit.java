@@ -1,6 +1,6 @@
 package com.catnib.poc.tm.domain.tu;
 
-import com.catnib.poc.common.jpa.BaseEntity;
+import com.catnib.poc.platform.jpa.BaseEntity;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.language.LanguageTagCanonicalizer;
 import jakarta.persistence.CollectionTable;

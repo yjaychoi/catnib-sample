@@ -3,7 +3,7 @@
 **Date:** 2026-02-07
 **Type:** Implementation Plan
 **Status:** Implemented (Verified 2026-02-09)
-**Scope:** Implement shared authorization vocabulary/engine in `common-infrastructure` plus a single generic service-owned role-binding table per service (TM/editor), with action-aware realtime authorization.
+**Scope:** Implement shared authorization vocabulary/engine in `app-platform` plus a single generic service-owned role-binding table per service (TM/editor), with action-aware realtime authorization.
 **Target Issues:** A1 follow-on, A3 follow-on, A17
 
 ## Executive Summary
@@ -12,11 +12,11 @@ This plan implements the target architecture: keep tenant isolation (RLS) separa
 
 `can(user, action, resource_type, resource_id, tenant_id)`
 
-The plan is verified against current code and addresses the concrete constraints already present: a TM-only authorization gRPC topology, actionless proto contract, strict RLS test enforcement for tenant-owned tables, desktop/system identity quirks, and realtime cache invalidation semantics. It assumes Plan 1 (`A1/A3/A7`) has landed first and uses the seams introduced there. Plan 2 execution must not begin until Plan 1 is at least `Implemented (Verified)` and the shared seam classes are present in `common-infrastructure`. This prerequisite was satisfied on 2026-02-08.
+The plan is verified against current code and addresses the concrete constraints already present: a TM-only authorization gRPC topology, actionless proto contract, strict RLS test enforcement for tenant-owned tables, desktop/system identity quirks, and realtime cache invalidation semantics. It assumes Plan 1 (`A1/A3/A7`) has landed first and uses the seams introduced there. Plan 2 execution must not begin until Plan 1 is at least `Implemented (Verified)` and the shared seam classes are present in `app-platform`. This prerequisite was satisfied on 2026-02-08.
 
 This revision also makes the Plan 1 -> Plan 2 handoff explicit for TM writes: Plan 2 must evolve the Plan 1 single TM authorization service seam (`CheckResourceAccess`) and TM TU write use cases (`UpdateTranslationUnits`, `DeleteTranslationUnits`) into the shared engine path so only one authorization model remains.
 It also constrains compatibility behavior to avoid over-granting: Plan 1's TM write/delete transitional allowance for `SCOPE_WRITE` must remain TM-path-scoped during migration, must not become a global `WRITE => DELETE` bypass across resource types, and is removed by Plan 2 completion.
-It additionally resolves the table-shape decision: do not create one role-binding table/class per entity. Instead, use one generic `resource_role_bindings` table per service schema/database, backed by shared optional binding abstractions in `common-infrastructure`.
+It additionally resolves the table-shape decision: do not create one role-binding table/class per entity. Instead, use one generic `resource_role_bindings` table per service schema/database, backed by shared optional binding abstractions in `app-platform`.
 This is the only implementation approach in this plan; per-entity role-binding table/class designs are explicitly out of scope.
 
 ## Context and Problem Statement
@@ -35,7 +35,7 @@ This architecture cannot cleanly support service-owned authorization for multipl
 
 In scope:
 
-- Shared authz vocabulary/engine in `common-infrastructure` (no shared resource tables).
+- Shared authz vocabulary/engine in `app-platform` (no shared resource tables).
 - TM and editor role-binding schema + persistence + service integration.
 - Single-model mandate: one generic `resource_role_bindings` table per service is the required model.
 - Action-aware authorization checks for realtime subscriptions.
@@ -80,8 +80,8 @@ Out of scope:
 - TM authz currently denies DOCUMENT authorization as not implemented.
 - Method-security scope gates are not active yet (`@EnableMethodSecurity`, `@PreAuthorize`, and `@Require*Scope` annotations are absent).
 - `JwtSecurityConfig` currently reads authorities from `scope` only (`setAuthoritiesClaimName("scope")`); tokens that only emit `scp` currently lose authorities. Authority-claim source/precedence is not yet codified as an explicit cross-service policy.
-- There is currently no dedicated `AuthorityBypassPolicy` unit-test suite in `common-infrastructure`; bypass semantics rely on transitive coverage and are vulnerable to silent drift.
-- `common-infrastructure` now contains Plan 1 shared seams under `com.catnib.poc.common.authz` (`ResourceAction`, `AccessDecision`, `AuthorityBypassPolicy`); Plan 2 should extend these seams instead of introducing parallel primitives.
+- There is currently no dedicated `AuthorityBypassPolicy` unit-test suite in `app-platform`; bypass semantics rely on transitive coverage and are vulnerable to silent drift.
+- `app-platform` now contains Plan 1 shared seams under `com.catnib.poc.platform.authz` (`ResourceAction`, `AccessDecision`, `AuthorityBypassPolicy`); Plan 2 should extend these seams instead of introducing parallel primitives.
 - Plan 2 artifacts are not present yet (`ResourceRole`, `RolePermissionMatrix`, `ResourceAuthorizer`, `RoleBinding*`, and `resource_role_bindings` migrations are all absent).
 - `GrpcServerNames` and `InProcessServerNameProvider` currently support only TM server naming in desktop mode.
 - Traefik local-dev exposes a single gRPC entrypoint (`:50052`) with routing by method path. TM and editor authz would share the same fully-qualified method path (`/catnib.authz.v1.AuthorizationService/CanAccessResource`), so path-based split is not viable without either separate entrypoints/ports or distinct proto service names.
@@ -93,7 +93,7 @@ Out of scope:
 
 ## Target State
 
-- Shared `common.authz` package provides canonical action/role/decision vocabulary and pure decision engine.
+- Shared `platform.authz` package provides canonical action/role/decision vocabulary and pure decision engine.
 - TM owns `resource_role_bindings` (single table for TM-owned resource types) and authorization evaluation for TM resources.
 - Editor owns `resource_role_bindings` (single table for editor-owned resource types) and authorization evaluation for project resources.
 - Realtime performs action-aware checks and routes by supported resource type:
@@ -139,14 +139,14 @@ coarse API-entry checks; owner/role-binding authorization remains the final reso
 
 ## Constraints and Invariants
 
-- No global cross-service role-binding table in `common-infrastructure`.
-- Shared optional role-binding component in `common-infrastructure` is allowed; each service that uses it must provision its own local `resource_role_bindings` table.
+- No global cross-service role-binding table in `app-platform`.
+- Shared optional role-binding component in `app-platform` is allowed; each service that uses it must provision its own local `resource_role_bindings` table.
 - Preserve SaaS/desktop dual-mode behavior.
 - Any new tenant-owned PostgreSQL table must have RLS + FORCE RLS + `app_user`/`app_owner` policies.
 - `resource_role_bindings` must enforce at most one `OWNER` binding per `(tenant_id, resource_type, resource_id)` tuple (DB constraint + service-level guard).
 - Desktop must retain effective full-access behavior for local user.
 - Health checks must remain resilient to synthetic resource IDs.
-- Plan 1 compatibility seams are a hard precondition: do not start implementation unless `ResourceAction`, `AccessDecision`, and authority-bypass helper exist in `common-infrastructure`.
+- Plan 1 compatibility seams are a hard precondition: do not start implementation unless `ResourceAction`, `AccessDecision`, and authority-bypass helper exist in `app-platform`.
 - Plan 1 TM write behavior may be preserved only as a migration bridge in this phase.
 - Compatibility scope guardrail: `Authorities.SCOPE_WRITE` must not imply cross-resource `DELETE` globally; TM TU delete compatibility must stay localized to TM service transitional compatibility logic.
 - Shared bypass-policy guardrail for role-bound resources: scope-based global bypass is `Authorities.SCOPE_ADMIN`/`Authorities.SCOPE_SYSTEM` only; `Authorities.SCOPE_READ`/`Authorities.SCOPE_WRITE` must not short-circuit owner/role-binding checks.
@@ -205,7 +205,7 @@ Alternative 3 (selected): one generic `resource_role_bindings` table per owning 
 - Creating one authorizer class per (entity, action) pair instead of using a shared engine with thin
   service-owned adapters.
 - Using field injection in newly touched authz/gRPC components; require constructor injection for dependencies and configuration.
-- Leaking proto-generated authz enum/types into domain policy logic; map contracts types to `common.authz` at service boundaries.
+- Leaking proto-generated authz enum/types into domain policy logic; map contracts types to `platform.authz` at service boundaries.
 - Introducing raw `@SpringBootTest` or `@MockBean` usage in new/updated Plan 2 tests instead of project-standard test meta-annotations and Boot 4 Mockito override annotations.
 - Using `@ConditionalOnMissingBean(SomeType.class)` on a component-scanned fallback implementation of `SomeType`, which can self-veto and leave no bean candidate.
 - Moving service/infrastructure `@Service`/`@Component` beans into auto-configuration classes to "fix ordering" instead of fixing configuration ordering directly.
@@ -236,7 +236,7 @@ Alternative 3 (selected): one generic `resource_role_bindings` table per owning 
 
 Add under:
 
-`proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/`
+`proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/`
 
 1. `ResourceAction` enum:
    - Reuse Plan 1 seam class (do not recreate); baseline actions remain `READ`, `WRITE`, `DELETE`, `SUBSCRIBE`, `MANAGE_PERMISSIONS`.
@@ -254,7 +254,7 @@ Add under:
    - `allowed`, `reason`, optional `matchedRole`.
 6. `RoleBinding` record:
    - `tenantId`, `resourceType`, `resourceId`, `userId`, `role`.
-7. Add optional shared binding persistence contracts in `common-infrastructure`:
+7. Add optional shared binding persistence contracts in `app-platform`:
    - `RoleBindingStore` interface (service-local adapter contract),
    - `RoleBindingQuery` / `RoleBindingMutation` records (or equivalent typed request models),
    - optional shared JDBC helper utilities (SQL fragments, row mapping) that services can reuse.
@@ -294,7 +294,7 @@ Add under:
 
 Also enforce naming consistency:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/Authorities.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/Authorities.java`
   - reuse Plan 1 constants `SCOPE_WRITE`, `SCOPE_ADMIN` (do not introduce alternate names like `SCOPE_write`/`SCOPE_admin` as constant identifiers).
 
 ### Phase 2: TM-Service Generic Role Binding Persistence
@@ -379,7 +379,7 @@ Service integration:
 2. Update handlers and callers in compatibility order:
    - deploy server-side handling first so missing/unspecified action defaults to `SUBSCRIBE` during rollout window.
    - then update realtime/editor/TM gRPC call sites (including health-indicator probes) to set action explicitly.
-   - map proto `ResourceAction` values at handler/client boundaries into shared `common.authz.ResourceAction`; do not use proto enums as domain-policy inputs directly.
+   - map proto `ResourceAction` values at handler/client boundaries into shared `platform.authz.ResourceAction`; do not use proto enums as domain-policy inputs directly.
    - after all callers set action explicitly, remove missing/unspecified-action fallback before Plan 2 closeout.
 3. Add editor authz gRPC server runners (SaaS + desktop in-process pattern), including request/context validation parity with TM (interceptor-level request-vs-metadata validation + handler backstop).
 4. Extend in-process naming support for multi-server desktop mode:
@@ -438,36 +438,36 @@ Because current gRPC context only carries tenant/user, add authority propagation
 
 Shared/common:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/Authorities.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceAction.java` (existing from Plan 1; extend only if needed)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceRole.java` (new)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RolePermissionMatrix.java` (new)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/AuthorityBypassPolicy.java` (existing from Plan 1; extend)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/AccessDecision.java` (existing from Plan 1; extend)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBinding.java` (new)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingStore.java` (new, optional component contract)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingQuery.java` (new, or equivalent typed query model)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/RoleBindingMutation.java` (new, or equivalent typed mutation model)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceAuthorizer.java` (new)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ApiScopePolicy.java` (new)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ApiScopeGate.java` (new)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/RequireReadScope.java` (new, or equivalent annotation)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/RequireWriteScope.java` (new, or equivalent annotation)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/RequireAdminScope.java` (new, or equivalent annotation)
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopAuthentication.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/PrincipalContext.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DefaultPrincipalContext.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcMetadataKeys.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantPropagatingClientInterceptor.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcServerNames.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/InProcessServerNameProvider.java` (or service-specific replacements)
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/authz/AuthorityBypassPolicyTest.java` (new)
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/authz/ApiScopeGateTest.java` (new)
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/JwtAuthorityMappingPolicyTest.java` (new, or equivalent)
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootTest.java` (scope-gate test bootstrap alignment, if needed)
-- `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestSecurityConfig.java` (scope-claim fixtures/token mapping updates, if needed)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/Authorities.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ResourceAction.java` (existing from Plan 1; extend only if needed)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ResourceRole.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RolePermissionMatrix.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/AuthorityBypassPolicy.java` (existing from Plan 1; extend)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/AccessDecision.java` (existing from Plan 1; extend)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBinding.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBindingStore.java` (new, optional component contract)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBindingQuery.java` (new, or equivalent typed query model)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/RoleBindingMutation.java` (new, or equivalent typed mutation model)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ResourceAuthorizer.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ApiScopePolicy.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ApiScopeGate.java` (new)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/RequireReadScope.java` (new, or equivalent annotation)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/RequireWriteScope.java` (new, or equivalent annotation)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/RequireAdminScope.java` (new, or equivalent annotation)
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopAuthentication.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/PrincipalContext.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DefaultPrincipalContext.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcMetadataKeys.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantPropagatingClientInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcServerNames.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/InProcessServerNameProvider.java` (or service-specific replacements)
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/authz/AuthorityBypassPolicyTest.java` (new)
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/authz/ApiScopeGateTest.java` (new)
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/JwtAuthorityMappingPolicyTest.java` (new, or equivalent)
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootTest.java` (scope-gate test bootstrap alignment, if needed)
+- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/TestSecurityConfig.java` (scope-claim fixtures/token mapping updates, if needed)
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/RestScopeAnnotationRulesTest.java` (new; enforce scope annotation on protected REST handlers)
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java` (desktop scope-gate test bootstrap alignment, if needed)
 
@@ -727,7 +727,7 @@ Residual risk:
 17. Final-state decommission is verified before Plan 2 closeout: TM transitional `SCOPE_WRITE`
     non-owner allow, missing/unspecified-action fallback, and missing-authorities fallback are all
     removed from active code paths.
-18. Shared optional binding component exists in `common-infrastructure`, and each adopting service
+18. Shared optional binding component exists in `app-platform`, and each adopting service
     wires a service-local adapter/table without introducing a global cross-service binding table.
 19. Realtime authority context is preserved end-to-end: WebSocket-authenticated authorities are propagated to gRPC metadata and reconstructed server-side, and authz outcomes for admin/system bypass match REST expectations.
 20. Owner uniqueness is enforced for generic role bindings: a resource tuple cannot have multiple `OWNER` rows in either PostgreSQL or SQLite implementations.
@@ -746,7 +746,7 @@ Residual risk:
 ### Resolved Decisions
 
 - D1: Use one generic service-owned binding table per service (TM/editor), not a global shared table and not one table per entity.
-- D2: Keep shared role/action vocabulary in `common-infrastructure` only.
+- D2: Keep shared role/action vocabulary in `app-platform` only.
 - D3: Additive proto evolution (`action` field) with temporary missing-field fallback during rollout, then mandatory fallback removal before Plan 2 closeout.
 - D4: Implement gRPC authority metadata propagation for consistent bypass behavior.
 - D5: Use dedicated gRPC ingress entrypoints/ports for TM and editor authz in local-dev; do not rely on path-only split for identical AuthorizationService method paths.
@@ -785,7 +785,7 @@ Residual risk:
 Plan 2 scope was implemented end-to-end and verified with full backend test execution.
 
 Completed highlights:
-- Shared authorization engine + scope gate in `common-infrastructure` (`ResourceAuthorizer`,
+- Shared authorization engine + scope gate in `app-platform` (`ResourceAuthorizer`,
   `ApiScopeGate`, role-binding contracts, authority mapping policy, scope annotations).
 - Generic `resource_role_bindings` persistence added for TM and editor (PostgreSQL + SQLite) with
   owner uniqueness constraints and RLS coverage.
@@ -817,10 +817,10 @@ Result:
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopAuthentication.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcMetadataKeys.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantContextServerInterceptor.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/TenantPropagatingClientInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopAuthentication.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcMetadataKeys.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantContextServerInterceptor.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/TenantPropagatingClientInterceptor.java`
 - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmServiceRlsTest.java`
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/EditorServiceRlsTest.java`
 - `docs/journal/2026-02-07_authorization-api-safety-hardening-plan.md`

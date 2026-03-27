@@ -61,7 +61,7 @@ Executed verification:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :common-infrastructure:test --tests "com.catnib.poc.common.security.DesktopSecurityFilterTest" \
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.security.DesktopSecurityFilterTest" \
   :realtime-hub:test --tests "com.catnib.poc.realtime.event.DesktopFileFanoutDeadLetterSinkTest" \
   --tests "com.catnib.poc.realtime.event.TranslationUnitFanoutPropertiesTest" \
   --tests "com.catnib.poc.realtime.security.WebSocketHandshakeInterceptorTest" \
@@ -169,7 +169,7 @@ Observed behavior:
 
 Why this matters:
 
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
   still fails closed in strict mode until `expectedSecret` is set.
 - Current `READY` therefore means "the process started" rather than "strict desktop auth is ready".
 - That is the exact B18 defect.
@@ -212,7 +212,7 @@ Why this matters:
 - That is the exact B97 issue.
 - The runtime already uses managed scheduler patterns elsewhere:
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/RealtimeFanoutSchedulerConfig.java`
-  - `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryFallbackCleanupConfig.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryFallbackCleanupConfig.java`
 - Secret negotiation should follow the same lifecycle, tuning, and testability pattern instead of
   owning hidden concurrency.
 
@@ -353,7 +353,7 @@ Observed files:
 - `proof-of-concept/frontend/desktop/package.json`
 - `.vscode/launch.json`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/DesktopTestDataResetInitializer.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
 
 Observed facts:
@@ -469,7 +469,7 @@ The implementation must preserve these constraints.
 
 ### Architectural Constraints
 
-- Shared desktop runtime config/path helpers live in `common-infrastructure`.
+- Shared desktop runtime config/path helpers live in `app-platform`.
 - Desktop-bundle owns packaged strict desktop startup and secret negotiation.
 - Realtime desktop dead-letter behavior must consume the shared desktop runtime root rather than
   re-embedding a separate default.
@@ -676,10 +676,10 @@ Chosen direction:
 
 Primary files:
 
-- new `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/DesktopRuntimeProperties.java`
-- new `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/DesktopPathSecurity.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/DesktopPersistenceSlice.java`
+- new `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/desktop/DesktopRuntimeProperties.java`
+- new `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/desktop/DesktopPathSecurity.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/desktop/DesktopPersistenceSlice.java`
 
 Planned work:
 
@@ -708,7 +708,7 @@ Primary files:
 
 - new `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiationTaskConfig.java`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
 
 Planned work:
 
@@ -828,7 +828,7 @@ Primary files:
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/FileSystemBlobStoreTest.java`
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/DesktopFileFanoutDeadLetterSinkTest.java`
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutPropertiesTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/DesktopSecurityFilterTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/DesktopSecurityFilterTest.java`
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/DesktopTestDataResetInitializer.java`
@@ -867,15 +867,15 @@ Verification gate:
 
 ### Shared Runtime Contract
 
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/DesktopRuntimeProperties.java`
+- [ ] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/desktop/DesktopRuntimeProperties.java`
   - new canonical desktop runtime property holder for `catnib.desktop.data-dir`
   - include default child-path helpers for SQLite, blob, metadata, and dead-letter locations
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/DesktopPathSecurity.java`
+- [ ] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/desktop/DesktopPathSecurity.java`
   - new shared owner-only path-hardening helper for files/directories
   - centralize POSIX support detection and logging behavior
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
+- [ ] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java`
   - enable the new shared desktop runtime properties once
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/desktop/DesktopPersistenceSlice.java`
+- [ ] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/desktop/DesktopPersistenceSlice.java`
   - update the stale Javadoc that currently documents `defaultSqliteDbFile` under `~/.catnib-poc`
 
 ### Desktop Secret Negotiation
@@ -886,7 +886,7 @@ Verification gate:
   - remove private thread/scheduler ownership
   - validate secret format
   - emit `READY` only after successful installation
-- [ ] `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- [ ] `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
   - update Javadoc/comments so strict readiness wording matches the final protocol
 
 ### Packaged Electron
@@ -948,7 +948,7 @@ Verification gate:
   - add assertions for canonical path derivation and shared owner-only hardening reuse
 - [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutPropertiesTest.java`
   - update expectations to match the new non-hard-coded desktop fallback behavior
-- [ ] `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/DesktopSecurityFilterTest.java`
+- [ ] `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/DesktopSecurityFilterTest.java`
   - keep strict/permissive auth behavior green under the new readiness semantics
 - [ ] `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java`
   - keep desktop handshake behavior aligned with the updated filter semantics
@@ -1342,7 +1342,7 @@ Post-implementation bookkeeping only:
 - `docs/journal/2026-02-12_authorization-and-desktop-secret-hardening-plan.md`
 - `docs/journal/2026-03-20_p20-cache-backend-parity-hardening-plan.md`
 - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`
-- `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`
 - `proof-of-concept/frontend/desktop/electron/main.cjs`
 - `proof-of-concept/frontend/desktop/electron/backend-lifecycle.cjs`
 - `proof-of-concept/frontend/desktop/electron/backend-lifecycle.test.cjs`
@@ -1359,7 +1359,7 @@ Post-implementation bookkeeping only:
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/config/DesktopFlywayInitializerTest.java`
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/DesktopFileFanoutDeadLetterSinkTest.java`
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/event/TranslationUnitFanoutPropertiesTest.java`
-- `proof-of-concept/backend/common-infrastructure/src/test/java/com/catnib/poc/common/security/DesktopSecurityFilterTest.java`
+- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/security/DesktopSecurityFilterTest.java`
 - `proof-of-concept/backend/realtime-hub/src/test/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptorTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/DesktopTestDataResetInitializer.java`

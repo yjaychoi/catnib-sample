@@ -2,8 +2,8 @@ package com.catnib.poc.realtime.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.authz.ResourceAction;
-import com.catnib.poc.common.authz.ResourceType;
+import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.authz.ResourceType;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.simp.stomp.StompCommand;

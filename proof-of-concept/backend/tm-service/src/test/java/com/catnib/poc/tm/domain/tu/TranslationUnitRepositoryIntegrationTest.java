@@ -3,12 +3,12 @@ package com.catnib.poc.tm.domain.tu;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catnib.poc.common.TenantIds;
-import com.catnib.poc.common.exception.InvalidRegexException;
-import com.catnib.poc.common.pagination.PageOf;
-import com.catnib.poc.common.rls.TenantContext;
-import com.catnib.poc.common.search.SearchMode;
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.TenantIds;
+import com.catnib.poc.platform.exception.InvalidRegexException;
+import com.catnib.poc.platform.pagination.PageOf;
+import com.catnib.poc.platform.rls.TenantContext;
+import com.catnib.poc.platform.search.SearchMode;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
@@ -260,7 +260,7 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
                     null,
                     null,
                     null);
-            com.catnib.poc.common.pagination.MatchedIndices indices =
+            com.catnib.poc.platform.pagination.MatchedIndices indices =
                 repository.matchIndicesByTm(testTm.getId(), queryToCriteria(indicesQuery));
             assertThat(indices.total()).isEqualTo(5L);
             assertThat(indices.indices()).containsExactly(4L);
@@ -334,7 +334,7 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
               new SearchMatchIndicesQuery(
                   "legado", SearchMode.SUBSTRING_IC, List.of("es"), null, null, null, null, null);
 
-          com.catnib.poc.common.pagination.MatchedIndices indices =
+          com.catnib.poc.platform.pagination.MatchedIndices indices =
               repository.matchIndicesByTm(testTm.getId(), queryToCriteria(query));
 
           assertThat(indices.indices()).isEmpty();
@@ -643,7 +643,7 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
               new SearchMatchIndicesQuery(
                   searchTerm, searchMode, List.of(fieldName), null, null, null, null, null);
 
-          com.catnib.poc.common.pagination.MatchedIndices result =
+          com.catnib.poc.platform.pagination.MatchedIndices result =
               repository.matchIndicesByTm(testTm.getId(), queryToCriteria(query));
 
           assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
@@ -678,7 +678,7 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
               new SearchMatchIndicesQuery(
                   searchTerm, searchMode, List.of(targetLang), null, null, null, null, null);
 
-          com.catnib.poc.common.pagination.MatchedIndices result =
+          com.catnib.poc.platform.pagination.MatchedIndices result =
               repository.matchIndicesByTm(testTm.getId(), queryToCriteria(query));
 
           assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);
@@ -754,7 +754,7 @@ class TranslationUnitRepositoryIntegrationTest extends com.catnib.poc.tm.Abstrac
               new SearchMatchIndicesQuery(
                   searchTerm, searchMode, List.of(fieldName), filter, null, null, null, null);
 
-          com.catnib.poc.common.pagination.MatchedIndices result =
+          com.catnib.poc.platform.pagination.MatchedIndices result =
               repository.matchIndicesByTm(testTm.getId(), queryToCriteria(query));
 
           assertThat(result.indices()).containsExactlyInAnyOrderElementsOf(expectedIndices);

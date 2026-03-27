@@ -1,9 +1,9 @@
 package com.catnib.poc.desktop.event;
 
-import com.catnib.poc.common.DesktopCondition;
-import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.common.event.EventBusSchemaException;
-import com.catnib.poc.common.event.EventTopics;
+import com.catnib.poc.platform.DesktopCondition;
+import com.catnib.poc.platform.event.EventBus;
+import com.catnib.poc.platform.event.EventBusSchemaException;
+import com.catnib.poc.platform.event.EventTopics;
 import com.google.protobuf.Message;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;

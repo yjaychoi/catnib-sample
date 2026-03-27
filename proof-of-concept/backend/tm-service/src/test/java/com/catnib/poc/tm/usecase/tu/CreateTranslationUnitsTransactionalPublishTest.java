@@ -9,9 +9,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import com.catnib.poc.common.event.EventBus;
-import com.catnib.poc.common.test.BaseSpringBootTest;
 import com.catnib.poc.contracts.events.TranslationUnitCreatedEvent;
+import com.catnib.poc.platform.event.EventBus;
+import com.catnib.poc.platform.test.BaseSpringBootTest;
 import com.catnib.poc.tm.AbstractTmPostgresTest;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;

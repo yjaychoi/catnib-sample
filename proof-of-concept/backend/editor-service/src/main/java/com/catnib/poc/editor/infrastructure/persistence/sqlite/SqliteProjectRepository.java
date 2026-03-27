@@ -1,8 +1,8 @@
 package com.catnib.poc.editor.infrastructure.persistence.sqlite;
 
-import com.catnib.poc.common.DesktopCondition;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
+import com.catnib.poc.platform.DesktopCondition;
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
 import javax.sql.DataSource;

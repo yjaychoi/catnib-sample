@@ -2,11 +2,11 @@ package com.catnib.poc.tm.api.rest.tm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catnib.poc.common.authz.ResourceRole;
-import com.catnib.poc.common.authz.ResourceType;
-import com.catnib.poc.common.authz.RoleBindingMutation;
-import com.catnib.poc.common.test.BaseSpringBootNoKafkaTest;
-import com.catnib.poc.common.web.ErrorResponse;
+import com.catnib.poc.platform.authz.ResourceRole;
+import com.catnib.poc.platform.authz.ResourceType;
+import com.catnib.poc.platform.authz.RoleBindingMutation;
+import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
+import com.catnib.poc.platform.web.ErrorResponse;
 import com.catnib.poc.tm.AbstractTmPostgresTest;
 import com.catnib.poc.tm.domain.tm.TranslationMemoryRepository;
 import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;

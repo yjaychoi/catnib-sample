@@ -1,7 +1,7 @@
 package com.catnib.poc.tm.domain.tu;
 
-import com.catnib.poc.common.pagination.MatchedIndices;
-import com.catnib.poc.common.pagination.PageOf;
+import com.catnib.poc.platform.pagination.MatchedIndices;
+import com.catnib.poc.platform.pagination.PageOf;
 import com.catnib.poc.tm.domain.tu.query.TranslationUnitListCriteria;
 import com.catnib.poc.tm.domain.tu.query.TranslationUnitListItem;
 import com.catnib.poc.tm.domain.tu.query.TranslationUnitMatchCriteria;
