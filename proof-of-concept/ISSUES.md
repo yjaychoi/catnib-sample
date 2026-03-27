@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-03-26
+**Last Updated:** 2026-03-27
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -10,12 +10,12 @@
 | Category | Count | Priority |
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
-| Medium Priority | 0 | 🟠 |
-| Minor (Nitpicks) | 0 | 🟢 |
-| Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **9** | — |
+| Medium Priority | 3 | 🟠 |
+| Minor (Nitpicks) | 5 | 🟢 |
+| Post-POC Backlog | 11 | 📦 |
+| **Total Open** | **19** | — |
 | Resolved / Closed | 150 | ✅ |
-| Total Tracked | 159 | — |
+| Total Tracked | 169 | — |
 
 ---
 
@@ -23,137 +23,503 @@
 
 The following buckets group non-resolved issues that should be fixed together in the same PR.
 
-Ignored for now (per request): `B1`, `B2`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`.
+Ignored for now: `B1`, `B2`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`, `B51`.
 
-### P1. Authorization + API Safety Hardening
-
-Issues: _(resolved on 2026-02-08)_ `A1`, `A3`, `A7`
-
-### P2. gRPC Transport + Executor Hardening
-
-Issues: _(resolved on 2026-02-10)_ `A2`, `A8`
-
-### P3. Realtime Control Plane Hardening (Rate-Limit + Lease)
-
-Issues: _(resolved on 2026-02-10)_ `A4`, `A5`, `A10`, `A11`
-
-### P4. Cache + Async Backpressure Reliability
-
-Issues: _(resolved on 2026-02-10)_ `A9`, `A12`, `A20`
-
-### P5. TM API Validation + Pagination Correctness
-
-Issues: _(resolved on 2026-02-11)_ `A19`, `A24`, `A25`, `A26`
-
-### P6. TM Search Semantics + Extension Safety
-
-Issues: _(resolved on 2026-02-11)_ `A6`, `A18`, `A22`, `A28`, `A43`
-
-### P7. EventBus Delivery Semantics + Transaction Boundary
-
-Issues: _(resolved on 2026-02-11)_ `A21`, `A23`
-
-### P8. Desktop Storage + Startup Resilience
-
-Issues: _(resolved on 2026-02-11)_ `A27`, `A30`, `A35`, `A36`, `A42`
-
-### P9. Maintainability + Operational Guardrails
-
-Issues: _(A33/A34/A39 resolved on 2026-02-11; B77 resolved on 2026-03-18)_
-
-### P10. Authorization Enforcement + Error-Surface Hardening
-
-Issues: _(resolved on 2026-03-08)_ `B10`, `B11`, `B12`, `B17`
-
-### P11. Desktop Runtime Guardrails
-
-Issues: _(resolved on 2026-03-09)_ `B15`, `B16`
-
-### P12. Desktop Blob Storage Parity
-
-Issues: _(resolved on 2026-03-09)_ `B13`
-
-### P13. Realtime Delivery Durability
-
-Issues: _(resolved on 2026-03-09)_ `B14`
-
-### P14. Blob Transfer Descriptor Contract
-
-Issues: _(resolved on 2026-03-21)_ `B29`, `B70`, `B76`
-
-### P15. Desktop Blob Surface + Storage Correctness
-
-Issues: _(resolved on 2026-03-22)_ `B19`, `B37`, `B39`, `B43`, `B91`, `B100` (`B75`, `B93`
-resolved on 2026-03-21)
-
-### P16. Security Boundary Hardening
-
-Issues: _(resolved on 2026-03-22)_ `B32`, `B52`, `B71`, `B88`, `B95`, `B96`, `B102`, `B106`
-
-### P17. Realtime Auth + Routing Hardening
-
-Issues: _(resolved on 2026-03-22)_ `B38`, `B49`, `B98`, `B101`, `B108`
-
-### P18. Realtime Event / Resource Contract Expansion
-
-Issues: _(resolved on 2026-03-22)_ `B20`, `B21`, `B31`, `B50`, `B72`, `B73`, `B83`
-
-### P19. Realtime Delivery Durability Follow-up
-
-Issues: _(resolved on 2026-03-23)_ `B59`, `B80`
-
-### P20. Cache Backend Parity + Hardening
-
-Issues: _(resolved on 2026-03-23)_ `B35`, `B60`, `B67`, `B79`, `B56`, `B26`
-
-### P21. Rate-Limit Policy + Fallback Lifecycle
-
-Issues: _(resolved on 2026-03-23)_ `B40`, `B44`, `B66`, `B45`
-
-### P22. Desktop Secret + Data-Root Runtime Hardening
-
-Issues: _(resolved on 2026-03-24)_ `B18`, `B68`, `B85`, `B90`, `B97`
-
-### P23. Desktop SQLite / Bootstrap Internals
-
-Issues: _(resolved on 2026-03-24)_ `B25`, `B46`, `B47`, `B53`, `B57`, `B78`, `B103`
-
-### P24. Runtime Config / Serialization Hygiene
-
-Issues: _(resolved on 2026-03-24)_ `B58`, `B65`, `B81`, `B82`
-
-### P25. Seed Data + Domain Invariants
-
-Issues: _(resolved on 2026-03-24)_ `B41`, `B42`, `B54`, `B87`, `B36`
-
-### P26. TM Query Boundary + Search Semantics
-
-Issues: _(resolved on 2026-03-25)_ `B61`, `B63`, `B84`, `B99`, `B104`, `B105`
-
-### P27. API / Schema Contract Cleanup
-
-Issues: _(resolved on 2026-03-26)_ `B22`, `B62`, `B64`, `B92`, `B55`
-
-### P28. Build / Packaging Guardrails
-
-Issues: _(resolved on 2026-03-26)_ `B23`, `B89` (`B69` closed as not applicable on 2026-03-26)
-
-### P29. Test Harness Realism + Flake Reduction
-
-Issues: _(resolved on 2026-03-26)_ `B86`, `B94`
+- `P1. Authorization + API Safety Hardening` _(resolved on 2026-02-08)_ `A1`, `A3`, `A7`
+- `P2. gRPC Transport + Executor Hardening` _(resolved on 2026-02-10)_ `A2`, `A8`
+- `P3. Realtime Control Plane Hardening (Rate-Limit + Lease)` _(resolved on 2026-02-10)_ `A4`, `A5`, `A10`, `A11`
+- `P4. Cache + Async Backpressure Reliability` _(resolved on 2026-02-10)_ `A9`, `A12`, `A20`
+- `P5. TM API Validation + Pagination Correctness` _(resolved on 2026-02-11)_ `A19`, `A24`, `A25`, `A26`
+- `P6. TM Search Semantics + Extension Safety` _(resolved on 2026-02-11)_ `A6`, `A18`, `A22`, `A28`, `A43`
+- `P7. EventBus Delivery Semantics + Transaction Boundary` _(resolved on 2026-02-11)_ `A21`, `A23`
+- `P8. Desktop Storage + Startup Resilience` _(resolved on 2026-02-11)_ `A27`, `A30`, `A35`, `A36`, `A42`
+- `P9. Maintainability + Operational Guardrails` _(A33/A34/A39 resolved on 2026-02-11; B77 resolved on 2026-03-18)_
+- `P10. Authorization Enforcement + Error-Surface Hardening` _(resolved on 2026-03-08)_ `B10`, `B11`, `B12`, `B17`
+- `P11. Desktop Runtime Guardrails` _(resolved on 2026-03-09)_ `B15`, `B16`
+- `P12. Desktop Blob Storage Parity` _(resolved on 2026-03-09)_ `B13`
+- `P13. Realtime Delivery Durability` _(resolved on 2026-03-09)_ `B14`
+- `P14. Blob Transfer Descriptor Contract` _(resolved on 2026-03-21)_ `B29`, `B70`, `B76`
+- `P15. Desktop Blob Surface + Storage Correctness` _(resolved on 2026-03-22; `B75`, `B93` resolved on 2026-03-21)_ `B19`, `B37`, `B39`, `B43`, `B91`, `B100`
+- `P16. Security Boundary Hardening` _(resolved on 2026-03-22)_ `B32`, `B52`, `B71`, `B88`, `B95`, `B96`, `B102`, `B106`
+- `P17. Realtime Auth + Routing Hardening` _(resolved on 2026-03-22)_ `B38`, `B49`, `B98`, `B101`, `B108`
+- `P18. Realtime Event / Resource Contract Expansion` _(resolved on 2026-03-22)_ `B20`, `B21`, `B31`, `B50`, `B72`, `B73`, `B83`
+- `P19. Realtime Delivery Durability Follow-up` _(resolved on 2026-03-23)_ `B59`, `B80`
+- `P20. Cache Backend Parity + Hardening` _(resolved on 2026-03-23)_ `B35`, `B60`, `B67`, `B79`, `B56`, `B26`
+- `P21. Rate-Limit Policy + Fallback Lifecycle` _(resolved on 2026-03-23)_ `B40`, `B44`, `B66`, `B45`
+- `P22. Desktop Secret + Data-Root Runtime Hardening` _(resolved on 2026-03-24)_ `B18`, `B68`, `B85`, `B90`, `B97`
+- `P23. Desktop SQLite / Bootstrap Internals` _(resolved on 2026-03-24)_ `B25`, `B46`, `B47`, `B53`, `B57`, `B78`, `B103`
+- `P24. Runtime Config / Serialization Hygiene` _(resolved on 2026-03-24)_ `B58`, `B65`, `B81`, `B82`
+- `P25. Seed Data + Domain Invariants` _(resolved on 2026-03-24)_ `B41`, `B42`, `B54`, `B87`, `B36`
+- `P26. TM Query Boundary + Search Semantics` _(resolved on 2026-03-25)_ `B61`, `B63`, `B84`, `B99`, `B104`, `B105`
+- `P27. API / Schema Contract Cleanup` _(resolved on 2026-03-26)_ `B22`, `B62`, `B64`, `B92`, `B55`
+- `P28. Build / Packaging Guardrails` _(resolved on 2026-03-26; `B69` closed as not applicable on 2026-03-26)_ `B23`, `B89`
+- `P29. Test Harness Realism + Flake Reduction` _(resolved on 2026-03-26)_ `B86`, `B94`
+- `P30. Desktop Multipart Contract Hardening` `B117`, `B111`
+- `P31. Desktop Runtime Ownership + Transaction Explicitness` `B109`, `B112`, `B110`
+- `P32. Public/Internal Boundary Cleanup` `B113`, `B114`
+- `P33. Toolchain Version Alignment` `B116`
+- `P34. Java 25 Compatibility Warning Cleanup` `B118`, `B115`
 
 ---
 
 ## 🔴 High-Priority Issues
 
+No open high-priority issues.
+
+## 📋 Medium-Priority Issues
+
+### B109. **Desktop Runtime Wiring Still Lives in `app-platform` Instead of the Desktop Runtime Boundary**
+
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityConfig.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiter.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopSecretNegotiator.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`
+
+**Issue:** `DesktopAuthentication` is a shared principal contract, but the actual desktop HTTP
+filter-chain wiring, shared-secret enforcement, and desktop in-memory limiter fallback still live
+in `app-platform` as runtime beans. That makes desktop-owned runtime behavior look like
+shared foundation infrastructure even though it is owned by the desktop runtime boundary.
+
+**Impact:** Module ownership is blurred: desktop-specific auth or limiter changes now require
+editing the shared foundation, shared scanning has to carry deployment-specific runtime wiring, and
+future runtime or test slices can accidentally couple to desktop behavior that should have stayed
+in desktop-owned auto-configuration.
+
+**Fix:** Keep shared contracts in `app-platform`, but move desktop runtime wiring into
+`desktop-bundle` (or a dedicated desktop-runtime module): desktop filter-chain and
+secret-negotiation HTTP wiring, plus the `InMemoryDistributedRateLimiter` fallback that desktop
+single-JVM deployments actually own.
+
+---
+
+### B110. **Desktop Transaction Routing Still Depends on Package-Prefix Inference**
+
+**Location:** `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopTransactionAttributeSourceConfig.java`
+
+**Issue:** Desktop transaction-manager selection is still rewritten by a custom
+`TransactionAttributeSource` that infers qualifiers from descriptor-declared package prefixes when
+`@Transactional` does not name a transaction manager explicitly. That is non-standard hidden
+runtime magic.
+
+**Impact:** Moving a class to a different package, adding a new package prefix, or forgetting to
+register one can silently change which transaction manager a use case runs on. Transaction
+ownership is no longer obvious from the call site, and mistakes are detected only through runtime
+behavior.
+
+**Fix:** Prefer explicit transaction-manager ownership at the boundary where a slice is entered
+(`@Transactional("...")`, explicit `TransactionTemplate`, or a narrow custom annotation). If
+inference remains, it should fail fast on unmapped packages instead of falling back implicitly.
+
+---
+
+### B117. **Desktop Still Exposes Multipart Blob-Transfer Endpoints Even Though Desktop Multipart Is Unsupported**
+
+**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/blobtransfer/IssueMultipartCreateController.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/blobtransfer/IssueMultipartPartController.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/blobtransfer/IssueMultipartCompleteController.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/blobtransfer/IssueMultipartAbortController.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/IssueMultipartCreate.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/IssueMultipartPart.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/IssueMultipartComplete.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/IssueMultipartAbort.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/transfer/DesktopBlobTransferIssuer.java`, `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/BlobTransferIntegrationTest.java`
+
+**Issue:** Desktop capability reporting already says multipart upload is unsupported
+(`new BlobTransferCapabilities(false)`), and `DesktopBlobTransferIssuer` throws immediately for
+every multipart issuance method. Despite that, the editor-service still publishes the multipart
+create/part/complete/abort endpoints unconditionally and the use cases call the desktop issuer
+without a capability guard. `IssueMultipartCreate` even persists a pending multipart session before
+calling the unsupported issuer path.
+
+**Impact:** Desktop OpenAPI/Orval still advertise multipart flows that deterministically fail at
+runtime instead of being absent or rejected gracefully. In desktop mode, `/multipart/create` can
+return a server error after writing session state, and the follow-up multipart endpoints remain
+publicly reachable even though the runtime has already declared the feature unsupported.
+
+**Fix:** Fail this path closed at the contract boundary:
+1. gate all multipart blob-transfer use cases on runtime capability before mutating session state,
+2. return one stable typed public error (or omit the endpoints from desktop OpenAPI entirely)
+   instead of surfacing `IllegalArgumentException` as a server failure,
+3. add desktop integration coverage that multipart desktop requests do not create/bind session
+   state and do not produce 500s.
+
+---
+
+## 🔧 Minor Issues (Nitpicks)
+
+### B111. **Multipart Session Mutators Are Annotated as Read-Only Transactions**
+
+**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/IssueMultipartCreate.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/BindMultipartUpload.java`, `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/blobtransfer/MultipartBlobTransferSessionStore.java`
+
+**Issue:** `IssueMultipartCreate` and `BindMultipartUpload` both mutate multipart session state via
+`MultipartBlobTransferSessionStore`, but the use cases are still annotated
+`@Transactional(readOnly = true)`. The transaction metadata now documents the opposite of what the
+methods actually do.
+
+**Impact:** The current cache-backed implementation still works, but the boundary is misleading for
+read/write intent, transaction observability, and any future store implementation that starts
+honoring read-only hints more strictly.
+
+**Fix:** Remove the read-only flag from the mutating multipart flows or split the blob-transfer
+use cases so only genuine read paths carry `readOnly = true`.
+
+---
+
+### B112. **Bootstrap Initializers Still Probe Transaction Managers by Bean Name**
+
+**Location:** `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/seed/ProjectDataInitializer.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationMemoryDataInitializer.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/infrastructure/seed/TranslationUnitDataInitializer.java`
+
+**Issue:** The bootstrap initializers still resolve their transaction manager by inspecting a
+`Map<String, PlatformTransactionManager>` and probing bean names like
+`editorTransactionManager`, `tmTransactionManager`, and `transactionManager`. That is duplicated,
+stringly typed wiring.
+
+**Impact:** Adding another transaction manager or renaming one can break bootstrap only at runtime,
+and a simple module-owned initializer now depends on hidden bean-name conventions rather than an
+explicit dependency contract.
+
+**Fix:** Inject the exact module-owned transaction manager or a prebuilt `TransactionTemplate`
+directly into each initializer instead of reimplementing bean-name selection heuristics.
+
+---
+
+### B113. **Internal TM Authz DTOs Still Carry OpenAPI Annotations**
+
+**Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessQuery.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessInfo.java`
+
+**Issue:** `ResourceAccessQuery` and `ResourceAccessInfo` are internal authz DTOs used by the
+service’s gRPC/application path, but they are still annotated with `@Schema` as if they were part
+of the public REST contract.
+
+**Impact:** The public/internal boundary is harder to read, contributors get mixed signals about
+which DTOs are actually API-surface types, and OpenAPI annotation conventions start leaking into
+internal transport/application records.
+
+**Fix:** Remove `@Schema` from internal-only authz DTOs, or move them into an explicit public API
+package only if they are meant to participate in the REST/OpenAPI contract.
+
+---
+
+### B114. **The Public API Exception Contract Is Still Split Across Multiple Exception Namespaces**
+
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/*.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception/*.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/exception/*.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`, `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizerTest.java`
+
+**Issue:** Only `com.catnib.poc.platform.exception` is treated as the documented public REST
+exception contract and gets explicit OpenAPI example enforcement, but sibling namespaces like
+`platform.storage.exception` and `platform.cache.exception` look equally public while behaving as
+internal infrastructure exceptions. The packaging rule is not obvious from the code layout.
+
+**Impact:** New exceptions can land in a namespace that looks public without receiving the public
+error-code/OpenAPI guarantees, and contributors have to memorize a hidden “this package is public,
+that one is internal” rule instead of reading it directly from naming and enforcement.
+
+**Fix:** Make the public-vs-internal split explicit in naming and tests: either consolidate public
+REST exceptions under one clearly named package and rename internal exception namespaces, or widen
+the explicit enforcement/documentation path to every namespace that is actually intended to be
+public.
+
+---
+
+### B115. **Java 25 Runtime Still Emits Restricted Native-Access Warnings**
+
+**Location:** `proof-of-concept/backend/build.gradle`, `proof-of-concept/backend/editor-service/build.gradle`, `proof-of-concept/backend/tm-service/build.gradle`, `proof-of-concept/backend/realtime-hub/build.gradle`, `proof-of-concept/backend/desktop-bundle/build.gradle`
+
+**Issue:** Representative startup/test boots still emit Java 25 restricted native-access warnings.
+`editor-service`, `tm-service`, and `realtime-hub` trigger Netty
+(`io.netty.util.internal.NativeLibraryUtil` via `System::loadLibrary`), and `desktop-bundle`
+triggers SQLite (`org.sqlite.SQLiteJDBCLoader` via `System::load`). The runtime currently works,
+but the JDK warns that future releases may deny these calls unless native access is explicitly
+enabled.
+
+**Impact:** Startup/test output stays noisy today, and a future JDK upgrade can turn these warnings
+into hard runtime failures for gRPC/Netty and desktop SQLite before application code even starts.
+
+**Fix:** Choose and document one supported path:
+1. add targeted native-access flags for the affected launch/test tasks, or
+2. upgrade/swap the dependencies once they stop requiring the warning-producing access path.
+
+Whichever path is chosen, the build/runtime docs should make that requirement explicit and the
+warning should be treated as a tracked compatibility debt item rather than normal startup noise.
+
+---
+
+### B116. **Contracts Codegen Tool Versions Drift from the Resolved gRPC/Protobuf Runtime and Published Docs**
+
+**Location:** `proof-of-concept/backend/build.gradle`, `proof-of-concept/backend/contracts/build.gradle`, `proof-of-concept/backend/contracts/gradle.lockfile`, `proof-of-concept/README.md`, `proof-of-concept/BUILD_STEPS.md`
+
+**Issue:** The backend root still publishes `grpc: '1.74.0'` and `protobuf: '4.26.0'` as if they
+were the active stack versions, and `contracts/build.gradle` uses those values for
+`protoc-gen-grpc-java` and `protoc`. The committed lockfile shows the actual resolved runtime
+libraries are on newer lines (`io.grpc:* 1.77.0`, `protobuf-java 4.33.1`) via the imported BOMs.
+The docs repeat the older values as the project’s gRPC / Protocol Buffers versions.
+
+**Impact:** There is no single trustworthy source of truth for the protocol stack. Generated code,
+compiled runtime libraries, and published version docs are on different lines, which makes
+compatibility debugging and dependency refreshes unnecessarily error-prone.
+
+**Fix:** Make the version contract explicit and consistent:
+1. if the split is intentional, use separate names for codegen-tool versions versus resolved
+   runtime-library versions and document both clearly,
+2. otherwise align `protoc`, `protoc-gen-grpc-java`, resolved runtime libraries, and published docs
+   onto one declared version line,
+3. add a guardrail test or build check so docs/tool versions cannot drift silently from the locked
+   runtime graph again.
+
+---
+
+### B118. **Java 25 Test Runs Still Emit Protobuf `sun.misc.Unsafe` Deprecation Warnings**
+
+**Location:** `proof-of-concept/backend/build.gradle`, `proof-of-concept/backend/contracts/gradle.lockfile`
+
+**Issue:** Representative Java 25 test runs still emit:
+`A terminally deprecated method in sun.misc.Unsafe has been called`, specifically
+`sun.misc.Unsafe::arrayBaseOffset` from `com.google.protobuf.UnsafeUtil$MemoryAccessor`
+(`protobuf-java 4.33.1`). This is separate from the native-access warnings already tracked in
+`B115`: the protobuf runtime is using a JDK-internal API path that the VM says will be removed in a
+future release.
+
+**Impact:** Backend test/startup output stays noisy on Java 25, and a future JDK can break core
+protobuf-backed authz/event/realtime paths even if the native-access warnings from Netty/SQLite are
+handled independently.
+
+**Fix:** Track the protobuf compatibility line explicitly:
+1. upgrade to a protobuf runtime/toolchain line that no longer triggers the deprecated Unsafe path,
+   or document the accepted warning while upstream has no fix,
+2. keep one focused reproduction command in the build docs or compatibility tests so future JDK /
+   protobuf upgrades can verify that the warning is actually gone.
+
+---
+
+## Post-POC backlog
+
+### B1. **Missing Logging Configuration**
+
+**Legacy ID:** A13, #13
+
+**Issue:** No `logback-spring.xml` or custom logging configuration. All logging uses Spring Boot defaults.
+
+**Impact:** Operational visibility in production
+
+**Fix:** Add structured logging configuration, especially for:
+- Correlation IDs (for request tracing across services)
+- JSON formatting option for SaaS (log aggregation)
+- Log rotation and retention policies
+- Different log levels per profile (DEBUG for dev, INFO for prod)
+
+---
+
+### B2. **No CORS Configuration**
+
+**Legacy ID:** A14, #16
+
+**Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production SaaS deployment will need it.
+
+**Impact:** SaaS production may fail on cross-origin requests
+
+**Note:** With the Traefik gateway architecture documented in [`traefik-websockets.md`](../docs/journal/2026-01-06_traefik-websockets.md), CORS can be handled at either:
+1. **Traefik level** (recommended) — Add CORS headers middleware in Traefik for centralized control
+2. **Spring Boot level** — Profile-based `WebMvcConfigurer` if per-service CORS is needed
+
+**Fix (if Spring Boot approach is chosen):**
+```java
+@Configuration
+@Profile("saas")
+public class CorsConfig implements WebMvcConfigurer {
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/api/**")
+            .allowedOrigins("${app.cors.allowed-origins}")
+            .allowedMethods("GET", "POST", "PATCH", "DELETE");
+    }
+}
+```
+
+---
+
+### B4. **Observability Strategy Not Yet Implemented**
+
+**Legacy ID:** A16, #18
+
+**Location:** All services (backend, realtime-hub, frontend)
+
+**Issue:** No comprehensive observability implementation covering traces, metrics, and logs. Specific gaps include:
+
+- No authorization metrics (cache hit/miss rate, denial rate, gRPC latency)
+- No structured logging with trace correlation (correlation IDs)
+- No distributed tracing across service boundaries
+- No realtime hub operational metrics (connection counts, fan-out events, backpressure)
+
+**Impact:**
+
+- Can't optimize authorization cache TTL or detect abuse patterns
+- Can't diagnose performance issues or trace requests across services
+- Can't monitor realtime hub health or detect degradation
+- Difficult to correlate logs across distributed services
+
+**Fix:** Implement the comprehensive OpenTelemetry observability strategy documented in [`docs/journal/2026-01-08_opentelemetry-with-traefik.md`](../docs/journal/2026-01-08_opentelemetry-with-traefik.md).
+
+**Key components:**
+
+1. **Backend Services**: OpenTelemetry Java Agent for automatic instrumentation
+   - Automatic traces for HTTP/gRPC/JDBC/Kafka boundaries
+   - MDC injection for `trace_id` and `span_id` in logs
+   - Custom spans for authorization checks with Micrometer metrics:
+
+     ```java
+     Counter.builder("authz.cache.hits").register(meterRegistry);
+     Counter.builder("authz.cache.misses").register(meterRegistry);
+     Counter.builder("authz.denials").tag("resource_type", "").register(meterRegistry);
+     Timer.builder("authz.grpc.latency").tag("resource_type", resourceType).register(meterRegistry);
+     ```
+
+2. **Logging**: Single `logback-spring.xml` in `app-platform` with:
+   - Trace correlation IDs in log pattern: `[trace=%X{trace_id:-none} span=%X{span_id:-none}]`
+   - Profile-based appenders (console for SaaS, file rotation for desktop)
+   - Service name in log output: `[${spring.application.name}]`
+
+3. **Realtime Hub Metrics** (from OTel doc section 14.3):
+
+     ```text
+     ws.connections.active       - Per-tenant connection counts
+     ws.fanout.events.total      - Events/sec delivered
+     ws.fanout.drops.total       - Events dropped due to backpressure
+     ws.subscriptions.active     - Subscription registry size
+     kafka.consumer.lag          - Hub consumer falling behind
+     ws.auth.failures            - Handshake auth failure rate
+     ws.ping.latency             - Ping/pong roundtrip time
+     ```
+
+4. **Trace Propagation**: W3C `traceparent` headers across all boundaries
+   - Browser → Traefik → Services → Kafka → WS Hub
+   - Span Links for async fan-out (not parent-child relationships)
+
+---
+
+### B5. **Contracts Build Emits Gradle 10-Incompatible Deprecation Warnings**
+
+**Legacy ID:** A29, #57
+
+**Location:** `backend/contracts/build.gradle` (protobuf/protoc artifact resolution path)
+
+**Issue:** Running Gradle with `--warning-mode all` emits deprecation warnings for multi-string dependency notation in protoc/protoc-gen artifact handling. Gradle reports this will fail in Gradle 10.
+
+**Impact:**
+- Future Gradle upgrades can break local builds and CI for proto generation.
+- Toolchain upgrades become riskier without proactive remediation.
+
+**Deep verification (2026-02-06):**
+1. `./gradlew help --warning-mode all` emits two deprecation warnings that will fail in Gradle 10.
+2. `build/reports/problems/problems-report.html` attributes both warnings to plugin id
+   `com.google.protobuf` (not to application Java code).
+3. The warnings map to protoc/protoc-gen artifact notation used during protobuf tool resolution in
+   the `contracts` build path.
+
+**Fix:**
+1. Upgrade/adjust protobuf Gradle plugin configuration to use Gradle-10-safe dependency notation.
+2. Add CI guardrails (for example, warning-mode checks) before upgrading the build runtime.
+
+---
+
+### B6. **No Application Name in Log Output**
+
+**Legacy ID:** A37, #30
+
+**Issue:** When running multiple services (SaaS mode), log output doesn't clearly identify which service is logging.
+
+**Fix:** Configure `spring.application.name` in log pattern:
+```yaml
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [${spring.application.name}] - %msg%n"
+```
+
+---
+
+### B7. **No FTS5 Index Rebuild Strategy**
+
+**Legacy ID:** A38, #31
+
+**Location:** SQLite FTS5 virtual table migrations
+
+**Issue:** FTS5 virtual tables in SQLite can become fragmented over time with many updates/deletes, degrading search performance. There's no documented strategy for rebuilding the index.
+
+**Impact:** Search performance degrades over time in desktop mode.
+
+**Fix:** Document rebuild strategy for desktop maintenance:
+```sql
+-- Rebuild FTS index (run periodically or when performance degrades)
+INSERT INTO translation_units_fts(translation_units_fts) VALUES('rebuild');
+```
+Consider adding a "Maintenance" menu in desktop UI.
+
+---
+
+### B8. **Temporary JWT in Traefik Uses Weak Signature**
+
+**Legacy ID:** A40, #33
+
+**Location:** `traefik/local-dev.yml`
+
+**Issue:** Local dev uses a hardcoded HS256 secret shared between Traefik and services instead of an issuer/JWKS trust chain. `JwtSecurityConfig` validates signature and required claims, but trust is anchored to a static local secret.
+
+**Impact:** Not production-grade token trust (no issuer/JWKS rotation, no key distribution boundary), even though malformed/signature-invalid tokens are rejected.
+
+**Current state**: Acceptable for Phase 1 development, but clearly marked with `TODO(auth)`.
+
+**Fix:** When integrating real auth:
+1. Replace middleware with ForwardAuth to authentication proxy
+2. Configure `spring.security.oauth2.resourceserver.jwt.issuer-uri` in all services
+3. Remove `inject-default-jwt` middleware entirely
+
+---
+
+### B51. **SaaS JWT Verification Still Couples the Runtime Security Path to a Local Development Decoder**
+
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java`
+
+**Issue:** The active SaaS `JwtSecurityConfig` still constructs its `JwtDecoder` from a hard-coded
+HMAC secret embedded in application code. That is acceptable for the current local PoC path where
+Traefik injects a static debug token, but it means the real SaaS security configuration has not yet
+been separated from the development-only trust model. The same runtime configuration class that
+defines the production-target resource-server path still assumes a shared local secret instead of
+external issuer/JWKS validation.
+
+**Impact:** This does not currently block the PoC, but it is not a deployable authentication trust
+boundary for real SaaS environments. Leaving it in place would make issuer/JWKS integration,
+key rotation, and environment-specific trust configuration part of the same future auth cutover
+instead of a cleanly isolated productionization step.
+
+**Fix:** When real SaaS authentication is implemented:
+1. replace the hard-coded HMAC decoder with externally configured issuer/JWKS validation,
+2. keep required claim validation and canonical authority mapping unchanged,
+3. isolate any local-dev static token support outside the production-target `JwtSecurityConfig`
+   path.
+
+---
+
+### B9. **No Request/Response Logging**
+
+**Legacy ID:** A41, #14
+
+**Issue:** No request logging interceptor for debugging API calls during development.
+
+**Impact:** Debugging API issues requires manual curl/DevTools inspection
+
+**Fix:** Add `CommonsRequestLoggingFilter` or custom interceptor:
+```java
+@Bean
+@Profile("dev")
+CommonsRequestLoggingFilter logFilter() {
+    CommonsRequestLoggingFilter filter = new CommonsRequestLoggingFilter();
+    filter.setIncludeQueryString(true);
+    filter.setIncludeHeaders(true);
+    return filter;
+}
+```
+
+---
+
+## ✅ Resolved / Closed Issues
+
+The following issues are retained for historical context and were moved out of the active queue.
+
 ### B29. **SaaS Storage Is Enabled, but There Is No SaaS Blob Transfer Control Plane**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`, `proof-of-concept/backend/editor-service/src/main/resources/application.yml`, `proof-of-concept/backend/tm-service/src/main/resources/application.yml`, `proof-of-concept/traefik/local-dev.yml`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`, `proof-of-concept/backend/editor-service/src/main/resources/application.yml`, `proof-of-concept/backend/tm-service/src/main/resources/application.yml`, `proof-of-concept/traefik/local-dev.yml`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
 
 **Status:** ✅ Resolved (2026-03-21)
 
 **Resolution (2026-03-21):** Added editor-service-owned project-scoped blob transfer issuance
-endpoints, shared descriptor/signing infrastructure in `common-infrastructure`, frontend
+endpoints, shared descriptor/signing infrastructure in `app-platform`, frontend
 descriptor-execution support, removed the misleading SaaS `/api/blobs` Traefik route, and stopped
 `tm-service` from advertising storage by default.
 
@@ -360,7 +726,7 @@ generic editor resource-binding model.
 
 ### B76. **Desktop “Presigned” Blob URLs Are Really Header-Dependent Transfer URLs, and Tests Don’t Exercise the Strict Contract**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/BlobStore.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/DesktopSecurityFilter.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/security/DesktopSecurityFilter.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/test/BaseDesktopIntegrationTest.java`
 
 **Status:** ✅ Resolved (2026-03-21)
 
@@ -422,16 +788,14 @@ explicit: the raw-URL-only contract is inaccurate and must be replaced, not pres
 
 ---
 
-## 📋 Medium-Priority Issues
-
 ### B31. **Authorization Resource Type Is Still a Raw String Contract**
 
-**Location:** `proof-of-concept/backend/contracts/src/main/proto/authorization.proto`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/authz/ResourceType.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
+**Location:** `proof-of-concept/backend/contracts/src/main/proto/authorization.proto`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ResourceType.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
 
 **Status:** ✅ Resolved (2026-03-22)
 
 **Resolution (2026-03-22):** Added shared proto enum `catnib.types.v1.ResourceType`, introduced
-runtime enum `com.catnib.poc.common.authz.ResourceType`, migrated authz/invalidation/realtime
+runtime enum `com.catnib.poc.platform.authz.ResourceType`, migrated authz/invalidation/realtime
 paths to exhaustive enum-backed switching, and removed the interim string-constant shim after
 downstream callers moved to the enum contract.
 
@@ -453,7 +817,7 @@ runtime, exactly where authorization should be hardest to drift.
 
 ### B35. **RedisCacheStore Bulk Writes Apply TTL in a Separate N+1 Pass**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
 
 **Status:** ✅ Resolved (2026-03-23)
 
@@ -476,7 +840,7 @@ inconsistently across keys. That is a correctness problem, not just a performanc
 
 ### B40. **Per-User API Rate Limiting Buckets Every Endpoint by HTTP Method Only**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitInterceptor.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitRouteKeyResolver.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitWebMvcConfig.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitInterceptor.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitRouteKeyResolver.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitWebMvcConfig.java`
 
 **Status:** ✅ Resolved (2026-03-23)
 
@@ -602,7 +966,7 @@ such as `skipNBytes(...)` or a channel positioned explicitly at the requested of
 
 ### B44. **Unknown Rate-Limit Scopes Silently Reuse the Generic API Bucket**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java`
 
 **Status:** ✅ Resolved (2026-03-23)
 
@@ -758,12 +1122,12 @@ that excludes virtual tables without proxying the whole JDBC metadata path.
 
 ### B58. **Manual Jackson Bridge Still Skips Spring Boot's ObjectMapper Customization Pipeline**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/CommonInfrastructureAutoConfiguration.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/AppPlatformAutoConfiguration.java`
 
 **Status:** ✅ Resolved (2026-03-24)
 
 **Resolution (2026-03-24):** Removed the manual shared `ObjectMapper` bridge from
-`CommonInfrastructureAutoConfiguration`, switched first-party backend JSON code to
+`AppPlatformAutoConfiguration`, switched first-party backend JSON code to
 `tools.jackson.core.*` / `tools.jackson.databind.*`, deleted the old desktop Jackson test-support
 bridge, and added source/bootstrap contract tests. `com.fasterxml.jackson.annotation.*` remains
 only where Jackson 3 still expects annotation imports.
@@ -789,7 +1153,7 @@ instead of instantiating a standalone mapper manually.
 
 ### B60. **Redis Strong-Write Consistency Still Depends on Reflective Lettuce Internals**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
 
 **Status:** ✅ Resolved (2026-03-23)
 
@@ -866,7 +1230,7 @@ reserve string interpolation for fixed SQL keywords only.
 
 ### B92. **Audit Timestamp Migrations Still Drift from the `BaseEntity` Contract**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/BaseEntity.java`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V1__create_projects.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V4__add_update_fields.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V1__create_projects.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V3__add_update_fields.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V1__create_translation_memories.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V2__create_translation_units.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V6__add_update_fields.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V1__create_translation_memories.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V2__create_translation_units.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V6__add_update_fields.sql`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/BaseEntity.java`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V1__create_projects.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/V4__add_update_fields.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V1__create_projects.sql`, `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/V3__add_update_fields.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V1__create_translation_memories.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V2__create_translation_units.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/postgresql/tm/V6__add_update_fields.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V1__create_translation_memories.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V2__create_translation_units.sql`, `proof-of-concept/backend/tm-service/src/main/resources/db/migration/sqlite/tm/V6__add_update_fields.sql`
 
 **Status:** ✅ Resolved (2026-03-26)
 
@@ -924,7 +1288,7 @@ production-facing application config.
 
 ### B66. **Invalid Rate-Limit Bucket Configurations Silently Disable Protection**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RateLimitProperties.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiter.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/RedisDistributedRateLimiter.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RateLimitProperties.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiter.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/RedisDistributedRateLimiter.java`
 
 **Status:** ✅ Resolved (2026-03-23)
 
@@ -948,7 +1312,7 @@ fail application startup on invalid limiter configuration instead of degrading t
 
 ### B67. **Cache Load Protection Disappears on Bulk Redis Reads and Desktop Cache Misses**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`
 
 **Status:** ✅ Resolved (2026-03-23)
 
@@ -1000,7 +1364,7 @@ documented contract and makes Electron/tooling bugs harder to detect before requ
 
 ### B70. **S3 Blob Listing Still Skips the Validation and Error Mapping Hardening Added to Desktop**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/s3/S3BlobStore.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3BlobStore.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
 
 **Status:** ✅ Resolved (2026-03-21)
 
@@ -1053,7 +1417,7 @@ handler:
 
 ### B78. **Tenant-Aware DB Health Wiring Mirrors Spring Boot Internals Instead of Composing a Small Wrapper**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/config/RlsDataSourceHealthAutoConfiguration.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceHealthAutoConfiguration.java`
 
 **Status:** ✅ Resolved (2026-03-24)
 
@@ -1080,7 +1444,7 @@ has not changed. This is overcomplicated for what should be a narrow context-wra
 
 ### B79. **RedisCacheStore Rebuilds Its Own StringRedisTemplate Instead of Using a Container-Managed Bean**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
 
 **Status:** ✅ Resolved (2026-03-23)
 
@@ -1102,7 +1466,7 @@ abstraction) instead of constructing one manually inside `RedisCacheStore`.
 
 ### B83. **gRPC Ingress Topology Is Hard-Coded to the Current TM/Editor Pair Instead of Being Additive**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcIngressChannelFactory.java`, `proof-of-concept/backend/editor-service/src/main/resources/application.yml`, `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`, `.vscode/launch.json`, `.vscode/tasks.json`, `proof-of-concept/traefik/local-dev.yml`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcIngressChannelFactory.java`, `proof-of-concept/backend/editor-service/src/main/resources/application.yml`, `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`, `.vscode/launch.json`, `.vscode/tasks.json`, `proof-of-concept/traefik/local-dev.yml`
 
 **Status:** ✅ Resolved (2026-03-22)
 
@@ -1139,7 +1503,7 @@ invasive than they need to be.
 
 **Status:** ✅ Resolved (2026-03-25)
 
-**Resolution (2026-03-25):** Added shared `LikePatternEscaper` in `common-infrastructure` and
+**Resolution (2026-03-25):** Added shared `LikePatternEscaper` in `app-platform` and
 switched both project and TM top-level name specifications to explicit `LIKE ... ESCAPE '\\'`
 semantics through the Criteria API. `%`, `_`, and `\\` are now treated literally on
 `GET /api/projects` and `GET /api/translation-memories`, with regression coverage and updated
@@ -1193,7 +1557,7 @@ SQLite context) while leaving others behind, creating split runtime state across
 
 ### B86. **Shared Test Fixtures Override Production EventBus and Authz Beans Unconditionally**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/TestJwtSecurityConfig.java`, `proof-of-concept/backend/common-infrastructure/src/testFixtures/java/com/catnib/poc/common/test/BaseSpringBootNoKafkaTest.java`, `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/config/SaasProfileConditionsTest.java`, `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/config/SaasProfileConditionsTest.java`
+**Location:** `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/TestJwtSecurityConfig.java`, `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/test/BaseSpringBootNoKafkaTest.java`, `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/config/SaasProfileConditionsTest.java`, `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/config/SaasProfileConditionsTest.java`
 
 **Status:** ✅ Resolved (2026-03-26)
 
@@ -1317,7 +1681,7 @@ adapters are involved.
 
 ### B93. **Desktop Blob URLs Still Splice Raw Blob Keys Into HTTP Paths Without URI Encoding**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/storage/model/BlobKey.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/BlobKey.java`, `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`, `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
 
 **Status:** ✅ Resolved (2026-03-21)
 
@@ -1454,7 +1818,7 @@ existing target instead of using `REPLACE_EXISTING` after a separate existence c
 
 ### B103. **EMF Build-Phase ThreadLocal Tracking Is Not Exception-Safe**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/EmfBuildPhaseConfig.java`, `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityTenantResolver.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/EmfBuildPhaseConfig.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityTenantResolver.java`
 
 **Status:** ✅ Resolved (2026-03-24)
 
@@ -1571,8 +1935,6 @@ the server-error path. Add regression tests for overlapping non-regex failures.
 
 ---
 
-## 🔧 Minor Issues (Nitpicks)
-
 ### B101. **Realtime Authz Cache Drops Denial Reasons on Cache Hits**
 
 **Location:** `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
@@ -1647,7 +2009,7 @@ to an explicitly ordered collection type.
 
 ### B18. **Desktop Secret Negotiation Signals READY Before Auth Is Actually Ready**
 
-**Location:** `desktop-bundle/.../DesktopSecretNegotiator.java`, `common-infrastructure/.../DesktopSecurityFilter.java`
+**Location:** `desktop-bundle/.../DesktopSecretNegotiator.java`, `app-platform/.../DesktopSecurityFilter.java`
 
 **Status:** ✅ Resolved (2026-03-24)
 
@@ -1858,7 +2220,7 @@ stable sort order so each page reads only the required window.
 
 ### B45. **In-Memory Control-Plane Fallbacks Never Proactively Reclaim Expired State**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/ratelimit/InMemoryDistributedRateLimiter.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/InMemoryConnectionLeaseStore.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/ratelimit/InMemoryDistributedRateLimiter.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/infrastructure/connection/InMemoryConnectionLeaseStore.java`
 
 **Status:** ✅ Resolved (2026-03-23)
 
@@ -1885,7 +2247,7 @@ rely on these implementations.
 
 ### B55. **Core Javadocs Still Contradict the Current Runtime**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/jpa/SecurityAuditorAware.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/jpa/SecurityAuditorAware.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/domain/tm/TranslationMemory.java`, `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/RealtimeHubApplication.java`
 
 **Status:** ✅ Resolved (2026-03-26)
 
@@ -1910,7 +2272,7 @@ not drift away from the code.
 
 ### B56. **Redis Cache Loader Metrics Use Generic Names That Hide the Backend**
 
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
 
 **Status:** ✅ Resolved (2026-03-23)
 
@@ -2085,242 +2447,6 @@ correct.
 
 ---
 
-## Post-POC backlog
-
-### B1. **Missing Logging Configuration**
-
-**Legacy ID:** A13, #13
-
-**Issue:** No `logback-spring.xml` or custom logging configuration. All logging uses Spring Boot defaults.
-
-**Impact:** Operational visibility in production
-
-**Fix:** Add structured logging configuration, especially for:
-- Correlation IDs (for request tracing across services)
-- JSON formatting option for SaaS (log aggregation)
-- Log rotation and retention policies
-- Different log levels per profile (DEBUG for dev, INFO for prod)
-
----
-
-### B2. **No CORS Configuration**
-
-**Legacy ID:** A14, #16
-
-**Issue:** No explicit CORS configuration. The Vite proxy masks this in development, but production SaaS deployment will need it.
-
-**Impact:** SaaS production may fail on cross-origin requests
-
-**Note:** With the Traefik gateway architecture documented in [`traefik-websockets.md`](../docs/journal/2026-01-06_traefik-websockets.md), CORS can be handled at either:
-1. **Traefik level** (recommended) — Add CORS headers middleware in Traefik for centralized control
-2. **Spring Boot level** — Profile-based `WebMvcConfigurer` if per-service CORS is needed
-
-**Fix (if Spring Boot approach is chosen):**
-```java
-@Configuration
-@Profile("saas")
-public class CorsConfig implements WebMvcConfigurer {
-    @Override
-    public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/**")
-            .allowedOrigins("${app.cors.allowed-origins}")
-            .allowedMethods("GET", "POST", "PATCH", "DELETE");
-    }
-}
-```
-
----
-
-### B4. **Observability Strategy Not Yet Implemented**
-
-**Legacy ID:** A16, #18
-
-**Location:** All services (backend, realtime-hub, frontend)
-
-**Issue:** No comprehensive observability implementation covering traces, metrics, and logs. Specific gaps include:
-
-- No authorization metrics (cache hit/miss rate, denial rate, gRPC latency)
-- No structured logging with trace correlation (correlation IDs)
-- No distributed tracing across service boundaries
-- No realtime hub operational metrics (connection counts, fan-out events, backpressure)
-
-**Impact:**
-
-- Can't optimize authorization cache TTL or detect abuse patterns
-- Can't diagnose performance issues or trace requests across services
-- Can't monitor realtime hub health or detect degradation
-- Difficult to correlate logs across distributed services
-
-**Fix:** Implement the comprehensive OpenTelemetry observability strategy documented in [`docs/journal/2026-01-08_opentelemetry-with-traefik.md`](../docs/journal/2026-01-08_opentelemetry-with-traefik.md).
-
-**Key components:**
-
-1. **Backend Services**: OpenTelemetry Java Agent for automatic instrumentation
-   - Automatic traces for HTTP/gRPC/JDBC/Kafka boundaries
-   - MDC injection for `trace_id` and `span_id` in logs
-   - Custom spans for authorization checks with Micrometer metrics:
-
-     ```java
-     Counter.builder("authz.cache.hits").register(meterRegistry);
-     Counter.builder("authz.cache.misses").register(meterRegistry);
-     Counter.builder("authz.denials").tag("resource_type", "").register(meterRegistry);
-     Timer.builder("authz.grpc.latency").tag("resource_type", resourceType).register(meterRegistry);
-     ```
-
-2. **Logging**: Single `logback-spring.xml` in `common-infrastructure` with:
-   - Trace correlation IDs in log pattern: `[trace=%X{trace_id:-none} span=%X{span_id:-none}]`
-   - Profile-based appenders (console for SaaS, file rotation for desktop)
-   - Service name in log output: `[${spring.application.name}]`
-
-3. **Realtime Hub Metrics** (from OTel doc section 14.3):
-
-     ```text
-     ws.connections.active       - Per-tenant connection counts
-     ws.fanout.events.total      - Events/sec delivered
-     ws.fanout.drops.total       - Events dropped due to backpressure
-     ws.subscriptions.active     - Subscription registry size
-     kafka.consumer.lag          - Hub consumer falling behind
-     ws.auth.failures            - Handshake auth failure rate
-     ws.ping.latency             - Ping/pong roundtrip time
-     ```
-
-4. **Trace Propagation**: W3C `traceparent` headers across all boundaries
-   - Browser → Traefik → Services → Kafka → WS Hub
-   - Span Links for async fan-out (not parent-child relationships)
-
----
-
-### B5. **Contracts Build Emits Gradle 10-Incompatible Deprecation Warnings**
-
-**Legacy ID:** A29, #57
-
-**Location:** `backend/contracts/build.gradle` (protobuf/protoc artifact resolution path)
-
-**Issue:** Running Gradle with `--warning-mode all` emits deprecation warnings for multi-string dependency notation in protoc/protoc-gen artifact handling. Gradle reports this will fail in Gradle 10.
-
-**Impact:**
-- Future Gradle upgrades can break local builds and CI for proto generation.
-- Toolchain upgrades become riskier without proactive remediation.
-
-**Deep verification (2026-02-06):**
-1. `./gradlew help --warning-mode all` emits two deprecation warnings that will fail in Gradle 10.
-2. `build/reports/problems/problems-report.html` attributes both warnings to plugin id
-   `com.google.protobuf` (not to application Java code).
-3. The warnings map to protoc/protoc-gen artifact notation used during protobuf tool resolution in
-   the `contracts` build path.
-
-**Fix:**
-1. Upgrade/adjust protobuf Gradle plugin configuration to use Gradle-10-safe dependency notation.
-2. Add CI guardrails (for example, warning-mode checks) before upgrading the build runtime.
-
----
-
-
-### B6. **No Application Name in Log Output**
-
-**Legacy ID:** A37, #30
-
-**Issue:** When running multiple services (SaaS mode), log output doesn't clearly identify which service is logging.
-
-**Fix:** Configure `spring.application.name` in log pattern:
-```yaml
-logging:
-  pattern:
-    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [${spring.application.name}] - %msg%n"
-```
-
----
-
-### B7. **No FTS5 Index Rebuild Strategy**
-
-**Legacy ID:** A38, #31
-
-**Location:** SQLite FTS5 virtual table migrations
-
-**Issue:** FTS5 virtual tables in SQLite can become fragmented over time with many updates/deletes, degrading search performance. There's no documented strategy for rebuilding the index.
-
-**Impact:** Search performance degrades over time in desktop mode.
-
-**Fix:** Document rebuild strategy for desktop maintenance:
-```sql
--- Rebuild FTS index (run periodically or when performance degrades)
-INSERT INTO translation_units_fts(translation_units_fts) VALUES('rebuild');
-```
-Consider adding a "Maintenance" menu in desktop UI.
-
----
-
-### B8. **Temporary JWT in Traefik Uses Weak Signature**
-
-**Legacy ID:** A40, #33
-
-**Location:** `traefik/local-dev.yml`
-
-**Issue:** Local dev uses a hardcoded HS256 secret shared between Traefik and services instead of an issuer/JWKS trust chain. `JwtSecurityConfig` validates signature and required claims, but trust is anchored to a static local secret.
-
-**Impact:** Not production-grade token trust (no issuer/JWKS rotation, no key distribution boundary), even though malformed/signature-invalid tokens are rejected.
-
-**Current state**: Acceptable for Phase 1 development, but clearly marked with `TODO(auth)`.
-
-**Fix:** When integrating real auth:
-1. Replace middleware with ForwardAuth to authentication proxy
-2. Configure `spring.security.oauth2.resourceserver.jwt.issuer-uri` in all services
-3. Remove `inject-default-jwt` middleware entirely
-
----
-
-### B51. **SaaS JWT Verification Still Couples the Runtime Security Path to a Local Development Decoder**
-
-**Location:** `proof-of-concept/backend/common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`
-
-**Issue:** The active SaaS `JwtSecurityConfig` still constructs its `JwtDecoder` from a hard-coded
-HMAC secret embedded in application code. That is acceptable for the current local PoC path where
-Traefik injects a static debug token, but it means the real SaaS security configuration has not yet
-been separated from the development-only trust model. The same runtime configuration class that
-defines the production-target resource-server path still assumes a shared local secret instead of
-external issuer/JWKS validation.
-
-**Impact:** This does not currently block the PoC, but it is not a deployable authentication trust
-boundary for real SaaS environments. Leaving it in place would make issuer/JWKS integration,
-key rotation, and environment-specific trust configuration part of the same future auth cutover
-instead of a cleanly isolated productionization step.
-
-**Fix:** When real SaaS authentication is implemented:
-1. replace the hard-coded HMAC decoder with externally configured issuer/JWKS validation,
-2. keep required claim validation and canonical authority mapping unchanged,
-3. isolate any local-dev static token support outside the production-target `JwtSecurityConfig`
-   path.
-
----
-
-### B9. **No Request/Response Logging**
-
-**Legacy ID:** A41, #14
-
-**Issue:** No request logging interceptor for debugging API calls during development.
-
-**Impact:** Debugging API issues requires manual curl/DevTools inspection
-
-**Fix:** Add `CommonsRequestLoggingFilter` or custom interceptor:
-```java
-@Bean
-@Profile("dev")
-CommonsRequestLoggingFilter logFilter() {
-    CommonsRequestLoggingFilter filter = new CommonsRequestLoggingFilter();
-    filter.setIncludeQueryString(true);
-    filter.setIncludeHeaders(true);
-    return filter;
-}
-```
-
----
-
-
-
-## ✅ Resolved / Closed Issues
-
-The following issues are retained for historical context and were moved out of the active queue.
-
 ### B69. **CAT Mockups Still Depend on Remote CDN Assets That Conflict with Desktop/Offline Packaging**
 
 **Status:** ❌ False Positive (Closed 2026-03-26)
@@ -2336,13 +2462,13 @@ implementation issue and should not drive a mockup asset pipeline now.
 
 **Status:** ✅ Resolved (2026-03-26)
 
-**Resolution (2026-03-26):** Added strict backend dependency locking in
+**Resolution (2026-03-26, updated 2026-03-27):** Added backend dependency locking in
 `proof-of-concept/backend/build.gradle`, committed module `gradle.lockfile` files, added explicit
 dependency-verification policy through `proof-of-concept/backend/gradle.properties`
-(`org.gradle.dependency.verification=strict`), and committed
-`proof-of-concept/backend/gradle/verification-metadata.xml`. The docs and `AGENTS.md` now document
-the sanctioned refresh workflow while keeping explicit version declarations as the
-human-maintained source of truth.
+(`org.gradle.dependency.verification=lenient`), and committed
+`proof-of-concept/backend/gradle/verification-metadata.xml`. The default verification mode was
+relaxed from strict to lenient to keep IDE onboarding/import stable while retaining the committed
+checksum metadata and the sanctioned refresh workflow.
 
 ### B89. **Kafka Integration Coverage Runs Against a Different Broker Line Than the Documented Runtime**
 
@@ -2353,18 +2479,18 @@ human-maintained source of truth.
 `org.testcontainers.kafka.KafkaContainer` with `apache/kafka:4.1.1`, kept the test behavior
 unchanged, and updated the docs so runtime guidance and automated Kafka coverage reference the same
 broker line. Focused grep verification confirms there is no remaining active Confluent Kafka test
-path in `proof-of-concept/backend/common-infrastructure/src/test`.
+path in `proof-of-concept/backend/app-platform/src/test`.
 
 ### B77. **Component Scanning Still Owns Shared and Desktop Module Wiring That Should Be Explicit**
 
 **Status:** ✅ Resolved (2026-03-18)
 
 **Resolution (2026-03-18):**
-1. Stopped broad-scanning `com.catnib.poc.common` from runtime application entry points.
+1. Stopped broad-scanning `com.catnib.poc.platform` from runtime application entry points.
    `editor-service`, `tm-service`, `realtime-hub`, and `desktop-bundle` now scan only their local
    packages and exclude `@AutoConfiguration` classes from those scans.
-2. Made `CommonInfrastructureAutoConfiguration` the explicit owner of shared
-   `com.catnib.poc.common` component registration by adding a root package marker scan and
+2. Made `AppPlatformAutoConfiguration` the explicit owner of shared
+   `com.catnib.poc.platform` component registration by adding a root package marker scan and
    excluding `@AutoConfiguration` classes from that shared scan.
 3. Reduced the desktop descriptor SPI to honest ownership metadata only:
    `@DesktopModule` now carries `moduleId` plus optional persistence slices, while service-owned
@@ -2374,7 +2500,7 @@ path in `proof-of-concept/backend/common-infrastructure/src/test`.
    marker-class-based `@ComponentScan` declarations that exclude the standalone `*Application`
    class and any `@AutoConfiguration` classes.
 5. Added reflection-level guard tests to prove runtime applications no longer own the shared common
-   scan boundary and that `CommonInfrastructureAutoConfiguration` remains the single shared scan
+   scan boundary and that `AppPlatformAutoConfiguration` remains the single shared scan
    owner.
 
 ### B30. **Desktop Bundle Is Hard-Wired to Exactly Two Persistence Contexts and a Fixed Module Set**
@@ -2382,7 +2508,7 @@ path in `proof-of-concept/backend/common-infrastructure/src/test`.
 **Status:** ✅ Resolved (2026-03-18)
 
 **Resolution (2026-03-18):**
-1. Added a shared desktop registration SPI in `common-infrastructure`
+1. Added a shared desktop registration SPI in `app-platform`
    (`@DesktopModule`, `@DesktopPersistenceSlice`, descriptor records, and
    `DesktopModuleDescriptorLoader`) so desktop module metadata is discovered from Spring Boot
    `AutoConfiguration.imports` instead of hard-coded central lists.
@@ -2654,7 +2780,7 @@ filesystem metadata or recomputing ETags.
 
 **Resolution (2026-03-22):**
 1. Added shared `OpenApiPublicContractAssertions`, `OpenApiRequestContextProbe`, and
-   `OpenApiProbeTestConfiguration` test fixtures in `common-infrastructure`.
+   `OpenApiProbeTestConfiguration` test fixtures in `app-platform`.
 2. Re-anchored the existing editor and desktop coverage on the shared assertions.
 3. Added thin smoke wrappers for `tm-service` and `realtime-hub`.
 4. Kept the desktop wrapper in strict auth mode and enabled forwarded-header handling there so the
@@ -2740,7 +2866,7 @@ with no TLS/mTLS toggle.
 - Scope now covers both owner-routed authz upstreams from realtime (`TM` and `PROJECT`).
 
 **Resolution (2026-02-10):**
-1. Added shared `GrpcIngressChannelFactory` in `common-infrastructure` so network channel
+1. Added shared `GrpcIngressChannelFactory` in `app-platform` so network channel
    creation is centralized.
 2. Added typed client properties with explicit `transport-mode` (`PLAINTEXT` / `TLS`) for TM and
    editor upstreams.
@@ -2808,7 +2934,7 @@ without actually writing a new lease.
 
 ### A5. **Per-User REST Rate Limiting Can Be Bypassed by High-Cardinality URI Keys**
 
-**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/web/UserRateLimitFilter.java`
+**Location:** `app-platform/src/main/java/com/catnib/poc/platform/web/UserRateLimitFilter.java`
 
 **Status:** ✅ Resolved (2026-02-10)
 
@@ -2858,7 +2984,7 @@ In shared-database multi-schema deployments, extension placement can become sear
 
 ### A7. **Global Runtime Error Responses Expose Raw Exception Messages**
 
-**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/web/GlobalExceptionHandler.java`
+**Location:** `app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
 
 **Status:** ✅ Resolved (2026-02-08)
 
@@ -2877,7 +3003,7 @@ In shared-database multi-schema deployments, extension placement can become sear
 
 ### A8. **Desktop gRPC Executor Uses Unbounded Cached Thread Pool**
 
-**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/grpc/GrpcExecutorConfig.java`
+**Location:** `app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcExecutorConfig.java`
 
 **Status:** ✅ Resolved (2026-02-10)
 
@@ -2914,7 +3040,7 @@ without an upper bound under blocking/slow handlers.
 
 ### A9. **RedisCacheStore Stampede Guard Can Stall Indefinitely**
 
-**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`
+**Location:** `app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`
 
 **Status:** ✅ Resolved (2026-02-10)
 
@@ -3117,9 +3243,9 @@ returns the full page content without compensating for remainder offsets.
 
 **Legacy ID:** #44
 
-**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/cache/redis/RedisCacheStore.java`,
+**Location:** `app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheStore.java`,
 `desktop-bundle/src/main/java/com/catnib/poc/desktop/cache/CaffeineCacheStore.java`,
-`common-infrastructure/src/main/java/com/catnib/poc/common/cache/model/CacheWriteOptions.java`
+`app-platform/src/main/java/com/catnib/poc/platform/cache/model/CacheWriteOptions.java`
 
 **Status:** ✅ Resolved (2026-02-10)
 
@@ -3150,7 +3276,7 @@ returns the full page content without compensating for remainder offsets.
 
 **Legacy ID:** #45
 
-**Location:** `common-infrastructure/src/main/java/com/catnib/poc/common/event/KafkaEventBus.java`
+**Location:** `app-platform/src/main/java/com/catnib/poc/platform/event/KafkaEventBus.java`
 
 **Status:** ✅ Resolved (2026-02-11)
 
@@ -3220,7 +3346,7 @@ rolled-back state.
 - Realtime/authz invalidation behavior can become inconsistent with durable DB state.
 
 **Resolution (2026-02-11):**
-1. Introduced shared `TransactionalEventPublisher` in `common-infrastructure` and moved TU-created
+1. Introduced shared `TransactionalEventPublisher` in `app-platform` and moved TU-created
    domain-event publication to `afterCommit`.
 2. Refactored TM/editor use cases (`CreateTranslationMemory`, `DeleteTranslationMemory`,
    `CreateProject`) to use the same shared publisher (removed duplicated private
@@ -4050,8 +4176,8 @@ authentication accepted JWT cookies.
 **Location:** `realtime-hub/src/main/java/com/catnib/poc/realtime/security/WebSocketHandshakeInterceptor.java`,
 `realtime-hub/src/main/java/com/catnib/poc/realtime/security/AuthorizationChannelInterceptor.java`,
 `realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`,
-`common-infrastructure/src/main/java/com/catnib/poc/common/security/JwtSecurityConfig.java`,
-`common-infrastructure/src/main/java/com/catnib/poc/common/security/RequiredJwtClaimsValidator.java`
+`app-platform/src/main/java/com/catnib/poc/platform/security/JwtSecurityConfig.java`,
+`app-platform/src/main/java/com/catnib/poc/platform/security/RequiredJwtClaimsValidator.java`
 
 **Status:** ❌ False Positive (Closed)
 
