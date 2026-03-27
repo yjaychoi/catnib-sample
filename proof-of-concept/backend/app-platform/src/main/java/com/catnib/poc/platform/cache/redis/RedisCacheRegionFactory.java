@@ -293,15 +293,16 @@ public class RedisCacheRegionFactory implements CacheRegionFactory {
 
     private String serializeEnvelope(
         CacheValue<V> value, long regionVersion, Map<String, Long> tagVersions) {
-      StoredEnvelope envelope =
-          switch (value) {
-            case CacheValue.Present<V> present ->
-                new StoredEnvelope(
-                    EntryState.PRESENT, present.value(), regionVersion, Map.copyOf(tagVersions));
-            case CacheValue.KnownMissing<V> ignored ->
-                new StoredEnvelope(
-                    EntryState.KNOWN_MISSING, null, regionVersion, Map.copyOf(tagVersions));
-          };
+      StoredEnvelope envelope;
+      if (value instanceof CacheValue.Present<V> present) {
+        envelope =
+            new StoredEnvelope(
+                EntryState.PRESENT, present.value(), regionVersion, Map.copyOf(tagVersions));
+      } else {
+        envelope =
+            new StoredEnvelope(
+                EntryState.KNOWN_MISSING, null, regionVersion, Map.copyOf(tagVersions));
+      }
       try {
         return objectMapper.writeValueAsString(envelope);
       } catch (JacksonException e) {
@@ -316,8 +317,13 @@ public class RedisCacheRegionFactory implements CacheRegionFactory {
       } catch (JacksonException e) {
         throw new CacheSerializationException("Failed to parse Redis cache entry", e);
       }
-      EntryState state = parseState(node.path("state").asText(null));
-      long regionVersion = node.path("regionVersion").asLong(0L);
+      JsonNode stateNode = node.path("state");
+      EntryState state = parseState(stateNode.stringValue(null));
+      JsonNode regionVersionNode = node.path("regionVersion");
+      long regionVersion =
+          regionVersionNode.isMissingNode() || regionVersionNode.isNull()
+              ? 0L
+              : regionVersionNode.longValue();
       Map<String, Long> tagVersions = parseTagVersions(node.path("tagVersions"));
       return switch (state) {
         case PRESENT ->
@@ -363,11 +369,13 @@ public class RedisCacheRegionFactory implements CacheRegionFactory {
     }
 
     private String outcomeFor(CacheLookup<V> lookup) {
-      return switch (lookup) {
-        case CacheLookup.Hit<V> ignored -> "hit";
-        case CacheLookup.KnownMissing<V> ignored -> "known_missing";
-        case CacheLookup.Miss<V> ignored -> "miss";
-      };
+      if (lookup instanceof CacheLookup.Hit<?>) {
+        return "hit";
+      }
+      if (lookup instanceof CacheLookup.KnownMissing<?>) {
+        return "known_missing";
+      }
+      return "miss";
     }
 
     private String entryKey(String key) {

@@ -28,8 +28,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 @SuppressWarnings("NullAway.Init")
 class KafkaEventBusPublishTest {
 
+  @SuppressWarnings("unchecked")
   private final KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);
+
+  @SuppressWarnings("unchecked")
   private final ConsumerFactory<String, String> consumerFactory = mock(ConsumerFactory.class);
+
   private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
   private final KafkaEventBusProperties properties = new KafkaEventBusProperties();
 

@@ -79,14 +79,12 @@ class MultipartBlobTransferSessionStore {
       UUID projectId, UUID userId, String sessionToken) {
     CacheLookup<MultipartBlobTransferSession> lookup =
         requireCacheRegion().getIfPresent(sessionKey(sessionToken));
-    MultipartBlobTransferSession session =
-        switch (lookup) {
-          case CacheLookup.Hit<MultipartBlobTransferSession> hit -> hit.value();
-          case CacheLookup.KnownMissing<MultipartBlobTransferSession> ignored ->
-              throw new ResourceNotFoundException("Multipart transfer session not found");
-          case CacheLookup.Miss<MultipartBlobTransferSession> ignored ->
-              throw new ResourceNotFoundException("Multipart transfer session not found");
-        };
+    MultipartBlobTransferSession session;
+    if (lookup instanceof CacheLookup.Hit<MultipartBlobTransferSession> hit) {
+      session = hit.value();
+    } else {
+      throw new ResourceNotFoundException("Multipart transfer session not found");
+    }
     if (!session.projectId().equals(projectId) || !session.userId().equals(userId)) {
       throw new ResourceNotFoundException("Multipart transfer session not found");
     }

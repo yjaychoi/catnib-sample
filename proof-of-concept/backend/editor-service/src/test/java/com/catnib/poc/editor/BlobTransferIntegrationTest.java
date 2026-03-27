@@ -182,10 +182,7 @@ class BlobTransferIntegrationTest extends AbstractEditorPostgresTest {
             invocation -> {
               Object value = invocation.getArgument(1);
               Object stored =
-                  switch ((CacheValue<?>) value) {
-                    case CacheValue.Present<?> present -> present.value();
-                    case CacheValue.KnownMissing<?> ignored -> null;
-                  };
+                  value instanceof CacheValue.Present<?> present ? present.value() : null;
               cachedSessions.put(invocation.getArgument(0), stored);
               return null;
             })

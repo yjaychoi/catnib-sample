@@ -206,8 +206,7 @@ class CheckResourceAccessTest {
     ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
     ArgumentCaptor<ResourceAccessRequest> requestCaptor =
         ArgumentCaptor.forClass(ResourceAccessRequest.class);
-    ArgumentCaptor<CacheValue<CachedAuthzDecision>> valueCaptor =
-        ArgumentCaptor.forClass(CacheValue.class);
+    ArgumentCaptor<CacheValue<CachedAuthzDecision>> valueCaptor = cacheValueCaptor();
     ArgumentCaptor<CacheWriteRequest> cacheWriteRequestCaptor =
         ArgumentCaptor.forClass(CacheWriteRequest.class);
 
@@ -298,5 +297,10 @@ class CheckResourceAccessTest {
 
     assertThat(result.allowed()).isTrue();
     assertThat(result.type()).isEqualTo(AuthzResult.ResultType.ALLOWED);
+  }
+
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  private static ArgumentCaptor<CacheValue<CachedAuthzDecision>> cacheValueCaptor() {
+    return ArgumentCaptor.forClass((Class) CacheValue.class);
   }
 }

@@ -54,7 +54,7 @@ ext {
 }
 ```
 
-All subprojects inherit from Spring Boot 4.0.4 BOM and use Java 25 toolchain.
+All subprojects inherit from Spring Boot 4.0.5 BOM and use Java 25 toolchain.
 
 ### Dependency Reproducibility Guardrails
 

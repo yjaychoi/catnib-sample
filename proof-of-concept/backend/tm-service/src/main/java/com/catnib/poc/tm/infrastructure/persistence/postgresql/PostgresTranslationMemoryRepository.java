@@ -33,7 +33,6 @@ import org.springframework.stereotype.Repository;
 public class PostgresTranslationMemoryRepository
     extends SimpleJpaRepository<TranslationMemory, UUID> implements TranslationMemoryRepository {
 
-  @SuppressWarnings("unused") // Available for future JdbcTemplate queries
   private final JdbcTemplate jdbc;
 
   public PostgresTranslationMemoryRepository(EntityManager em, DataSource dataSource) {
@@ -57,13 +56,13 @@ public class PostgresTranslationMemoryRepository
     Map<UUID, Set<String>> targetLangsByTmId = new LinkedHashMap<>();
     jdbc.query(
         sql,
-        tmIds.toArray(),
         (RowCallbackHandler)
             rs ->
                 targetLangsByTmId
                     .computeIfAbsent(
                         UUID.fromString(rs.getString("tm_id")), ignored -> new LinkedHashSet<>())
-                    .add(rs.getString("target_lang")));
+                    .add(rs.getString("target_lang")),
+        tmIds.toArray());
     return targetLangsByTmId;
   }
 }

@@ -132,32 +132,33 @@ class OpenApiIntegrationTest {
 
     assertThat(schemas.has("TranslationUnitVariantSummary")).isTrue();
     assertThat(schemas.has("TranslationUnitVariant")).isFalse();
-    assertThat(variants.asText()).isEqualTo("#/components/schemas/TranslationUnitVariantSummary");
+    assertThat(variants.stringValue())
+        .isEqualTo("#/components/schemas/TranslationUnitVariantSummary");
 
     JsonNode root = JsonMapper.builder().build().readTree(body);
 
     JsonNode tmOffsetSchema = parameterSchema(root, "/api/translation-memories", "offset");
     JsonNode tmLimitSchema = parameterSchema(root, "/api/translation-memories", "limit");
-    assertThat(tmOffsetSchema.path("minimum").asInt()).isEqualTo(0);
-    assertThat(tmOffsetSchema.path("default").asInt()).isEqualTo(0);
-    assertThat(tmLimitSchema.path("minimum").asInt()).isEqualTo(1);
-    assertThat(tmLimitSchema.path("maximum").asInt()).isEqualTo(200);
-    assertThat(tmLimitSchema.path("default").asInt()).isEqualTo(50);
+    assertThat(tmOffsetSchema.path("minimum").intValue()).isEqualTo(0);
+    assertThat(tmOffsetSchema.path("default").intValue()).isEqualTo(0);
+    assertThat(tmLimitSchema.path("minimum").intValue()).isEqualTo(1);
+    assertThat(tmLimitSchema.path("maximum").intValue()).isEqualTo(200);
+    assertThat(tmLimitSchema.path("default").intValue()).isEqualTo(50);
 
     JsonNode tuOffsetSchema =
         parameterSchema(root, "/api/translation-memories/{tmId}/translation-units", "offset");
     JsonNode tuLimitSchema =
         parameterSchema(root, "/api/translation-memories/{tmId}/translation-units", "limit");
-    assertThat(tuOffsetSchema.path("minimum").asInt()).isEqualTo(0);
-    assertThat(tuOffsetSchema.path("default").asInt()).isEqualTo(0);
-    assertThat(tuLimitSchema.path("minimum").asInt()).isEqualTo(1);
-    assertThat(tuLimitSchema.path("maximum").asInt()).isEqualTo(200);
-    assertThat(tuLimitSchema.path("default").asInt()).isEqualTo(50);
+    assertThat(tuOffsetSchema.path("minimum").intValue()).isEqualTo(0);
+    assertThat(tuOffsetSchema.path("default").intValue()).isEqualTo(0);
+    assertThat(tuLimitSchema.path("minimum").intValue()).isEqualTo(1);
+    assertThat(tuLimitSchema.path("maximum").intValue()).isEqualTo(200);
+    assertThat(tuLimitSchema.path("default").intValue()).isEqualTo(50);
   }
 
   private JsonNode parameterSchema(JsonNode root, String path, String parameterName) {
     for (JsonNode parameter : root.path("paths").path(path).path("get").path("parameters")) {
-      if (parameterName.equals(parameter.path("name").asText())) {
+      if (parameterName.equals(parameter.path("name").stringValue())) {
         return parameter.path("schema");
       }
     }

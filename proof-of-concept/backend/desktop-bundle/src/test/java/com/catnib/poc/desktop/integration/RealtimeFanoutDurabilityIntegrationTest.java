@@ -203,12 +203,13 @@ class RealtimeFanoutDurabilityIntegrationTest {
     createTranslationUnits.execute(testTm.getId(), command("dead-letter-seg"));
 
     JsonNode record = objectMapper.readTree(awaitFirstDeadLetterLine());
-    assertThat(record.path("destination").asText()).isEqualTo(destination);
-    assertThat(record.path("attemptCount").asInt()).isEqualTo(2);
-    assertThat(record.path("failureClassification").asText()).isEqualTo("SEND_FAILURE");
-    assertThat(record.path("envelope").path("translationUnitCreated").path("sourceSeg").asText())
+    assertThat(record.path("destination").stringValue()).isEqualTo(destination);
+    assertThat(record.path("attemptCount").intValue()).isEqualTo(2);
+    assertThat(record.path("failureClassification").stringValue()).isEqualTo("SEND_FAILURE");
+    assertThat(
+            record.path("envelope").path("translationUnitCreated").path("sourceSeg").stringValue())
         .isEqualTo("dead-letter-seg");
-    assertThat(record.path("hubInstanceId").asText()).isNotBlank();
+    assertThat(record.path("hubInstanceId").stringValue()).isNotBlank();
     verify(messagingTemplate, timeout(5_000).times(2))
         .convertAndSend(eq(destination), isA(RealtimeMessage.class));
   }

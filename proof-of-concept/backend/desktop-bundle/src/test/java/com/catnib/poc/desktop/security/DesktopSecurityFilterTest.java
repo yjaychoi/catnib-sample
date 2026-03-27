@@ -47,8 +47,8 @@ class DesktopSecurityFilterTest {
 
     assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
     var body = objectMapper.readTree(response.getContentAsByteArray());
-    assertThat(body.get("code").asText()).isEqualTo(AuthErrorCodes.AUTH_INVALID_TOKEN);
-    assertThat(body.get("message").asText())
+    assertThat(body.path("code").stringValue()).isEqualTo(AuthErrorCodes.AUTH_INVALID_TOKEN);
+    assertThat(body.path("message").stringValue())
         .isEqualTo(AuthErrorMessages.INVALID_AUTHENTICATION_TOKEN);
   }
 
@@ -113,8 +113,8 @@ class DesktopSecurityFilterTest {
 
     assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
     var body = objectMapper.readTree(response.getContentAsByteArray());
-    assertThat(body.get("code").asText()).isEqualTo(AuthErrorCodes.AUTH_INVALID_TOKEN);
-    assertThat(body.get("message").asText())
+    assertThat(body.path("code").stringValue()).isEqualTo(AuthErrorCodes.AUTH_INVALID_TOKEN);
+    assertThat(body.path("message").stringValue())
         .isEqualTo(AuthErrorMessages.INVALID_AUTHENTICATION_TOKEN);
   }
 

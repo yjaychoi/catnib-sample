@@ -229,10 +229,10 @@ public class CaffeineCacheRegionFactory implements CacheRegionFactory {
         entries.invalidate(key);
         return CacheLookup.miss();
       }
-      return switch (entry.value()) {
-        case CacheValue.Present<V> present -> CacheLookup.hit(present.value());
-        case CacheValue.KnownMissing<V> ignored -> CacheLookup.knownMissing();
-      };
+      if (entry.value() instanceof CacheValue.Present<V> present) {
+        return CacheLookup.hit(present.value());
+      }
+      return CacheLookup.knownMissing();
     }
 
     private boolean isStale(Snapshot snapshot) {
@@ -282,11 +282,13 @@ public class CaffeineCacheRegionFactory implements CacheRegionFactory {
     }
 
     private String outcomeFor(CacheLookup<V> lookup) {
-      return switch (lookup) {
-        case CacheLookup.Hit<V> ignored -> "hit";
-        case CacheLookup.KnownMissing<V> ignored -> "known_missing";
-        case CacheLookup.Miss<V> ignored -> "miss";
-      };
+      if (lookup instanceof CacheLookup.Hit<?>) {
+        return "hit";
+      }
+      if (lookup instanceof CacheLookup.KnownMissing<?>) {
+        return "known_missing";
+      }
+      return "miss";
     }
   }
 

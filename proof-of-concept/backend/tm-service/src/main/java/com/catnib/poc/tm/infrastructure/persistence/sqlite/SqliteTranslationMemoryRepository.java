@@ -45,7 +45,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class SqliteTranslationMemoryRepository extends SimpleJpaRepository<TranslationMemory, UUID>
     implements TranslationMemoryRepository {
 
-  @SuppressWarnings("unused") // Available for future JdbcTemplate queries
   private final JdbcTemplate jdbc;
 
   private final SecurityTenantResolver tenantResolver;
@@ -81,13 +80,13 @@ public class SqliteTranslationMemoryRepository extends SimpleJpaRepository<Trans
     Map<UUID, Set<String>> targetLangsByTmId = new LinkedHashMap<>();
     jdbc.query(
         sql,
-        params.toArray(),
         (RowCallbackHandler)
             rs ->
                 targetLangsByTmId
                     .computeIfAbsent(
                         bytesToUuid(rs.getBytes("tm_id")), ignored -> new LinkedHashSet<>())
-                    .add(rs.getString("target_lang")));
+                    .add(rs.getString("target_lang")),
+        params.toArray());
     return targetLangsByTmId;
   }
 

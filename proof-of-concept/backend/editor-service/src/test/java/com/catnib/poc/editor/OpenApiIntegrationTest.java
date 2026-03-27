@@ -167,16 +167,16 @@ class OpenApiIntegrationTest {
     JsonNode offsetSchema = parameterSchema(root, "/api/projects", "offset");
     JsonNode limitSchema = parameterSchema(root, "/api/projects", "limit");
 
-    assertThat(offsetSchema.path("minimum").asInt()).isEqualTo(0);
-    assertThat(offsetSchema.path("default").asInt()).isEqualTo(0);
-    assertThat(limitSchema.path("minimum").asInt()).isEqualTo(1);
-    assertThat(limitSchema.path("maximum").asInt()).isEqualTo(200);
-    assertThat(limitSchema.path("default").asInt()).isEqualTo(50);
+    assertThat(offsetSchema.path("minimum").intValue()).isEqualTo(0);
+    assertThat(offsetSchema.path("default").intValue()).isEqualTo(0);
+    assertThat(limitSchema.path("minimum").intValue()).isEqualTo(1);
+    assertThat(limitSchema.path("maximum").intValue()).isEqualTo(200);
+    assertThat(limitSchema.path("default").intValue()).isEqualTo(50);
   }
 
   private JsonNode parameterSchema(JsonNode root, String path, String parameterName) {
     for (JsonNode parameter : root.path("paths").path(path).path("get").path("parameters")) {
-      if (parameterName.equals(parameter.path("name").asText())) {
+      if (parameterName.equals(parameter.path("name").stringValue())) {
         return parameter.path("schema");
       }
     }
