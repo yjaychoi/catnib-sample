@@ -741,7 +741,7 @@ You can run and debug specific tests directly from VS Code.
 | **Common** | `S3BlobStoreIntegrationTest` | Integration | Tests S3 blob store using Testcontainers (LocalStack) |
 | **Common** | `BlobStoreContractTest` | TestFixture | Abstract contract test extended by S3 and FileSystem implementations |
 | **Common** | `GlobalExceptionHandlerTest` | WebMvc | Tests error response structure (validation, 404s) |
-| **Common** | `GlobalErrorResponseOpenApiCustomizerTest` | Unit | Ensures all exceptions with ERROR_CODE have OpenAPI examples |
+| **Common** | `GlobalErrorResponseOpenApiCustomizerTest` | Unit | Ensures all `@RestPublicError` exceptions have OpenAPI examples |
 | **Common** | `RequiredJwtClaimsValidatorTest` | Unit | Verifies JWT requires tenant/user claims in SaaS mode |
 | **Common** | `Bcp47LanguageCodeValidatorTest` | Unit | BCP 47 language code validation |
 | **Editor** | `EditorServiceRlsTest` | Integration | Verifies PostgreSQL RLS policies and tenant isolation invariants |

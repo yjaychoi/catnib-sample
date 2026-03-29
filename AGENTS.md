@@ -528,7 +528,9 @@ Authorization role bindings are service-owned and stored in a **single generic t
 - Role semantics are centralized in `RolePermissionMatrix`; do **not** re-implement role/action
   logic in service use-cases.
 - `AuthorityBypassPolicy` remains admin/system only.
-- `DOCUMENT` resource checks must stay explicit deny until a concrete ownership model exists.
+- `DOCUMENT` authorization is currently owned by `editor-service`.
+- Non-owning services must keep explicit deny for `DOCUMENT`, while editor-owned document checks
+  must route through the shared `ResourceAuthorizer` contract.
 
 ### Mutation + Invalidation Contract (MANDATORY)
 
@@ -844,30 +846,23 @@ context initialization to avoid stale Flyway checksum state after migration edit
 > Desktop tests should **not** run Flyway manually or change `spring.jpa.hibernate.ddl-auto`.
 > Rely on `DesktopFlywayInitializer` + `ddl-auto=validate` to catch schema drift.
 
-### Missing Beans in Desktop Tests
+### Jackson Beans in Desktop Tests
 
-The `desktop-bundle` test context may miss beans that are typically auto-configured (e.g., `ObjectMapper` via `JacksonAutoConfiguration`).
+The desktop test context should use Spring Boot 4's native Jackson 3 auto-configuration, the same
+as production desktop runtime wiring.
 
-To fix this, we use a test configuration class:
-
-```java
-@TestConfiguration
-public class DesktopTestConfig {
-  @Bean
-  public ObjectMapper objectMapper() {
-    ObjectMapper mapper = new ObjectMapper();
-    mapper.registerModule(new JavaTimeModule());
-    return mapper;
-  }
-}
-```
-
-And import it in `@BaseDesktopIntegrationTest`:
+Do **not** reintroduce a local `DesktopTestConfig` or a hand-rolled mapper bean such as:
 
 ```java
-@Import(DesktopTestConfig.class)
-public @interface BaseDesktopIntegrationTest { ... }
+ObjectMapper mapper = new ObjectMapper();
 ```
+
+If a desktop test reports a missing `ObjectMapper`, treat that as a wiring regression and fix the
+actual configuration seam. The expected injected type is `tools.jackson.databind.ObjectMapper`.
+
+If a specific desktop test needs extra JSON behavior, prefer a class-local test seam
+(`@MockitoBean`, nested `@TestConfiguration`, or direct test helper construction) instead of
+changing the shared desktop base annotation.
 
 ---
 

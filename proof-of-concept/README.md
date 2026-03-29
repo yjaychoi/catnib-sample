@@ -2222,8 +2222,8 @@ Translation memory service with gRPC server.
     tenant-wide invalidation event (`affected_user_ids = []`) after commit
   - `CreateTranslationUnits` publishes `TranslationUnitCreatedEvent` only after commit
 
-`DOCUMENT` authorization remains intentionally deferred and returns explicit deny until a document
-ownership model is introduced.
+`DOCUMENT` authorization is owned by `editor-service`. `tm-service` continues to return explicit
+deny for non-owned `DOCUMENT` and `PROJECT` resources.
 
 #### Domain Model
 

@@ -1,8 +1,8 @@
 # Implementation Plan: P21 Rate-Limit Policy and Fallback Lifecycle Hardening
 
 **Date:** 2026-03-21
-**Type:** Implementation Plan
-**Status:** Completed (implemented 2026-03-23)
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Harden REST rate-limit keying, rate-limit scope resolution, bucket validation, and in-memory fallback expiry lifecycle without changing the public 429 response contract.
 **Target Issues:** B40, B44, B66, B45
 
@@ -40,6 +40,17 @@ Verification completed:
   `./gradlew test`
 - frontend suite:
   `PATH=/opt/homebrew/opt/node@22/bin:$PATH /opt/homebrew/opt/node@22/bin/npm test`
+
+Addendum (2026-03-29):
+
+- Subsequent P31 work moved desktop security runtime ownership from
+  `app-platform` to
+  `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/security/DesktopSecurityConfig.java`.
+- Subsequent P31 work also finalized production in-memory limiter runtime ownership in
+  `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/config/DesktopInMemoryRateLimiterConfig.java`,
+  where `InMemoryDistributedRateLimiterCleanupLifecycle` now lives.
+- References below to `app-platform` desktop security ownership are historical plan context, not
+  the current source-of-truth file location.
 
 ## Executive Summary
 
