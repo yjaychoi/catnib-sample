@@ -11,10 +11,10 @@
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
 | Medium Priority | 0 | 🟠 |
-| Minor (Nitpicks) | 3 | 🟢 |
+| Minor (Nitpicks) | 2 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **12** | — |
-| Resolved / Closed | 157 | ✅ |
+| **Total Open** | **11** | — |
+| Resolved / Closed | 158 | ✅ |
 | Total Tracked | 169 | — |
 
 ---
@@ -57,7 +57,7 @@ Ignored for now: `B1`, `B2`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`, `B51`.
 - `P30. Desktop Multipart Contract Hardening` _(resolved on 2026-03-27)_ `B117`, `B111`
 - `P31. Desktop Runtime Ownership + Transaction Explicitness` _(resolved on 2026-03-27)_ `B109`, `B112`, `B110`
 - `P32. Public/Internal Boundary Cleanup` _(resolved on 2026-03-29)_ `B113`, `B114`
-- `P33. Toolchain Version Alignment` `B116`
+- `P33. Toolchain Version Alignment` _(resolved on 2026-03-29)_ `B116`
 - `P34. Java 25 Compatibility Warning Cleanup` `B118`, `B115`
 
 ---
@@ -94,30 +94,6 @@ into hard runtime failures for gRPC/Netty and desktop SQLite before application 
 
 Whichever path is chosen, the build/runtime docs should make that requirement explicit and the
 warning should be treated as a tracked compatibility debt item rather than normal startup noise.
-
----
-
-### B116. **Contracts Codegen Tool Versions Drift from the Resolved gRPC/Protobuf Runtime and Published Docs**
-
-**Location:** `proof-of-concept/backend/build.gradle`, `proof-of-concept/backend/contracts/build.gradle`, `proof-of-concept/backend/contracts/gradle.lockfile`, `proof-of-concept/README.md`, `proof-of-concept/BUILD_STEPS.md`
-
-**Issue:** The backend root still publishes `grpc: '1.74.0'` and `protobuf: '4.26.0'` as if they
-were the active stack versions, and `contracts/build.gradle` uses those values for
-`protoc-gen-grpc-java` and `protoc`. The committed lockfile shows the actual resolved runtime
-libraries are on newer lines (`io.grpc:* 1.77.0`, `protobuf-java 4.33.1`) via the imported BOMs.
-The docs repeat the older values as the project’s gRPC / Protocol Buffers versions.
-
-**Impact:** There is no single trustworthy source of truth for the protocol stack. Generated code,
-compiled runtime libraries, and published version docs are on different lines, which makes
-compatibility debugging and dependency refreshes unnecessarily error-prone.
-
-**Fix:** Make the version contract explicit and consistent:
-1. if the split is intentional, use separate names for codegen-tool versions versus resolved
-   runtime-library versions and document both clearly,
-2. otherwise align `protoc`, `protoc-gen-grpc-java`, resolved runtime libraries, and published docs
-   onto one declared version line,
-3. add a guardrail test or build check so docs/tool versions cannot drift silently from the locked
-   runtime graph again.
 
 ---
 
@@ -376,6 +352,32 @@ CommonsRequestLoggingFilter logFilter() {
 ## ✅ Resolved / Closed Issues
 
 The following issues are retained for historical context and were moved out of the active queue.
+
+### B116. **Contracts Codegen Tool Versions Drift from the Resolved gRPC/Protobuf Runtime and Published Docs**
+
+**Status:** ✅ Resolved (2026-03-29)
+
+**Resolution (2026-03-29):**
+1. Promoted `proof-of-concept/backend/build.gradle` `versions.grpc` / `versions.protobuf` to the
+   authoritative backend protocol-stack line (`1.77.0` / `4.33.1`) and added explicit dependency
+   management constraints for the managed gRPC/protobuf runtime artifacts.
+2. Kept `contracts` code generation on the same root-owned versions and removed the module-local
+   `protobuf-java-util` version pins from `app-platform` and `realtime-hub`.
+3. Added `verifyProtocolStackAlignment`, wired it into `./gradlew check`, and made it verify the
+   authoritative root versions against resolved classpaths, `:contracts` tool locator
+   configurations, authoritative published docs, and forbidden hardcoded protocol versions in
+   backend subproject build scripts.
+4. Refreshed the affected lockfiles plus `gradle/verification-metadata.xml`, updated
+   `README.md`, `BUILD_STEPS.md`, and `AGENTS.md`, and re-baselined the successor `P34` plan to
+   the aligned protocol-stack line.
+5. Verified the end state with:
+   - `./gradlew build --write-locks`
+   - `./gradlew build --write-verification-metadata sha256`
+   - `./gradlew build`
+   - focused `dependencyInsight` checks for `protobuf-java-util` in `app-platform` and
+     `realtime-hub` (`4.33.1` on `runtimeClasspath`)
+
+---
 
 ### B113. **Internal TM Authz DTOs Still Carry OpenAPI Annotations**
 

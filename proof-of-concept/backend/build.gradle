@@ -15,9 +15,11 @@ version = '0.0.1-SNAPSHOT'
 
 ext {
     versions = [
-        // Required for protoc plugin artifacts (not Maven dependencies, not in any BOM)
-        grpc: '1.74.0',
-        protobuf: '4.26.0',
+        // Authoritative protocol-stack contract for codegen tools, dependency constraints, docs,
+        // and drift verification. Do not redefine these versions in backend subproject build
+        // scripts.
+        grpc: '1.77.0',
+        protobuf: '4.33.1',
         // springdoc is not in Spring Boot BOM
         springdoc: '3.0.0',
         // swagger-annotations version must match swagger-core (pulled by springdoc)
@@ -31,6 +33,32 @@ ext {
         awsSdk: '2.41.0'
     ]
 }
+
+def grpcProtocolArtifacts = [
+    'io.grpc:grpc-api',
+    'io.grpc:grpc-context',
+    'io.grpc:grpc-core',
+    'io.grpc:grpc-inprocess',
+    'io.grpc:grpc-netty',
+    'io.grpc:grpc-protobuf',
+    'io.grpc:grpc-protobuf-lite',
+    'io.grpc:grpc-stub',
+    'io.grpc:grpc-util',
+]
+
+def protobufRuntimeArtifacts = [
+    'com.google.protobuf:protobuf-java',
+    'com.google.protobuf:protobuf-java-util',
+]
+
+def protocolVerificationConfigurations = [
+    'compileClasspath',
+    'runtimeClasspath',
+    'productionRuntimeClasspath',
+    'compileProtoPath',
+    'testFixturesCompileClasspath',
+    'testFixturesRuntimeClasspath',
+]
 
 def configureSpotlessJavaSteps = { javaFormat ->
     javaFormat.googleJavaFormat(rootProject.ext.versions.googleJavaFormat)
@@ -80,6 +108,10 @@ subprojects {
             mavenBom 'org.springframework.grpc:spring-grpc-dependencies:1.0.0'
             mavenBom 'org.testcontainers:testcontainers-bom:1.21.4'
             mavenBom "software.amazon.awssdk:bom:${rootProject.ext.versions.awsSdk}"
+        }
+        dependencies {
+            grpcProtocolArtifacts.each { dependency "${it}:${rootProject.ext.versions.grpc}" }
+            protobufRuntimeArtifacts.each { dependency "${it}:${rootProject.ext.versions.protobuf}" }
         }
     }
 
@@ -140,4 +172,144 @@ subprojects {
             configureSpotlessJavaSteps(delegate)
         }
     }
+}
+
+def verifyResolvedProtocolVersion = { Project project, String configurationName, String group, String name,
+                                      String expectedVersion, List<String> problems ->
+    def configuration = project.configurations.findByName(configurationName)
+    if (configuration == null || !configuration.canBeResolved) {
+        return
+    }
+
+    def mismatches = configuration.incoming.resolutionResult.allComponents
+        .findAll {
+            def module = it.moduleVersion
+            module != null && module.group == group && module.name == name
+        }
+        .collect { it.moduleVersion.version }
+        .findAll { it != expectedVersion }
+        .toSet()
+
+    mismatches.each { actualVersion ->
+        problems << "${project.path}:${configurationName} resolves ${group}:${name}:${actualVersion} " +
+            "but expected ${expectedVersion}"
+    }
+}
+
+def verifyDocumentVersion = { File source, String description, String patternText, String expectedVersion,
+                              List<String> problems ->
+    def matcher = source.text =~ patternText
+    def matches = matcher.collect { it[1].trim() }
+    if (matches.isEmpty()) {
+        problems << "${source} is missing ${description}"
+        return
+    }
+    if (matches.toSet().size() != 1 || matches[0] != expectedVersion) {
+        problems << "${source} has ${description} values ${matches.unique()} but expected ${expectedVersion}"
+    }
+}
+
+tasks.register('verifyProtocolStackAlignment') {
+    group = 'verification'
+    description = 'Verifies authoritative protocol-stack versions across build declarations, ' +
+        'resolved classpaths, codegen tools, docs, and backend module build scripts.'
+
+    doLast {
+        def problems = []
+        def expectedGrpcVersion = rootProject.ext.versions.grpc
+        def expectedProtobufVersion = rootProject.ext.versions.protobuf
+
+        subprojects.each { project ->
+            protocolVerificationConfigurations.each { configurationName ->
+                grpcProtocolArtifacts.each { coordinate ->
+                    def (group, name) = coordinate.split(':')
+                    verifyResolvedProtocolVersion(
+                        project,
+                        configurationName,
+                        group,
+                        name,
+                        expectedGrpcVersion,
+                        problems
+                    )
+                }
+                protobufRuntimeArtifacts.each { coordinate ->
+                    def (group, name) = coordinate.split(':')
+                    verifyResolvedProtocolVersion(
+                        project,
+                        configurationName,
+                        group,
+                        name,
+                        expectedProtobufVersion,
+                        problems
+                    )
+                }
+            }
+        }
+
+        verifyResolvedProtocolVersion(
+            project(':contracts'),
+            'protobufToolsLocator_protoc',
+            'com.google.protobuf',
+            'protoc',
+            expectedProtobufVersion,
+            problems
+        )
+        verifyResolvedProtocolVersion(
+            project(':contracts'),
+            'protobufToolsLocator_grpc',
+            'io.grpc',
+            'protoc-gen-grpc-java',
+            expectedGrpcVersion,
+            problems
+        )
+
+        verifyDocumentVersion(
+            file("${rootDir}/../README.md"),
+            'README gRPC version row',
+            /(?m)^\| \*\*Inter-service\*\* \| gRPC \| ([^|]+?) \|$/,
+            expectedGrpcVersion,
+            problems
+        )
+        verifyDocumentVersion(
+            file("${rootDir}/../README.md"),
+            'README Protocol Buffers version row',
+            /(?m)^\| \*\*API Contracts\*\* \| Protocol Buffers \| ([^|]+?) \|$/,
+            expectedProtobufVersion,
+            problems
+        )
+        verifyDocumentVersion(
+            file("${rootDir}/../BUILD_STEPS.md"),
+            'BUILD_STEPS gRPC version declaration',
+            /(?m)^\s*grpc:\s*'([^']+)'/,
+            expectedGrpcVersion,
+            problems
+        )
+        verifyDocumentVersion(
+            file("${rootDir}/../BUILD_STEPS.md"),
+            'BUILD_STEPS protobuf version declaration',
+            /(?m)^\s*protobuf:\s*'([^']+)'/,
+            expectedProtobufVersion,
+            problems
+        )
+
+        def hardcodedProtocolDependencyPattern = ~/(?:"|')(?:io\.grpc|com\.google\.protobuf):[^"']+:\d[^"']*(?:"|')/
+        subprojects.each { project ->
+            project.buildFile.readLines().eachWithIndex { line, index ->
+                def matcher = line =~ hardcodedProtocolDependencyPattern
+                matcher.each { match ->
+                    problems << "${project.buildFile}:${index + 1} hardcodes protocol dependency version ${match[0]}"
+                }
+            }
+        }
+
+        if (!problems.isEmpty()) {
+            throw new GradleException(
+                "Protocol stack drift detected:\n - ${problems.unique().join('\n - ')}"
+            )
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn(tasks.named('verifyProtocolStackAlignment'))
 }

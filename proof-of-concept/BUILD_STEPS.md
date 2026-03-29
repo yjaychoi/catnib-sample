@@ -46,8 +46,8 @@ The root `build.gradle` defines shared versions:
 ```groovy
 ext {
     versions = [
-        grpc: '1.74.0',
-        protobuf: '4.26.0',
+        grpc: '1.77.0',
+        protobuf: '4.33.1',
         springdoc: '3.0.0',
         swaggerAnnotations: '2.2.38'
     ]
@@ -64,6 +64,9 @@ artifacts are now enforced by:
 - committed module `gradle.lockfile` files
 - committed `gradle/verification-metadata.xml`
 - `gradle.properties` with `org.gradle.dependency.verification=lenient`
+- `./gradlew check`, which now runs `verifyProtocolStackAlignment` to keep the root protocol
+  versions, resolved gRPC/protobuf classpaths, contracts codegen tools, and the published README /
+  BUILD_STEPS version references aligned
 
 When intentionally changing backend dependencies:
 

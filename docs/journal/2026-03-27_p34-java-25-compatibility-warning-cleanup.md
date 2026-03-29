@@ -14,11 +14,9 @@ and protobuf `sun.misc.Unsafe::arrayBaseOffset` deprecation warnings (`B118`). T
 `B115` by making native access explicit across supported Gradle, IDE, and packaged desktop JVM
 launch paths, and to handle `B118` by adding one deterministic protobuf compatibility probe plus
 explicit documentation of the current upstream status. The work is intentionally scoped to
-build/runtime/tooling/docs and must not widen into broader protobuf/grpc version alignment
-(`P33`/`B116`) or unrelated Gradle 10 cleanup. Because `P33` is the immediately preceding
-implementation plan and currently realigns the protocol-stack version line, the build/dependency
-version examples in this document must be treated as pre-`P33` validated state rather than as a
-compatibility contract to preserve.
+build/runtime/tooling/docs and must not widen into unrelated Gradle 10 cleanup or reopen the now
+implemented `P33` protocol-stack alignment. This document is re-baselined to the current aligned
+protocol-stack line (`gRPC 1.77.0`, `Protocol Buffers 4.33.1`).
 
 ## Context and Problem Statement
 
@@ -60,19 +58,17 @@ The current state below is based on repo inspection plus focused local command v
 
 ### Build and dependency state
 
-- This section reflects the repository state before any future `P33` implementation lands. If
-  `P33` is implemented first, these exact version examples must be revalidated before `P34`
-  execution starts.
+- This section reflects the repository state after `P33` implementation.
 - `proof-of-concept/backend/build.gradle` still declares:
-  - `grpc: '1.74.0'`
-  - `protobuf: '4.26.0'`
+  - `grpc: '1.77.0'`
+  - `protobuf: '4.33.1'`
 - `proof-of-concept/backend/contracts/build.gradle` still uses those root constants for
   `protoc` and `protoc-gen-grpc-java`.
 - `proof-of-concept/backend/contracts/gradle.lockfile` currently resolves:
   - `com.google.protobuf:protobuf-java:4.33.1`
-  - `com.google.protobuf:protoc:4.26.0`
+  - `com.google.protobuf:protoc:4.33.1`
   - `io.grpc:grpc-netty:1.77.0`
-  - `io.grpc:protoc-gen-grpc-java:1.74.0`
+  - `io.grpc:protoc-gen-grpc-java:1.77.0`
 
 ### Launch-surface state
 
@@ -159,10 +155,11 @@ After `P34` implementation, the intended repo state is:
 - There must be no undocumented divergence between Gradle, VS Code, packaged Electron, and manual
   CLI guidance.
 - Warning cleanup must not rely on stderr redirection, log filtering, or other output suppression.
-- `P34` must not widen into `P33`/`B116` dependency-line alignment unless the narrower warning work
-  becomes impossible without it.
-- `P34` must be revalidated after `P33` implementation if `P33` lands first. This plan must not
-  preserve stale pre-alignment version references as compatibility shims.
+- `P34` must not reopen `P33`/`B116` dependency-line alignment unless the narrower warning work
+  becomes impossible without a further protocol-stack change.
+- This plan is already re-baselined to the post-`P33` version line. If a later protocol-stack
+  change lands first, revalidate these version references again instead of preserving stale values
+  as compatibility shims.
 - The canonical compatibility command must have one documented exit contract. Native-access cleanup
   is gating; protobuf status reporting may remain observational while the upstream warning remains
   unresolved, but it must never be silent or ambiguous.
@@ -381,9 +378,9 @@ Data implications:
 - Risk: future dependency upgrades invalidate the documented contract.
   - Mitigation: keep the compatibility command as the canonical regression guard and update docs as
     part of any future toolchain change.
-- Risk: `P33` lands first and makes this plan’s current version examples stale.
-  - Mitigation: re-read and update `P34` after `P33` implementation instead of preserving old
-    version references as compatibility aliases.
+- Risk: a later protocol-stack change makes this plan’s current version examples stale.
+  - Mitigation: re-read and update `P34` after that change instead of preserving old version
+    references as compatibility aliases.
 
 Residual risk:
 
@@ -413,8 +410,8 @@ None at plan-authoring time.
 - `B118` will be handled through a focused compatibility probe plus explicit upstream-status
   documentation unless a future verified protobuf upgrade eliminates the warning.
 - `P34` will not be widened into `P33`/`B116` version-line alignment work.
-- `P34` consumes whatever grpc/protobuf version line is current after `P33`; it must not preserve
-  stale pre-`P33` version references as part of the warning-cleanup implementation.
+- `P34` consumes the current aligned grpc/protobuf version line; it must not preserve stale
+  pre-alignment version references as part of the warning-cleanup implementation.
 
 ## Documentation Updates
 

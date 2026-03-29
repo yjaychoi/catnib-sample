@@ -2,24 +2,50 @@
 
 **Date:** 2026-03-27
 **Type:** Implementation Plan
-**Status:** Ready for Approval
+**Status:** Implemented (2026-03-29)
 **Scope:** Make the backend protocol stack version contract authoritative and self-checking so codegen tools, resolved runtime libraries, lockfiles, and published docs cannot drift.
 **Target Issues:** P33, B116
 
+## Implementation Outcome (2026-03-29)
+
+`P33` is implemented.
+
+Completed changes:
+
+- aligned the authoritative backend protocol-stack line to:
+  - gRPC `1.77.0`
+  - Protocol Buffers `4.33.1`
+- added explicit dependency-management constraints in
+  [proof-of-concept/backend/build.gradle](../../proof-of-concept/backend/build.gradle)
+  for the managed gRPC/protobuf runtime artifacts
+- kept `:contracts` code generation on the same root-owned version line and removed the old
+  module-local `protobuf-java-util` pins from `app-platform` and `realtime-hub`
+- added `verifyProtocolStackAlignment` and wired it into `./gradlew check`
+- refreshed the affected lockfiles and
+  [proof-of-concept/backend/gradle/verification-metadata.xml](../../proof-of-concept/backend/gradle/verification-metadata.xml)
+- updated the authoritative docs and standards:
+  - [proof-of-concept/README.md](../../proof-of-concept/README.md)
+  - [proof-of-concept/BUILD_STEPS.md](../../proof-of-concept/BUILD_STEPS.md)
+  - [AGENTS.md](../../AGENTS.md)
+  - [proof-of-concept/ISSUES.md](../../proof-of-concept/ISSUES.md)
+  - [docs/journal/2026-03-27_p34-java-25-compatibility-warning-cleanup.md](2026-03-27_p34-java-25-compatibility-warning-cleanup.md)
+
+Verification completed:
+
+- `./gradlew build --write-locks`
+- `./gradlew build --write-verification-metadata sha256`
+- `./gradlew build`
+- `./gradlew :app-platform:dependencyInsight --dependency com.google.protobuf:protobuf-java-util --configuration runtimeClasspath`
+- `./gradlew :realtime-hub:dependencyInsight --dependency com.google.protobuf:protobuf-java-util --configuration runtimeClasspath`
+- regression scans confirming no residual `1.74.0` / `4.26.0` references remain in the
+  authoritative build/doc sources and no backend subproject `build.gradle` reintroduced hardcoded
+  numeric `io.grpc:*` / `com.google.protobuf:*` versions
+
 ## Executive Summary
 
-This document is the deliverable for the current step. It captures the execution-ready plan for P33,
-but does not implement any backend, dependency, codegen, lockfile, or documentation changes yet.
-The validated current state shows that the repository currently advertises older gRPC and Protocol
-Buffers versions in build declarations and public docs while the locked runtime graph has already
-moved to newer lines, and two backend modules still explicitly ship an older `protobuf-java-util`
-version. It also shows that the drift is configuration-scoped rather than uniform: some modules are
-already on `protobuf-java-util:4.33.1`, while `app-platform` itself currently carries both
-`4.26.0` and `4.33.1` in different configurations. The future implementation should establish one
-authoritative protocol-stack version line, align codegen tools and explicit runtime dependencies to
-it, remove duplicated per-module protocol version pins instead of preserving them under new names,
-refresh lockfiles and verification metadata, update the authoritative docs, and add a build-time
-drift guard so the same mismatch cannot recur silently.
+This document was originally authored as the execution-ready plan for `P33`. The implementation is
+now complete. The outcome section above records what landed and how it was verified, while the
+planning sections below preserve the pre-implementation analysis that motivated the change.
 
 ## Context and Problem Statement
 
@@ -98,7 +124,7 @@ Out of scope:
 
 For clarity: the deliverable for the current step is this markdown plan document itself.
 
-## Validated Current State
+## Historical Validated Current State (2026-03-27)
 
 ### Build Declaration Layer
 
@@ -203,7 +229,7 @@ already documents this drift under B116, but there is no automated enforcement p
 
 ## Target State
 
-After future implementation:
+After implementation:
 
 - the backend has one authoritative declared protocol-stack version line,
 - that line is used consistently for:

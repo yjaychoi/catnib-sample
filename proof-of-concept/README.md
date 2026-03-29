@@ -70,10 +70,10 @@ Phase 0 is a **proof-of-concept** that validates critical architectural assumpti
 | **Messaging (SaaS)** | Apache Kafka | 4.1.1 |
 | **Cache (Desktop)** | Caffeine | — |
 | **Cache (SaaS)** | Redis | 8.4.0 |
-| **Inter-service** | gRPC | 1.74.0 |
+| **Inter-service** | gRPC | 1.77.0 |
 | **WebSocket** | STOMP over WebSocket | — |
 | **API Gateway (SaaS)** | Traefik | 3.6 |
-| **API Contracts** | Protocol Buffers | 4.26.0 |
+| **API Contracts** | Protocol Buffers | 4.33.1 |
 | **API Clients** | Orval + React Query | 6.31.x / 5.x |
 
 ---
@@ -3812,6 +3812,9 @@ SaaS REST remains bearer-token-only at the service boundary.
 The backend keeps explicit versions in `proof-of-concept/backend/build.gradle` as the
 human-maintained declaration layer and enforces the resolved graph with committed module
 `gradle.lockfile` files plus `proof-of-concept/backend/gradle/verification-metadata.xml`.
+`./gradlew check` also runs `verifyProtocolStackAlignment`, which fails if the authoritative root
+protocol versions, resolved gRPC/protobuf classpaths, contracts codegen tool locators, or the
+published version references in this README and `BUILD_STEPS.md` drift out of sync.
 
 When intentionally changing backend dependencies:
 

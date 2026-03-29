@@ -31,9 +31,9 @@ dependencies {
     // Messaging (SaaS only)
     implementation 'org.springframework.boot:spring-boot-starter-kafka'
 
-    // Protobuf + gRPC stubs (version from root build.gradle)
+    // Protobuf + gRPC stubs (protocol versions managed by the root backend build)
     api project(':contracts')
-    implementation "com.google.protobuf:protobuf-java-util:${rootProject.versions.protobuf}"
+    implementation 'com.google.protobuf:protobuf-java-util'
     implementation 'com.google.guava:guava'  // Version managed by Spring Boot BOM
 
     // Storage (S3 for SaaS) - versions managed by AWS SDK BOM in root build.gradle

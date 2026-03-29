@@ -12,6 +12,8 @@ dependencies {
 
 protobuf {
     protoc {
+        // Code generation must stay on the authoritative protocol-stack versions declared in the
+        // root backend build.
         artifact = "com.google.protobuf:protoc:${rootProject.versions.protobuf}"
     }
     plugins {

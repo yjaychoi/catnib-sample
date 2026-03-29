@@ -331,6 +331,26 @@ desktop-bundle (aggregator)
   `gradle/verification-metadata.xml` unless there is no supported Gradle write path for the
   required change.
 
+### Protocol Stack Version Authority
+
+- `proof-of-concept/backend/build.gradle` is the only manual authority for backend gRPC /
+  Protocol Buffers versions (`versions.grpc`, `versions.protobuf`).
+- `proof-of-concept/backend/contracts/build.gradle` must reference those root values for
+  `protoc` and `protoc-gen-grpc-java`; do **not** introduce tool-only numeric pins there.
+- Backend subproject `build.gradle` files must not hardcode numeric `io.grpc:*` or
+  `com.google.protobuf:*` dependency versions. Let the root declaration layer plus dependency
+  management own those versions.
+- `./gradlew check` runs `verifyProtocolStackAlignment`. That guard must stay green and must keep
+  these layers aligned:
+  - root protocol version declarations
+  - resolved backend classpaths for the managed gRPC / protobuf runtime artifacts
+  - `:contracts` tool locator configurations for `protoc` and `protoc-gen-grpc-java`
+  - authoritative published version references in `proof-of-concept/README.md` and
+    `proof-of-concept/BUILD_STEPS.md`
+- When intentionally changing the protocol stack, update the root declaration layer first, then
+  refresh lockfiles and verification metadata, then update the authoritative docs in the same
+  change set.
+
 ---
 
 ## Database-Agnostic Repository Pattern
