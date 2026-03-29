@@ -3,7 +3,7 @@
 **Date:** 2026-03-27
 **Type:** Implementation Plan
 **Status:** Draft
-**Scope:** Make internal authz DTOs and internal infrastructure exception namespaces unambiguously non-public while preserving the current REST error contract, OpenAPI behavior, and runtime semantics.
+**Scope:** Make REST-public exception status explicit without abusing exception package names, and clean up TM internal authz DTO annotations.
 **Target Issues:** B113, B114
 
 This document proposes implementation work only. It does not represent completed code, test, or
@@ -11,367 +11,347 @@ documentation changes.
 
 ## Executive Summary
 
-P32 should be implemented as a boundary-clarity cleanup, not as a behavior rewrite. The public
-REST exception contract is already centered on
-`com.catnib.poc.platform.exception`, and that contract should stay stable. The real defects are
-that TM internal authz DTOs still look like REST/OpenAPI types because they carry `@Schema`
-annotations, and internal cache/storage exception packages still end in `.exception`, which makes
-them look equally public even though they intentionally stay on the generic `500 INTERNAL_ERROR`
-path.
+P32 should fix two real boundary problems:
 
-The recommended implementation is:
+- `B113`: TM internal authz DTOs still look like REST/OpenAPI DTOs.
+- `B114`: the codebase still relies on a hidden package rule to distinguish REST-public exceptions
+  from internal exceptions.
 
-- keep the public exception package unchanged,
-- remove OpenAPI and request-DTO validation annotations from TM internal authz DTOs and document
-  them as internal records,
-- rename internal cache/storage exception packages to explicit non-public namespaces,
-- add architecture and OpenAPI guardrails so the boundary is enforced mechanically,
-- update reference documentation so the code, tests, and docs all describe the same rule.
+The elegant solution is not a namespace reshuffle. It is:
 
-This work should not change any HTTP status codes, public error payloads, gRPC proto contracts,
-storage/cache semantics, or runtime topology. The main risk is broad import churn from package
-renames; that is mitigated by doing the rename atomically, adding grep-based verification, and
-running focused app-platform, TM, desktop, and full backend test coverage before merge.
+- keep exception packages about semantic ownership,
+- introduce one explicit REST contract annotation such as `@RestPublicError`,
+- make the annotation the single source of truth for public HTTP error metadata,
+- make `GlobalExceptionHandler`, OpenAPI customization, and ArchUnit tests all use that same
+  annotation,
+- keep cache/storage exceptions internal and prove they cannot join the REST contract by accident.
+
+That fixes the hidden-rule problem without inventing misleading packages like `web.exception` or
+`api.exception`.
 
 ## Context and Problem Statement
 
-P32 exists because the repository currently sends conflicting signals about what is public API
-surface and what is internal implementation detail.
+P32 exists because public/internal status is currently encoded in a way that is too implicit.
 
-On the authz side, TM service records under
-`proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/`
-are used only by the service’s gRPC/application path, but they are still annotated with
-`io.swagger.v3.oas.annotations.media.Schema` as if they were public REST/OpenAPI DTOs. That
-conflicts with the documented DTO/Javadoc standards in `AGENTS.md` and with the already-clean
-editor-service equivalents, which are plain internal records with Javadocs and no OpenAPI
-annotations.
+### Authz DTO Problem (`B113`)
 
-On the exception side, the codebase already behaves as if only
-`com.catnib.poc.platform.exception` is the public REST exception contract:
+TM internal authz records under:
 
-- `GlobalExceptionHandler` explicitly handles only public platform exceptions plus framework
-  exceptions.
-- `GlobalErrorResponseOpenApiCustomizer` documents only the public package exceptions.
-- `GlobalErrorResponseOpenApiCustomizerTest` scans only `com.catnib.poc.platform.exception`.
-- `ExceptionArchitectureTest` hard-codes the same package as the one allowed public exception
-  namespace.
+- `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/`
 
-However, the repository also contains sibling internal namespaces
-`com.catnib.poc.platform.cache.exception` and
-`com.catnib.poc.platform.storage.exception`. Those names look public, are referenced in docs, and
-require contributors to memorize a hidden rule: one `.exception` package is public, the other two
-are internal-only. That is exactly the sort of “implicit convention” P32 is intended to remove.
+still carry:
+
+- `@Schema`
+- request-DTO validation annotations such as `@NotBlank`
+
+Those records are used by TM's gRPC/application path, not by REST controllers. They should look
+internal.
+
+### Exception Boundary Problem (`B114`)
+
+Today the repository has these exception namespaces in play:
+
+- `com.catnib.poc.platform.exception`
+- `com.catnib.poc.platform.cache.exception`
+- `com.catnib.poc.platform.storage.exception`
+
+But only one of them is treated as REST-public by code and tests:
+
+- `GlobalExceptionHandler` explicitly maps the shared public custom exceptions,
+- `GlobalErrorResponseOpenApiCustomizerTest` scans only `com.catnib.poc.platform.exception`,
+- `ExceptionArchitectureTest` uses package placement as the main public/internal rule.
+
+That creates the hidden convention `B114` is complaining about: contributors must memorize which
+sibling `exception` package is "the public one."
+
+### Why Namespace-Based Fixes Are Wrong
+
+Using package moves to encode REST-publicness creates new confusion:
+
+- `web.exception` lies about semantic ownership for exceptions like
+  `InvalidLanguageCodeException` and `InvalidRegexException`,
+- `api.exception` collides conceptually with the existing `api` package structure in service
+  modules,
+- both approaches use package naming as metadata instead of declaring publicness directly.
+
+The real defect is not where the classes live. The defect is that REST-publicness is not an
+explicit first-class contract.
+
+### Assumptions
+
+- Public HTTP status codes and error codes remain stable in this workstream.
+- `InvalidLanguageCodeException` and `InvalidRegexException` remain REST-public for now because
+  tests and docs already assert `INVALID_LANGUAGE_CODE` and `INVALID_REGEX`.
+- Cache/storage exceptions remain internal infrastructure exceptions and should continue to resolve
+  to generic `500 INTERNAL_ERROR`.
 
 ## Scope and Non-Goals
 
 ### In Scope
 
 - Remove OpenAPI and request-DTO validation annotations from TM internal authz DTOs.
-- Align TM internal authz DTO documentation style with the existing editor-service internal authz
-  DTO pattern.
-- Rename internal cache and storage exception packages so they no longer end in `.exception`.
-- Update all imports, test fixtures, and interface references affected by the package rename.
-- Strengthen architecture/OpenAPI tests so the public/internal boundary is explicit and enforced.
-- Update reference documentation to match the new boundary rules and package names.
-- Update `ISSUES.md` when the implementation is completed.
+- Align TM internal authz DTO documentation style with the editor-service internal authz DTO
+  pattern.
+- Introduce an explicit REST-public exception annotation.
+- Make the annotation the single source of truth for public error metadata.
+- Rework handler/OpenAPI/ArchUnit guardrails to use that annotation instead of package magic.
+- Keep semantic exception package ownership intact.
+- Update docs and issue tracking.
 
 ### Non-Goals
 
-- No change to public REST payloads, error codes, or HTTP statuses.
-- No change to gRPC proto contracts or gRPC authorization behavior.
-- No change to `GlobalExceptionHandler` semantics beyond import/package adjustments required by the
-  rename.
-- No attempt to make cache/storage exceptions part of the public REST/OpenAPI contract.
-- No broader editor/tm authz DTO refactor into a shared module or common package.
-- No package rename for `com.catnib.poc.platform.exception`.
-- No schema, Flyway, dependency, or runtime-configuration changes.
-- No implementation in this plan document.
+- No change to public HTTP payload shape, status codes, or error codes in this plan.
+- No collapse of `INVALID_LANGUAGE_CODE` or `INVALID_REGEX` into `BAD_REQUEST` in this plan.
+- No broad exception package renaming.
+- No gRPC contract changes.
+- No cache/storage behavior changes.
+- No schema, Flyway, dependency, or topology changes.
+- No code implementation in this document.
 
 ## Validated Current State
 
-The following facts were verified directly from the repository before writing this plan.
+The following facts were verified directly from the repository and issue tracker.
 
-### 1. TM Internal Authz DTOs Still Look Like REST/OpenAPI Types
+### 1. TM Internal Authz DTOs Still Look Public
 
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessQuery.java`
-  is annotated with `@Schema` at the record and field level and also carries `@NotBlank`
-  annotations, including on the `ResourceType` enum field.
+  still carries `@Schema` and `@NotBlank`.
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessInfo.java`
-  is also annotated with `@Schema`.
-- These records are used by:
-  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/usecase/authz/CheckResourceAccess.java`
-  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandler.java`
-- They are not TM REST request/response DTOs.
-- Repository grep confirms these DTOs are constructed directly in the gRPC handler path and are not
-  subjected to a separate Bean Validation entry boundary, so the `@NotBlank` annotations are
-  documentation noise rather than an active contract.
+  still carries `@Schema`.
+- Editor-service already shows the intended internal pattern in its own authz DTOs.
 
-### 2. Editor-Service Already Uses the Desired Internal DTO Style
+### 2. REST-Public 400 Contracts Are Currently Distinct
 
-- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/dto/authz/ResourceAccessQuery.java`
-  is a plain internal record with Javadoc and no `@Schema`.
-- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/dto/authz/ResourceAccessInfo.java`
-  follows the same pattern.
+`GlobalExceptionHandler` currently exposes separate public 400 categories:
 
-This gives P32 a local in-repo reference implementation for how internal authz DTOs should look.
+- `VALIDATION_ERROR`
+- `BAD_REQUEST`
+- `INVALID_LANGUAGE_CODE`
+- `INVALID_REGEX`
 
-### 3. The Public REST Exception Contract Is Already Centralized on One Package
+Dedicated handling exists today for:
 
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
-  imports and handles only:
-  - `InvalidLanguageCodeException`
-  - `InvalidRegexException`
-  - `PublicBadRequestException`
-  - `ResourceNotFoundException`
-  from `com.catnib.poc.platform.exception`, plus framework exceptions.
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizer.java`
-  also imports only those public exception types.
-- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizerTest.java`
-  scans only `com.catnib.poc.platform.exception`.
-- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/ExceptionArchitectureTest.java`
-  uses `PUBLIC_EXCEPTION_PACKAGE = "com.catnib.poc.platform.exception"` and enforces that only
-  that package defines `ERROR_CODE`-bearing public exceptions.
+- `PublicBadRequestException`
+- `InvalidLanguageCodeException`
+- `InvalidRegexException`
 
-### 4. Internal Cache/Storage Exception Namespaces Still Use Ambiguous `.exception` Package Names
+and the integration suite asserts `INVALID_LANGUAGE_CODE` and `INVALID_REGEX` as stable public
+codes.
 
-The repository currently contains exactly three exception package roots under `app-platform`:
+### 3. Current Publicness Is Encoded in Static Fields Plus Package Placement
 
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/exception`
+Today the effective rule is:
 
-The internal package roots currently contain:
+- public custom exceptions define `ERROR_CODE`,
+- those exceptions are expected to live in `com.catnib.poc.platform.exception`,
+- handler/openapi/architecture tests all assume that package convention.
 
-- cache:
-  - `CacheException`
-  - `CacheConnectionException`
-  - `CacheLoadException`
-  - `CacheSerializationException`
-- storage:
-  - `StorageException`
-  - `BlobAlreadyExistsException`
-  - `BlobNotFoundException`
-  - `EtagMismatchException`
-  - `StorageAccessDeniedException`
-  - `TransientStorageException`
+That means publicness is not declared directly on the exception itself.
 
-These types do not define `ERROR_CODE` and are intentionally meant to bubble to the generic
-runtime `500` path.
+### 4. Cache/Storage Exception Packages Are Already Intuitive
 
-### 5. Internal Exception Package Names Leak into Cross-Module APIs and Docs
+Internal exceptions already live in conventional feature-local packages:
 
-Validated code-level references:
+- `com.catnib.poc.platform.cache.exception`
+- `com.catnib.poc.platform.storage.exception`
 
-- storage exception imports appear in:
-  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`
-  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/WriteSource.java`
-  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3BlobStore.java`
-  - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
-  - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
-  - associated storage tests and fixtures
-- cache exception imports appear in:
-  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCommandSupport.java`
-  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisTagVersionStore.java`
-  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheRegionFactory.java`
-
-Validated docs:
-
-- `AGENTS.md` exception architecture section still uses
-  `com.catnib.poc.platform.storage.exception` as the example internal package.
-- `proof-of-concept/README.md` still states that storage exceptions live under
-  `com.catnib.poc.platform.storage.exception`.
+Those packages should stay internal and should not be renamed or repurposed.
 
 ## Target State
 
-After P32 implementation, the boundary should be explicit in code, tests, and docs.
+After P32 implementation, REST-publicness should be explicit, mechanically enforced, and
+independent of package magic.
 
 ### 1. Internal Authz DTO Boundary
 
 - TM authz records remain internal service DTOs.
-- `ResourceAccessQuery` and `ResourceAccessInfo` in TM service no longer use `@Schema`.
-- `ResourceAccessQuery` no longer carries `@NotBlank` or other request-DTO validation annotations.
-- Their documentation style matches the editor-service internal authz DTO pattern: internal
-  Javadocs only, no OpenAPI decoration.
-- No new REST controller, OpenAPI, or springdoc wiring is added for these types.
+- They no longer use Swagger/OpenAPI annotations.
+- They no longer carry request-DTO validation annotations.
+- Their documentation style matches the existing editor-service internal authz DTO pattern.
 
-### 2. Exception Namespace Boundary
+### 2. Explicit REST-Public Contract
 
-- Public REST exceptions remain in:
-  `com.catnib.poc.platform.exception`
-- Internal cache exceptions move to:
-  `com.catnib.poc.platform.cache.internal`
-- Internal storage exceptions move to:
-  `com.catnib.poc.platform.storage.internal`
-- Class names and inheritance stay the same unless implementation discovers a compelling local
-  cleanup during the rename.
-- `BlobStore`, `WriteSource`, storage implementations, cache implementations, tests, and docs all
-  use the renamed internal packages.
+Introduce one annotation, tentatively:
 
-### 3. Guardrail Boundary
+- `com.catnib.poc.platform.web.RestPublicError`
 
-- `GlobalExceptionHandler` continues to handle only public platform exceptions plus framework
-  exceptions.
-- `GlobalErrorResponseOpenApiCustomizer` and its test continue to scan/document only the public
-  exception package.
-- Architecture tests fail if a second `..exception..` package is introduced under
-  `com.catnib.poc.platform`.
-- Architecture or reflection-based tests fail if internal authz DTO packages regain `@Schema`.
+with metadata sufficient to describe the public HTTP contract, for example:
+
+- `code`
+- `status`
+- optional default/example message metadata if needed for OpenAPI generation
+
+Every intentionally REST-public custom exception uses that annotation directly.
+
+### 3. Semantic Package Ownership Stays Honest
+
+Exception packages continue to describe what the exception is about:
+
+- shared semantic exceptions can remain in `com.catnib.poc.platform.exception`,
+- internal cache/storage exceptions stay in their feature-local internal packages,
+- no new `web.exception` or `api.exception` bucket is introduced just to encode publicness.
+
+### 4. Annotation Becomes the Single Source of Truth
+
+After the change:
+
+- public custom error code metadata lives on `@RestPublicError`,
+- `ERROR_CODE` static fields on custom REST-public exceptions are removed,
+- `GlobalExceptionHandler` derives custom public error responses from the annotation,
+- OpenAPI examples for custom public exceptions derive from the annotation,
+- ArchUnit/reflection rules validate the annotation contract rather than package placement.
+
+### 5. Internal Exception Safety Boundary
+
+Internal exception packages remain unannotated:
+
+- cache/storage exceptions must not carry `@RestPublicError`,
+- unannotated custom exceptions must not be documented as public HTTP contract,
+- unannotated runtime failures continue to fall through to generic `500 INTERNAL_ERROR`.
 
 ## Constraints and Invariants
 
-- Preserve all current public REST error codes and messages.
+- Preserve current public HTTP status codes and error codes in this workstream.
 - Preserve the generic `500 INTERNAL_ERROR` path for cache/storage failures.
-- Do not add `ERROR_CODE` fields to internal cache/storage exceptions.
-- Do not add `@ExceptionHandler` mappings for internal cache/storage exceptions.
-- Preserve current gRPC authz request/response behavior for TM and editor services.
-- Keep `com.catnib.poc.platform.exception` as the public package to avoid unnecessary public
-  contract churn.
-- Keep storage/cache exception class names stable unless a same-slice rename is required to avoid
-  a compile conflict.
-- Keep the OpenAPI example contract stable for public errors only.
-- If the implementation changes the documented exception-package convention, update `AGENTS.md` in
-  the same change.
+- Do not solve REST-publicness by renaming exception packages.
+- Do not add `@RestPublicError` to cache/storage exceptions.
+- Keep semantic package ownership intact unless a separate, semantically justified cleanup is
+  planned.
+- If exception conventions change, update `AGENTS.md` in the same change.
 
 ## Alternatives Considered and Decision Rationale
 
-### Alternative 1: Fix Only B113 and Leave Exception Packages Alone
+### Alternative 1: Keep the Current Package Rule and Just Document It Better
 
-Rejected. This would clean the obvious Swagger annotation leak, but B114 would remain unresolved
-and the repository would still require contributors to memorize the hidden rule that some
-`.exception` packages are public and some are not.
+Rejected. That leaves the hidden rule in place.
 
-### Alternative 2: Treat Cache/Storage Exceptions as Public Too
+### Alternative 2: Move All Public Exceptions to `web.exception`
 
-Rejected. These are infrastructure failures and should stay on the generic `500` path. Widening
-the public exception contract would leak internal failure vocabulary and conflict with the
-exception-handling rules already documented in `AGENTS.md`.
+Rejected. That is semantically dishonest for non-transport exceptions.
 
-### Alternative 3: Rename Both the Public and Internal Exception Packages
+### Alternative 3: Move All Public Exceptions to `api.exception`
 
-Rejected. Renaming `com.catnib.poc.platform.exception` would create broad churn without solving the
-core ambiguity any better than keeping the public package stable and making the internal package
-names explicit.
+Rejected. This repo already uses `api` structurally inside service modules, and `api.exception`
+still encodes exposure instead of meaning.
 
-### Decision
+### Alternative 4: Keep Semantic Packages, Add `@RestPublicError`, and Drive All Guardrails from It
 
-Use the smallest boundary-correct fix:
+Chosen.
 
-- keep the public package stable,
-- rename internal cache/storage exception packages away from `.exception`,
-- remove Swagger/OpenAPI annotations from TM internal authz DTOs,
-- add test guardrails so the new rules are enforceable rather than tribal knowledge.
+Why:
+
+- package names stay honest,
+- REST-publicness becomes explicit on the exception class itself,
+- handler/OpenAPI/tests all converge on one real contract,
+- internal cache/storage packages remain intuitive and unchanged.
 
 ## Anti-Patterns / Footguns to Avoid
 
-- Do not leave deprecated duplicate exception packages in place after the rename. This is an
-  internal compile-time cleanup and should land atomically.
-- Do not add a compatibility alias layer that preserves both old and new package imports.
-- Do not broaden `GlobalErrorResponseOpenApiCustomizer` to scan internal exception packages.
-- Do not introduce new public error codes as part of this workstream.
-- Do not replace `@Schema` on TM internal authz DTOs with other REST/OpenAPI-specific annotations.
-- Do not leave Bean Validation request-DTO annotations such as `@NotBlank` on TM internal authz
-  records after the Swagger cleanup; the goal is a plain internal record contract, not a partially
-  de-publicized API DTO.
-- Do not use package naming alone without tests; the new boundary must be enforced by architecture
-  or reflection-based tests.
+- Do not create `com.catnib.poc.platform.cache.internal` or
+  `com.catnib.poc.platform.storage.internal`.
+- Do not move internal cache/storage exceptions into feature root packages.
+- Do not invent `web.exception` or `api.exception` buckets as metadata containers.
+- Do not keep both package magic and annotation metadata as competing sources of truth.
+- Do not leave Swagger/OpenAPI or request-DTO validation annotations on TM internal authz records.
 
-## Implementation Plan (Phased)
+## Phased Implementation Plan
 
 ### Phase 1: Clean Internal Authz DTO Annotation Boundaries
 
-1. Update TM authz records:
+1. Update:
    - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessQuery.java`
    - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessInfo.java`
-2. Remove `@Schema` usage from both records and remove request-DTO validation annotations from
-   `ResourceAccessQuery`.
-3. Replace Swagger-driven inline descriptions with brief internal Javadocs consistent with the
+2. Remove `@Schema` usage from both records.
+3. Remove request-DTO validation annotations from `ResourceAccessQuery`.
+4. Replace Swagger-style inline descriptions with internal Javadocs consistent with the
    editor-service equivalents.
-4. Keep behavior unchanged for `AuthorizationGrpcHandler` and `CheckResourceAccess`.
 
-### Phase 2: Rename Internal Exception Package Roots
+### Phase 2: Introduce `@RestPublicError`
 
-1. Move cache exception classes from
-   `com.catnib.poc.platform.cache.exception` to
-   `com.catnib.poc.platform.cache.internal`.
-2. Move storage exception classes from
-   `com.catnib.poc.platform.storage.exception` to
-   `com.catnib.poc.platform.storage.internal`.
-3. Update all imports and type references in:
-   - cache Redis infrastructure
-   - storage SPI/model classes
-   - S3 implementation
-   - desktop storage implementation/controller
-   - storage test fixtures and integration tests
-4. Keep public `platform.exception` imports untouched.
+1. Add `@RestPublicError` in a transport-appropriate support package under `app-platform`
+   (for example alongside other web error infrastructure).
+2. Design it to carry the metadata currently split across:
+   - `ERROR_CODE` constants,
+   - per-exception handler methods,
+   - OpenAPI example bookkeeping.
+3. Annotate the current custom REST-public exceptions:
+   - `PublicBadRequestException`
+   - `ResourceNotFoundException`
+   - `InvalidLanguageCodeException`
+   - `InvalidRegexException`
+4. Remove `ERROR_CODE` static fields from these exceptions once the annotation is wired as the
+   single source of truth.
 
-### Phase 3: Add Boundary Guardrails
+### Phase 3: Rework `GlobalExceptionHandler`
 
-1. Extend `ExceptionArchitectureTest` so it not only enforces the public package rules, but also
-   fails if any additional `com.catnib.poc.platform..exception..` package appears outside the
-   public exception root.
-2. Add a focused architecture/reflection rule for internal authz DTO packages:
+1. Replace per-exception custom handlers for annotated public exceptions with one generic
+   annotation-driven path.
+2. Keep existing explicit framework/security handlers such as:
+   - validation exceptions,
+   - `AccessDeniedException`,
+   - generic runtime fallback.
+3. Ensure annotation-driven handling preserves the current codes and statuses for the four existing
+   public custom exceptions.
+
+### Phase 4: Rework OpenAPI Public Error Discovery
+
+1. Update `GlobalErrorResponseOpenApiCustomizer` to scan annotated exceptions instead of a magic
+   package.
+2. Generate reusable examples/components from the annotation metadata.
+3. Update `GlobalErrorResponseOpenApiCustomizerTest` so it verifies:
+   - every annotated exception is documented,
+   - unannotated internal exceptions are not documented as public contract.
+
+### Phase 5: Rework Architecture Guardrails
+
+1. Replace package-only assumptions in `ExceptionArchitectureTest` with rules such as:
+   - custom exceptions annotated with `@RestPublicError` must not live in known internal
+     infrastructure packages,
+   - custom exceptions handled explicitly by `GlobalExceptionHandler` must be annotated,
+   - custom exceptions annotated with `@ResponseStatus` must also be annotated with
+     `@RestPublicError`,
+   - unannotated custom exceptions must not define legacy `ERROR_CODE` fields once migration is
+     complete.
+2. Add a focused reflection test that verifies every annotated exception is covered by:
+   - generic annotation-driven handler path, or
+   - explicit allowed exception-handling rule when framework semantics require it.
+3. Add a focused reflection/architecture rule for:
    - `..editor.dto.authz..`
    - `..tm.dto.authz..`
-   These packages must not use Swagger/OpenAPI annotations.
-3. Update `GlobalErrorResponseOpenApiCustomizerTest` so the public-package-only scanning behavior
-   remains explicit after the rename.
-4. Add or update `GlobalExceptionHandlerTest` coverage to prove internal cache/storage failures
-   still resolve through the generic runtime `500` path after the package rename.
+   ensuring these packages do not use Swagger/OpenAPI or request-DTO validation annotations.
 
-### Phase 4: Update Documentation and Issue Tracking
+### Phase 6: Update Documentation and Issue Tracking
 
 1. Update `AGENTS.md`:
-   - exception architecture section
-   - example internal exception package names
-   - any wording that implies multiple `.exception` packages are acceptable
+   - REST-public custom exceptions are identified by `@RestPublicError`,
+   - package names describe ownership rather than exposure,
+   - cache/storage exceptions remain internal and must not carry `@RestPublicError`,
+   - internal gRPC/application DTOs must not carry OpenAPI annotations.
 2. Update `proof-of-concept/README.md`:
-   - exception-handling explanation
-   - storage exception package references
-3. Update `proof-of-concept/ISSUES.md` to mark P32 / B113 / B114 resolved after code lands.
-4. Run a repository-wide grep audit to ensure old package names no longer appear in code or docs.
+   - exception-handling architecture wording,
+   - explanation of explicit REST-public classification.
+3. Update `proof-of-concept/ISSUES.md` to mark `P32`, `B113`, and `B114` resolved after code
+   lands.
+4. Run grep verification so:
+   - stale "magic public package" wording is removed,
+   - no synthetic `...cache.internal` / `...storage.internal` namespaces were introduced.
 
-## File-by-File Checklist
+## File-by-File Change Checklist
 
 ### TM Authz DTO Cleanup
 
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessQuery.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessInfo.java`
 
-### Internal Cache Exception Package Rename
+### REST-Public Error Contract
 
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception/CacheException.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception/CacheConnectionException.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception/CacheLoadException.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception/CacheSerializationException.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCommandSupport.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisTagVersionStore.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/redis/RedisCacheRegionFactory.java`
-
-### Internal Storage Exception Package Rename
-
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/exception/StorageException.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/exception/BlobAlreadyExistsException.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/exception/BlobNotFoundException.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/exception/EtagMismatchException.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/exception/StorageAccessDeniedException.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/exception/TransientStorageException.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/BlobStore.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/model/WriteSource.java`
-- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3BlobStore.java`
-- `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/FileSystemBlobStore.java`
-- `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
-- `proof-of-concept/backend/app-platform/src/testFixtures/java/com/catnib/poc/platform/storage/BlobStoreContractTest.java`
-- `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/storage/s3/S3BlobStoreIntegrationTest.java`
-- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/FileSystemBlobStoreTest.java`
-
-### Guardrails and Verification
-
+- new `@RestPublicError` annotation in `app-platform`
+- current REST-public custom exceptions in `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizer.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/ExceptionArchitectureTest.java`
-- new or updated architecture/reflection test covering internal authz DTO annotations and request-DTO validation annotations
 - `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizerTest.java`
 - `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalExceptionHandlerTest.java`
-- optionally `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/grpc/authz/AuthorizationGrpcHandlerTest.java`
-  if implementation touches authz DTO documentation/import behavior in a way worth pinning
 
 ### Documentation
 
@@ -379,9 +359,9 @@ Use the smallest boundary-correct fix:
 - `proof-of-concept/README.md`
 - `proof-of-concept/ISSUES.md`
 
-## Testing and Verification Plan
+## Testing and Verification
 
-### Unit and Focused Module Tests
+### Focused Verification
 
 Run at minimum:
 
@@ -389,184 +369,204 @@ Run at minimum:
 cd proof-of-concept/backend
 ./gradlew :app-platform:test --tests "com.catnib.poc.platform.web.GlobalExceptionHandlerTest"
 ./gradlew :app-platform:test --tests "com.catnib.poc.platform.web.GlobalErrorResponseOpenApiCustomizerTest"
-./gradlew :app-platform:test --tests "com.catnib.poc.platform.storage.s3.S3BlobStoreIntegrationTest"
-./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.grpc.authz.AuthorizationGrpcHandlerTest"
 ./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.architecture.ExceptionArchitectureTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"
 ```
 
-If a new architecture/reflection test is added for internal authz DTO annotations, run it
-explicitly as part of the focused suite.
+If a new annotation-specific contract test or authz DTO boundary test is added, run it explicitly
+as part of the focused set.
 
 ### Regression / Cross-Module Verification
-
-Because the exception package rename touches shared interfaces and desktop implementations, run:
 
 ```bash
 cd proof-of-concept/backend
 ./gradlew test
 ```
 
-### Grep-Based Boundary Verification
+### Grep-Based Verification
 
-After implementation, all of the following should hold:
+TM internal authz DTO cleanup:
 
 ```bash
-rg -n "@Schema|@NotBlank" proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz
+rg -n "@Schema|@NotBlank" \
+  proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz
 ```
 
 Expected: no matches.
 
-```bash
-rg --files proof-of-concept/backend | rg '/exception/'
-```
-
-Expected: only files under
-`proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/`.
+Legacy package-magic wording check:
 
 ```bash
-rg -n "platform\\.storage\\.exception|platform\\.cache\\.exception" AGENTS.md proof-of-concept/README.md proof-of-concept/backend docs -g '!**/build/**'
+rg -n "public package|magic package|platform\\.exception" \
+  AGENTS.md proof-of-concept/README.md docs \
+  -g '!**/build/**'
 ```
 
-Expected: no matches after the rename lands.
+Expected: docs describe `@RestPublicError` as the source of truth rather than one magic package.
+
+Explicit REST-public annotation check:
+
+```bash
+rg -n "@RestPublicError|ERROR_CODE" \
+  proof-of-concept/backend/app-platform/src/main/java \
+  -g '!**/build/**'
+```
+
+Expected after migration:
+
+- REST-public custom exceptions are annotated,
+- legacy `ERROR_CODE` constants are removed from migrated exceptions,
+- internal cache/storage exception packages do not contain `@RestPublicError`.
+
+Rejected synthetic namespace check:
+
+```bash
+rg -n "platform\\.cache\\.internal|platform\\.storage\\.internal" \
+  AGENTS.md proof-of-concept/README.md proof-of-concept/backend docs -g '!**/build/**'
+```
+
+Expected: no matches.
 
 ### Objective Pass Criteria
 
 - TM internal authz DTOs no longer use Swagger/OpenAPI annotations.
-- TM internal authz DTOs no longer use Swagger/OpenAPI or request-DTO validation annotations.
-- No internal cache or storage package under `com.catnib.poc.platform` ends with `.exception`.
-- Public exception handling and OpenAPI documentation remain centered on
-  `com.catnib.poc.platform.exception` only.
-- Internal storage/cache exceptions still resolve to generic `500 INTERNAL_ERROR` behavior.
+- TM internal authz DTOs no longer use request-DTO validation annotations.
+- REST-public custom exception status is explicit via `@RestPublicError`.
+- Current REST-public custom exceptions still produce the same public error codes and statuses.
+- Cache/storage internal exceptions remain in intuitive feature-local exception namespaces.
+- Every annotated REST-public exception is guaranteed by tests to have REST handling.
+- Every annotated REST-public exception is guaranteed by tests to have OpenAPI example coverage.
+- Cache/storage exceptions still resolve to generic `500 INTERNAL_ERROR`.
 - Focused tests and full backend test suite pass.
 - Docs and issue tracking are updated in the same change.
 
+## Risks and Mitigations
+
+### Risk 1: Annotation Metadata and Handler Behavior Drift
+
+Mitigation:
+
+- make `@RestPublicError` the single source of truth,
+- remove legacy `ERROR_CODE` constants once migration is complete,
+- drive tests and OpenAPI generation from the annotation.
+
+Residual risk: low if migration is completed in one slice.
+
+### Risk 2: Generic Annotation-Driven Handler Becomes Too Clever
+
+Mitigation:
+
+- keep the annotation metadata small,
+- keep explicit framework/security handlers separate,
+- limit the generic path to annotated custom exceptions only.
+
+Residual risk: low-medium.
+
+### Risk 3: Future Contributors Reintroduce Package-Based Publicness
+
+Mitigation:
+
+- document in `AGENTS.md` that publicness is annotation-driven,
+- add architecture tests that fail if unannotated exceptions regain legacy `ERROR_CODE` fields or
+  internal packages gain the annotation.
+
+Residual risk: medium unless documented clearly.
+
+## Documentation Impacts
+
+The eventual implementation must update:
+
+- `AGENTS.md`
+  - exception architecture rules,
+  - `@RestPublicError` contract,
+  - rule that package names describe ownership rather than exposure,
+  - internal DTO annotation rules,
+- `proof-of-concept/README.md`
+  - exception-handling architecture wording,
+  - explanation of explicit REST-public classification,
+- `proof-of-concept/ISSUES.md`
+  - mark `P32`, `B113`, and `B114` resolved with implementation date and summary.
+
+Canonical source-of-truth references after implementation:
+
+- `AGENTS.md`
+- `proof-of-concept/ISSUES.md`
+- `@RestPublicError` in `app-platform`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizer.java`
+- `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/ExceptionArchitectureTest.java`
+
 ## Rollout Plan
 
-P32 is a single-merge internal cleanup with no schema or data migration. Rollout should therefore
-be handled as one atomic code/test/doc change.
+P32 remains a single-merge internal cleanup with no schema or data migration.
 
-1. Land the package rename, authz DTO cleanup, guardrails, and docs in one PR.
+1. Land TM authz DTO cleanup, `@RestPublicError`, handler/OpenAPI/ArchUnit updates, and docs in
+   one PR.
 2. Require focused tests plus full backend `./gradlew test` before merge.
-3. Merge only after grep-based verification shows no old internal exception package names remain.
-4. Deploy normally; there is no runtime sequencing dependency across services because no wire or
-   schema contract changes are introduced.
+3. Merge only after grep verification confirms:
+   - explicit annotation-driven publicness has replaced the magic package rule,
+   - no synthetic `...cache.internal` / `...storage.internal` namespaces were introduced.
 
 ### Safe Stop Point
 
-Before the package rename is committed. Once the rename starts, the work should continue to a
-green build in the same branch/PR rather than leaving mixed old/new imports in the tree.
+Before removing `ERROR_CODE` constants. Once annotation-driven handling starts, complete the
+migration to one source of truth in the same branch.
 
 ## Rollback Plan
 
-Rollback is straightforward because P32 is compile-time and documentation-only:
+Rollback is compile-time and documentation-only:
 
-1. Revert the P32 PR as one unit if unexpected regressions appear.
-2. Restore the previous package names, tests, and docs from git history.
-3. Re-run the focused exception/OpenAPI/storage/authz tests to confirm the repository is back to
-   the pre-P32 state.
+1. Revert the P32 PR as one unit if regressions appear.
+2. Restore previous tests/docs from git history.
+3. Re-run the focused verification set plus full backend `./gradlew test`.
 
 ### Rollback Triggers
 
-- unexpected runtime failures in storage or cache paths after the rename,
-- architecture tests prove too broad and block legitimate code paths,
+- unexpected runtime failures caused by annotation-driven handler changes,
 - public error behavior changes unexpectedly,
-- TM authz gRPC behavior regresses.
+- `@RestPublicError` proves too awkward or brittle,
+- TM authz DTO cleanup regresses service behavior.
 
 ### Data Implications
 
 None. There are no persistence, migration, or rollout-state changes in this workstream.
 
-## Risks and Mitigations
-
-### Risk 1: Broad Import Churn Misses a Consumer
-
-The storage exception rename touches shared interfaces and desktop implementations.
-
-Mitigation:
-
-- perform the rename atomically,
-- use grep verification for old package names,
-- run focused storage tests plus full backend `./gradlew test`.
-
-Residual risk: low after full build/test and grep audit.
-
-### Risk 2: New Architecture Rule Is Too Broad
-
-A coarse “no `.exception` packages” rule could accidentally block legitimate future public or
-module-local designs.
-
-Mitigation:
-
-- scope the rule narrowly to `com.catnib.poc.platform..`,
-- explicitly allow the public package root,
-- document the rule in `AGENTS.md`.
-
-Residual risk: low if the rule is scoped to `app-platform` package space only.
-
-### Risk 3: Authz DTO Cleanup Drifts into a Larger Refactor
-
-It would be easy to over-expand B113 into a shared authz DTO extraction or a service-package
-reorganization.
-
-Mitigation:
-
-- keep the change limited to annotation/documentation cleanup for TM records,
-- use editor-service as the local reference pattern,
-- avoid cross-service package moves.
-
-Residual risk: low if the slice remains annotation/package-boundary oriented.
-
 ## Acceptance Criteria
 
-- `B113` is resolved by removing Swagger/OpenAPI annotations from TM internal authz DTOs and
-  removing request-DTO validation annotations from those internal records, keeping them documented
-  as internal records only.
-- `B114` is resolved by making the public/internal exception split self-evident:
-  - public exceptions remain in `com.catnib.poc.platform.exception`
-  - internal cache/storage exceptions no longer live in `.exception` packages
-  - architecture tests and OpenAPI tests enforce that rule
-- `AGENTS.md` and `README.md` no longer describe internal cache/storage failures as if they were
-  sibling public exception namespaces.
-- `GlobalExceptionHandler` and `GlobalErrorResponseOpenApiCustomizer` still operate only on the
-  public exception package.
+- `B113` is resolved by removing Swagger/OpenAPI and request-DTO validation annotations from TM
+  internal authz DTOs and documenting them as internal records only.
+- `B114` is resolved by making the public/internal exception split self-evident and conventional:
+  - REST-public custom exceptions are explicitly marked,
+  - package names continue to describe semantic ownership,
+  - feature-local cache/storage exceptions remain where developers expect them,
+  - tests guarantee REST-public exceptions are actually REST-handled and OpenAPI-documented.
+- `AGENTS.md` and `README.md` no longer rely on a hidden "this package is the public one"
+  convention.
+- A new developer can identify REST-public custom exceptions from `@RestPublicError` and the
+  guardrails alone.
+- `GlobalExceptionHandler` and `GlobalErrorResponseOpenApiCustomizer` operate on the explicit
+  annotation-based contract.
 - Focused verification and full backend test execution are green.
 
 ## Open Questions and Decisions
 
 ### Open Questions
 
-None at plan publication time. The recommended implementation is concrete enough to execute
-without further design work.
+- Whether `@RestPublicError` should also carry example/description text or whether example wording
+  should stay centralized in the OpenAPI customizer while code/status live on the annotation.
 
 ### Resolved Decisions
 
-- Keep `com.catnib.poc.platform.exception` as the public package. Do not rename it in P32.
-- Rename only the internal cache/storage exception packages.
-- Treat TM authz DTO cleanup as internal-boundary cleanup, not as a REST or shared-model refactor.
-- Treat TM authz DTO cleanup as a plain-record cleanup too, not merely a Swagger annotation trim.
-
-## Documentation Updates
-
-The eventual implementation must update:
-
-- `AGENTS.md`
-  - exception architecture package examples
-  - explicit boundary wording so only the public package uses `.exception`
-  - if needed, a small clarifier that internal gRPC/application DTOs must not carry OpenAPI
-    annotations or request-DTO validation decoration
-- `proof-of-concept/README.md`
-  - exception-handling architecture wording
-  - storage exception package references
-- `proof-of-concept/ISSUES.md`
-  - mark `P32`, `B113`, and `B114` resolved with implementation date and summary
-
-The implementation should not claim completion until these documentation changes land with the code
-change.
+- Do not move semantically owned exceptions into `web.exception` or `api.exception`.
+- Do not use package names as the primary public/internal discriminator.
+- Use `@RestPublicError` instead.
+- Keep internal cache/storage exceptions in their existing feature-local `exception` packages.
+- Treat TM authz DTO cleanup as internal-boundary cleanup, not a transport-model refactor.
 
 ## References
 
 - `proof-of-concept/ISSUES.md` (`P32`, `B113`, `B114`)
-- `AGENTS.md` Javadoc standards and exception architecture sections
+- `AGENTS.md` exception architecture and Javadoc sections
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessQuery.java`
 - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessInfo.java`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/dto/authz/ResourceAccessQuery.java`
