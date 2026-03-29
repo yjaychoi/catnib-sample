@@ -1,22 +1,93 @@
-# Implementation Plan: P34 Java 25 Compatibility Warning Cleanup
+# Implementation Plan + Report: P34 Java 25 Compatibility Warning Cleanup
 
 **Date:** 2026-03-27
-**Type:** Implementation Plan
-**Status:** Ready for Approval
-**Scope:** Define the build, runtime, tooling, verification, and documentation work required to clean up Java 25 compatibility warnings without implementing the changes yet.
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
+**Scope:** Implement and verify repository-wide Java 25 native-access handling plus explicit protobuf compatibility reporting without reopening protocol-stack alignment.
 **Target Issues:** B115, B118
 
 ## Executive Summary
 
-`P34` covers two separate Java 25 compatibility warning classes that currently surface in supported
-development and test flows: restricted native-access warnings from Netty and sqlite-jdbc (`B115`),
-and protobuf `sun.misc.Unsafe::arrayBaseOffset` deprecation warnings (`B118`). The plan is to fix
-`B115` by making native access explicit across supported Gradle, IDE, and packaged desktop JVM
-launch paths, and to handle `B118` by adding one deterministic protobuf compatibility probe plus
-explicit documentation of the current upstream status. The work is intentionally scoped to
-build/runtime/tooling/docs and must not widen into unrelated Gradle 10 cleanup or reopen the now
-implemented `P33` protocol-stack alignment. This document is re-baselined to the current aligned
-protocol-stack line (`gRPC 1.77.0`, `Protocol Buffers 4.33.1`).
+`P34` is implemented. The repository now applies `--enable-native-access=ALL-UNNAMED` across the
+supported Java 25 Gradle, VS Code, packaged Electron, and manual CLI launch surfaces that own this
+behavior, and it exposes `./gradlew java25CompatibilityCheck` as the canonical regression guard.
+That command fails on native-access regressions and always prints an explicit protobuf status line.
+On March 29, 2026, the verified status is `KNOWN_WARNING_PRESENT` for the upstream protobuf
+`sun.misc.Unsafe::arrayBaseOffset` warning on `protobuf-java 4.33.1`, while the Netty/sqlite
+native-access warnings are clean on the supported flows. The work remained scoped to
+build/runtime/tooling/docs and did not reopen `P33` protocol-stack alignment.
+
+## What Was Implemented
+
+- Added one root-owned Java 25 native-access flag contract in
+  `proof-of-concept/backend/build.gradle` and applied it to every backend `Test` and Spring Boot
+  `BootRun` task.
+- Added `verifyJava25NativeAccessConfiguration`, representative Netty/sqlite warning-check tasks,
+  and the canonical `./gradlew java25CompatibilityCheck` task.
+- Added `com.catnib.poc.contracts.compatibility.ProtobufCompatibilityProbe` plus
+  `:contracts:java25ProtobufCompatibilityProbe`, which runs in a fresh JVM and always prints
+  `KNOWN_WARNING_PRESENT` or `WARNING_NOT_OBSERVED`.
+- Added explicit native-access coverage to PoC Java 25 VS Code launches and packaged Electron
+  `java -jar` startup via a tested helper in `backend-lifecycle.cjs`.
+- Marked the native-access ownership points as temporary so they can be disabled/removed once
+  sqlite-jdbc and Netty no longer require explicit native access on supported Java 25 launch
+  paths.
+- Updated `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, `AGENTS.md`, and `ISSUES.md` to
+  document the same contract and current protobuf status.
+
+## File Change Summary
+
+- Build/tooling: `proof-of-concept/backend/build.gradle`,
+  `proof-of-concept/backend/contracts/build.gradle`,
+  `proof-of-concept/backend/contracts/src/main/java/com/catnib/poc/contracts/compatibility/ProtobufCompatibilityProbe.java`
+- Runtime/tooling launch surfaces: `.vscode/launch.json`,
+  `proof-of-concept/frontend/desktop/electron/backend-lifecycle.cjs`,
+  `proof-of-concept/frontend/desktop/electron/backend-lifecycle.test.cjs`,
+  `proof-of-concept/frontend/desktop/electron/main.cjs`
+- Documentation and issue tracking: `proof-of-concept/README.md`,
+  `proof-of-concept/BUILD_STEPS.md`, `proof-of-concept/VSCODE_DEBUGGING.md`, `AGENTS.md`,
+  `proof-of-concept/ISSUES.md`
+
+## Implementation Deviations from Plan
+
+- The native-access Gradle coverage widened from only `bootRun` to all Spring Boot `BootRun`
+  tasks after the first verification pass surfaced `bootTestRun` as another live launch surface.
+- The protobuf probe was moved onto the `contracts` main runtime classpath instead of the test
+  runtime classpath so it stayed on the locked production protobuf line without introducing an
+  extra test-only dependency/lock surface.
+
+## Verification Snapshot
+
+Verified on March 29, 2026:
+
+- `cd proof-of-concept/backend && ./gradlew java25CompatibilityCheck`
+  - Passed.
+  - `:editor-service:java25NettyNativeAccessWarningCheck` reported clean.
+  - `:desktop-bundle:java25SqliteNativeAccessWarningCheck` reported clean.
+  - Protobuf probe reported `Java 25 protobuf compatibility status: KNOWN_WARNING_PRESENT`.
+- `cd proof-of-concept/backend && ./gradlew test`
+  - Passed in 5m 3s.
+  - Normal suite execution still surfaces the upstream protobuf warning; this is expected and is
+    now tracked explicitly by the compatibility command/status contract.
+- `cd proof-of-concept/frontend/web-client && npm test`
+  - Passed: 1 file, 4 tests.
+- `cd proof-of-concept/frontend/desktop && npm run test:electron-main`
+  - Passed: 12 tests.
+
+## Operational Readiness Notes
+
+- `./gradlew java25CompatibilityCheck` is now the canonical Java 25 regression guard for this
+  repository.
+- Supported Gradle test/bootRun paths, PoC VS Code Java launches, and packaged Electron desktop
+  startup now share one native-access contract.
+- Manual direct `java -jar` runbooks now require `--enable-native-access=ALL-UNNAMED` explicitly.
+
+## Known Gaps / Remaining Work
+
+- Upstream protobuf still emits the Java 25 `sun.misc.Unsafe::arrayBaseOffset` warning on
+  `protobuf-java 4.33.1`. `P34` resolves that from ambient startup noise into an explicit,
+  reproducible, documented compatibility state, but the runtime warning itself remains until an
+  upstream/toolchain change removes it.
 
 ## Context and Problem Statement
 
@@ -50,11 +121,11 @@ though `ISSUES.md` explicitly tracks `B118`.
 - Unrelated Gradle 10 deprecation cleanup.
 - API, DTO, OpenAPI, gRPC contract, persistence, auth, cache, tenant, or runtime-behavior changes
   unrelated to Java 25 warning handling and verification.
-- Implementing the changes described here as part of this document.
 
-## Validated Current State
+## Validated Current State (2026-03-27 Baseline)
 
 The current state below is based on repo inspection plus focused local command verification.
+This section is retained as the original pre-change plan baseline from March 27, 2026.
 
 ### Build and dependency state
 
@@ -151,7 +222,6 @@ After `P34` implementation, the intended repo state is:
 
 ## Constraints and Invariants
 
-- This document is a plan only. No code or config implementation is part of this step.
 - There must be no undocumented divergence between Gradle, VS Code, packaged Electron, and manual
   CLI guidance.
 - Warning cleanup must not rely on stderr redirection, log filtering, or other output suppression.
@@ -415,13 +485,14 @@ None at plan-authoring time.
 
 ## Documentation Updates
 
-The eventual implementation described by this plan must update:
+Completed on March 29, 2026:
 
 - `proof-of-concept/README.md`
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
 - `AGENTS.md`
 - `proof-of-concept/ISSUES.md`
+- this P34 document
 
 ## References
 

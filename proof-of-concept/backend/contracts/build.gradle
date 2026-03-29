@@ -38,3 +38,37 @@ sourceSets {
         }
     }
 }
+
+def protobufUnsafeWarningSnippets = [
+    'A terminally deprecated method in sun.misc.Unsafe has been called',
+    'sun.misc.Unsafe::arrayBaseOffset',
+]
+
+tasks.register('java25ProtobufCompatibilityProbe', JavaExec) {
+    group = 'verification'
+    description = 'Runs a fresh-JVM Java 25 protobuf compatibility probe and prints the current B118 status explicitly.'
+    dependsOn(tasks.named('classes'))
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.catnib.poc.contracts.compatibility.ProtobufCompatibilityProbe'
+    outputs.upToDateWhen { false }
+
+    def capturedOutput = new ByteArrayOutputStream()
+    standardOutput = capturedOutput
+    errorOutput = capturedOutput
+
+    doLast {
+        def output = capturedOutput.toString('UTF-8')
+        if (!output.contains('PROTOBUF_COMPATIBILITY_PROBE_COMPLETED')) {
+            throw new GradleException(
+                'The protobuf compatibility probe did not complete successfully; expected completion marker was missing.'
+            )
+        }
+        if (!output.isBlank()) {
+            logger.lifecycle(output.stripTrailing())
+        }
+        def status = protobufUnsafeWarningSnippets.any { output.contains(it) } ?
+            'KNOWN_WARNING_PRESENT' :
+            'WARNING_NOT_OBSERVED'
+        logger.lifecycle("Java 25 protobuf compatibility status: ${status}")
+    }
+}

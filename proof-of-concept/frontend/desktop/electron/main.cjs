@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const path = require("path");
 const http = require("http");
 const {
+  buildPackagedBackendJavaArgs,
   classifyBackendExit,
   consumeRetryBudget,
   createLineBufferedProcessor,
@@ -83,7 +84,9 @@ function spawnBackendProcess() {
   const jarPath = path.join(__dirname, "..", "resources", "desktop-bundle.jar");
   console.log("Starting backend from:", jarPath);
 
-  const child = spawn("java", ["-jar", jarPath, "--spring.profiles.active=desktop"], {
+  // Temporary Java 25 native-access launch path. Disable/remove this once sqlite-jdbc and Netty
+  // no longer require explicit native access for packaged desktop startup.
+  const child = spawn("java", buildPackagedBackendJavaArgs(jarPath), {
     stdio: ["pipe", "pipe", "pipe"],
   });
 

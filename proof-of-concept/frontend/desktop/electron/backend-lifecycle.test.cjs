@@ -4,6 +4,8 @@ const {
   DEFAULT_BACKEND_STARTUP_TIMEOUT_MS,
   DEFAULT_BACKEND_RESTART_MAX_ATTEMPTS,
   DEFAULT_BACKEND_RESTART_DELAY_MS,
+  JAVA25_NATIVE_ACCESS_FLAG,
+  buildPackagedBackendJavaArgs,
   classifyBackendExit,
   consumeRetryBudget,
   parsePositiveInt,
@@ -80,4 +82,17 @@ test("consumeRetryBudget increments attempts and signals exhaustion", () => {
   assert.equal(decision.shouldRetry, false);
   assert.equal(decision.exhausted, true);
   assert.equal(attempts, 3);
+});
+
+// Temporary Java 25 native-access coverage block. Disable/remove this once sqlite-jdbc and Netty
+// no longer require explicit native access for packaged desktop startup.
+test("buildPackagedBackendJavaArgs includes the Java 25 native-access flag", () => {
+  const args = buildPackagedBackendJavaArgs("/tmp/desktop-bundle.jar");
+
+  assert.deepEqual(args, [
+    JAVA25_NATIVE_ACCESS_FLAG,
+    "-jar",
+    "/tmp/desktop-bundle.jar",
+    "--spring.profiles.active=desktop",
+  ]);
 });

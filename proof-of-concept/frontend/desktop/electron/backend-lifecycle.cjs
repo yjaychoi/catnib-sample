@@ -2,6 +2,14 @@ const DEFAULT_BACKEND_STARTUP_TIMEOUT_MS = 30_000;
 const DEFAULT_BACKEND_RESTART_MAX_ATTEMPTS = 3;
 const DEFAULT_BACKEND_RESTART_DELAY_MS = 1_000;
 
+// Temporary Java 25 native-access block. Disable/remove this once sqlite-jdbc and Netty no
+// longer require explicit native access for packaged desktop startup.
+const JAVA25_NATIVE_ACCESS_FLAG = "--enable-native-access=ALL-UNNAMED";
+
+function buildPackagedBackendJavaArgs(jarPath) {
+  return [JAVA25_NATIVE_ACCESS_FLAG, "-jar", jarPath, "--spring.profiles.active=desktop"];
+}
+
 function parsePositiveInt(rawValue, fallbackValue) {
   if (rawValue === undefined || rawValue === null || rawValue === "") {
     return fallbackValue;
@@ -115,6 +123,8 @@ module.exports = {
   DEFAULT_BACKEND_STARTUP_TIMEOUT_MS,
   DEFAULT_BACKEND_RESTART_MAX_ATTEMPTS,
   DEFAULT_BACKEND_RESTART_DELAY_MS,
+  JAVA25_NATIVE_ACCESS_FLAG,
+  buildPackagedBackendJavaArgs,
   createLineBufferedProcessor,
   isReadySignalLine,
   parsePositiveInt,

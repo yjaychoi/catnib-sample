@@ -801,8 +801,15 @@ VITE_API_URL=http://localhost:8085 npm run dev
 # 4. Open http://localhost:5173 in your browser
 ```
 
-Optional on Java 25: if you want to suppress the `sqlite-jdbc` native-access warning, launch the
-backend with `JAVA_TOOL_OPTIONS=--enable-native-access=ALL-UNNAMED`.
+Java 25 compatibility contract:
+- Supported Gradle `Test` / `bootRun` flows, PoC VS Code Java launches, and packaged Electron
+  backend startup already enable `--enable-native-access=ALL-UNNAMED`.
+- Manual direct `java -jar` flows must include that flag explicitly.
+- Disable/remove this explicit native-access contract once sqlite-jdbc and Netty no longer require
+  it on supported Java 25 launch paths.
+- `cd proof-of-concept/backend && ./gradlew java25CompatibilityCheck` is the canonical regression
+  guard. It fails on native-access warning regressions and always prints protobuf status as either
+  `KNOWN_WARNING_PRESENT` or `WARNING_NOT_OBSERVED`.
 
 ### Quick Start (SaaS Mode)
 
@@ -4109,7 +4116,7 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:bootJar
 JAR=$(find desktop-bundle/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1)
 SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-printf 'SECRET:%s\n' "$SECRET" | java -jar "$JAR" --spring.profiles.active=desktop
+printf 'SECRET:%s\n' "$SECRET" | java --enable-native-access=ALL-UNNAMED -jar "$JAR" --spring.profiles.active=desktop
 ```
 
 Expected behavior while that process is running:

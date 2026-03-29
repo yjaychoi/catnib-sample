@@ -37,6 +37,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [WebSocket Realtime Hub](#websocket-realtime-hub) | STOMP protocol, gRPC authorization, distributed rate limiting, atomic connection leases |
 | [gRPC Infrastructure Patterns](#grpc-infrastructure-patterns) | Client/server patterns, ArchUnit enforcement |
 | [JSpecify Null-Safety](#jspecify-null-safety-spring-framework-7--boot-4) | Non-null by default, @Nullable usage |
+| [Java 25 Compatibility Warning Policy](#java-25-compatibility-warning-policy) | Native-access enablement + protobuf probe contract |
 | [Spring Boot 4.0 vs 3.x](#spring-boot-40-vs-3x) | API changes, migration notes |
 | [Spring Framework 7.0 highlights](#spring-framework-70-vs-6x-highlights) | New features, breaking changes |
 | [Java 25 vs Java 21](#java-25-vs-java-21) | Language features, concurrency, tooling |
@@ -3247,6 +3248,46 @@ class Beans {}
 ```
 
 ---
+
+## Java 25 Compatibility Warning Policy
+
+Java 25 warning handling is an explicit repository contract, not optional launch noise.
+
+### Native-Access Enablement
+
+- `proof-of-concept/backend/build.gradle` is the single Gradle owner of
+  `--enable-native-access=ALL-UNNAMED` for supported Java 25 backend launch surfaces.
+- All backend `Test` and Spring Boot `BootRun` tasks must inherit that flag from the root backend
+  build. Do **not** duplicate the flag in backend subproject `build.gradle` files.
+- VS Code Java launches in `.vscode/launch.json` bypass Gradle `bootRun`, so every PoC Java 25
+  launch entry there must include `--enable-native-access=ALL-UNNAMED` explicitly.
+- Packaged Electron desktop backend startup must pass the same flag on the spawned `java -jar`
+  command.
+- Manual direct `java -jar` desktop/backend runbooks in repo docs must include the same flag
+  explicitly.
+- This native-access contract is temporary. Disable/remove it once sqlite-jdbc and Netty no
+  longer require explicit native access on supported Java 25 launch paths.
+- Do **not** suppress native-access warnings by stderr filtering, log filtering, or shell
+  redirection. Supported flows must be clean because the JVM was launched correctly.
+
+### Canonical Verification Command
+
+- Run `cd proof-of-concept/backend && ./gradlew java25CompatibilityCheck`.
+- This command must:
+  - fail if any supported Gradle `Test` or `BootRun` task is missing the native-access flag,
+  - fail if the representative Netty/sqlite warning repro tests emit the restricted native-access
+    warning,
+  - always run the protobuf fresh-JVM probe and print one explicit status line.
+
+### Protobuf Probe Contract
+
+- The protobuf probe status line must be one of:
+  - `Java 25 protobuf compatibility status: KNOWN_WARNING_PRESENT`
+  - `Java 25 protobuf compatibility status: WARNING_NOT_OBSERVED`
+- While upstream protobuf still emits the Java 25 `sun.misc.Unsafe::arrayBaseOffset` warning, the
+  compatibility command may stay green only if it surfaces `KNOWN_WARNING_PRESENT` explicitly in
+  command output and the repo docs / issue tracking remain aligned with that state.
+- Do **not** claim `B118` is fixed unless the probe actually reports `WARNING_NOT_OBSERVED`.
 
 ## Java 25 vs Java 21
 

@@ -11,10 +11,10 @@
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
 | Medium Priority | 0 | 🟠 |
-| Minor (Nitpicks) | 2 | 🟢 |
+| Minor (Nitpicks) | 0 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **11** | — |
-| Resolved / Closed | 158 | ✅ |
+| **Total Open** | **9** | — |
+| Resolved / Closed | 160 | ✅ |
 | Total Tracked | 169 | — |
 
 ---
@@ -58,7 +58,7 @@ Ignored for now: `B1`, `B2`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`, `B51`.
 - `P31. Desktop Runtime Ownership + Transaction Explicitness` _(resolved on 2026-03-27)_ `B109`, `B112`, `B110`
 - `P32. Public/Internal Boundary Cleanup` _(resolved on 2026-03-29)_ `B113`, `B114`
 - `P33. Toolchain Version Alignment` _(resolved on 2026-03-29)_ `B116`
-- `P34. Java 25 Compatibility Warning Cleanup` `B118`, `B115`
+- `P34. Java 25 Compatibility Warning Cleanup` _(resolved on 2026-03-29)_ `B118`, `B115`
 
 ---
 
@@ -74,49 +74,7 @@ No open medium-priority issues.
 
 ## 🔧 Minor Issues (Nitpicks)
 
-### B115. **Java 25 Runtime Still Emits Restricted Native-Access Warnings**
-
-**Location:** `proof-of-concept/backend/build.gradle`, `proof-of-concept/backend/editor-service/build.gradle`, `proof-of-concept/backend/tm-service/build.gradle`, `proof-of-concept/backend/realtime-hub/build.gradle`, `proof-of-concept/backend/desktop-bundle/build.gradle`
-
-**Issue:** Representative startup/test boots still emit Java 25 restricted native-access warnings.
-`editor-service`, `tm-service`, and `realtime-hub` trigger Netty
-(`io.netty.util.internal.NativeLibraryUtil` via `System::loadLibrary`), and `desktop-bundle`
-triggers SQLite (`org.sqlite.SQLiteJDBCLoader` via `System::load`). The runtime currently works,
-but the JDK warns that future releases may deny these calls unless native access is explicitly
-enabled.
-
-**Impact:** Startup/test output stays noisy today, and a future JDK upgrade can turn these warnings
-into hard runtime failures for gRPC/Netty and desktop SQLite before application code even starts.
-
-**Fix:** Choose and document one supported path:
-1. add targeted native-access flags for the affected launch/test tasks, or
-2. upgrade/swap the dependencies once they stop requiring the warning-producing access path.
-
-Whichever path is chosen, the build/runtime docs should make that requirement explicit and the
-warning should be treated as a tracked compatibility debt item rather than normal startup noise.
-
----
-
-### B118. **Java 25 Test Runs Still Emit Protobuf `sun.misc.Unsafe` Deprecation Warnings**
-
-**Location:** `proof-of-concept/backend/build.gradle`, `proof-of-concept/backend/contracts/gradle.lockfile`
-
-**Issue:** Representative Java 25 test runs still emit:
-`A terminally deprecated method in sun.misc.Unsafe has been called`, specifically
-`sun.misc.Unsafe::arrayBaseOffset` from `com.google.protobuf.UnsafeUtil$MemoryAccessor`
-(`protobuf-java 4.33.1`). This is separate from the native-access warnings already tracked in
-`B115`: the protobuf runtime is using a JDK-internal API path that the VM says will be removed in a
-future release.
-
-**Impact:** Backend test/startup output stays noisy on Java 25, and a future JDK can break core
-protobuf-backed authz/event/realtime paths even if the native-access warnings from Netty/SQLite are
-handled independently.
-
-**Fix:** Track the protobuf compatibility line explicitly:
-1. upgrade to a protobuf runtime/toolchain line that no longer triggers the deprecated Unsafe path,
-   or document the accepted warning while upstream has no fix,
-2. keep one focused reproduction command in the build docs or compatibility tests so future JDK /
-   protobuf upgrades can verify that the warning is actually gone.
+No open minor issues.
 
 ---
 
@@ -352,6 +310,51 @@ CommonsRequestLoggingFilter logFilter() {
 ## ✅ Resolved / Closed Issues
 
 The following issues are retained for historical context and were moved out of the active queue.
+
+### B115. **Java 25 Runtime Still Emits Restricted Native-Access Warnings**
+
+**Status:** ✅ Resolved (2026-03-29)
+
+**Resolution (2026-03-29):**
+1. Added one root-owned Java 25 native-access flag contract in
+   `proof-of-concept/backend/build.gradle` and applied it to every backend `Test` and Spring Boot
+   `BootRun` task.
+2. Added `verifyJava25NativeAccessConfiguration`,
+   `:editor-service:java25NettyNativeAccessWarningCheck`, and
+   `:desktop-bundle:java25SqliteNativeAccessWarningCheck`, then wired them into the canonical
+   `./gradlew java25CompatibilityCheck` command.
+3. Added the same flag explicitly to PoC Java 25 VS Code launches in `.vscode/launch.json` and to
+   packaged Electron `java -jar` startup via the new pure helper in
+   `frontend/desktop/electron/backend-lifecycle.cjs`.
+4. Updated `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, `AGENTS.md`, and the P34 plan so
+   manual direct `java -jar` runbooks now include the flag and the repo-wide contract is explicit.
+   This native-access contract should be disabled/removed once sqlite-jdbc and Netty no longer
+   require it on supported Java 25 launch paths.
+5. Verified native-access cleanup with:
+   - `./gradlew :editor-service:test --tests "OpenApiIntegrationTest"`
+   - `./gradlew :desktop-bundle:test --tests "SqliteJpaAuditTest"`
+   - `./gradlew java25CompatibilityCheck`
+
+---
+
+### B118. **Java 25 Test Runs Still Emit Protobuf `sun.misc.Unsafe` Deprecation Warnings**
+
+**Status:** ✅ Resolved (2026-03-29)
+
+**Resolution (2026-03-29):**
+1. Added `com.catnib.poc.contracts.compatibility.ProtobufCompatibilityProbe` and the fresh-JVM
+   `:contracts:java25ProtobufCompatibilityProbe` task on the locked contracts runtime classpath.
+2. Wired the probe into the canonical `./gradlew java25CompatibilityCheck` command so the repo now
+   prints one explicit protobuf status line on every run:
+   - `Java 25 protobuf compatibility status: KNOWN_WARNING_PRESENT`
+   - or `Java 25 protobuf compatibility status: WARNING_NOT_OBSERVED`
+3. Kept the command green while upstream protobuf still emits the Java 25
+   `sun.misc.Unsafe::arrayBaseOffset` warning, but made that state explicit in docs, issue
+   tracking, and agent guidance instead of leaving it as ambient startup noise.
+4. Verified the current upstream state with `./gradlew java25CompatibilityCheck`, which currently
+   reports `Java 25 protobuf compatibility status: KNOWN_WARNING_PRESENT` on `protobuf-java 4.33.1`.
+
+---
 
 ### B116. **Contracts Codegen Tool Versions Drift from the Resolved gRPC/Protobuf Runtime and Published Docs**
 

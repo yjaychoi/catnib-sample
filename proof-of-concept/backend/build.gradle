@@ -1,4 +1,5 @@
 import org.gradle.api.artifacts.dsl.LockMode
+import org.springframework.boot.gradle.tasks.run.BootRun
 
 plugins {
     id 'org.springframework.boot' version '4.0.5' apply false
@@ -58,6 +59,16 @@ def protocolVerificationConfigurations = [
     'compileProtoPath',
     'testFixturesCompileClasspath',
     'testFixturesRuntimeClasspath',
+]
+
+// Temporary Java 25 native-access ownership block. Disable/remove this once sqlite-jdbc and
+// Netty no longer require explicit native access on supported launch paths.
+def java25NativeAccessJvmArgs = ['--enable-native-access=ALL-UNNAMED']
+
+def restrictedNativeAccessWarningSnippets = [
+    'A restricted method in java.lang.System has been called',
+    'Use --enable-native-access=ALL-UNNAMED to avoid a warning',
+    'Restricted methods will be blocked in a future release unless native access is enabled',
 ]
 
 def configureSpotlessJavaSteps = { javaFormat ->
@@ -163,6 +174,17 @@ subprojects {
 
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
+        // Temporary Java 25 native-access opt-in. Disable/remove this once sqlite-jdbc and Netty
+        // no longer require explicit native access on supported launch paths.
+        jvmArgs(java25NativeAccessJvmArgs)
+    }
+
+    // Temporary Java 25 native-access bootRun wiring. Disable/remove this once sqlite-jdbc and
+    // Netty no longer require explicit native access on supported launch paths.
+    pluginManager.withPlugin('org.springframework.boot') {
+        tasks.withType(BootRun).configureEach {
+            jvmArgs(java25NativeAccessJvmArgs)
+        }
     }
 
     // Spotless configuration for Java formatting
@@ -312,4 +334,89 @@ tasks.register('verifyProtocolStackAlignment') {
 
 tasks.named('check') {
     dependsOn(tasks.named('verifyProtocolStackAlignment'))
+}
+
+// Temporary Java 25 native-access verification block. Disable/remove this once sqlite-jdbc and
+// Netty no longer require explicit native access on supported launch paths.
+def registerNativeAccessWarningCheck = { Project project, String taskName, String description, String testPattern ->
+    project.tasks.register(taskName, Test) {
+        group = 'verification'
+        this.description = description
+        testClassesDirs = project.sourceSets.test.output.classesDirs
+        classpath = project.sourceSets.test.runtimeClasspath
+        useJUnitPlatform()
+        outputs.upToDateWhen { false }
+        filter {
+            includeTestsMatching(testPattern)
+        }
+        jvmArgs(java25NativeAccessJvmArgs)
+        shouldRunAfter(project.tasks.named('test'))
+
+        def warningLines = new java.util.concurrent.CopyOnWriteArrayList<String>()
+        onOutput { _, event ->
+            event.message.readLines()
+                .findAll { line -> restrictedNativeAccessWarningSnippets.any { snippet -> line.contains(snippet) } }
+                .each { line -> warningLines.add(line.trim()) }
+        }
+
+        doLast {
+            if (!warningLines.isEmpty()) {
+                throw new GradleException(
+                    "Detected restricted native-access warning output in ${path}:\n - ${warningLines.unique().join('\n - ')}"
+                )
+            }
+            logger.lifecycle("Java 25 native-access status: CLEAN (${path})")
+        }
+    }
+}
+
+registerNativeAccessWarningCheck(
+    project(':editor-service'),
+    'java25NettyNativeAccessWarningCheck',
+    'Runs the representative Netty-backed Java 25 warning repro and fails if restricted native-access warnings appear.',
+    'com.catnib.poc.editor.OpenApiIntegrationTest'
+)
+
+registerNativeAccessWarningCheck(
+    project(':desktop-bundle'),
+    'java25SqliteNativeAccessWarningCheck',
+    'Runs the representative sqlite-jdbc-backed Java 25 warning repro and fails if restricted native-access warnings appear.',
+    'com.catnib.poc.desktop.integration.SqliteJpaAuditTest'
+)
+
+tasks.register('verifyJava25NativeAccessConfiguration') {
+    group = 'verification'
+    description = 'Verifies that supported Gradle Test and bootRun tasks opt into Java 25 native access explicitly.'
+
+    doLast {
+        def missing = []
+        subprojects.each { project ->
+            project.tasks.withType(Test).each { task ->
+                if (!task.jvmArgs.containsAll(java25NativeAccessJvmArgs)) {
+                    missing << "${task.path} missing ${java25NativeAccessJvmArgs}"
+                }
+            }
+            project.tasks.withType(BootRun).each { task ->
+                if (!task.jvmArgs.containsAll(java25NativeAccessJvmArgs)) {
+                    missing << "${task.path} missing ${java25NativeAccessJvmArgs}"
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new GradleException(
+                "Java 25 native-access coverage drift detected:\n - ${missing.join('\n - ')}"
+            )
+        }
+    }
+}
+
+tasks.register('java25CompatibilityCheck') {
+    group = 'verification'
+    description = 'Runs the canonical Java 25 compatibility checks for native-access coverage and protobuf runtime status.'
+    dependsOn(
+        tasks.named('verifyJava25NativeAccessConfiguration'),
+        ':editor-service:java25NettyNativeAccessWarningCheck',
+        ':desktop-bundle:java25SqliteNativeAccessWarningCheck',
+        ':contracts:java25ProtobufCompatibilityProbe'
+    )
 }

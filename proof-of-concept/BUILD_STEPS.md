@@ -102,6 +102,15 @@ cd proof-of-concept/backend
 # Run tests
 ./gradlew test
 
+# Canonical Java 25 compatibility guard
+./gradlew java25CompatibilityCheck
+# Fails if native-access warnings regress on supported Gradle flows.
+# Disable/remove the explicit native-access contract once sqlite-jdbc and Netty no longer require it.
+# Always prints:
+#   Java 25 protobuf compatibility status: KNOWN_WARNING_PRESENT
+#   or
+#   Java 25 protobuf compatibility status: WARNING_NOT_OBSERVED
+
 # Run tests for a specific module
 ./gradlew :app-platform:test        # EventBus (protobuf), Security, Cache, Storage
 ./gradlew :editor-service:test               # Security integration, Flyway, JPA audit, multi-tenancy, gRPC health
@@ -951,7 +960,7 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:bootJar
 JAR=$(find desktop-bundle/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1)
 SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-printf 'SECRET:%s\n' "$SECRET" | java -jar "$JAR" --spring.profiles.active=desktop
+printf 'SECRET:%s\n' "$SECRET" | java --enable-native-access=ALL-UNNAMED -jar "$JAR" --spring.profiles.active=desktop
 ```
 
 Expected follow-up checks:

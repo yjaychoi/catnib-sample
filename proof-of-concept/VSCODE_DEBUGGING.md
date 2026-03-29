@@ -51,6 +51,11 @@ explicit ownership surface for `spring.profiles.active`.
 | `PoC: Electron Main` | Node | Debug Electron main process |
 | `PoC: Electron Main (Strict Local Dev)` | Node | Debug Electron main process against an externally launched strict desktop backend using the shared secret from `.vscode/settings.json` |
 
+All PoC Java 25 launch entries in `.vscode/launch.json` now include
+`--enable-native-access=ALL-UNNAMED` explicitly because they bypass Gradle `bootRun`.
+Disable/remove that explicit flag once sqlite-jdbc and Netty no longer require it on supported
+Java 25 launch paths.
+
 ### Launch VM Args Contract (gRPC)
 
 SaaS Java launch configs must use the namespaced keys:
@@ -537,7 +542,7 @@ for direct REST authentication.
 6. Pipe a deterministic secret to the jar:
    `JAR=$(find desktop-bundle/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -n 1)`
    `SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`
-   `printf 'SECRET:%s\n' "$SECRET" | java -jar "$JAR" --spring.profiles.active=desktop`
+   `printf 'SECRET:%s\n' "$SECRET" | java --enable-native-access=ALL-UNNAMED -jar "$JAR" --spring.profiles.active=desktop`
 7. Set breakpoints in `DesktopSecretNegotiator.readSecretFromStdin()` and `DesktopSecurityFilter.doFilterInternal()`
 8. In packaged Electron mode, the main process sends `SECRET:<hex>` over stdin and injects `X-Catnib-Desktop-Auth` for localhost requests at the session layer
 9. The strict local-dev VS Code launches exercise strict desktop auth with a fixed secret, but they still do **not** exercise stdin secret delivery end-to-end
@@ -783,7 +788,12 @@ You can run and debug specific tests directly from VS Code.
 ```bash
 cd proof-of-concept/backend
 ./gradlew test
+./gradlew java25CompatibilityCheck
 ```
+
+`java25CompatibilityCheck` is the canonical Java 25 regression guard. It fails if supported
+Gradle-native launch surfaces regress back to restricted native-access warnings and always prints
+the protobuf probe status as either `KNOWN_WARNING_PRESENT` or `WARNING_NOT_OBSERVED`.
 
 ### Running Specific Test via CLI
 
