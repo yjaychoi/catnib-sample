@@ -6,7 +6,6 @@ spring:
     hikari:
       schema: catnib_tm
   jpa:
-    database-platform: org.hibernate.dialect.PostgreSQLDialect
     hibernate:
       ddl-auto: validate
     properties:

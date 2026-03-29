@@ -6,11 +6,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.config.SmartInstantiationAwareBeanPostProcessor;
-import org.springframework.boot.jpa.autoconfigure.JpaProperties;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.core.env.Environment;
 import org.springframework.orm.jpa.AbstractEntityManagerFactoryBean;
 
 /**
@@ -30,22 +30,13 @@ public class EmfBuildPhaseConfig {
   private static final Logger log = LoggerFactory.getLogger(EmfBuildPhaseConfig.class);
 
   @Bean
-  static SmartInstantiationAwareBeanPostProcessor emfBuildPhaseTracker(
-      org.springframework.core.env.Environment environment, @Nullable JpaProperties jpaProperties) {
+  static SmartInstantiationAwareBeanPostProcessor emfBuildPhaseTracker(Environment environment) {
     return new SmartInstantiationAwareBeanPostProcessor() {
       @Override
       public Object postProcessBeforeInitialization(Object bean, String beanName)
           throws BeansException {
         if (bean instanceof AbstractEntityManagerFactoryBean emfBean) {
-          Object ddlAuto = emfBean.getJpaPropertyMap().get("hibernate.hbm2ddl.auto");
-          String ddlAutoStr = ddlAuto != null ? ddlAuto.toString() : null;
-          if (ddlAutoStr == null) {
-            ddlAutoStr = environment.getProperty("spring.jpa.hibernate.ddl-auto");
-          }
-          if (ddlAutoStr == null && jpaProperties != null) {
-            ddlAutoStr = jpaProperties.getProperties().get("hibernate.hbm2ddl.auto");
-          }
-          SecurityTenantResolver.enterEmfBuild(beanName, ddlAutoStr);
+          SecurityTenantResolver.enterEmfBuild(beanName, resolveDdlAuto(emfBean, environment));
         }
         return bean;
       }
@@ -59,6 +50,20 @@ public class EmfBuildPhaseConfig {
         return bean;
       }
     };
+  }
+
+  private static @Nullable String resolveDdlAuto(
+      AbstractEntityManagerFactoryBean emfBean, Environment environment) {
+    Object emfDdlAuto = emfBean.getJpaPropertyMap().get("hibernate.hbm2ddl.auto");
+    if (emfDdlAuto != null) {
+      return emfDdlAuto.toString();
+    }
+
+    String ddlAuto = environment.getProperty("spring.jpa.hibernate.ddl-auto");
+    if (ddlAuto != null) {
+      return ddlAuto;
+    }
+    return environment.getProperty("spring.jpa.properties.hibernate.hbm2ddl.auto");
   }
 
   /**

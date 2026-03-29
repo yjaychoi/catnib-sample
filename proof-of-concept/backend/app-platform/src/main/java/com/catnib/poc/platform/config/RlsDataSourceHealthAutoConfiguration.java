@@ -4,6 +4,7 @@ import com.catnib.poc.platform.security.PrincipalContext;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -37,7 +38,7 @@ public class RlsDataSourceHealthAutoConfiguration {
 
   @Bean
   static BeanPostProcessor dbHealthContributorWrappingPostProcessor(
-      PrincipalContext principalContext) {
+      ObjectProvider<PrincipalContext> principalContextProvider) {
     return new BeanPostProcessor() {
       @Override
       public Object postProcessAfterInitialization(Object bean, String beanName)
@@ -45,39 +46,40 @@ public class RlsDataSourceHealthAutoConfiguration {
         if (!"dbHealthIndicator".equals(beanName) && !"dbHealthContributor".equals(beanName)) {
           return bean;
         }
-        return wrapContributor(bean, principalContext);
+        return wrapContributor(bean, principalContextProvider);
       }
     };
   }
 
-  private static Object wrapContributor(Object bean, PrincipalContext principalContext) {
+  private static Object wrapContributor(
+      Object bean, ObjectProvider<PrincipalContext> principalContextProvider) {
     if (bean instanceof PrincipalContextHealthIndicator
         || bean instanceof PrincipalContextCompositeHealthContributor) {
       return bean;
     }
     if (bean instanceof CompositeHealthContributor compositeHealthContributor) {
       return new PrincipalContextCompositeHealthContributor(
-          compositeHealthContributor, principalContext);
+          compositeHealthContributor, principalContextProvider);
     }
     if (bean instanceof HealthIndicator healthIndicator) {
-      return new PrincipalContextHealthIndicator(healthIndicator, principalContext);
+      return new PrincipalContextHealthIndicator(healthIndicator, principalContextProvider);
     }
     return bean;
   }
 
   private static final class PrincipalContextHealthIndicator implements HealthIndicator {
     private final HealthIndicator delegate;
-    private final PrincipalContext principalContext;
+    private final ObjectProvider<PrincipalContext> principalContextProvider;
 
     private PrincipalContextHealthIndicator(
-        HealthIndicator delegate, PrincipalContext principalContext) {
+        HealthIndicator delegate, ObjectProvider<PrincipalContext> principalContextProvider) {
       this.delegate = delegate;
-      this.principalContext = principalContext;
+      this.principalContextProvider = principalContextProvider;
     }
 
     @Override
     public Health health() {
-      return principalContext.withSystemContext(() -> delegate.health());
+      return principalContextProvider.getObject().withSystemContext(() -> delegate.health());
     }
   }
 
@@ -85,19 +87,20 @@ public class RlsDataSourceHealthAutoConfiguration {
       implements CompositeHealthContributor {
 
     private final CompositeHealthContributor delegate;
-    private final PrincipalContext principalContext;
+    private final ObjectProvider<PrincipalContext> principalContextProvider;
 
     private PrincipalContextCompositeHealthContributor(
-        CompositeHealthContributor delegate, PrincipalContext principalContext) {
+        CompositeHealthContributor delegate,
+        ObjectProvider<PrincipalContext> principalContextProvider) {
       this.delegate = delegate;
-      this.principalContext = principalContext;
+      this.principalContextProvider = principalContextProvider;
     }
 
     @Override
     public @Nullable HealthContributor getContributor(String name) {
       HealthContributor contributor = delegate.getContributor(name);
       return contributor != null
-          ? (HealthContributor) wrapContributor(contributor, principalContext)
+          ? (HealthContributor) wrapContributor(contributor, principalContextProvider)
           : null;
     }
 
@@ -108,7 +111,8 @@ public class RlsDataSourceHealthAutoConfiguration {
               entry ->
                   new HealthContributors.Entry(
                       entry.name(),
-                      (HealthContributor) wrapContributor(entry.contributor(), principalContext)));
+                      (HealthContributor)
+                          wrapContributor(entry.contributor(), principalContextProvider)));
     }
   }
 }

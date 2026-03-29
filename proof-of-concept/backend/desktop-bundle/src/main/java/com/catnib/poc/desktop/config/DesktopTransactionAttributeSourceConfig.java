@@ -10,9 +10,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Role;
 import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
@@ -34,11 +36,13 @@ import org.springframework.transaction.interceptor.TransactionAttributeSource;
  */
 @Configuration(proxyBeanMethods = false)
 @EnableTransactionManagement
+@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 class DesktopTransactionAttributeSourceConfig {
 
   @Bean("desktopTransactionAttributeSource")
   @Primary
-  TransactionAttributeSource desktopTransactionAttributeSource() {
+  @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+  static TransactionAttributeSource desktopTransactionAttributeSource() {
     ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
     Map<String, String> txManagersByPackagePrefix = buildTxManagersByPackagePrefix(classLoader);
     return new PackageOwnedTransactionAttributeSource(txManagersByPackagePrefix);

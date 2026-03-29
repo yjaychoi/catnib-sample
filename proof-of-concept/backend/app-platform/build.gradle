@@ -42,6 +42,16 @@ dependencies {
 
     // Cache (Redis for SaaS) - Spring Data Redis includes Lettuce
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    runtimeOnly('io.netty:netty-resolver-dns-native-macos') {
+        artifact {
+            classifier = 'osx-aarch_64'
+        }
+    }
+    runtimeOnly('io.netty:netty-resolver-dns-native-macos') {
+        artifact {
+            classifier = 'osx-x86_64'
+        }
+    }
 
     // Test
     testImplementation 'org.springframework.boot:spring-boot-starter-test'

@@ -37,6 +37,7 @@ class RlsDataSourceHealthAutoConfigurationTest {
                   context.getBean(RecordingPrincipalContext.class);
               HealthIndicator indicator =
                   context.getBean("dbHealthIndicator", HealthIndicator.class);
+              assertThat(principalContext.systemContextInvocations()).hasValue(0);
               Health health = Objects.requireNonNull(indicator.health());
               assertThat(health.getStatus().getCode()).isEqualTo("UP");
               assertThat(principalContext.systemContextInvocations()).hasValue(1);
@@ -56,6 +57,7 @@ class RlsDataSourceHealthAutoConfigurationTest {
               HealthContributor primaryContributor =
                   Objects.requireNonNull(contributor.getContributor("primary"));
               assertThat(primaryContributor).isInstanceOf(HealthIndicator.class);
+              assertThat(principalContext.systemContextInvocations()).hasValue(0);
               Health health =
                   Objects.requireNonNull(((HealthIndicator) primaryContributor).health());
 
@@ -81,6 +83,7 @@ class RlsDataSourceHealthAutoConfigurationTest {
                   Objects.requireNonNull(
                       ((CompositeHealthContributor) nestedContributor).getContributor("leaf"));
               assertThat(leafContributor).isInstanceOf(HealthIndicator.class);
+              assertThat(principalContext.systemContextInvocations()).hasValue(0);
               Health health = Objects.requireNonNull(((HealthIndicator) leafContributor).health());
 
               assertThat(health.getStatus().getCode()).isEqualTo("UP");

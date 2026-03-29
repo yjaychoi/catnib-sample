@@ -19,10 +19,13 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Role;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
@@ -134,6 +137,24 @@ class RuntimeWiringOwnershipTest {
         "com.catnib.poc.tm.infrastructure.seed.TranslationUnitDataInitializer",
         "bootstrapTranslationUnits",
         "tmTransactionManager");
+  }
+
+  @Test
+  void desktopPersistenceConfigIsNonProxiedInfrastructure() {
+    try {
+      Class<?> desktopPersistenceConfig =
+          Class.forName("com.catnib.poc.desktop.config.DesktopPersistenceConfig");
+
+      Configuration configuration = desktopPersistenceConfig.getAnnotation(Configuration.class);
+      assertThat(configuration).isNotNull();
+      assertThat(configuration.proxyBeanMethods()).isFalse();
+
+      Role role = desktopPersistenceConfig.getAnnotation(Role.class);
+      assertThat(role).isNotNull();
+      assertThat(role.value()).isEqualTo(BeanDefinition.ROLE_INFRASTRUCTURE);
+    } catch (ClassNotFoundException e) {
+      throw new AssertionError("Failed to inspect DesktopPersistenceConfig", e);
+    }
   }
 
   private static void assertLocalScan(

@@ -10,10 +10,13 @@ import com.catnib.poc.platform.desktop.DesktopPersistenceSliceDescriptor;
 import com.catnib.poc.tm.dto.tm.CreateTranslationMemoryCommand;
 import com.catnib.poc.tm.usecase.tm.CreateTranslationMemory;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.Role;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAttribute;
 import org.springframework.transaction.interceptor.TransactionAttributeSource;
@@ -21,7 +24,21 @@ import org.springframework.transaction.interceptor.TransactionAttributeSource;
 class DesktopTransactionAttributeSourceConfigTest {
 
   private final TransactionAttributeSource txAttributeSource =
-      new DesktopTransactionAttributeSourceConfig().desktopTransactionAttributeSource();
+      DesktopTransactionAttributeSourceConfig.desktopTransactionAttributeSource();
+
+  @Test
+  @DisplayName("should expose desktop transaction attribute source as static infrastructure bean")
+  void shouldExposeDesktopTransactionAttributeSourceAsStaticInfrastructureBean()
+      throws NoSuchMethodException {
+    Method beanMethod =
+        DesktopTransactionAttributeSourceConfig.class.getDeclaredMethod(
+            "desktopTransactionAttributeSource");
+
+    assertThat(Modifier.isStatic(beanMethod.getModifiers())).isTrue();
+    Role role = beanMethod.getAnnotation(Role.class);
+    assertThat(role).isNotNull();
+    assertThat(role.value()).isEqualTo(BeanDefinition.ROLE_INFRASTRUCTURE);
+  }
 
   @Test
   @DisplayName("should infer tmTransactionManager for TM use cases with unqualified @Transactional")

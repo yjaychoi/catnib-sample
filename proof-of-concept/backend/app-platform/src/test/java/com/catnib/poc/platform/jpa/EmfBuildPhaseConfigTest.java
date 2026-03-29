@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catnib.poc.platform.rls.TenantContext;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.SmartInstantiationAwareBeanPostProcessor;
@@ -28,8 +29,37 @@ class EmfBuildPhaseConfigTest {
   @Test
   void successfulInitializationStillExitsNormally() {
     SmartInstantiationAwareBeanPostProcessor tracker =
-        EmfBuildPhaseConfig.emfBuildPhaseTracker(new MockEnvironment(), null);
+        EmfBuildPhaseConfig.emfBuildPhaseTracker(new MockEnvironment());
     AbstractEntityManagerFactoryBean emfBean = new NoOpEmfBean("validate");
+
+    tracker.postProcessBeforeInitialization(emfBean, "testEmf");
+    assertThat(SecurityTenantResolver.isEmfValidationPhase()).isTrue();
+
+    tracker.postProcessAfterInitialization(emfBean, "testEmf");
+    assertThat(SecurityTenantResolver.isEmfBuildPhase()).isFalse();
+  }
+
+  @Test
+  void fallsBackToSpringJpaHibernateDdlAutoWhenEmfMapIsEmpty() {
+    SmartInstantiationAwareBeanPostProcessor tracker =
+        EmfBuildPhaseConfig.emfBuildPhaseTracker(
+            new MockEnvironment().withProperty("spring.jpa.hibernate.ddl-auto", "validate"));
+    AbstractEntityManagerFactoryBean emfBean = new NoOpEmfBean(null);
+
+    tracker.postProcessBeforeInitialization(emfBean, "testEmf");
+    assertThat(SecurityTenantResolver.isEmfValidationPhase()).isTrue();
+
+    tracker.postProcessAfterInitialization(emfBean, "testEmf");
+    assertThat(SecurityTenantResolver.isEmfBuildPhase()).isFalse();
+  }
+
+  @Test
+  void fallsBackToJpaPropertiesStyleHibernateDdlAutoWhenPrimarySettingIsMissing() {
+    SmartInstantiationAwareBeanPostProcessor tracker =
+        EmfBuildPhaseConfig.emfBuildPhaseTracker(
+            new MockEnvironment()
+                .withProperty("spring.jpa.properties.hibernate.hbm2ddl.auto", "validate"));
+    AbstractEntityManagerFactoryBean emfBean = new NoOpEmfBean(null);
 
     tracker.postProcessBeforeInitialization(emfBean, "testEmf");
     assertThat(SecurityTenantResolver.isEmfValidationPhase()).isTrue();
@@ -77,8 +107,10 @@ class EmfBuildPhaseConfigTest {
 
   static class NoOpEmfBean extends LocalContainerEntityManagerFactoryBean {
 
-    NoOpEmfBean(String ddlAuto) {
-      getJpaPropertyMap().put("hibernate.hbm2ddl.auto", ddlAuto);
+    NoOpEmfBean(@Nullable String ddlAuto) {
+      if (ddlAuto != null) {
+        getJpaPropertyMap().put("hibernate.hbm2ddl.auto", ddlAuto);
+      }
     }
   }
 
