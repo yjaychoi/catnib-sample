@@ -17,66 +17,67 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AssignableTypeFilter;
 
 /**
- * Ensures that all custom exceptions with ERROR_CODE have corresponding examples in {@link
+ * Ensures that all annotated REST-public exceptions have corresponding examples in {@link
  * GlobalErrorResponseOpenApiCustomizer}.
  *
- * <p>This test acts as a safeguard to catch forgotten exceptions when adding new ones.
+ * <p>This test acts as a safeguard to catch forgotten annotation wiring or accidental public
+ * exposure of internal exceptions.
  */
 class GlobalErrorResponseOpenApiCustomizerTest {
 
-  private static final String EXCEPTION_PACKAGE = "com.catnib.poc.platform.exception";
+  private static final String INTERNAL_CACHE_EXCEPTION_PACKAGE =
+      "com.catnib.poc.platform.cache.exception";
+  private static final String INTERNAL_STORAGE_EXCEPTION_PACKAGE =
+      "com.catnib.poc.platform.storage.exception";
 
   @Test
-  void allCustomExceptionsWithErrorCodeHaveOpenApiExamples() throws Exception {
-    // Find all ERROR_CODE values from exceptions in the exception package
-    Set<String> exceptionErrorCodes = findExceptionErrorCodes();
+  void allAnnotatedRestPublicExceptionsHaveOpenApiExamples() {
+    Set<String> annotatedErrorCodes = findAnnotatedErrorCodes();
 
     // Sanity check: we should have found error codes
-    assertThat(exceptionErrorCodes)
-        .as(
-            "Test setup: should find at least one exception with ERROR_CODE in %s",
-            EXCEPTION_PACKAGE)
+    assertThat(annotatedErrorCodes)
+        .as("Test setup: should find at least one exception annotated with @RestPublicError")
         .isNotEmpty();
 
     // Actually run the customizer and get the registered error codes
     Set<String> documentedErrorCodes = findDocumentedErrorCodesFromOpenApi();
 
     // Verify all exception error codes are documented
-    Set<String> missing = new HashSet<>(exceptionErrorCodes);
+    Set<String> missing = new HashSet<>(annotatedErrorCodes);
     missing.removeAll(documentedErrorCodes);
 
     assertThat(missing)
         .as(
-            "All custom exceptions with ERROR_CODE should have examples registered via"
-                + " addResponses() in GlobalErrorResponseOpenApiCustomizer")
+            "All @RestPublicError exceptions should have examples registered via addResponses()"
+                + " in GlobalErrorResponseOpenApiCustomizer")
         .isEmpty();
   }
 
-  /** Scans the exception package for classes that have a public static final ERROR_CODE field. */
-  private Set<String> findExceptionErrorCodes() throws Exception {
+  @Test
+  void unannotatedInternalExceptionsRemainOutOfPublicOpenApiContract() throws Exception {
+    Set<Class<?>> documentedPublicExceptions =
+        new HashSet<>(RestPublicErrorSupport.findAnnotatedExceptionTypes());
+
+    assertThat(findExceptionClassesInPackage(INTERNAL_CACHE_EXCEPTION_PACKAGE))
+        .noneMatch(documentedPublicExceptions::contains);
+    assertThat(findExceptionClassesInPackage(INTERNAL_STORAGE_EXCEPTION_PACKAGE))
+        .noneMatch(documentedPublicExceptions::contains);
+  }
+
+  /** Scans the codebase for classes that declare {@link RestPublicError}. */
+  private Set<String> findAnnotatedErrorCodes() {
     Set<String> errorCodes = new HashSet<>();
 
-    // Get all RuntimeException subclasses in the exception package
-    Set<Class<?>> classes = findExceptionClassesInPackage(EXCEPTION_PACKAGE);
-
-    for (Class<?> clazz : classes) {
-      try {
-        Field errorCodeField = clazz.getField("ERROR_CODE");
-        if (Modifier.isStatic(errorCodeField.getModifiers())
-            && Modifier.isFinal(errorCodeField.getModifiers())
-            && errorCodeField.getType() == String.class) {
-          String errorCode = (String) errorCodeField.get(null);
-          errorCodes.add(errorCode);
-        }
-      } catch (NoSuchFieldException ignored) {
-        // This exception doesn't have an ERROR_CODE field, skip it
-      }
+    for (RestPublicError annotation :
+        RestPublicErrorSupport.findAnnotatedExceptionMetadata().values()) {
+      errorCodes.add(annotation.code());
     }
 
     return errorCodes;
@@ -104,6 +105,27 @@ class GlobalErrorResponseOpenApiCustomizerTest {
     }
 
     return classes;
+  }
+
+  @Test
+  void legacyErrorCodeFieldsAreGoneFromAnnotatedExceptions() {
+    for (Class<? extends Throwable> exceptionType :
+        RestPublicErrorSupport.findAnnotatedExceptionTypes()) {
+      assertThat(exceptionType.isAnnotationPresent(RestPublicError.class)).isTrue();
+      assertThat(findLegacyErrorCodeField(exceptionType)).isNull();
+    }
+  }
+
+  private @Nullable Field findLegacyErrorCodeField(Class<?> exceptionType) {
+    try {
+      Field field = exceptionType.getDeclaredField("ERROR_CODE");
+      if (Modifier.isStatic(field.getModifiers()) && field.getType() == String.class) {
+        return field;
+      }
+      return null;
+    } catch (NoSuchFieldException ignored) {
+      return null;
+    }
   }
 
   /** Runs the customizer and extracts error codes from actually registered responses. */

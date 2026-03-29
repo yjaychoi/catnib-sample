@@ -1,8 +1,5 @@
 package com.catnib.poc.platform.web;
 
-import com.catnib.poc.platform.exception.InvalidLanguageCodeException;
-import com.catnib.poc.platform.exception.InvalidRegexException;
-import com.catnib.poc.platform.exception.PublicBadRequestException;
 import com.catnib.poc.platform.exception.ResourceNotFoundException;
 import com.catnib.poc.platform.ratelimit.RateLimitErrorCodes;
 import com.catnib.poc.platform.security.AuthErrorCodes;
@@ -17,6 +14,7 @@ import io.swagger.v3.oas.models.servers.Server;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
 import org.springframework.stereotype.Component;
@@ -44,33 +42,11 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
           Map.of("name", "must not be blank"),
           EXAMPLE_TIMESTAMP);
 
-  /** Example for explicit bad request errors (400 Bad Request). */
-  public static final ErrorResponse BAD_REQUEST_ERROR_EXAMPLE =
-      new ErrorResponse(
-          PublicBadRequestException.ERROR_CODE, "Invalid request", null, EXAMPLE_TIMESTAMP);
-
-  /** Example for resource not found errors (404 Not Found). */
+  /** Example for resource-not-found errors (404 Not Found). */
   public static final ErrorResponse NOT_FOUND_ERROR_EXAMPLE =
-      new ErrorResponse(
-          ResourceNotFoundException.ERROR_CODE,
-          "TranslationMemory not found: 123e4567-e89b-12d3-a456-426614174000",
-          null,
-          EXAMPLE_TIMESTAMP);
-
-  /** Example for invalid language code errors (400 Bad Request). */
-  public static final ErrorResponse INVALID_LANGUAGE_CODE_ERROR_EXAMPLE =
-      new ErrorResponse(
-          InvalidLanguageCodeException.ERROR_CODE,
-          "Invalid language code 'xyz' for field 'sourceLanguage': not a valid BCP 47 tag",
-          null,
-          EXAMPLE_TIMESTAMP);
-
-  /** Example for invalid regex pattern errors (400 Bad Request). */
-  public static final ErrorResponse INVALID_REGEX_ERROR_EXAMPLE =
-      new ErrorResponse(
-          InvalidRegexException.ERROR_CODE,
-          "Invalid regex pattern in field 'filter': unbalanced parenthesis",
-          null,
+      RestPublicErrorSupport.exampleErrorResponse(
+          Objects.requireNonNull(
+              RestPublicErrorSupport.findAnnotation(ResourceNotFoundException.class)),
           EXAMPLE_TIMESTAMP);
 
   /** Example for unauthorized errors (401 Unauthorized). */
@@ -112,28 +88,6 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
     openApi
         .getComponents()
         .addResponses(
-            "BadRequestError", createErrorResponse("Bad request", BAD_REQUEST_ERROR_EXAMPLE));
-
-    openApi
-        .getComponents()
-        .addResponses(
-            "NotFoundError", createErrorResponse("Resource not found", NOT_FOUND_ERROR_EXAMPLE));
-
-    openApi
-        .getComponents()
-        .addResponses(
-            "InvalidLanguageCodeError",
-            createErrorResponse("Invalid language code", INVALID_LANGUAGE_CODE_ERROR_EXAMPLE));
-
-    openApi
-        .getComponents()
-        .addResponses(
-            "InvalidRegexError",
-            createErrorResponse("Invalid regex pattern", INVALID_REGEX_ERROR_EXAMPLE));
-
-    openApi
-        .getComponents()
-        .addResponses(
             "UnauthorizedError", createErrorResponse("Unauthorized", UNAUTHORIZED_ERROR_EXAMPLE));
 
     openApi
@@ -145,6 +99,16 @@ public class GlobalErrorResponseOpenApiCustomizer implements GlobalOpenApiCustom
         .addResponses(
             "RateLimitError",
             createErrorResponse("Too many requests", RATE_LIMIT_EXCEEDED_ERROR_EXAMPLE));
+
+    for (RestPublicError error : RestPublicErrorSupport.findAnnotatedExceptionMetadata().values()) {
+      openApi
+          .getComponents()
+          .addResponses(
+              RestPublicErrorSupport.responseComponentName(error),
+              createErrorResponse(
+                  error.description(),
+                  RestPublicErrorSupport.exampleErrorResponse(error, EXAMPLE_TIMESTAMP)));
+    }
 
     // Inject examples into all operation responses
     if (openApi.getPaths() != null) {

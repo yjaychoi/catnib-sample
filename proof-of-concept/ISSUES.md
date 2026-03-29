@@ -1,6 +1,6 @@
 # Proof-of-Concept Issues & Technical Debt
 
-**Last Updated:** 2026-03-27
+**Last Updated:** 2026-03-29
 **Phase:** 0 (Extended — Traefik, WebSocket, JWT Auth, Protobuf Events Complete)
 
 ---
@@ -11,10 +11,10 @@
 |----------|-------|----------|
 | High Priority | 0 | 🔴 |
 | Medium Priority | 0 | 🟠 |
-| Minor (Nitpicks) | 5 | 🟢 |
+| Minor (Nitpicks) | 3 | 🟢 |
 | Post-POC Backlog | 9 | 📦 |
-| **Total Open** | **14** | — |
-| Resolved / Closed | 155 | ✅ |
+| **Total Open** | **12** | — |
+| Resolved / Closed | 157 | ✅ |
 | Total Tracked | 169 | — |
 
 ---
@@ -56,7 +56,7 @@ Ignored for now: `B1`, `B2`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`, `B51`.
 - `P29. Test Harness Realism + Flake Reduction` _(resolved on 2026-03-26)_ `B86`, `B94`
 - `P30. Desktop Multipart Contract Hardening` _(resolved on 2026-03-27)_ `B117`, `B111`
 - `P31. Desktop Runtime Ownership + Transaction Explicitness` _(resolved on 2026-03-27)_ `B109`, `B112`, `B110`
-- `P32. Public/Internal Boundary Cleanup` `B113`, `B114`
+- `P32. Public/Internal Boundary Cleanup` _(resolved on 2026-03-29)_ `B113`, `B114`
 - `P33. Toolchain Version Alignment` `B116`
 - `P34. Java 25 Compatibility Warning Cleanup` `B118`, `B115`
 
@@ -73,43 +73,6 @@ No open medium-priority issues.
 ---
 
 ## 🔧 Minor Issues (Nitpicks)
-
-### B113. **Internal TM Authz DTOs Still Carry OpenAPI Annotations**
-
-**Location:** `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessQuery.java`, `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessInfo.java`
-
-**Issue:** `ResourceAccessQuery` and `ResourceAccessInfo` are internal authz DTOs used by the
-service’s gRPC/application path, but they are still annotated with `@Schema` as if they were part
-of the public REST contract.
-
-**Impact:** The public/internal boundary is harder to read, contributors get mixed signals about
-which DTOs are actually API-surface types, and OpenAPI annotation conventions start leaking into
-internal transport/application records.
-
-**Fix:** Remove `@Schema` from internal-only authz DTOs, or move them into an explicit public API
-package only if they are meant to participate in the REST/OpenAPI contract.
-
----
-
-### B114. **The Public API Exception Contract Is Still Split Across Multiple Exception Namespaces**
-
-**Location:** `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/*.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/cache/exception/*.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/exception/*.java`, `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`, `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizerTest.java`
-
-**Issue:** Only `com.catnib.poc.platform.exception` is treated as the documented public REST
-exception contract and gets explicit OpenAPI example enforcement, but sibling namespaces like
-`platform.storage.exception` and `platform.cache.exception` look equally public while behaving as
-internal infrastructure exceptions. The packaging rule is not obvious from the code layout.
-
-**Impact:** New exceptions can land in a namespace that looks public without receiving the public
-error-code/OpenAPI guarantees, and contributors have to memorize a hidden “this package is public,
-that one is internal” rule instead of reading it directly from naming and enforcement.
-
-**Fix:** Make the public-vs-internal split explicit in naming and tests: either consolidate public
-REST exceptions under one clearly named package and rename internal exception namespaces, or widen
-the explicit enforcement/documentation path to every namespace that is actually intended to be
-public.
-
----
 
 ### B115. **Java 25 Runtime Still Emits Restricted Native-Access Warnings**
 
@@ -413,6 +376,37 @@ CommonsRequestLoggingFilter logFilter() {
 ## ✅ Resolved / Closed Issues
 
 The following issues are retained for historical context and were moved out of the active queue.
+
+### B113. **Internal TM Authz DTOs Still Carry OpenAPI Annotations**
+
+**Status:** ✅ Resolved (2026-03-29)
+
+**Resolution (2026-03-29):**
+1. Removed `@Schema` and request-DTO validation annotations from
+   `tm-service` internal authz DTOs.
+2. Replaced the Swagger-style records with internal Javadocs aligned to the existing
+   `editor-service` authz DTO pattern.
+3. Added architecture coverage that keeps `..editor.dto.authz..` and `..tm.dto.authz..` free of
+   Swagger/OpenAPI and jakarta.validation request annotations.
+
+---
+
+### B114. **The Public API Exception Contract Is Still Split Across Multiple Exception Namespaces**
+
+**Status:** ✅ Resolved (2026-03-29)
+
+**Resolution (2026-03-29):**
+1. Added explicit `@RestPublicError` metadata for the current public custom exceptions:
+   `PublicBadRequestException`, `ResourceNotFoundException`,
+   `InvalidLanguageCodeException`, and `InvalidRegexException`.
+2. Removed the legacy `ERROR_CODE` constants from those exceptions and switched
+   `GlobalExceptionHandler` to a generic annotation-driven path.
+3. Updated `GlobalErrorResponseOpenApiCustomizer` and the related tests so OpenAPI public error
+   coverage is derived from `@RestPublicError`, not one magic package.
+4. Reworked `ExceptionArchitectureTest` to enforce the explicit annotation contract and to keep
+   cache/storage exceptions internal.
+
+---
 
 ### B117. **Desktop Still Exposes Multipart Blob-Transfer Endpoints Even Though Desktop Multipart Is Unsupported**
 

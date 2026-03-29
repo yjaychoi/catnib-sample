@@ -1186,7 +1186,9 @@ This avoids wrong windows for non-aligned requests (for example `offset=75&limit
 All REST endpoints automatically return structured errors. The system strictly separates **Public API Exceptions** from **Internal Infrastructure Exceptions**.
 
 **Public Client Error (4xx)**:
-Generated from exceptions in `com.catnib.poc.platform.exception` (e.g., `InvalidLanguageCodeException`).
+Generated from custom exceptions annotated with `@RestPublicError`. Shared cross-service public
+exceptions currently live in `com.catnib.poc.platform.exception`, but the explicit annotation is
+the source of truth for code/status/OpenAPI metadata rather than the package name alone.
 ```json
 {
   "code": "INVALID_LANGUAGE_CODE",

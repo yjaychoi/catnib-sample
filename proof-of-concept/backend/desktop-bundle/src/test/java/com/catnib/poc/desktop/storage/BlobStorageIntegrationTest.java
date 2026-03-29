@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.catnib.poc.desktop.security.DesktopSecurityFilter;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
-import com.catnib.poc.platform.exception.PublicBadRequestException;
 import com.catnib.poc.platform.storage.model.BlobKey;
 import com.catnib.poc.platform.storage.transfer.BlobTransferDescriptorResponse;
 import com.catnib.poc.platform.web.ErrorResponse;
@@ -178,7 +177,7 @@ class BlobStorageIntegrationTest {
         .expectBody(ErrorResponse.class)
         .value(
             body -> {
-              assertThat(body.code()).isEqualTo(PublicBadRequestException.ERROR_CODE);
+              assertThat(body.code()).isEqualTo("BAD_REQUEST");
               assertThat(body.message()).isEqualTo("Invalid Range header");
             });
   }

@@ -1,33 +1,28 @@
 # Implementation Plan: P32 Public/Internal Boundary Cleanup
 
 **Date:** 2026-03-27
-**Type:** Implementation Plan
-**Status:** Draft
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Make REST-public exception status explicit without abusing exception package names, and clean up TM internal authz DTO annotations.
 **Target Issues:** B113, B114
 
-This document proposes implementation work only. It does not represent completed code, test, or
-documentation changes.
+This document started as the implementation plan and now records the completed implementation,
+verification results, and documentation updates shipped on 2026-03-29.
 
 ## Executive Summary
 
-P32 should fix two real boundary problems:
+P32 was implemented on 2026-03-29 and resolved both tracked boundary issues:
 
-- `B113`: TM internal authz DTOs still look like REST/OpenAPI DTOs.
-- `B114`: the codebase still relies on a hidden package rule to distinguish REST-public exceptions
-  from internal exceptions.
+- `B113`: TM internal authz DTOs no longer carry Swagger/OpenAPI or request-DTO validation
+  annotations.
+- `B114`: REST-public custom exception behavior is now explicit through `@RestPublicError` instead
+  of a hidden package/`ERROR_CODE` convention.
 
-The elegant solution is not a namespace reshuffle. It is:
-
-- keep exception packages about semantic ownership,
-- introduce one explicit REST contract annotation such as `@RestPublicError`,
-- make the annotation the single source of truth for public HTTP error metadata,
-- make `GlobalExceptionHandler`, OpenAPI customization, and ArchUnit tests all use that same
-  annotation,
-- keep cache/storage exceptions internal and prove they cannot join the REST contract by accident.
-
-That fixes the hidden-rule problem without inventing misleading packages like `web.exception` or
-`api.exception`.
+The shipped design kept semantic package ownership intact, added `@RestPublicError` as the single
+source of truth for public error code/status/OpenAPI metadata, switched `GlobalExceptionHandler`
+and `GlobalErrorResponseOpenApiCustomizer` onto that annotation contract, and extended the
+architecture guardrails to protect both the exception boundary and the internal authz DTO boundary.
+Focused verification passed, and the full backend suite passed with `./gradlew test`.
 
 ## Context and Problem Statement
 
@@ -397,12 +392,13 @@ Expected: no matches.
 Legacy package-magic wording check:
 
 ```bash
-rg -n "public package|magic package|platform\\.exception" \
-  AGENTS.md proof-of-concept/README.md docs \
+rg -n "public package|magic package|ERROR_CODE.*Required" \
+  AGENTS.md proof-of-concept/README.md \
   -g '!**/build/**'
 ```
 
-Expected: docs describe `@RestPublicError` as the source of truth rather than one magic package.
+Expected: no stale guidance that treats one package or legacy `ERROR_CODE` constants as the
+REST-public source of truth.
 
 Explicit REST-public annotation check:
 
@@ -552,14 +548,15 @@ None. There are no persistence, migration, or rollout-state changes in this work
 
 ### Open Questions
 
-- Whether `@RestPublicError` should also carry example/description text or whether example wording
-  should stay centralized in the OpenAPI customizer while code/status live on the annotation.
+None after implementation.
 
 ### Resolved Decisions
 
 - Do not move semantically owned exceptions into `web.exception` or `api.exception`.
 - Do not use package names as the primary public/internal discriminator.
 - Use `@RestPublicError` instead.
+- Keep `description`, `defaultMessage`, and `exampleMessage` on `@RestPublicError` so the runtime
+  handler and OpenAPI customizer can stay annotation-driven.
 - Keep internal cache/storage exceptions in their existing feature-local `exception` packages.
 - Treat TM authz DTO cleanup as internal-boundary cleanup, not a transport-model refactor.
 
@@ -575,3 +572,114 @@ None. There are no persistence, migration, or rollout-state changes in this work
 - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizer.java`
 - `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizerTest.java`
 - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/ExceptionArchitectureTest.java`
+
+## What Was Implemented
+
+1. Added `@RestPublicError` and `RestPublicErrorSupport` in `app-platform` as the explicit public
+   REST error contract.
+2. Annotated `PublicBadRequestException`, `ResourceNotFoundException`,
+   `InvalidLanguageCodeException`, and `InvalidRegexException`; removed their legacy `ERROR_CODE`
+   constants.
+3. Replaced the per-exception custom 4xx handlers in `GlobalExceptionHandler` with one generic
+   annotation-driven runtime path while keeping the existing framework/security handlers.
+4. Reworked `GlobalErrorResponseOpenApiCustomizer` and its tests so public custom error examples
+   are discovered from `@RestPublicError`.
+5. Removed `@Schema` and `@NotBlank` from TM internal authz DTOs and aligned them to the internal
+   Javadoc style already used by the editor-service authz DTOs.
+6. Extended `ExceptionArchitectureTest` to enforce the new exception contract and to keep
+   `..editor.dto.authz..` / `..tm.dto.authz..` free of Swagger/OpenAPI and jakarta.validation
+   request annotations.
+7. Updated `AGENTS.md`, `README.md`, and `ISSUES.md` to describe the shipped convention and mark
+   `P32`, `B113`, and `B114` resolved.
+
+## File Change Summary
+
+- Runtime/source files:
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/RestPublicError.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/RestPublicErrorSupport.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalExceptionHandler.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizer.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/PublicBadRequestException.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/ResourceNotFoundException.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/InvalidLanguageCodeException.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/exception/InvalidRegexException.java`
+  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessQuery.java`
+  - `proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz/ResourceAccessInfo.java`
+- Tests/guardrails:
+  - `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalExceptionHandlerTest.java`
+  - `proof-of-concept/backend/app-platform/src/test/java/com/catnib/poc/platform/web/GlobalErrorResponseOpenApiCustomizerTest.java`
+  - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/architecture/ExceptionArchitectureTest.java`
+  - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/storage/BlobStorageIntegrationTest.java`
+- Documentation:
+  - `AGENTS.md`
+  - `proof-of-concept/README.md`
+  - `proof-of-concept/ISSUES.md`
+  - `docs/journal/2026-03-27_p32-public-internal-boundary-cleanup-plan.md`
+
+## Implementation Deviations from Plan
+
+1. The plan left it open whether `@RestPublicError` should carry description/example metadata.
+   The implementation resolved that by storing `description`, `defaultMessage`, and
+   `exampleMessage` directly on the annotation so both the runtime handler and the OpenAPI
+   customizer can stay annotation-driven.
+2. Instead of adding a separate standalone DTO-boundary test class, the implementation extended the
+   existing `ExceptionArchitectureTest` to enforce both the exception contract and the internal
+   authz DTO annotation boundary in one guardrail suite.
+3. The grep-based doc verification was tightened to look for stale package-magic wording and legacy
+   `ERROR_CODE` guidance rather than banning all references to `platform.exception`, because the
+   docs still legitimately describe that package as the current semantic home of shared public
+   exceptions.
+
+## Verification Snapshot
+
+Focused verification completed on 2026-03-29:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :app-platform:test --tests "com.catnib.poc.platform.web.GlobalExceptionHandlerTest" --tests "com.catnib.poc.platform.web.GlobalErrorResponseOpenApiCustomizerTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.architecture.ExceptionArchitectureTest"
+./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"
+```
+
+Outcome: all focused commands passed.
+
+Grep verification:
+
+```bash
+rg -n "@Schema|@NotBlank" \
+  proof-of-concept/backend/tm-service/src/main/java/com/catnib/poc/tm/dto/authz
+```
+
+Outcome: no matches.
+
+```bash
+rg -n "@RestPublicError|ERROR_CODE" \
+  proof-of-concept/backend/app-platform/src/main/java \
+  -g '!**/build/**'
+```
+
+Outcome: public custom exceptions are annotated and no legacy `ERROR_CODE` constants remain on the
+migrated exception classes.
+
+Full regression verification:
+
+```bash
+cd proof-of-concept/backend
+./gradlew test
+```
+
+Outcome: passed on 2026-03-29 (`BUILD SUCCESSFUL`).
+
+## Known Gaps / Remaining Work
+
+No remaining P32 implementation gaps were identified after verification. Separate open issues
+`B115`, `B116`, and `B118` remain tracked outside this workstream.
+
+## Operational Readiness Notes
+
+- No schema, Flyway, dependency, or topology changes were introduced.
+- Public HTTP payload shape, error codes, and statuses for the migrated custom exceptions remained
+  stable.
+- Cache/storage exceptions remain internal and still resolve to generic `500 INTERNAL_ERROR`.
+- New public custom exception work now requires only `@RestPublicError` plus tests; no per-exception
+  `ERROR_CODE` constant or bespoke `@ExceptionHandler` method is part of the runtime contract.

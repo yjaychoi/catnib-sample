@@ -117,6 +117,10 @@ This codebase follows **targeted Javadoc documentation**—comprehensive for dom
 
 **Rule:** If a class has `@Tag` or `@Schema`, do NOT add Javadocs. OpenAPI annotations are the single source of truth for API documentation—springdoc-openapi only reads annotations, not Javadocs. This applies equally to nested API helper records declared inside `@Schema`-annotated DTO files.
 
+Internal gRPC/application DTOs such as `..dto.authz..` are not API DTOs. They should use
+Javadocs when helpful, and they must not carry Swagger/OpenAPI annotations or request-DTO
+validation annotations such as `@NotBlank`.
+
 For standard success responses (200 OK), rely on return type reflection. **Do NOT** manually specify `@Content` or `@Schema` unless strictly necessary.
 
 ### Domain Entity Template
@@ -1730,26 +1734,32 @@ public void canAccessResource(ResourceAccessRequest request, StreamObserver<Acce
 
 We use **ArchUnit tests** (`ExceptionArchitectureTest`) to enforce a "Pit of Success". The build will **FAIL** if you violate these rules:
 
-1.  **Public Contract**: Any exception in `com.catnib.poc.platform.exception` **MUST** define a `public static final String ERROR_CODE` field.
-2.  **Internal Safety**: Any exception with an `ERROR_CODE` field **MUST** reside in `com.catnib.poc.platform.exception`. This prevents internal exceptions (like `StorageException`) from defining error codes.
-3.  **Handler Discipline**: `GlobalExceptionHandler` (`@ControllerAdvice`) **MUST NOT** handle custom exceptions unless they are in the public package.
-4.  **Annotation Discipline**: Exceptions annotated with `@ResponseStatus` **MUST** reside in the public package.
+1.  **Public Contract**: Any custom exception that is part of the stable REST 4xx contract **MUST** declare `@RestPublicError`.
+2.  **Single Source of Truth**: `@RestPublicError` owns the public error code/status contract. Do **NOT** add legacy `ERROR_CODE` fields to custom exceptions.
+3.  **Internal Safety**: Cache/storage/infrastructure exceptions **MUST NOT** declare `@RestPublicError`. Package names describe ownership, not exposure.
+4.  **Handler Discipline**: `GlobalExceptionHandler` may explicitly handle framework/security exceptions, but custom REST-public exceptions should flow through the generic annotation-driven path.
+5.  **Annotation Discipline**: Custom exceptions annotated with `@ResponseStatus` **MUST** also declare `@RestPublicError`.
+6.  **Internal DTO Discipline**: Internal gRPC/application DTOs (for example `..dto.authz..`) **MUST NOT** carry Swagger/OpenAPI or jakarta.validation request annotations.
 
 ### 1. Public API Exceptions (4xx)
 
 These exceptions represent **client errors** (invalid input, resource not found, business rule violation).
 
-*   **Location**: `com.catnib.poc.platform.exception`
-*   **Structure**: Must have `ERROR_CODE` constant.
-*   **Documentation**: Automatically scanned by `GlobalErrorResponseOpenApiCustomizer` and added to OpenAPI examples.
+*   **Location**: Semantic owner package. Shared cross-service public exceptions currently live in `com.catnib.poc.platform.exception`, but publicness comes from `@RestPublicError`, not from package placement alone.
+*   **Structure**: Must declare `@RestPublicError`. Do **NOT** add `ERROR_CODE`.
+*   **Documentation**: `GlobalErrorResponseOpenApiCustomizer` scans `@RestPublicError` and adds reusable OpenAPI examples/components automatically.
+*   **Runtime Handling**: `GlobalExceptionHandler` resolves status/code/message from `@RestPublicError` via one generic path.
 
 **Example:**
 ```java
 package com.catnib.poc.platform.exception;
 
+@RestPublicError(
+    code = "INVALID_LANGUAGE_CODE",
+    status = HttpStatus.BAD_REQUEST,
+    description = "Invalid language code",
+    defaultMessage = "Invalid language code")
 public class InvalidLanguageCodeException extends RuntimeException {
-  public static final String ERROR_CODE = "INVALID_LANGUAGE_CODE"; // Required!
-
   public InvalidLanguageCodeException(String message) { super(message); }
 }
 ```
@@ -1759,7 +1769,7 @@ public class InvalidLanguageCodeException extends RuntimeException {
 These exceptions represent **server/infrastructure failures** (database down, S3 unreachable, serialization error).
 
 *   **Location**: Module-specific packages (e.g., `com.catnib.poc.platform.storage.exception`).
-*   **Structure**: **NO** `ERROR_CODE`.
+*   **Structure**: **NO** `@RestPublicError` and **NO** `ERROR_CODE`.
 *   **Behavior**: They bubble up to `GlobalExceptionHandler.handleRuntimeException()`.
 *   **Response**: Always return `500 Internal Server Error` with code `INTERNAL_ERROR`.
 *   **Client Message**: Runtime 500 payloads must use a stable generic message (`"An unexpected error occurred"`), never `ex.getMessage()`.
@@ -1770,7 +1780,7 @@ These exceptions represent **server/infrastructure failures** (database down, S3
 package com.catnib.poc.platform.storage.exception;
 
 public class StorageException extends RuntimeException {
-  // NO ERROR_CODE here!
+  // NO @RestPublicError here!
   public StorageException(String message) { super(message); }
 }
 ```
@@ -1779,10 +1789,10 @@ public class StorageException extends RuntimeException {
 
 | Scenario | Action |
 | :--- | :--- |
-| **Client sent bad data** | Create new exception in `platform.exception` with `ERROR_CODE`. Add `@ExceptionHandler` mapping to 400/404/409. |
+| **Client sent bad data** | Create a semantically owned exception, annotate it with `@RestPublicError`, and let the generic `GlobalExceptionHandler` path expose it. |
 | **Authorization denied in use-case/application layer** | Throw `AccessDeniedException`; map to `403` + `AUTH_FORBIDDEN` with stable `"Forbidden"` message. |
 | **Database/Network failed** | Throw existing `StorageException` or `CacheException`. Do **NOT** create a handler. Let it return 500. |
-| **Business rule violation** | Create new exception in `platform.exception` with `ERROR_CODE`. Map to 409 Conflict or 422 Unprocessable Entity. |
+| **Business rule violation** | Create a semantically owned exception, annotate it with `@RestPublicError`, and choose the correct HTTP status there (for example 409 or 422). |
 
 **Public 400 rule:**
 
@@ -1791,6 +1801,8 @@ public class StorageException extends RuntimeException {
   `PublicBadRequestException`.
 - Internal `IllegalArgumentException` cases stay internal and fall through to the generic `500`
   path unless they are translated explicitly at the web/application boundary.
+- Do **not** invent `web.exception` or `api.exception` buckets just to mark exposure. Keep package
+  ownership semantic and use `@RestPublicError` for the REST contract.
 
 > [!CAUTION]
 > Keep an explicit `@ExceptionHandler(AccessDeniedException.class)` in `GlobalExceptionHandler`.

@@ -1,5 +1,8 @@
 package com.catnib.poc.platform.exception;
 
+import com.catnib.poc.platform.web.RestPublicError;
+import org.springframework.http.HttpStatus;
+
 /**
  * Exception thrown when a language code is invalid or not supported.
  *
@@ -11,10 +14,14 @@ package com.catnib.poc.platform.exception;
  *   <li>Target language not configured in TM
  * </ul>
  */
+@RestPublicError(
+    code = "INVALID_LANGUAGE_CODE",
+    status = HttpStatus.BAD_REQUEST,
+    description = "Invalid language code",
+    defaultMessage = "Invalid language code",
+    exampleMessage =
+        "Invalid language code 'xyz' for field 'sourceLanguage': not a valid BCP 47 tag")
 public class InvalidLanguageCodeException extends RuntimeException {
-
-  /** Error code used in API error responses. */
-  public static final String ERROR_CODE = "INVALID_LANGUAGE_CODE";
 
   public InvalidLanguageCodeException(String message) {
     super(message);

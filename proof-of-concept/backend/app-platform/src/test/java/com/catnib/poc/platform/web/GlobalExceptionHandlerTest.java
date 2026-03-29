@@ -9,6 +9,7 @@ import com.catnib.poc.platform.pagination.SortDirection;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.core.MethodParameter;
@@ -50,7 +51,7 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void handleRuntimeException_shouldReturnInternalServerError() {
+  void handleInternalRuntimeException_shouldReturnInternalServerError() {
     // Arrange
     RuntimeException ex = new RuntimeException("Something went wrong");
 
@@ -79,32 +80,29 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void handlePublicBadRequest_shouldReturnBadRequest() {
-    PublicBadRequestException ex = new PublicBadRequestException("Invalid request");
+  void handleAnnotatedRestPublicExceptions_shouldReturnAnnotatedStatusAndCode() throws Exception {
+    for (var entry : RestPublicErrorSupport.findAnnotatedExceptionMetadata().entrySet()) {
+      RuntimeException ex = instantiateRuntimeException(entry.getKey(), "Explicit public message");
 
-    ResponseEntity<ErrorResponse> response = handler.handlePublicBadRequest(ex);
+      ResponseEntity<ErrorResponse> response = handler.handleRuntimeException(ex);
 
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-    assertThat(response.getBody()).isNotNull();
-    var body = Objects.requireNonNull(response.getBody());
-    assertThat(body.code()).isEqualTo("BAD_REQUEST");
-    assertThat(body.message()).isEqualTo("Invalid request");
+      assertThat(response.getStatusCode()).isEqualTo(entry.getValue().status());
+      ErrorResponse body = Objects.requireNonNull(response.getBody());
+      assertThat(body.code()).isEqualTo(entry.getValue().code());
+      assertThat(body.message()).isEqualTo("Explicit public message");
+    }
   }
 
   @Test
-  void handleResourceNotFound_shouldReturnNotFound() {
-    // Arrange
-    var ex = new com.catnib.poc.platform.exception.ResourceNotFoundException("Project not found");
+  void handleAnnotatedRestPublicExceptionWithoutMessage_shouldUseAnnotationDefault() {
+    RuntimeException ex = new NullMessagePublicBadRequestException();
 
-    // Act
-    ResponseEntity<ErrorResponse> response = handler.handleResourceNotFound(ex);
+    ResponseEntity<ErrorResponse> response = handler.handleRuntimeException(ex);
 
-    // Assert
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-    assertThat(response.getBody()).isNotNull();
-    var body = Objects.requireNonNull(response.getBody());
-    assertThat(body.code()).isEqualTo("NOT_FOUND");
-    assertThat(body.message()).isEqualTo("Project not found");
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    ErrorResponse body = Objects.requireNonNull(response.getBody());
+    assertThat(body.code()).isEqualTo("BAD_REQUEST");
+    assertThat(body.message()).isEqualTo("Invalid request");
   }
 
   @Test
@@ -164,5 +162,24 @@ class GlobalExceptionHandlerTest {
 
     @SuppressWarnings("unused")
     void sortEndpoint(SortDirection dir) {}
+  }
+
+  private static final class NullMessagePublicBadRequestException
+      extends PublicBadRequestException {
+    private NullMessagePublicBadRequestException() {
+      super("seed");
+    }
+
+    @Override
+    public @Nullable String getMessage() {
+      return null;
+    }
+  }
+
+  private RuntimeException instantiateRuntimeException(
+      Class<? extends Throwable> exceptionType, String message) throws Exception {
+    Throwable throwable = exceptionType.getDeclaredConstructor(String.class).newInstance(message);
+    assertThat(throwable).isInstanceOf(RuntimeException.class);
+    return (RuntimeException) throwable;
   }
 }

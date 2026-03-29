@@ -1,9 +1,5 @@
 package com.catnib.poc.platform.web;
 
-import com.catnib.poc.platform.exception.InvalidLanguageCodeException;
-import com.catnib.poc.platform.exception.InvalidRegexException;
-import com.catnib.poc.platform.exception.PublicBadRequestException;
-import com.catnib.poc.platform.exception.ResourceNotFoundException;
 import com.catnib.poc.platform.security.AuthErrorCodes;
 import com.catnib.poc.platform.security.AuthErrorMessages;
 import java.util.LinkedHashMap;
@@ -88,6 +84,12 @@ public class GlobalExceptionHandler {
   /** Handles generic runtime exceptions. */
   @ExceptionHandler(RuntimeException.class)
   public ResponseEntity<ErrorResponse> handleRuntimeException(RuntimeException ex) {
+    RestPublicError publicError = RestPublicErrorSupport.findAnnotation(ex);
+    if (publicError != null) {
+      return ResponseEntity.status(publicError.status())
+          .body(RestPublicErrorSupport.toErrorResponse(ex));
+    }
+
     ErrorResponse response = ErrorResponse.of("INTERNAL_ERROR", GENERIC_INTERNAL_ERROR_MESSAGE);
     log.error("Unhandled runtime exception", ex);
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
@@ -99,49 +101,6 @@ public class GlobalExceptionHandler {
     ErrorResponse response =
         ErrorResponse.of(AuthErrorCodes.AUTH_FORBIDDEN, AuthErrorMessages.FORBIDDEN);
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
-  }
-
-  /** Handles deliberate public bad-request exceptions. */
-  @ExceptionHandler(PublicBadRequestException.class)
-  public ResponseEntity<ErrorResponse> handlePublicBadRequest(PublicBadRequestException ex) {
-    ErrorResponse response =
-        ErrorResponse.of(
-            PublicBadRequestException.ERROR_CODE,
-            ex.getMessage() != null ? ex.getMessage() : "Invalid request");
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-  }
-
-  /** Handles ResourceNotFoundException as 404. */
-  @ExceptionHandler(com.catnib.poc.platform.exception.ResourceNotFoundException.class)
-  public ResponseEntity<ErrorResponse> handleResourceNotFound(
-      com.catnib.poc.platform.exception.ResourceNotFoundException ex) {
-    ErrorResponse response =
-        ErrorResponse.of(
-            ResourceNotFoundException.ERROR_CODE,
-            ex.getMessage() != null ? ex.getMessage() : "Resource not found");
-    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
-  }
-
-  /** Handles InvalidLanguageCodeException as 400. */
-  @ExceptionHandler(com.catnib.poc.platform.exception.InvalidLanguageCodeException.class)
-  public ResponseEntity<ErrorResponse> handleInvalidLanguageCode(
-      com.catnib.poc.platform.exception.InvalidLanguageCodeException ex) {
-    ErrorResponse response =
-        ErrorResponse.of(
-            InvalidLanguageCodeException.ERROR_CODE,
-            ex.getMessage() != null ? ex.getMessage() : "Invalid language code");
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-  }
-
-  /** Handles InvalidRegexException as 400. */
-  @ExceptionHandler(com.catnib.poc.platform.exception.InvalidRegexException.class)
-  public ResponseEntity<ErrorResponse> handleInvalidRegex(
-      com.catnib.poc.platform.exception.InvalidRegexException ex) {
-    ErrorResponse response =
-        ErrorResponse.of(
-            InvalidRegexException.ERROR_CODE,
-            ex.getMessage() != null ? ex.getMessage() : "Invalid regular expression");
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
   }
 
   private ResponseEntity<ErrorResponse> validationResponse(
