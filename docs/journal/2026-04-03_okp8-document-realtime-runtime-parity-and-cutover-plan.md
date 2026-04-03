@@ -3,12 +3,12 @@
 **Date:** 2026-04-03
 **Type:** Implementation Plan
 **Status:** Draft
-**Scope:** Add document-workbench realtime collaboration, preserve browser/Electron parity, add the smoke-test modal, harden runtime verification, and complete the replacement cutover from the temporary frontend.
+**Scope:** Add document-editor realtime collaboration, preserve browser/Electron parity, add the smoke-test modal, harden runtime verification, and complete the replacement cutover from the temporary frontend.
 **Target Issues:** N/A
 
 ## Executive Summary
 
-This PR finishes the port by wiring the document workbench into Catnib's realtime and runtime-parity model. It adds document update events, viewer subscription behavior, stale-row handling on remote edits, smoke-test coverage surfaced from the new shell, and the final cutover away from the temporary frontend harness. The largest risks are anti-echo/event taxonomy mistakes, desktop runtime regressions, and landing the cutover without preserving Catnib's end-to-end smoke confidence.
+This PR finishes the port by wiring the document editor into Catnib's realtime and runtime-parity model. It adds document update events, viewer subscription behavior, stale-row handling on remote edits, smoke-test coverage surfaced from the new shell, and the final cutover away from the temporary frontend harness. The largest risks are anti-echo/event taxonomy mistakes, desktop runtime regressions, and landing the cutover without preserving Catnib's end-to-end smoke confidence.
 
 ## Context and Problem Statement
 
@@ -26,14 +26,14 @@ Catnib already has:
 - reserved editor-owned `/topic/document/{documentId}` routing
 - desktop strict/permissive dev behavior and packaged Electron transport
 
-What is missing is the document-workbench event taxonomy and the final frontend/runtime cutover.
+What is missing is the document-editor event taxonomy and the final frontend/runtime cutover.
 By the time this PR starts, OKP7 must already have landed the bound step lane, workflow controls, and the Catnib-native rewrite of the sample app's non-regression matrix. Final cutover is not allowed to absorb that unfinished work.
 
 ## Scope and Non-Goals
 
 In scope:
 
-- document workbench event taxonomy and publication
+- document-editor event taxonomy and publication
 - `/topic/document/{documentId}` subscription payloads
 - frontend subscription handling and stale-row UX
 - smoke-test modal under the new shell
@@ -85,7 +85,7 @@ After this PR:
 Rejected.
 
 - HUMAN_REVIEW requires realtime participation now.
-- It would leave the new workbench out of step with Catnib platform expectations.
+- It would leave the new editor shell out of step with Catnib platform expectations.
 
 ### Option B: Introduce finer-grained step/segment topics immediately
 
@@ -111,7 +111,7 @@ Accepted.
 
 ## Phase A: Event Contracts And Publication
 
-- Extend Catnib's existing shared realtime envelope/resource-type contracts for document-workbench events instead of creating a parallel TM-style or stringly typed path.
+- Extend Catnib's existing shared realtime envelope/resource-type contracts for document-editor events instead of creating a parallel TM-style or stringly typed path.
 - Publish editor-side events for:
   - segment translation updates
   - segmentation structure changes
@@ -121,7 +121,7 @@ Accepted.
 
 ## Phase B: Frontend Subscription Handling
 
-- Add workbench STOMP subscription management keyed by open document tabs.
+- Add document-editor STOMP subscription management keyed by open document tabs.
 - Update visible rows when remote events arrive.
 - If the current row is being edited and becomes outdated, mark it visibly stale and block silent overwrite.
 
@@ -138,7 +138,7 @@ Accepted.
 ## Phase D: Final Cutover
 
 - remove or demote the temporary frontend harness from default launch paths
-- update docs, build steps, and debug instructions to use the new workbench frontend as the canonical UI
+- update docs, build steps, and debug instructions to use the new document-editor frontend as the canonical UI
 
 ## File-by-File Checklist
 
@@ -148,8 +148,8 @@ Accepted.
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
-- `proof-of-concept/frontend/web-client/src/workbench/realtime/*`
-- `proof-of-concept/frontend/web-client/src/workbench/modals/SmokeTestModal.tsx`
+- `proof-of-concept/frontend/web-client/src/document-editor/realtime/*`
+- `proof-of-concept/frontend/web-client/src/shell/modals/SmokeTestModal.tsx`
 - `proof-of-concept/frontend/web-client/src/App.tsx`
 - `proof-of-concept/frontend/web-client/src/components/shell/Header.tsx`
 - `proof-of-concept/frontend/desktop/electron/main.cjs`
@@ -225,7 +225,7 @@ Procedure:
 
 Expected rollback state:
 
-- Catnib still has the new backend workbench platform, but the frontend cutover is temporarily reversed
+- Catnib still has the new backend document-editor platform, but the frontend cutover is temporarily reversed
 
 ## Risks and Mitigations
 

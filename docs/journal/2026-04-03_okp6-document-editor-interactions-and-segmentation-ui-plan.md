@@ -17,7 +17,7 @@ This plan must also preserve the resolved right-pane and interaction correctness
 By this point the backend provides:
 
 - imported documents
-- workbench read/query APIs
+- document-editor read/query APIs
 - translation-step/materialize/export APIs
 
 What is still missing is the actual user-facing editor behavior. The sample app already has the most valuable interaction pieces:
@@ -79,6 +79,7 @@ After this PR:
 - all backend mutations must use Catnib-generated clients
 - full step-lane/save/materialize/export parity is intentionally deferred to the dedicated follow-up PR
 - metadata-pane state must remain keyed to the loaded segment identity and must ignore stale async responses
+- no frontend directory/package path in this phase may use `workbench`
 
 ## Alternatives Considered and Decision Rationale
 
@@ -143,9 +144,9 @@ Accepted.
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/documentsegment/*`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/documentsegment/*`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/documentannotation/*`
-- `proof-of-concept/frontend/web-client/src/workbench/document/*`
-- `proof-of-concept/frontend/web-client/src/workbench/explorer/*`
-- `proof-of-concept/frontend/web-client/src/workbench/modals/*`
+- `proof-of-concept/frontend/web-client/src/document-editor/*`
+- `proof-of-concept/frontend/web-client/src/shell/explorer/*`
+- `proof-of-concept/frontend/web-client/src/shell/modals/*`
 - `proof-of-concept/frontend/web-client/src/components/document/*`
 - `proof-of-concept/frontend/web-client/src/components/shell/*`
 - `proof-of-concept/frontend/web-client/src/App.tsx`
@@ -205,7 +206,7 @@ Procedure:
 
 Expected rollback state:
 
-- Catnib retains the workbench shell and workflow APIs but temporarily returns to read-only browsing
+- Catnib retains the editor shell and workflow APIs but temporarily returns to read-only browsing
 
 ## Risks and Mitigations
 
@@ -242,7 +243,7 @@ Resolved Decisions:
 - `proof-of-concept/README.md`
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
-- `AGENTS.md` to codify right-pane row-scoping/request-freshness guardrails for future workbench plans
+- `AGENTS.md` to codify right-pane row-scoping/request-freshness guardrails for future document-editor plans
 
 ## References
 

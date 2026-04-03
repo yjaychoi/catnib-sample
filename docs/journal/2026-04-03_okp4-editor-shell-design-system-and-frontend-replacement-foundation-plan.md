@@ -1,4 +1,4 @@
-# Implementation Plan: OKP4 Workbench Shell, Design System, and Frontend Replacement Foundation
+# Implementation Plan: OKP4 Editor Shell, Design System, and Frontend Replacement Foundation
 
 **Date:** 2026-04-03
 **Type:** Implementation Plan
@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-This PR introduces the real workbench shell foundation required by the mockups, but it does not own the final frontend cutover. It establishes the reusable shell, design tokens, pane persistence, global layout-variant selection, project/document explorer, strings explorer, and read-only document loading while the temporary harness remains available until the later parity/cutover PR. The key risk is accidentally reproducing the mockup HTML/scripts verbatim instead of building a real React shell with Catnib's generated-client and desktop transport conventions.
+This PR introduces the real editor shell foundation required by the mockups, but it does not own the final frontend cutover. It establishes the reusable shell, design tokens, pane persistence, global layout-variant selection, project/document explorer, strings explorer, and read-only document loading while the temporary harness remains available until the later parity/cutover PR. The key risk is accidentally reproducing the mockup HTML/scripts verbatim instead of building a real React shell with Catnib's generated-client and desktop transport conventions.
 
 ## Context and Problem Statement
 
@@ -21,7 +21,7 @@ Current Catnib frontend state:
 
 The mockups require:
 
-- shared workbench shell chrome
+- shared editor shell chrome
 - global theme and layout-variant state
 - persistent pane sizes and visibility
 - left Explorer/Strings/TM tabs as shell-level navigation
@@ -44,7 +44,7 @@ In scope:
 - global theme and variant persistence
 - left Explorer and Strings views
 - tab strip, header, status bar, right-pane scaffolding, bottom-pane scaffolding
-- Orval-generated client integration for new document/workbench routes
+- Orval-generated client integration for new document/editor routes
 - read-only document browsing in the new shell while the temporary harness remains available during transition
 
 Out of scope:
@@ -73,12 +73,12 @@ Out of scope:
 
 After this PR:
 
-- Catnib has a real React workbench shell and design token system matching the mockups
+- Catnib has a real React editor shell and design token system matching the mockups
 - the browser and Electron renderer can load the same shell foundation without making it the sole/default UI yet
 - project explorer can list documents and open them into tabs
 - strings explorer can show document segment summaries from paged/read-only APIs
 - layout variant and shell chrome state persist as user preferences
-- Orval-generated clients drive the workbench shell instead of manual fetch wrappers
+- Orval-generated clients drive the editor shell instead of manual fetch wrappers
 
 ## Constraints and Invariants
 
@@ -89,6 +89,8 @@ After this PR:
 - the shell must be editor-kind-agnostic enough to host TM later
 - phase-1 right pane ships metadata only; TM/terminology tabs remain absent
 - phase-1 bottom pane ships shell scaffolding only
+- `workbench` must not be used as a frontend package/directory name; use `shell`, `document-editor`,
+  and other concrete UI/module names instead
 
 ## Alternatives Considered and Decision Rationale
 
@@ -148,15 +150,15 @@ Accepted.
   - active tab
 - Keep persistence browser/Electron-compatible.
 
-## Phase C: Generated-Client Workbench Bootstrap
+## Phase C: Generated-Client Editor Bootstrap
 
-- Generate clients for the new document/workbench APIs.
+- Generate clients for the new document/editor APIs.
 - Replace the temporary `App.tsx` harness with project/document explorer loading and read-only document browsing.
 - Keep desktop strict/permissive transport behavior aligned through existing Vite/Electron hooks.
 
 ## Phase D: Read-Only Center Pane Variants
 
-- Implement read-only longform and traditional document pane renderers using the new workbench shell.
+- Implement read-only longform and traditional document pane renderers using the new editor shell.
 - Keep right-pane metadata scaffolding and bottom-panel scaffolding visible but feature-limited.
 
 ## File-by-File Checklist
@@ -166,7 +168,8 @@ Accepted.
 - `proof-of-concept/frontend/web-client/src/index.css`
 - `proof-of-concept/frontend/web-client/src/App.css`
 - `proof-of-concept/frontend/web-client/src/components/*` (new shell and pane components)
-- `proof-of-concept/frontend/web-client/src/workbench/*` (new shell state, routes, hooks, view models)
+- `proof-of-concept/frontend/web-client/src/shell/*` (new shell state, routes, hooks, view models)
+- `proof-of-concept/frontend/web-client/src/document-editor/*` (document-editor pane renderers and adapters)
 - `proof-of-concept/frontend/web-client/src/api/generated/*`
 - `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts` (only if import/export shell entry points need integration stubs)
 - `proof-of-concept/frontend/web-client/orval.config.ts`
@@ -241,7 +244,7 @@ Expected rollback state:
 
 ## Acceptance Criteria
 
-- Catnib has a mockup-faithful React workbench shell in both browser and Electron.
+- Catnib has a mockup-faithful React editor shell in both browser and Electron.
 - Explorer and Strings views are implemented and read data from real backend APIs.
 - Longform and traditional document layouts exist as read-only variants.
 - Layout variant is global per user and persists.

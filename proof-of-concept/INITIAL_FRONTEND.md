@@ -24,8 +24,8 @@ This document is based on:
 
 - the full content of `docs/journal/2026-04-03_okp1-document-io-service-split-and-contract-foundation-plan.md`
 - the full content of `docs/journal/2026-04-03_okp2-source-package-import-and-project-document-creation-plan.md`
-- the full content of `docs/journal/2026-04-03_okp3-editor-workbench-read-surface-and-segment-query-plan.md`
-- the full content of `docs/journal/2026-04-03_okp4-workbench-shell-design-system-and-frontend-replacement-foundation-plan.md`
+- the full content of `docs/journal/2026-04-03_okp3-document-editor-read-surface-and-segment-query-plan.md`
+- the full content of `docs/journal/2026-04-03_okp4-editor-shell-design-system-and-frontend-replacement-foundation-plan.md`
 - the full content of `docs/journal/2026-04-03_okp5-translation-step-materialization-and-export-plan.md`
 - the full content of `docs/journal/2026-04-03_okp6-document-editor-interactions-and-segmentation-ui-plan.md`
 - the full content of `docs/journal/2026-04-03_okp7-step-workflow-frontend-parity-and-regression-matrix-plan.md`
@@ -123,7 +123,7 @@ Catnib is not absorbing:
 - the sample app's Spring Boot 3 / Java 21 / React 18 / Vite 5 baselines
 
 The mockups are the visual ground truth.
-The sample app is the behavior ground truth for the document workbench only.
+The sample app is the behavior ground truth for the document editor only.
 
 ## 2. What Is Being Replaced
 
@@ -149,7 +149,7 @@ fetch subsystem.
 
 ### 3.1 Top-Level Ownership
 
-`editor-service` owns the user-facing document/workbench domain.
+`editor-service` owns the user-facing document-editor domain.
 
 `document-io-service` owns Okapi-facing import/export and immutable source-package topology.
 
@@ -207,16 +207,16 @@ The IO-side monolithic sample nouns must be renamed for Catnib:
 
 ### 3.5 Call Boundary Rule
 
-The IO service is not a general-purpose workbench read/write service.
+The IO service is not a general-purpose document-editor read/write service.
 
 The authoritative boundary is:
 
 - `document-io-service` is called for import and export responsibilities
-- `editor-service` owns everything else in the document workbench path
+- `editor-service` owns everything else in the document-editor path
 
 That means:
 
-- workbench browsing is editor-owned
+- document browsing/editor bootstrap is editor-owned
 - segmentation is editor-owned
 - step workflow is editor-owned
 - inline-tag validation is editor-owned
@@ -260,7 +260,7 @@ The expected editor-side shape includes at least:
 
 ### 5.1 Project Scope Is Mandatory
 
-Public document/workbench routes are project-scoped.
+Public document-editor routes are project-scoped.
 
 Do not recreate the sample app's global saved-document surface.
 
@@ -268,16 +268,16 @@ Authoritative rules:
 
 - documents are listed within a project
 - documents are opened within a project
-- document workbench bootstrap is project-scoped
+- document editor bootstrap is project-scoped
 - cross-project document browsing/loading is not part of this port
 
 ### 5.2 Editor-Owned Public Surface
 
-Public document/workbench APIs stay in `editor-service`.
+Public document-editor APIs stay in `editor-service`.
 
 That includes:
 
-- document list/load/workbench routes
+- document list/load/editor-bootstrap routes
 - segment query/search/filter/jump routes
 - segmentation mutation routes
 - annotation routes
@@ -288,7 +288,7 @@ That includes:
 `document-io-service` is user-visible only for import/export blob descriptor operations and export
 artifact descriptor issuance.
 
-It is not the owner of the public user-facing document/workbench API surface.
+It is not the owner of the public user-facing document-editor API surface.
 
 ### 5.4 Desktop Route Merge
 
@@ -346,7 +346,7 @@ That includes:
 
 ### 7.1 UUIDs Everywhere
 
-Public and persisted IDs in the Catnib workbench port use UUIDs.
+Public and persisted IDs in the Catnib document-editor port use UUIDs.
 
 Sample string identifiers such as:
 
@@ -667,7 +667,7 @@ The required capabilities are:
   segments based on a filter string
 - search modes including case-insensitive and regex
 
-The sample app's monolithic workbench payload is rejected for Catnib.
+The sample app's monolithic editor-bootstrap payload is rejected for Catnib.
 
 ### 12.3 Project Scope Still Applies
 
@@ -829,7 +829,7 @@ editor-side `Document` creation, and failure cleanup.
 
 ### OKP3
 
-Implement project-scoped document/workbench read APIs plus paged segment browsing, filter, search,
+Implement project-scoped document/editor read APIs plus paged segment browsing, filter, search,
 jump, filtered-subset jump, and metadata read/write APIs.
 
 ### OKP4
@@ -873,7 +873,7 @@ The following are implementation details, not open product or ownership decision
 The following are not open anymore and must not be re-litigated during implementation:
 
 - frontend-only reuse versus workflow-model port
-- editor-service ownership of the user-facing document/workbench domain
+- editor-service ownership of the user-facing document-editor domain
 - use of `document-io-service`
 - use of Catnib blob transfers for all file operations
 - project-owned documents
@@ -887,7 +887,7 @@ The following are not open anymore and must not be re-litigated during implement
 
 The correct mental model for this port is:
 
-- sample app supplies document-workbench functionality
+- sample app supplies document-editor functionality
 - mockups supply the visual grammar and shell composition
 - Catnib supplies platform architecture, security, storage, realtime, and runtime conventions
 

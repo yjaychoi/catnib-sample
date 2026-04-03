@@ -22,7 +22,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [Service-Owned Resource Role Bindings](#service-owned-resource-role-bindings) | Single generic binding table per service, owner/role rules |
 | [API Scope Gate and REST Annotation Contract](#api-scope-gate-and-rest-annotation-contract) | Mandatory scope annotations and coarse-entry rules |
 | [New Entity Vertical Slice Playbook](#new-entity-vertical-slice-playbook) | Mandatory end-to-end checklist for authz + routing + invalidation |
-| [Document Workbench Service Split](#document-workbench-service-split) | Canonical editor-vs-IO ownership, naming, and transport rules |
+| [Document Editor And IO Service Split](#document-editor-and-io-service-split) | Canonical editor-vs-IO ownership, naming, and transport rules |
 | [Integration Testing Standards](#integration-testing-standards) | **CRITICAL**: Use `@BaseSpringBootTest` to avoid footguns |
 | [Blob Storage Development Guidelines](#blob-storage-development-guidelines) | S3/FileSystem cross-deployment safety |
 | [JDBC Security Guidelines](#jdbc-security-guidelines) | Parameterized queries, SearchClause pattern |
@@ -317,7 +317,7 @@ desktop-bundle (aggregator)
 ```
 
 `document-io-service` is a sibling runtime module, not a child of `editor-service`. Cross-service
-document-workbench work must stay on shared contracts and fail-closed transport boundaries; do
+document-editor work must stay on shared contracts and fail-closed transport boundaries; do
 **not** introduce direct module-to-module domain coupling just because the feature spans both
 services.
 
@@ -720,14 +720,14 @@ A vertical slice is incomplete if any of these are true:
 
 ---
 
-## Document Workbench Service Split
+## Document Editor And IO Service Split
 
-The document-workbench port has one fixed ownership split. Do **not** improvise alternate nouns or
+The document-editor port has one fixed ownership split. Do **not** improvise alternate nouns or
 service boundaries.
 
 ### Canonical Ownership
 
-- `editor-service` owns the user-facing document/workbench domain:
+- `editor-service` owns the user-facing document-editor domain:
   - `Document`
   - `TextBranch`
   - `SegmentationVersion`
@@ -743,6 +743,11 @@ service boundaries.
 
 - The service name is exactly `document-io-service`.
 - Plain `Document` remains editor-owned.
+- `Workbench` is not a Catnib domain noun.
+- Do **not** use `workbench` in REST resource names, DTO families, endpoint suffixes, or
+  Java/TypeScript package names.
+- The VS Code-like shell may be described as the `editor shell` in UI docs, but that shell term
+  must not leak into backend domain or package naming.
 - Do **not** introduce a competing public `DocumentPackage` aggregate in Catnib.
 - `SourcePackage` is the IO-side top-level noun; `PackagePart` is the IO-side subdocument noun.
 - `ReinsertionSlot` remains the canonical reinsertion/write-back unit.
@@ -752,7 +757,7 @@ service boundaries.
 - Public `DOCUMENT` authorization remains editor-owned.
 - Non-owning services must not add alternate public document resource types or alternate
   document-authz paths.
-- User-facing workbench/read/write routes remain in `editor-service`.
+- User-facing document-editor read/write routes remain in `editor-service`.
 - `document-io-service` owns project-scoped source-package upload descriptor issuance at
   `/api/projects/{projectId}/document-imports/upload`.
 - `editor-service` owns project-scoped document import kickoff at

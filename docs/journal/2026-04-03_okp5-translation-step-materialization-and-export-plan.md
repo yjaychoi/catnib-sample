@@ -82,7 +82,7 @@ After this PR:
 
 Rejected.
 
-- It would pull user-facing workbench behavior away from `editor-service`.
+- It would pull user-facing document-editor behavior away from `editor-service`.
 - It conflicts with the editor-owned document model.
 
 ### Option B: Keep workflow in `editor-service`, treat IO as a write-back engine
@@ -201,7 +201,7 @@ Rollback triggers:
 Procedure:
 
 1. Revert step APIs and IO export handlers.
-2. Keep imported documents and read-only workbench APIs in place.
+2. Keep imported documents and read-only document-editor APIs in place.
 3. Leave the frontend read-only until the workflow port is re-attempted.
 
 Expected rollback state:

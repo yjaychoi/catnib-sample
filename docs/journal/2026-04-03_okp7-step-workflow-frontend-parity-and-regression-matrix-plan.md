@@ -124,11 +124,11 @@ Accepted.
 
 - Add a left-explorer step selector for the currently open document.
 - Add a step creation modal consistent with the mockup design system and Catnib design philosophy.
-- Model explicit workbench states for:
+- Model explicit document-editor shell states for:
   - source-only document view
   - bound active-step view
   - detached stale-step view
-- Hydrate step summaries from workbench payloads and full step detail from the step-detail API.
+- Hydrate step summaries from the editor-bootstrap payload and full step detail from the step-detail API.
 
 ## Phase B: Bound Target Editing And Workflow Controls
 
@@ -171,17 +171,17 @@ This PR must explicitly cover the sample app's guarantee categories, not just "a
 
 ## File-by-File Checklist
 
-- `proof-of-concept/frontend/web-client/src/workbench/document/StepLane.tsx`
-- `proof-of-concept/frontend/web-client/src/workbench/document/useStepLaneState.ts`
-- `proof-of-concept/frontend/web-client/src/workbench/document/useTranslationDrafts.ts`
-- `proof-of-concept/frontend/web-client/src/workbench/document/BoundStepDetailPane.tsx`
-- `proof-of-concept/frontend/web-client/src/workbench/explorer/DocumentStepSelector.tsx`
-- `proof-of-concept/frontend/web-client/src/workbench/modals/CreateStepModal.tsx`
-- `proof-of-concept/frontend/web-client/src/workbench/modals/ExportDocumentModal.tsx`
+- `proof-of-concept/frontend/web-client/src/document-editor/StepLane.tsx`
+- `proof-of-concept/frontend/web-client/src/document-editor/useStepLaneState.ts`
+- `proof-of-concept/frontend/web-client/src/document-editor/useTranslationDrafts.ts`
+- `proof-of-concept/frontend/web-client/src/document-editor/BoundStepDetailPane.tsx`
+- `proof-of-concept/frontend/web-client/src/shell/explorer/DocumentStepSelector.tsx`
+- `proof-of-concept/frontend/web-client/src/shell/modals/CreateStepModal.tsx`
+- `proof-of-concept/frontend/web-client/src/shell/modals/ExportDocumentModal.tsx`
 - `proof-of-concept/frontend/web-client/src/components/document/BoundTargetEditorRow.tsx`
 - `proof-of-concept/frontend/web-client/src/components/document/StepWorkflowActions.tsx`
 - `proof-of-concept/frontend/web-client/src/components/document/__tests__/*`
-- `proof-of-concept/frontend/web-client/src/workbench/document/__tests__/*`
+- `proof-of-concept/frontend/web-client/src/document-editor/__tests__/*`
 - `proof-of-concept/frontend/web-client/src/App.tsx`
 - `proof-of-concept/frontend/web-client/src/api/generated/*`
 - `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts`

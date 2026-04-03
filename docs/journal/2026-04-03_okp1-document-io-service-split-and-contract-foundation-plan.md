@@ -3,12 +3,12 @@
 **Date:** 2026-04-03
 **Type:** Hybrid Plan+Report
 **Status:** Implemented (Verified)
-**Scope:** Establish the service boundary, naming, routing, contracts, and tooling foundation for the Catnib document-workbench port.
+**Scope:** Establish the service boundary, naming, routing, contracts, and tooling foundation for the Catnib document-editor port.
 **Target Issues:** N/A
 
 ## Executive Summary
 
-Catnib cannot absorb the sample app safely until the monolithic `DocumentPackage`/Okapi workflow is split into Catnib-native ownership boundaries. This PR establishes that split without yet delivering user-visible workbench behavior. `editor-service` remains the user-facing owner of `Project` and `Document`, while a new `document-io-service` owns Okapi-backed source-package parsing, write-back topology, skeleton compatibility metadata, and export artifact production. This foundation PR also closes two non-deferrable gaps: it makes editor-to-IO principal/context propagation explicit and fail-closed, and it assigns the shared desktop route ownership needed for one merged public import/export descriptor surface. The main risks are naming drift, route/ownership ambiguity, and prematurely leaking sample-app monolith assumptions into Catnib's long-lived contracts.
+Catnib cannot absorb the sample app safely until the monolithic `DocumentPackage`/Okapi workflow is split into Catnib-native ownership boundaries. This PR establishes that split without yet delivering user-visible document-editor behavior. `editor-service` remains the user-facing owner of `Project` and `Document`, while a new `document-io-service` owns Okapi-backed source-package parsing, write-back topology, skeleton compatibility metadata, and export artifact production. This foundation PR also closes two non-deferrable gaps: it makes editor-to-IO principal/context propagation explicit and fail-closed, and it assigns the shared desktop route ownership needed for one merged public import/export descriptor surface. The main risks are naming drift, route/ownership ambiguity, and prematurely leaking sample-app monolith assumptions into Catnib's long-lived contracts.
 
 ## Context and Problem Statement
 
@@ -47,8 +47,8 @@ Out of scope:
 
 - actual import parsing
 - actual export generation
-- workbench REST handlers
-- frontend workbench implementation
+- document-editor REST handlers
+- frontend document-editor implementation
 - realtime collaboration events
 
 ## Validated Current State
@@ -66,7 +66,7 @@ Out of scope:
   - `proof-of-concept/frontend/web-client/vite.config.ts`
   - `.vscode/launch.json`
   - `.vscode/tasks.json`
-- the sample app concentrates import/export/workbench behavior in:
+- the sample app concentrates import/export/document-editor behavior in:
   - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/src/main/java/com/okapi/pivotcat/service/PivotCatService.java`
   - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/src/main/java/com/okapi/pivotcat/okapi/ImportCaptureStep.java`
   - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/src/main/java/com/okapi/pivotcat/okapi/ApplyTargetStep.java`
@@ -78,7 +78,7 @@ After this PR:
 - a new `document-io-service` module exists in the backend build and runtime topology
 - a shared `catnib.documentio.v1` contract exists for internal editor-to-IO calls
 - public REST/OpenAPI ownership is explicit:
-  - project/document/workbench routes stay with `editor-service`
+  - project/document/editor routes stay with `editor-service`
   - import/export blob descriptor routes are exposed by `document-io-service` in SaaS mode and collapse into one shared desktop public surface in desktop mode
 - fail-closed principal propagation, tenant-context reconstruction, and IO auth-root rules are explicit and testable
 - local SaaS debug wiring has reserved HTTP and gRPC ingress for the new service
@@ -117,7 +117,7 @@ Rejected.
 Accepted.
 
 - It preserves the existing editor-owned `Document` domain.
-- It isolates Okapi/reflection-heavy logic away from editor workbench APIs.
+- It isolates Okapi/reflection-heavy logic away from editor-side document-editor APIs.
 - It creates a clean boundary for import/export/write-back topology ownership.
 
 ## Anti-Patterns / Footguns to Avoid
@@ -154,7 +154,7 @@ Accepted.
 
 ## Phase C: Route And Auth Ownership
 
-- Keep public project/document/workbench routes in `editor-service`.
+- Keep public project/document/editor routes in `editor-service`.
 - Add public IO descriptor routes for import/export staging and artifact download descriptor issuance.
 - Add internal gRPC ingress for editor-to-IO calls in local SaaS dev.
 - Implement one explicit IO auth-root model and encode it in authz code/docs:
@@ -243,7 +243,7 @@ Pass criteria:
 
 Safe stop point:
 
-- after the module, contracts, and tooling compile, but before any import/export or public workbench behavior is added
+- after the module, contracts, and tooling compile, but before any import/export or public document-editor behavior is added
 
 ## Rollback Plan
 
@@ -269,7 +269,7 @@ Expected rollback state:
 - Risk: adding a fourth service breaks local dev/debug flows.
   Mitigation: reserve ports/routes now, add readiness tasks now, and keep behavior inert.
 - Risk: public IO routes accidentally compete with editor-owned document routes.
-  Mitigation: keep workbench routes project/document-owned in `editor-service`; expose only descriptor/artifact IO surfaces publicly.
+  Mitigation: keep document-editor routes project/document-owned in `editor-service`; expose only descriptor/artifact IO surfaces publicly.
 
 ## Acceptance Criteria
 
@@ -285,7 +285,7 @@ Expected rollback state:
 
 Open Questions:
 
-- None for this PR. Any unresolved behavior belongs to later import/export and workbench plans, not to the ownership split itself.
+- None for this PR. Any unresolved behavior belongs to later import/export and document-editor plans, not to the ownership split itself.
 
 Resolved Decisions:
 
@@ -298,7 +298,7 @@ Resolved Decisions:
 
 ## Documentation Updates
 
-- Added document/workbench ownership rules to `AGENTS.md`.
+- Added document-editor ownership rules to `AGENTS.md`.
 - Updated runtime topology docs in `proof-of-concept/README.md`.
 - Updated build/run/debug steps in:
   - `proof-of-concept/BUILD_STEPS.md`
@@ -419,7 +419,7 @@ Outcome: passed (`node --test`, 12 tests).
 - Implement source-package topology retrieval backed by storage.
 - Implement export-artifact generation and artifact lookup behavior.
 - Relocate user-visible import/export descriptor issuance to `document-io-service`.
-- Wire later workbench/frontend flows to the new contract and eventual public IO surfaces.
+- Wire later document-editor/frontend flows to the new contract and eventual public IO surfaces.
 
 ## References
 

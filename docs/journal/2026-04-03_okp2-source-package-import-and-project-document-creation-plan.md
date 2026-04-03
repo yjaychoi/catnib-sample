@@ -16,7 +16,7 @@ The sample app assumes:
 
 - direct file upload into the monolith
 - local filesystem skeleton persistence
-- monolithic creation of document/workbench state
+- monolithic creation of document/editor state
 
 Catnib requires:
 
@@ -59,11 +59,11 @@ In scope:
 
 Out of scope:
 
-- workbench read/query APIs
+- document-editor read/query APIs
 - translation step APIs
 - export generation
 - realtime collaboration
-- frontend workbench rendering beyond import entry points
+- frontend document-editor rendering beyond import entry points
 
 ## Validated Current State
 
@@ -165,7 +165,7 @@ Accepted.
 ## Phase C: Editor-Side Document Bootstrap
 
 - Add project-scoped import kickoff in `editor-service`.
-- Extend `Document` with a `sourcePackageId` reference plus import-state metadata needed for later workbench APIs.
+- Extend `Document` with a `sourcePackageId` reference plus import-state metadata needed for later document-editor APIs.
 - Persist the source `TextBranch`, `BranchSlotContent`, and baseline `SegmentationVersion` seed rows in Catnib-native tables.
 - On failure after IO success, issue compensating cleanup to the IO service and blob storage.
 
@@ -237,12 +237,12 @@ Pass criteria:
 ## Rollout Plan
 
 1. Ship the import pipeline behind a still-minimal frontend entry point or API-only exposure first.
-2. Verify all three validation target formats on both runtimes before exposing the new workbench shell.
+2. Verify all three validation target formats on both runtimes before exposing the new editor shell.
 3. Keep export and editing out of scope for this PR to reduce blast radius.
 
 Safe stop point:
 
-- successful project-scoped import with persisted editor/IO state, but no public workbench UI yet
+- successful project-scoped import with persisted editor/IO state, but no public document-editor UI yet
 
 ## Rollback Plan
 
@@ -259,7 +259,7 @@ Procedure:
 
 Expected rollback state:
 
-- Catnib returns to the pre-import temporary frontend with no document-workbench persistence
+- Catnib returns to the pre-import temporary frontend with no document-editor persistence
 
 ## Risks and Mitigations
 
@@ -349,7 +349,7 @@ Resolved Decisions:
   `document-io-service` at `/api/projects/{projectId}/document-imports/upload` instead of being
   framed as a generic blob-transfer subpath.
 - Editor-side document bootstrap persists enough source-branch and segmentation state to make the
-  later workbench/read surface feasible immediately, rather than limiting OKP2 to only `Document`
+  later document-editor/read surface feasible immediately, rather than limiting OKP2 to only `Document`
   row creation.
 - Desktop aggregation now includes a real `documentio` persistence slice and SQLite database
   (`document-io.db`) rather than treating document-io as a stateless desktop module.
@@ -379,7 +379,7 @@ Resolved Decisions:
 
 ## Known Gaps / Remaining Work
 
-- Workbench read/query APIs remain OKP3 work.
+- Document-editor read/query APIs remain OKP3 work.
 - Translation-step materialization/export remains OKP5 work.
 - Export-artifact REST/gRPC behavior is still reserved and must continue to fail closed with
   `UNIMPLEMENTED`.
