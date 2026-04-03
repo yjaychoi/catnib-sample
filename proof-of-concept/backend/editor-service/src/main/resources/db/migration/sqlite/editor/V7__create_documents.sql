@@ -3,6 +3,9 @@ CREATE TABLE documents (
     tenant_id BLOB(16) NOT NULL,
     project_id BLOB(16) NOT NULL,
     name TEXT NOT NULL,
+    source_lang TEXT NOT NULL,
+    format_kind TEXT NOT NULL,
+    source_package_id BLOB(16) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     created_by_user_id BLOB(16) NOT NULL,
     updated_by_user_id BLOB(16) NOT NULL,
@@ -16,3 +19,4 @@ CREATE TABLE documents (
 
 CREATE INDEX idx_documents_tenant_id ON documents (tenant_id);
 CREATE INDEX idx_documents_tenant_project ON documents (tenant_id, project_id);
+CREATE INDEX idx_documents_tenant_source_package ON documents (tenant_id, source_package_id);

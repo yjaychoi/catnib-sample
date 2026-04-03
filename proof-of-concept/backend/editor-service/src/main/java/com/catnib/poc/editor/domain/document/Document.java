@@ -42,21 +42,47 @@ public class Document extends BaseEntity {
   @Column(nullable = false)
   private String name;
 
+  @Column(name = "source_lang", nullable = false)
+  private String sourceLang;
+
+  @Column(name = "format_kind", nullable = false)
+  private String formatKind;
+
+  @Column(name = "source_package_id", nullable = false)
+  private UUID sourcePackageId;
+
   @SuppressWarnings("NullAway.Init")
   protected Document() {}
 
-  public Document(UUID projectId, String name) {
-    this(UUID.randomUUID(), projectId, name);
+  public Document(
+      UUID projectId, String name, String sourceLang, String formatKind, UUID sourcePackageId) {
+    this(UUID.randomUUID(), projectId, name, sourceLang, formatKind, sourcePackageId);
   }
 
-  public static Document withId(UUID id, UUID projectId, String name) {
-    return new Document(id, projectId, name);
+  public static Document withId(
+      UUID id,
+      UUID projectId,
+      String name,
+      String sourceLang,
+      String formatKind,
+      UUID sourcePackageId) {
+    return new Document(id, projectId, name, sourceLang, formatKind, sourcePackageId);
   }
 
-  public Document(UUID id, UUID projectId, String name) {
+  public Document(
+      UUID id,
+      UUID projectId,
+      String name,
+      String sourceLang,
+      String formatKind,
+      UUID sourcePackageId) {
     this.id = Objects.requireNonNull(id, "id must not be null");
     this.projectId = Objects.requireNonNull(projectId, "projectId must not be null");
     this.name = validateName(name);
+    this.sourceLang = validateRequired(sourceLang, "sourceLang");
+    this.formatKind = validateRequired(formatKind, "formatKind");
+    this.sourcePackageId =
+        Objects.requireNonNull(sourcePackageId, "sourcePackageId must not be null");
   }
 
   public UUID getId() {
@@ -71,6 +97,18 @@ public class Document extends BaseEntity {
     return name;
   }
 
+  public String getSourceLang() {
+    return sourceLang;
+  }
+
+  public String getFormatKind() {
+    return formatKind;
+  }
+
+  public UUID getSourcePackageId() {
+    return sourcePackageId;
+  }
+
   public void rename(String name) {
     this.name = validateName(name);
   }
@@ -81,5 +119,13 @@ public class Document extends BaseEntity {
       throw new IllegalArgumentException("name must not be blank");
     }
     return name;
+  }
+
+  private static String validateRequired(String value, String fieldName) {
+    Objects.requireNonNull(value, fieldName + " must not be null");
+    if (value.isBlank()) {
+      throw new IllegalArgumentException(fieldName + " must not be blank");
+    }
+    return value;
   }
 }

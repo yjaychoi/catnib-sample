@@ -443,15 +443,21 @@ public class SqliteEntityRepository
 
 **Why empty DB-specific repositories?** Ensures consistent activation (Spring Data won't instantiate `@NoRepositoryBean` interfaces), provides extension point for optimized `JdbcTemplate` methods, and maintains predictable structure.
 
-### Optimized Read Methods (Transport-Neutral)
+### Optimized Read/Write Methods (Transport-Neutral)
 
-Some repositories need optimized read-model methods in addition to normal entity persistence. Keep
+Some repositories need optimized JDBC-backed methods in addition to normal entity persistence. Keep
 those methods on the same repository contract, but keep the method signatures transport-neutral.
 
 - Do keep one repository contract plus one concrete implementation class per
   `(entity, database_infrastructure)` pair.
 - Do **not** split a single entity/database pair into separate query and command repository
   contracts/classes unless a broader architecture change is explicitly planned.
+- Repository naming is mandatory for entity-owned DB access.
+- `RoleBindingStore` implementations are the only allowed non-Repository DB-access exception,
+  because they intentionally implement the shared `app-platform` role-binding seam.
+- Do **not** introduce entity-local `*Store` helpers for repository-owned persistence work (for
+  example import bootstrap writes). Put those methods on the owning repository contract instead,
+  using service-owned neutral input/output types.
 - Do **not** put REST DTOs, OpenAPI-annotated request types, or REST response DTOs on repository
   method signatures.
 - Do introduce service-owned neutral criteria/read-model types (for example under
@@ -747,10 +753,12 @@ service boundaries.
 - Non-owning services must not add alternate public document resource types or alternate
   document-authz paths.
 - User-facing workbench/read/write routes remain in `editor-service`.
-- User-visible import/export descriptor issuance and artifact-download ownership belongs to
-  `document-io-service`, but OKP1 lands only the service/module/contract foundation.
-- Until OKP2/OKP5 add the actual REST handlers, treat those descriptor surfaces as reserved to
-  `document-io-service`; do not add new editor-owned stopgap endpoints for them.
+- `document-io-service` owns project-scoped source-package upload descriptor issuance at
+  `/api/projects/{projectId}/document-imports/upload`.
+- `editor-service` owns project-scoped document import kickoff at
+  `/api/projects/{projectId}/document-imports`.
+- Export-artifact descriptor issuance and artifact-download ownership remain reserved to
+  `document-io-service`; do not add new editor-owned stopgap endpoints for those later OKPs.
 
 ### Transport Rules
 
@@ -759,13 +767,20 @@ service boundaries.
   `TenantPropagatingClientInterceptor`.
 - `document-io-service` must reconstruct context with `TenantContextServerInterceptor` and reject
   request/metadata mismatches through `DocumentIoRequestValidationInterceptor`.
-- Foundation-only handlers must fail closed with explicit `UNIMPLEMENTED`; do not silently accept
-  requests that bypass context validation just because later OKPs own the real behavior.
+- OKP2 activates source-package import/read/delete gRPC behavior:
+  - `ImportSourcePackage`
+  - `GetSourcePackageTopology`
+  - `DeleteSourcePackage`
+- Export-artifact RPCs that remain reserved for later OKPs must still fail closed with explicit
+  `UNIMPLEMENTED`; do not silently accept requests that bypass context validation just because
+  later OKPs own the real behavior.
 
 ### Desktop Aggregation Rule
 
 - `desktop-bundle` aggregates `document-io-service` as a normal desktop module through
   `DesktopDocumentIoAutoConfiguration`.
+- The aggregated desktop runtime includes a dedicated `documentio` persistence slice backed by
+  `${catnib.desktop.data-dir}/document-io.db`.
 - Shared desktop public-surface convergence for document import/export must happen through the
   aggregated runtime; do **not** create a second desktop-only route family that bypasses the
   module-owned service boundary.
@@ -1450,6 +1465,12 @@ The desktop bundle uses a custom `TransactionAttributeSource` that determines th
 3. Descriptor-driven package-prefix inference for use cases and other services
 
 SQLite repositories should have explicit class-level annotations for clarity, but use cases can use plain `@Transactional`.
+
+> [!NOTE]
+> When a write use case creates a new JPA parent row and then inserts dependent child rows through
+> JDBC in the same transaction, persist the parent with `saveAndFlush(...)` before issuing the JDBC
+> child inserts. Current document-import bootstrap code relies on this so `Document` exists before
+> branch/segmentation rows keyed by `document_id` are written.
 
 ### Desktop Modular Monolith Onboarding (MANDATORY)
 

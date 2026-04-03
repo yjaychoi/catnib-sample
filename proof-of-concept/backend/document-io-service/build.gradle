@@ -8,6 +8,10 @@ springBoot {
 
 dependencies {
     implementation project(':app-platform')
+    implementation "net.sf.okapi:okapi-core:${rootProject.ext.versions.okapi}"
+    implementation "net.sf.okapi.lib:okapi-lib-segmentation:${rootProject.ext.versions.okapi}"
+    implementation "net.sf.okapi.filters:okapi-filter-openxml:${rootProject.ext.versions.okapi}"
+    implementation "net.sf.okapi.steps:okapi-step-common:${rootProject.ext.versions.okapi}"
     runtimeOnly 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'

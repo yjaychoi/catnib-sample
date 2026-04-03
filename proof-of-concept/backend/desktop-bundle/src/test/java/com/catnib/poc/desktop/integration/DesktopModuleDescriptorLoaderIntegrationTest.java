@@ -23,6 +23,6 @@ class DesktopModuleDescriptorLoaderIntegrationTest {
                 .flatMap(descriptor -> descriptor.persistenceSlices().stream())
                 .toList())
         .extracting(DesktopPersistenceSliceDescriptor::beanPrefix)
-        .containsExactlyInAnyOrder("editor", "fixture", "tm");
+        .containsExactlyInAnyOrder("documentio", "editor", "fixture", "tm");
   }
 }

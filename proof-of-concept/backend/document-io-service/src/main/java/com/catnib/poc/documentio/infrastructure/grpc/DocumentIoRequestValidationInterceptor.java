@@ -1,5 +1,6 @@
 package com.catnib.poc.documentio.infrastructure.grpc;
 
+import com.catnib.poc.contracts.documentio.DeleteSourcePackageRequest;
 import com.catnib.poc.contracts.documentio.GenerateExportArtifactRequest;
 import com.catnib.poc.contracts.documentio.GetExportArtifactRequest;
 import com.catnib.poc.contracts.documentio.GetSourcePackageTopologyRequest;
@@ -73,6 +74,8 @@ public final class DocumentIoRequestValidationInterceptor implements ServerInter
     if (message instanceof ImportSourcePackageRequest request) {
       validateRequest(request.getTenantId(), request.getUserId(), tenantId, userId);
     } else if (message instanceof GetSourcePackageTopologyRequest request) {
+      validateRequest(request.getTenantId(), request.getUserId(), tenantId, userId);
+    } else if (message instanceof DeleteSourcePackageRequest request) {
       validateRequest(request.getTenantId(), request.getUserId(), tenantId, userId);
     } else if (message instanceof GenerateExportArtifactRequest request) {
       validateRequest(request.getTenantId(), request.getUserId(), tenantId, userId);

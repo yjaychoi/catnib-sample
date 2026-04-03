@@ -1,0 +1,106 @@
+package com.catnib.poc.documentio.infrastructure.grpc;
+
+import com.catnib.poc.contracts.authz.AccessResponse;
+import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc;
+import com.catnib.poc.contracts.authz.AuthorizationServiceGrpc.AuthorizationServiceBlockingStub;
+import com.catnib.poc.contracts.authz.ResourceAccessRequest;
+import com.catnib.poc.platform.ProfileNames;
+import com.catnib.poc.platform.grpc.GrpcIngressChannelFactory;
+import com.catnib.poc.platform.grpc.GrpcProperties;
+import com.catnib.poc.platform.grpc.GrpcUpstreamRegistryProperties;
+import com.catnib.poc.platform.grpc.InProcessServerNameProvider;
+import com.catnib.poc.platform.grpc.TenantPropagatingClientInterceptor;
+import io.grpc.ManagedChannel;
+import io.grpc.inprocess.InProcessChannelBuilder;
+import jakarta.annotation.PreDestroy;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+
+@Configuration
+@EnableConfigurationProperties({GrpcProperties.class, GrpcUpstreamRegistryProperties.class})
+public class EditorGrpcClient {
+
+  private static final Logger log = LoggerFactory.getLogger(EditorGrpcClient.class);
+
+  private final ManagedChannel channel;
+  private final GrpcProperties properties;
+
+  public EditorGrpcClient(
+      Environment environment,
+      GrpcProperties properties,
+      GrpcUpstreamRegistryProperties upstreamRegistryProperties,
+      InProcessServerNameProvider nameProvider,
+      @Qualifier("grpcExecutor") ObjectProvider<Executor> grpcExecutorProvider,
+      TenantPropagatingClientInterceptor tenantInterceptor,
+      GrpcIngressChannelFactory ingressChannelFactory) {
+    this.properties = properties;
+    this.channel =
+        createChannel(
+            environment,
+            nameProvider,
+            grpcExecutorProvider,
+            tenantInterceptor,
+            ingressChannelFactory,
+            upstreamRegistryProperties);
+  }
+
+  private ManagedChannel createChannel(
+      Environment environment,
+      InProcessServerNameProvider nameProvider,
+      ObjectProvider<Executor> grpcExecutorProvider,
+      TenantPropagatingClientInterceptor tenantInterceptor,
+      GrpcIngressChannelFactory ingressChannelFactory,
+      GrpcUpstreamRegistryProperties upstreamRegistryProperties) {
+    if (environment.matchesProfiles(ProfileNames.DESKTOP)) {
+      Executor grpcExecutor = grpcExecutorProvider.getIfAvailable();
+      if (grpcExecutor == null) {
+        throw new IllegalStateException("grpcExecutor bean required for desktop profile");
+      }
+      log.info("Creating in-process gRPC channel to editor-service");
+      return InProcessChannelBuilder.forName(nameProvider.getEditorServerName())
+          .executor(grpcExecutor)
+          .intercept(tenantInterceptor)
+          .build();
+    }
+
+    return ingressChannelFactory.createChannel(
+        "editor-service",
+        upstreamRegistryProperties.resolve("editor", 50053, 50054),
+        tenantInterceptor);
+  }
+
+  @Bean("documentIoEditorAuthorizationCheck")
+  public Function<ResourceAccessRequest, AccessResponse> editorAuthorizationCheck() {
+    AuthorizationServiceBlockingStub stub = AuthorizationServiceGrpc.newBlockingStub(channel);
+    return request ->
+        stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+            .canAccessResource(request);
+  }
+
+  @PreDestroy
+  public void shutdown() {
+    log.info("Shutting down gRPC channel to editor-service");
+    channel.shutdown();
+    try {
+      long timeoutSeconds = properties.getShutdownTimeout().toSeconds();
+      if (!channel.awaitTermination(timeoutSeconds, TimeUnit.SECONDS)) {
+        log.warn("gRPC channel did not terminate gracefully, forcing shutdown");
+        channel.shutdownNow();
+        channel.awaitTermination(timeoutSeconds, TimeUnit.SECONDS);
+      }
+    } catch (InterruptedException e) {
+      log.warn("Interrupted while waiting for gRPC channel shutdown", e);
+      channel.shutdownNow();
+      Thread.currentThread().interrupt();
+    }
+  }
+}

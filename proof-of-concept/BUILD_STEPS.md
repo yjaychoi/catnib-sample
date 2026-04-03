@@ -23,10 +23,10 @@ proof-of-concept/backend/
 ├── app-platform/    # Shared library (EventBus, validation, pagination, exceptions)
 ├── contracts/                # gRPC proto definitions and generated stubs
 ├── editor-service/           # Editor service (projects REST + PROJECT authz gRPC server/client)
-├── document-io-service/      # Document IO service (OKP1 contract/runtime foundation)
+├── document-io-service/      # Document IO service (source-package import + topology persistence)
 ├── tm-service/               # TM service (translation memories, translation units, authz gRPC server)
 ├── realtime-hub/             # Realtime hub (WebSocket/STOMP + authz gRPC clients)
-└── desktop-bundle/           # Combined desktop build (single JVM, dual SQLite)
+└── desktop-bundle/           # Combined desktop build (single JVM, per-service SQLite)
 ```
 
 ### Module Overview
@@ -36,7 +36,7 @@ proof-of-concept/backend/
 | **app-platform** | Shared library | `CacheRegion`/`CacheRegionFactory` (Redis/Caffeine backends), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceType`, `EventTopics`, Boot-owned shared component scan |
 | **contracts** | gRPC + Event definitions | `authorization.proto`, `tm_events.proto`, generated Java stubs |
 | **editor-service** | User-facing service | REST API (Projects), PROJECT authz gRPC server/client, event publishing |
-| **document-io-service** | Document IO split foundation | `catnib.documentio.v1` proto, fail-closed gRPC validation, stateless OKP1 runtime |
+| **document-io-service** | Source-package import + topology service | `catnib.documentio.v1` proto, project-scoped upload descriptors, import/topology/delete gRPC behavior, immutable topology persistence |
 | **tm-service** | TM engine | REST API (TMs, TUs), gRPC authorization server, protobuf event publishing, FTS/regex search |
 | **realtime-hub** | WebSocket gateway | STOMP endpoint, EventBus subscriber, gRPC authz client, sealed WebSocket messages |
 | **desktop-bundle** | Single-JVM deployment | Dual SQLite databases, editor/TM/realtime/document-io modules bundled, `ModulePrefixedBeanNameGenerator`, desktop secret negotiation |
@@ -117,7 +117,7 @@ cd proof-of-concept/backend
 # Run tests for a specific module
 ./gradlew :app-platform:test        # EventBus (protobuf), Security, Cache, Storage
 ./gradlew :editor-service:test               # Security integration, Flyway, JPA audit, multi-tenancy, gRPC health
-./gradlew :document-io-service:test          # Document IO contract/interceptor/runtime foundation
+./gradlew :document-io-service:test          # Source-package import, topology persistence, and gRPC validation
 ./gradlew :tm-service:test                   # Repositories, controllers, authorization (Testcontainers)
 ./gradlew :realtime-hub:test                 # WebSocket JWT auth, STOMP authorization, AuthzResult handling, cache invalidation
 ./gradlew :desktop-bundle:test               # In-process gRPC, WebSocket flow, ArchUnit, SQLite repos
@@ -177,7 +177,8 @@ deployment manifests.
 
 #### Desktop Mode (SQLite, Single JVM)
 
-Runs editor + TM + realtime-hub components together in one Spring Boot application with in-process gRPC:
+Runs editor + document-io + TM + realtime-hub components together in one Spring Boot
+application with in-process gRPC:
 
 ```bash
 cd proof-of-concept/backend
@@ -209,10 +210,11 @@ Desktop runtime wiring guardrails:
 | **HTTP Port** | 8085 |
 | **Data Directory** | `${catnib.desktop.data-dir}` (default `~/.catnib-poc/`) |
 | **Editor Database** | `${catnib.desktop.data-dir}/editor.db` (default `~/.catnib-poc/editor.db`) |
+| **Document IO Database** | `${catnib.desktop.data-dir}/document-io.db` (default `~/.catnib-poc/document-io.db`) |
 | **TM Database** | `${catnib.desktop.data-dir}/tm.db` (default `~/.catnib-poc/tm.db`) |
 | **Event Bus** | InMemoryEventBus (bounded async, caller-runs backpressure) |
 | **gRPC Transport** | In-Process (no network ports) |
-| **Flyway Tables** | `flyway_schema_history_editor`, `flyway_schema_history_tm` |
+| **Flyway Tables** | `flyway_schema_history_editor`, `flyway_schema_history_documentio`, `flyway_schema_history_tm` |
 | **Regex Extension** | sqlean `re` (bundled native library) |
 | **FTS** | SQLite FTS5 with trigram tokenizer |
 
@@ -284,14 +286,14 @@ cd proof-of-concept/backend
 | Service | HTTP Port | gRPC Port | WebSocket | Database Schema |
 |---------|-----------|-----------|-----------|-----------------|
 | Editor Service | 8083 | 50054 (authz server) | — | `catnib_editor` |
-| Document IO Service | 8084 | 50056 | — | None in OKP1 (stateless foundation) |
+| Document IO Service | 8084 | 50056 | — | `catnib_document_io` |
 | TM Service | 8081 | 50051 | — | `catnib_tm` |
 | Realtime Hub | 8082 | — | /ws | None (stateless) |
 
-Current OKP1 note:
-- `document-io-service` is intentionally foundation-only in this PR.
-- Its gRPC contract and runtime wiring are live, but handlers return `UNIMPLEMENTED` until later
-  OKPs add import/export behavior and descriptor REST endpoints.
+Current OKP2 note:
+- `document-io-service` now exposes `POST /api/projects/{projectId}/document-imports/upload`.
+- Its gRPC contract and runtime wiring now implement source-package import/topology/delete flows.
+- Export RPCs remain reserved for later OKPs and still return `UNIMPLEMENTED`.
 
 SaaS gRPC routing in local dev:
 - `localhost:50052` (Traefik `grpc-tm`) -> TM authz upstream `localhost:50051`
@@ -364,7 +366,7 @@ docker compose \
 | Kafka | localhost | 29092 | — |
 | LocalStack (S3) | localhost | 4566 | — |
 | Redis | localhost | 6379 | — |
-| Traefik | localhost | 8888 (HTTP/WS gateway), 50052 (TM gRPC ingress), 50053 (editor gRPC ingress), 8090 (dashboard) | — |
+| Traefik | localhost | 8888 (HTTP/WS gateway), 50052 (TM gRPC ingress), 50053 (editor gRPC ingress), 50055 (document-io gRPC ingress), 8090 (dashboard) | — |
 
 **JDBC URL:** `jdbc:postgresql://localhost:5432/catnib_poc`
 
@@ -1034,6 +1036,7 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 | Task | Description |
 |------|-------------|
 | `PoC: Build Editor Service` | Compile editor-service classes |
+| `PoC: Build Document IO Service` | Compile document-io-service classes |
 | `PoC: Build TM Service` | Compile tm-service classes |
 | `PoC: Build Realtime Hub` | Compile realtime-hub classes |
 | `PoC: Build Desktop Bundle` | Compile desktop-bundle classes |
@@ -1110,7 +1113,7 @@ Output: `dist/` contains platform-specific installers.
 | Desktop Bundle JAR | `backend/desktop-bundle/build/libs/desktop-bundle-*.jar` |
 | Frontend Build | `frontend/web-client/dist/` |
 | Electron Build | `frontend/desktop/dist/` |
-| SQLite Databases | `${catnib.desktop.data-dir}/editor.db`, `${catnib.desktop.data-dir}/tm.db` |
+| SQLite Databases | `${catnib.desktop.data-dir}/editor.db`, `${catnib.desktop.data-dir}/document-io.db`, `${catnib.desktop.data-dir}/tm.db` |
 | Blob Storage (Desktop) | `${catnib.desktop.data-dir}/blobs/` |
 | Blob Metadata Sidecars (Desktop) | `${catnib.desktop.data-dir}/.blobs-metadata/` |
 
@@ -1326,8 +1329,10 @@ Realtime Hub is stateless and does not use a database. Ensure `catnib.jpa.enable
    - `http://localhost:8081/actuator/health`
    - `http://localhost:8082/actuator/health`
    - `http://localhost:8083/actuator/health`
+   - `http://localhost:8084/actuator/health`
    - `http://localhost:8888/editor/v3/api-docs`
    - `http://localhost:8888/tm/v3/api-docs`
+   - `http://localhost:8888/document-io/v3/api-docs`
    - `http://localhost:8888/realtime/v3/api-docs`
 3. In desktop mode, verify `http://localhost:8085/v3/api-docs`
 4. Verify `orval.config.ts` matches running mode (Desktop vs SaaS)

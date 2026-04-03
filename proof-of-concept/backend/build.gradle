@@ -31,7 +31,9 @@ ext {
         errorProne: '2.45.0',
         nullaway: '0.12.12',
         // AWS SDK for Java v2 - not in Spring Boot BOM
-        awsSdk: '2.41.0'
+        awsSdk: '2.41.0',
+        // Okapi OpenXML import/export runtime
+        okapi: '1.48.0'
     ]
 }
 

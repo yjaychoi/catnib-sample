@@ -43,7 +43,7 @@ explicit ownership surface for `spring.profiles.active`.
 | Configuration | Type | Description |
 |---------------|------|-------------|
 | `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (HTTP 8083, gRPC server 50054) |
-| `PoC: Document IO Service (SaaS)` | Java | Debug document-io-service with `saas` profile (HTTP 8084, gRPC server 50056, foundation-only OKP1 runtime) |
+| `PoC: Document IO Service (SaaS)` | Java | Debug document-io-service with `saas` profile (HTTP 8084, gRPC server 50056, upload descriptors + source-package topology) |
 | `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (HTTP 8081, gRPC server 50051) |
 | `PoC: Realtime Hub (SaaS)` | Java | Debug realtime-hub with `saas` profile (HTTP 8082, WebSocket /ws, gRPC clients via Traefik 50052/50053) |
 | `PoC: Backend Desktop Bundle (Permissive Dev)` | Java | Debug desktop-bundle with `desktop` profile plus explicit permissive local-dev overrides (port 8085, includes all services) |
@@ -251,9 +251,13 @@ For testing the distributed microservices architecture.
 3. **Start Document IO Service:**
    - Press `F5` → Select **`PoC: Document IO Service (SaaS)`**
    - Wait for "Started DocumentIoServiceApplication"
-   - Exposes foundation-only OKP1 gRPC upstream on `50056` and OpenAPI on http://localhost:8084
-   - Current behavior is intentionally contract-only: `catnib.documentio.v1` handlers validate
-     inherited principal context and then return `UNIMPLEMENTED`
+   - Exposes project-scoped upload descriptors on http://localhost:8084 and source-package gRPC on `50056`
+   - Active OKP2 behavior:
+     - `POST /api/projects/{projectId}/document-imports/upload`
+     - `ImportSourcePackage`
+     - `GetSourcePackageTopology`
+     - `DeleteSourcePackage`
+   - Export RPCs remain reserved for later OKPs and still return `UNIMPLEMENTED`
 
 4. **Start Realtime Hub:**
    - Press `F5` → Select **`PoC: Realtime Hub (SaaS)`**
@@ -903,9 +907,11 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
    - `http://localhost:8081/actuator/health`
    - `http://localhost:8082/actuator/health`
    - `http://localhost:8083/actuator/health`
+   - `http://localhost:8084/actuator/health`
    - Desktop: http://localhost:8085/v3/api-docs
    - SaaS Editor: http://localhost:8888/editor/v3/api-docs
    - SaaS TM: http://localhost:8888/tm/v3/api-docs
+   - SaaS Document IO: http://localhost:8888/document-io/v3/api-docs
    - SaaS Realtime: http://localhost:8888/realtime/v3/api-docs
    - These docs endpoints should be reachable without auth and without requiring tenant-bound data
 3. Verify `orval.config.ts` URLs match running services
@@ -1020,7 +1026,8 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
 ```
 1. Task → PoC: Start Infrastructure
 2. F5 → PoC: TM Service (SaaS)    # Start first (gRPC server)
-3. F5 → PoC: Realtime Hub (SaaS)    # Start second (WebSocket + dual authz clients)
-4. F5 → PoC: Editor Service (SaaS)  # Start third (REST + editor authz server)
-5. Task → PoC: Vite (web-client)    # Strict readiness + Orval generation gate, then starts Vite
+3. F5 → PoC: Document IO Service (SaaS) # Start second (import/upload descriptor + source-package gRPC)
+4. F5 → PoC: Realtime Hub (SaaS)        # Start third (WebSocket + dual authz clients)
+5. F5 → PoC: Editor Service (SaaS)      # Start fourth (REST + editor authz server)
+6. Task → PoC: Vite (web-client)        # Strict readiness + Orval generation gate, then starts Vite
 ```

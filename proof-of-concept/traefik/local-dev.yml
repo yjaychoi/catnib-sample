@@ -88,6 +88,16 @@ http:
       priority: 100
 
     # API routers (regular priority)
+    document-import-upload-router:
+      entryPoints:
+        - web
+      rule: "PathRegexp(`^/api/projects/[^/]+/document-imports/upload$`)"
+      service: document-io-service
+      middlewares:
+        - inject-default-jwt
+        - rate-limit-api
+      priority: 90
+
     editor-router:
       entryPoints:
         - web

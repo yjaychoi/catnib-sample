@@ -14,6 +14,7 @@ service DocumentIoService {
   rpc ImportSourcePackage(ImportSourcePackageRequest) returns (ImportSourcePackageResponse);
   rpc GetSourcePackageTopology(GetSourcePackageTopologyRequest)
       returns (GetSourcePackageTopologyResponse);
+  rpc DeleteSourcePackage(DeleteSourcePackageRequest) returns (DeleteSourcePackageResponse);
   rpc GenerateExportArtifact(GenerateExportArtifactRequest)
       returns (GenerateExportArtifactResponse);
   rpc GetExportArtifact(GetExportArtifactRequest) returns (GetExportArtifactResponse);
@@ -54,6 +55,28 @@ message PackagePartSummary {
   string name = 2;
   int32 ordinal = 3;
   int32 reinsertion_slot_count = 4;
+  repeated ReinsertionSlotSummary reinsertion_slots = 5;
+}
+
+message ReinsertionSlotSummary {
+  string reinsertion_slot_id = 1;
+  int32 ordinal = 2;
+  string boundary_before = 3;
+  string boundary_after = 4;
+  string source_plain_text = 5;
+  string source_coded_text = 6;
+  string source_fingerprint = 7;
+  bool fmt_reinsertion_capable = 8;
+}
+
+message DeleteSourcePackageRequest {
+  string tenant_id = 1;
+  string user_id = 2;
+  string source_package_id = 3;
+}
+
+message DeleteSourcePackageResponse {
+  string source_package_id = 1;
 }
 
 message GenerateExportArtifactRequest {

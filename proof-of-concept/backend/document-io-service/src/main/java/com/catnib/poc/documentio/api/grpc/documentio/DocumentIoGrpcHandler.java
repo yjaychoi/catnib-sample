@@ -1,5 +1,7 @@
 package com.catnib.poc.documentio.api.grpc.documentio;
 
+import com.catnib.poc.contracts.documentio.DeleteSourcePackageRequest;
+import com.catnib.poc.contracts.documentio.DeleteSourcePackageResponse;
 import com.catnib.poc.contracts.documentio.DocumentIoServiceGrpc;
 import com.catnib.poc.contracts.documentio.GenerateExportArtifactRequest;
 import com.catnib.poc.contracts.documentio.GenerateExportArtifactResponse;
@@ -9,19 +11,20 @@ import com.catnib.poc.contracts.documentio.GetSourcePackageTopologyRequest;
 import com.catnib.poc.contracts.documentio.GetSourcePackageTopologyResponse;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageRequest;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageResponse;
-import com.catnib.poc.platform.security.PrincipalContext;
+import com.catnib.poc.documentio.usecase.imports.DeleteSourcePackage;
+import com.catnib.poc.documentio.usecase.imports.GetSourcePackageTopology;
+import com.catnib.poc.documentio.usecase.imports.ImportSourcePackage;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * gRPC adapter for the document-io orchestration foundation.
+ * gRPC adapter for document-io import/export orchestration.
  *
- * <p>OKP1 reserves the stable wire contract and validates caller context. Real source-package
- * import/export behavior intentionally lands in later OKPs.
+ * <p>OKP2 activates source-package import/read/delete behavior while leaving export RPCs reserved
+ * for later OKPs.
  */
 @Component
 public class DocumentIoGrpcHandler extends DocumentIoServiceGrpc.DocumentIoServiceImplBase {
@@ -31,26 +34,38 @@ public class DocumentIoGrpcHandler extends DocumentIoServiceGrpc.DocumentIoServi
 
   private static final Logger log = LoggerFactory.getLogger(DocumentIoGrpcHandler.class);
 
-  private final PrincipalContext principalContext;
+  private final ImportSourcePackage importSourcePackage;
+  private final GetSourcePackageTopology getSourcePackageTopology;
+  private final DeleteSourcePackage deleteSourcePackage;
 
-  public DocumentIoGrpcHandler(PrincipalContext principalContext) {
-    this.principalContext = principalContext;
+  public DocumentIoGrpcHandler(
+      ImportSourcePackage importSourcePackage,
+      GetSourcePackageTopology getSourcePackageTopology,
+      DeleteSourcePackage deleteSourcePackage) {
+    this.importSourcePackage = importSourcePackage;
+    this.getSourcePackageTopology = getSourcePackageTopology;
+    this.deleteSourcePackage = deleteSourcePackage;
   }
 
   @Override
   public void importSourcePackage(
       ImportSourcePackageRequest request,
       StreamObserver<ImportSourcePackageResponse> responseObserver) {
-    rejectAsFoundationOnly(
-        "ImportSourcePackage", request.getTenantId(), request.getUserId(), responseObserver);
+    handle(responseObserver, () -> importSourcePackage.execute(request));
   }
 
   @Override
   public void getSourcePackageTopology(
       GetSourcePackageTopologyRequest request,
       StreamObserver<GetSourcePackageTopologyResponse> responseObserver) {
-    rejectAsFoundationOnly(
-        "GetSourcePackageTopology", request.getTenantId(), request.getUserId(), responseObserver);
+    handle(responseObserver, () -> getSourcePackageTopology.execute(request));
+  }
+
+  @Override
+  public void deleteSourcePackage(
+      DeleteSourcePackageRequest request,
+      StreamObserver<DeleteSourcePackageResponse> responseObserver) {
+    handle(responseObserver, () -> deleteSourcePackage.execute(request));
   }
 
   @Override
@@ -69,18 +84,25 @@ public class DocumentIoGrpcHandler extends DocumentIoServiceGrpc.DocumentIoServi
         "GetExportArtifact", request.getTenantId(), request.getUserId(), responseObserver);
   }
 
+  private <T> void handle(
+      StreamObserver<T> responseObserver, java.util.function.Supplier<T> action) {
+    try {
+      responseObserver.onNext(action.get());
+      responseObserver.onCompleted();
+    } catch (RuntimeException e) {
+      log.warn("Document IO gRPC request failed", e);
+      responseObserver.onError(e);
+    }
+  }
+
   private void rejectAsFoundationOnly(
       String operation,
       String requestTenantId,
       String requestUserId,
       StreamObserver<?> responseObserver) {
-    UUID contextTenant = principalContext.tenantId();
-    UUID contextUser = principalContext.userId();
     log.info(
-        "Document IO foundation-only handler invoked for {} under tenant={} user={} (request tenant={} user={})",
+        "Document IO foundation-only handler invoked for {} (request tenant={} user={})",
         operation,
-        contextTenant,
-        contextUser,
         requestTenantId,
         requestUserId);
     responseObserver.onError(

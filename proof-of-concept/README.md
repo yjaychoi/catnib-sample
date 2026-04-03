@@ -92,7 +92,7 @@ flowchart TB
     Traefik["Traefik<br>:8888 HTTP/WS<br>:50052 TM gRPC<br>:50053 Editor gRPC<br>:50055 Document IO gRPC"]
     Editor["Editor Service<br>Port 8083<br>REST API + gRPC :50054"]
     TM["TM Service<br>Port 8081<br>REST API + gRPC :50051"]
-    DocIo["Document IO Service<br>Port 8084<br>OpenAPI + gRPC :50056<br>(OKP1 foundation only)"]
+    DocIo["Document IO Service<br>Port 8084<br>OpenAPI + gRPC :50056<br>(source-package import + topology capture)"]
     Hub["Realtime Hub<br>Port 8082<br>WebSocket/STOMP"]
     Traefik --> Editor
     Traefik --> Hub
@@ -133,21 +133,25 @@ flowchart TB
   subgraph Desktop["Desktop Mode (single JVM)"]
     DesktopBundle["Desktop Bundle<br>Port 8085"]
     EditorComp["Editor Service components<br>- In-process TM gRPC client<br>- In-process PROJECT authz gRPC server"]
+    DocIoComp["Document IO Service components<br>- Project-scoped upload descriptors<br>- In-process source-package gRPC server"]
     TMComp["TM Service components<br>- In-process TRANSLATION_MEMORY authz gRPC server"]
     HubComp["Realtime Hub components<br>- WebSocket/STOMP endpoint<br>- In-process TM + PROJECT authz gRPC clients"]
     MemBus["InMemoryEventBus<br>(bounded async pub/sub)"]
     Caffeine["Caffeine Cache Regions"]
     FileStore["FileSystemBlobStore"]
     EditorDB["${catnib.desktop.data-dir}/editor.db<br>(default: ~/.catnib-poc/editor.db)<br>(SQLite)"]
+    DocIoDB["${catnib.desktop.data-dir}/document-io.db<br>(default: ~/.catnib-poc/document-io.db)<br>(SQLite)"]
     TMDB["${catnib.desktop.data-dir}/tm.db<br>(default: ~/.catnib-poc/tm.db)<br>(SQLite)"]
 
     DesktopBundle --> EditorComp
+    DesktopBundle --> DocIoComp
     DesktopBundle --> TMComp
     DesktopBundle --> HubComp
     DesktopBundle --> MemBus
     DesktopBundle --> Caffeine
     DesktopBundle --> FileStore
     DesktopBundle --> EditorDB
+    DesktopBundle --> DocIoDB
     DesktopBundle --> TMDB
   end
 
@@ -425,7 +429,7 @@ proof-of-concept/
 │   │   │       ├── grpc/GrpcPropertiesTest.java          # gRPC properties binding tests
 │   │   │       └── health/TmGrpcHealthIndicatorTest.java # TM gRPC health indicator tests
 │   │
-│   ├── document-io-service/          # Document IO service (OKP1 contract/runtime foundation)
+│   ├── document-io-service/          # Document IO service (source-package import + topology persistence)
 │   │   ├── src/main/java/com/catnib/poc/documentio/
 │   │   │   ├── DocumentIoServiceApplication.java
 │   │   │   ├── api/grpc/documentio/DocumentIoGrpcHandler.java
@@ -436,7 +440,7 @@ proof-of-concept/
 │   │   │       └── InProcessGrpcServerRunner.java
 │   │   └── src/main/resources/
 │   │       ├── META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
-│   │       └── application.yml                    # Port 8084, gRPC 50056, stateless foundation config
+│   │       └── application.yml                    # Port 8084, gRPC 50056, source-package import + topology config
 │   │
 │   ├── tm-service/                   # Translation memory service
 │   │   ├── src/main/java/com/catnib/poc/tm/
@@ -780,7 +784,7 @@ Centralizing via `app-platform` eliminates duplicate declarations in `editor-ser
 | `app-platform` | Shared utilities, JPA config, security, event bus, cache, distributed rate limiting, storage, exceptions |
 | `contracts` | gRPC proto definitions (authz, events) + generated Java stubs |
 | `editor-service` | Project management REST API + PROJECT authz gRPC server |
-| `document-io-service` | Document workbench import/export split foundation, `catnib.documentio.v1` gRPC contract, stateless OKP1 runtime |
+| `document-io-service` | Project-scoped source-package upload descriptors, `catnib.documentio.v1` import/topology gRPC, and immutable write-back topology persistence |
 | `tm-service` | Translation memory storage, gRPC authorization service, event publishing |
 | `realtime-hub` | WebSocket/STOMP endpoint, bounded-retry EventBus -> client fan-out, gRPC authz client, atomic connection lease enforcement |
 | `desktop-bundle` | Aggregator for single-JVM desktop deployment (includes editor, TM, realtime, and document-io modules) |
@@ -845,7 +849,7 @@ docker compose up -d
 cd backend
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 
-# 3. Run Document IO Service (terminal 2) - foundation-only OKP1 runtime, OpenAPI on :8084 and gRPC on :50056
+# 3. Run Document IO Service (terminal 2) - project-scoped upload descriptors on :8084 and source-package gRPC on :50056
 ./gradlew :document-io-service:bootRun --args='--spring.profiles.active=saas'
 
 # 4. Run Realtime Hub (terminal 3) - connects to TM (:50052) + editor (:50053) authz gRPC via Traefik, subscribes to Kafka
@@ -864,12 +868,14 @@ npm run dev
 #    OR access via Traefik gateway: http://localhost:8888/api/projects
 ```
 
-Current OKP1 note:
-- `document-io-service` intentionally exposes only the module/runtime/contract/tooling foundation.
-- The `catnib.documentio.v1` gRPC surface exists and validates inherited principal context, but all
-  methods return `UNIMPLEMENTED` until later OKPs add real import/export behavior.
-- Public import/export descriptor ownership is reserved to `document-io-service`, but the actual
-  REST handlers land in later OKPs together with the workflows they serve.
+Current OKP2 note:
+- `document-io-service` now exposes the project-scoped upload descriptor route
+  `POST /api/projects/{projectId}/document-imports/upload`.
+- The active `catnib.documentio.v1` gRPC surface now implements:
+  - `ImportSourcePackage`
+  - `GetSourcePackageTopology`
+  - `DeleteSourcePackage`
+- Export RPCs remain reserved for later OKPs and still fail closed with `UNIMPLEMENTED`.
 
 ### Quick Start (Electron Desktop)
 
@@ -2195,12 +2201,14 @@ Desktop executor behavior:
 | Document IO service server (`DocumentIoGrpcHandler`) | In-process runner (`InProcessGrpcServerRunner`) | Network server (`GrpcServerRunner`, default `catnib.grpc.server-port=50056`) |
 | Editor -> Document IO client (`DocumentIoGrpcClient`) | In-process channel (`InProcessServerNameProvider`) | Network gRPC via Traefik ingress `:50055` |
 
-Current OKP1 behavior:
+Current OKP2 behavior:
 
 - `DocumentIoRequestValidationInterceptor` validates `tenant_id` / `user_id` request fields
   against propagated caller metadata and rejects malformed or mismatched context.
-- `DocumentIoGrpcHandler` intentionally returns `UNIMPLEMENTED` after context validation, because
-  OKP1 reserves the stable service contract without shipping import/export behavior yet.
+- `DocumentIoGrpcHandler` implements source-package import/read/delete behavior for editor-side
+  document bootstrap and rollback cleanup.
+- Export RPCs (`GenerateExportArtifact`, `GetExportArtifact`) remain reserved for later OKPs and
+  still return `UNIMPLEMENTED`.
 
 #### gRPC Health Indicators
 
@@ -2816,6 +2824,7 @@ Current production slices:
 | Module | Slice | Default DB | Flyway Locations |
 |-------|-------|------------|------------------|
 | `editor-service` | `editor` | `${catnib.desktop.data-dir}/editor.db` (default `~/.catnib-poc/editor.db`) | `classpath:db/migration/sqlite/editor` |
+| `document-io-service` | `documentio` | `${catnib.desktop.data-dir}/document-io.db` (default `~/.catnib-poc/document-io.db`) | `classpath:db/migration/sqlite/documentio` |
 | `tm-service` | `tm` | `${catnib.desktop.data-dir}/tm.db` (default `~/.catnib-poc/tm.db`) | `classpath:db/migration/sqlite/tm` |
 | `realtime-hub` | stateless | — | — |
 
@@ -3152,6 +3161,7 @@ ${catnib.desktop.data-dir}/   # default: ~/.catnib-poc/
 │   ├── tenants/
 │   │   └── {tenantId}/...
 │   └── .tmp/
+├── document-io.db
 ├── editor.db
 └── tm.db
 ```
@@ -3451,7 +3461,7 @@ npm run electron
 ### Docker Compose
 
 ```bash
-# Start PostgreSQL + Kafka
+# Start PostgreSQL + Kafka + LocalStack + Redis + Traefik
 docker compose -f proof-of-concept/docker-compose.yml up -d
 
 # View logs
@@ -3484,7 +3494,7 @@ docker compose \
 | Kafka | `apache/kafka:4.1.1` | 29092 | — |
 | LocalStack | `localstack/localstack:4.6` | 4566 | — |
 | Redis | `redis:8.4.0` | 6379 | — |
-| Traefik | `traefik:3.6` | 8888 (HTTP/WS gateway), 50052 (TM gRPC ingress), 50053 (editor gRPC ingress), 8090 (dashboard) | — |
+| Traefik | `traefik:3.6` | 8888 (HTTP/WS gateway), 50052 (TM gRPC ingress), 50053 (editor gRPC ingress), 50055 (document-io gRPC ingress), 8090 (dashboard) | — |
 
 > [!NOTE]
 > **LocalStack** provides a local S3 service for SaaS mode testing. The `catnib-blobs` bucket is automatically created on startup via the `localstack-init` service defined in `docker-compose.yml`.
@@ -3510,6 +3520,7 @@ Password: user_password
 
 Each service uses a separate schema:
 - Editor: `catnib_editor`
+- Document IO: `catnib_document_io`
 - TM: `catnib_tm`
 - Flyway migrations use `app_owner` / `owner_password`
 
@@ -3544,6 +3555,20 @@ curl http://localhost:8085/api/projects
 Project list search semantics:
 - `search` on `GET /api/projects` is a literal substring filter
 - `%`, `_`, and `\\` are treated as literal characters, not SQL wildcards
+
+### Document Import Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `POST` | `/api/projects/{projectId}/document-imports/upload` | Issue a project-scoped source package upload descriptor |
+| `POST` | `/api/projects/{projectId}/document-imports` | Import a staged source package into a project-owned document |
+
+Document import flow semantics:
+- the upload descriptor route is publicly exposed by `document-io-service`
+- the import kickoff route is publicly exposed by `editor-service`
+- the kickoff call imports the staged source package, persists source-package topology in
+  `document-io-service`, and creates the editor-side `Document`
+- failures clean up partial editor bootstrap state and call back into document-io cleanup paths
 
 ### TM Service Endpoints
 

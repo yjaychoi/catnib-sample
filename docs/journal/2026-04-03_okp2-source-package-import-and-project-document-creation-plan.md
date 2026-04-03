@@ -1,14 +1,14 @@
-# Implementation Plan: OKP2 Source-Package Import and Project Document Creation
+# OKP2 Source-Package Import and Project Document Creation
 
 **Date:** 2026-04-03
-**Type:** Implementation Plan
-**Status:** Draft
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Implement the blob-transfer-based import path that creates a project-owned `Document` and an IO-owned `SourcePackage` with normalized write-back topology.
 **Target Issues:** N/A
 
 ## Executive Summary
 
-This PR implements the first real end-user workflow in the port: importing a source document into a project. The import path must use Catnib blob transfers, must create the editor-side `Document` only after parse success, and must persist the IO-side `SourcePackage`/`PackagePart`/`ReinsertionSlot` topology plus the editor-side source branch and initial segmentation bootstrap inputs. It also makes the desktop requirement concrete: public import/export descriptor routes resolve through one merged desktop surface rather than through conditional per-service endpoints. The highest-risk areas are cross-service atomicity, cleanup of staged blobs on failure, and keeping Okapi/reflection confined to `document-io-service`.
+OKP2 is now implemented and verified. The import path uses Catnib blob transfers, creates the editor-side `Document` only after parse success, persists the IO-side `SourcePackage`/`PackagePart`/`ReinsertionSlot` topology, and bootstraps editor-side source branch plus initial segmentation state. The highest-risk areas were cross-service atomicity, cleanup of staged blobs on failure, and keeping Okapi/reflection confined to `document-io-service`; the implemented result preserves those boundaries and leaves export RPC behavior explicitly deferred.
 
 ## Context and Problem Statement
 
@@ -298,6 +298,91 @@ Resolved Decisions:
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
 - `AGENTS.md` to codify the import-hardening and issue-register-preservation expectations this PR depends on
+
+## What Was Implemented
+
+- `document-io-service` now owns the public project-scoped upload descriptor route
+  `POST /api/projects/{projectId}/document-imports/upload`.
+- `editor-service` now owns the project-scoped import kickoff route
+  `POST /api/projects/{projectId}/document-imports`.
+- `document-io-service` now implements source-package import, topology read, and cleanup/delete
+  over `catnib.documentio.v1` gRPC.
+- OKP2 persists IO-owned source-package topology and compatibility metadata in
+  `catnib_document_io` (SaaS) and `document-io.db` (desktop).
+- `editor-service` now creates project-owned `Document` rows with `sourceLang`, `formatKind`, and
+  `sourcePackageId`, then bootstraps source branch and initial segmentation state from returned IO
+  topology.
+- Desktop aggregation now includes a real `documentio` persistence slice instead of a stateless
+  foundation-only module.
+
+## File Change Summary
+
+- Contracts:
+  - `proof-of-concept/backend/contracts/src/main/proto/document_io.proto`
+- Document IO runtime:
+  - `proof-of-concept/backend/document-io-service/src/main/java/com/catnib/poc/documentio/api/rest/imports/*`
+  - `proof-of-concept/backend/document-io-service/src/main/java/com/catnib/poc/documentio/api/grpc/documentio/DocumentIoGrpcHandler.java`
+  - `proof-of-concept/backend/document-io-service/src/main/java/com/catnib/poc/documentio/usecase/imports/*`
+  - `proof-of-concept/backend/document-io-service/src/main/java/com/catnib/poc/documentio/okapi/*`
+  - `proof-of-concept/backend/document-io-service/src/main/resources/db/migration/postgresql/documentio/*`
+  - `proof-of-concept/backend/document-io-service/src/main/resources/db/migration/sqlite/documentio/*`
+- Editor runtime:
+  - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/documentimport/*`
+  - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/documentimport/*`
+  - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/document/Document.java`
+  - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/*`
+  - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/*`
+- Desktop/local-dev wiring:
+  - `.vscode/launch.json`
+  - `proof-of-concept/traefik/local-dev.yml`
+  - `proof-of-concept/backend/document-io-service/src/main/java/com/catnib/poc/documentio/config/DesktopDocumentIoAutoConfiguration.java`
+- Verification/tests:
+  - `proof-of-concept/backend/document-io-service/src/test/java/com/catnib/poc/documentio/api/grpc/documentio/DocumentIoGrpcHandlerTest.java`
+  - `proof-of-concept/backend/document-io-service/src/test/java/com/catnib/poc/documentio/config/SaasProfileConditionsTest.java`
+  - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/DocumentImportIntegrationTest.java`
+  - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/usecase/documentimport/CreateDocumentImportTest.java`
+  - `proof-of-concept/backend/desktop-bundle/src/test/java/com/catnib/poc/desktop/integration/DesktopModuleDescriptorLoaderIntegrationTest.java`
+
+## Implementation Deviations from Plan
+
+- The public upload descriptor route landed as a project-scoped REST surface on
+  `document-io-service` at `/api/projects/{projectId}/document-imports/upload` instead of being
+  framed as a generic blob-transfer subpath.
+- Editor-side document bootstrap persists enough source-branch and segmentation state to make the
+  later workbench/read surface feasible immediately, rather than limiting OKP2 to only `Document`
+  row creation.
+- Desktop aggregation now includes a real `documentio` persistence slice and SQLite database
+  (`document-io.db`) rather than treating document-io as a stateless desktop module.
+- Export RPCs remain intentionally deferred. OKP2 activates only source-package import/topology/delete.
+
+## Verification Snapshot
+
+- Targeted fixes verified during final stabilization:
+  - `cd proof-of-concept/backend && ./gradlew :desktop-bundle:test --tests "*DesktopModuleDescriptorLoaderIntegrationTest"`
+  - `cd proof-of-concept/backend && ./gradlew :document-io-service:test --tests "*SaasProfileConditionsTest"`
+- Full backend suite:
+  - `cd proof-of-concept/backend && ./gradlew test`
+  - Result: `BUILD SUCCESSFUL`
+- Final documentation sweep removed stale OKP1/foundation-only wording from:
+  - `proof-of-concept/README.md`
+  - `proof-of-concept/BUILD_STEPS.md`
+  - `proof-of-concept/VSCODE_DEBUGGING.md`
+  - `AGENTS.md`
+
+## Operational Readiness Notes
+
+- Local SaaS debug topology now requires the Traefik project-route handoff for
+  `/api/projects/{projectId}/document-imports/upload` as well as gRPC ingress on `50055`.
+- Desktop runtime now creates and migrates `document-io.db` alongside `editor.db` and `tm.db`.
+- Export remains gated to later OKPs; only source-package import/topology/delete should be treated
+  as supported document-io RPC behavior in this state.
+
+## Known Gaps / Remaining Work
+
+- Workbench read/query APIs remain OKP3 work.
+- Translation-step materialization/export remains OKP5 work.
+- Export-artifact REST/gRPC behavior is still reserved and must continue to fail closed with
+  `UNIMPLEMENTED`.
 
 ## References
 

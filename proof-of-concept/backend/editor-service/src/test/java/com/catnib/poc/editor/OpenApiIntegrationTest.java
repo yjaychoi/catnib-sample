@@ -10,6 +10,7 @@ import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartAbort;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartComplete;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartCreate;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartPart;
+import com.catnib.poc.editor.usecase.documentimport.CreateDocumentImport;
 import com.catnib.poc.editor.usecase.project.CreateProject;
 import com.catnib.poc.editor.usecase.project.GetProject;
 import com.catnib.poc.editor.usecase.project.ListProjects;
@@ -96,6 +97,10 @@ class OpenApiIntegrationTest {
   @SuppressWarnings("UnusedVariable")
   @MockitoBean
   private IssueMultipartAbort issueMultipartAbort;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private CreateDocumentImport createDocumentImport;
 
   @Autowired private ApplicationContext applicationContext;
   @Autowired private OpenApiRequestContextProbe openApiRequestContextProbe;

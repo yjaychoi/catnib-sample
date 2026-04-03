@@ -4,6 +4,20 @@ spring:
   threads:
     virtual:
       enabled: true
+  datasource:
+    url: jdbc:postgresql://localhost:5432/catnib_poc
+    username: app_user
+    password: user_password
+    hikari:
+      connection-init-sql: SET search_path TO catnib_document_io, public
+  flyway:
+    enabled: true
+    schemas: catnib_document_io
+    locations: classpath:db/migration/postgresql/documentio
+    baseline-on-migrate: false
+    baseline-version: "0"
+    user: app_owner
+    password: owner_password
   kafka:
     bootstrap-servers: localhost:29092
     consumer:
@@ -41,5 +55,19 @@ catnib:
     server-port: 50056
     deadline-default: 5s
     shutdown-timeout: 5s
+    upstreams:
+      editor:
+        host: localhost
+        port: 50053
+        transport-mode: PLAINTEXT
+        local-ingress-ports: [50053]
+        local-direct-service-ports: [50054]
   storage:
-    enabled: false
+    enabled: true
+    transfer:
+      descriptor-ttl: 15m
+      multipart-session-ttl: 30m
+    s3:
+      bucket-name: catnib-blobs
+      endpoint: http://localhost:4566
+      region: us-east-1

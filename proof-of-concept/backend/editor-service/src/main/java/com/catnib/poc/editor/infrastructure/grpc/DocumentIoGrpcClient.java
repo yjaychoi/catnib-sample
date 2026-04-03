@@ -1,5 +1,7 @@
 package com.catnib.poc.editor.infrastructure.grpc;
 
+import com.catnib.poc.contracts.documentio.DeleteSourcePackageRequest;
+import com.catnib.poc.contracts.documentio.DeleteSourcePackageResponse;
 import com.catnib.poc.contracts.documentio.DocumentIoServiceGrpc;
 import com.catnib.poc.contracts.documentio.DocumentIoServiceGrpc.DocumentIoServiceBlockingStub;
 import com.catnib.poc.contracts.documentio.GenerateExportArtifactRequest;
@@ -104,6 +106,14 @@ public class DocumentIoGrpcClient {
     return request ->
         stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
             .getSourcePackageTopology(request);
+  }
+
+  @Bean
+  public Function<DeleteSourcePackageRequest, DeleteSourcePackageResponse> deleteSourcePackage() {
+    DocumentIoServiceBlockingStub stub = DocumentIoServiceGrpc.newBlockingStub(channel);
+    return request ->
+        stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+            .deleteSourcePackage(request);
   }
 
   @Bean
