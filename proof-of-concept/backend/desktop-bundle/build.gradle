@@ -9,6 +9,7 @@ springBoot {
 dependencies {
     implementation project(':app-platform')
     implementation project(':editor-service')
+    implementation project(':document-io-service')
     implementation project(':tm-service')
     implementation project(':realtime-hub')
     implementation 'org.xerial:sqlite-jdbc'

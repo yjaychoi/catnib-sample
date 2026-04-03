@@ -65,6 +65,7 @@ export default defineConfig((): UserConfig => {
     // Proxy API paths to Traefik
     proxyConfig["/api"] = { target: traefik, changeOrigin: true };
     proxyConfig["/editor"] = { target: traefik, changeOrigin: true };
+    proxyConfig["/document-io"] = { target: traefik, changeOrigin: true };
     proxyConfig["/tm"] = { target: traefik, changeOrigin: true };
     proxyConfig["/realtime"] = { target: traefik, changeOrigin: true };
   }

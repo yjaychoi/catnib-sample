@@ -68,6 +68,12 @@ catnib:
         transport-mode: PLAINTEXT
         local-ingress-ports: [50052]
         local-direct-service-ports: [50051]
+      documentio:
+        host: localhost
+        port: 50055
+        transport-mode: PLAINTEXT
+        local-ingress-ports: [50055]
+        local-direct-service-ports: [50056]
   storage:
     enabled: true
     transfer:

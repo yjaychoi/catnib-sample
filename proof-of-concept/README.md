@@ -89,16 +89,19 @@ flowchart TB
   end
 
   subgraph SaaS["SaaS Mode (separate JVMs)"]
-    Traefik["Traefik<br>:8888 HTTP/WS<br>:50052 TM gRPC<br>:50053 Editor gRPC"]
+    Traefik["Traefik<br>:8888 HTTP/WS<br>:50052 TM gRPC<br>:50053 Editor gRPC<br>:50055 Document IO gRPC"]
     Editor["Editor Service<br>Port 8083<br>REST API + gRPC :50054"]
     TM["TM Service<br>Port 8081<br>REST API + gRPC :50051"]
+    DocIo["Document IO Service<br>Port 8084<br>OpenAPI + gRPC :50056<br>(OKP1 foundation only)"]
     Hub["Realtime Hub<br>Port 8082<br>WebSocket/STOMP"]
     Traefik --> Editor
     Traefik --> Hub
+    Traefik --> DocIo
     Editor -- gRPC --> Traefik
     Hub -- gRPC --> Traefik
     Traefik -- gRPC --> Editor
     Traefik -- gRPC --> TM
+    Traefik -- gRPC --> DocIo
   end
 
   subgraph Infra["Infrastructure (SaaS)"]
@@ -422,6 +425,19 @@ proof-of-concept/
 │   │   │       ├── grpc/GrpcPropertiesTest.java          # gRPC properties binding tests
 │   │   │       └── health/TmGrpcHealthIndicatorTest.java # TM gRPC health indicator tests
 │   │
+│   ├── document-io-service/          # Document IO service (OKP1 contract/runtime foundation)
+│   │   ├── src/main/java/com/catnib/poc/documentio/
+│   │   │   ├── DocumentIoServiceApplication.java
+│   │   │   ├── api/grpc/documentio/DocumentIoGrpcHandler.java
+│   │   │   ├── config/DesktopDocumentIoAutoConfiguration.java
+│   │   │   └── infrastructure/grpc/
+│   │   │       ├── DocumentIoRequestValidationInterceptor.java
+│   │   │       ├── GrpcServerRunner.java
+│   │   │       └── InProcessGrpcServerRunner.java
+│   │   └── src/main/resources/
+│   │       ├── META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+│   │       └── application.yml                    # Port 8084, gRPC 50056, stateless foundation config
+│   │
 │   ├── tm-service/                   # Translation memory service
 │   │   ├── src/main/java/com/catnib/poc/tm/
 │   │   │   ├── TmServiceApplication.java
@@ -722,17 +738,20 @@ flowchart TB
   Contracts["contracts<br>(gRPC stubs + transports)"]
   Editor["editor-service"]
   TM["tm-service"]
+  DocIo["document-io-service"]
   Hub["realtime-hub"]
   Desktop["desktop-bundle<br>(Aggregates all for single JVM)"]
 
   Editor --> CI
   TM --> CI
+  DocIo --> CI
   Hub --> CI
 
   CI --> Contracts
 
   Desktop --> Editor
   Desktop --> TM
+  Desktop --> DocIo
   Desktop --> Hub
 ```
 
@@ -751,7 +770,8 @@ All gRPC consumers run in **both** deployment modes:
 - **SaaS**: Network transport via `grpc-netty`
 - **Desktop**: In-process transport via `grpc-inprocess`
 
-Centralizing via `app-platform` eliminates duplicate declarations in `editor-service`, `tm-service`, and `realtime-hub`.
+Centralizing via `app-platform` eliminates duplicate declarations in `editor-service`, `tm-service`,
+`document-io-service`, and `realtime-hub`.
 
 ### Module Responsibility
 
@@ -760,9 +780,10 @@ Centralizing via `app-platform` eliminates duplicate declarations in `editor-ser
 | `app-platform` | Shared utilities, JPA config, security, event bus, cache, distributed rate limiting, storage, exceptions |
 | `contracts` | gRPC proto definitions (authz, events) + generated Java stubs |
 | `editor-service` | Project management REST API + PROJECT authz gRPC server |
+| `document-io-service` | Document workbench import/export split foundation, `catnib.documentio.v1` gRPC contract, stateless OKP1 runtime |
 | `tm-service` | Translation memory storage, gRPC authorization service, event publishing |
 | `realtime-hub` | WebSocket/STOMP endpoint, bounded-retry EventBus -> client fan-out, gRPC authz client, atomic connection lease enforcement |
-| `desktop-bundle` | Aggregator for single-JVM desktop deployment (includes all three services) |
+| `desktop-bundle` | Aggregator for single-JVM desktop deployment (includes editor, TM, realtime, and document-io modules) |
 
 ---
 
@@ -820,25 +841,35 @@ SaaS mode runs services separately with PostgreSQL, Kafka, and Traefik gateway.
 cd proof-of-concept
 docker compose up -d
 
-# 2. Run TM service first (terminal 1) - provides gRPC server
+# 2. Run TM service first (terminal 1) - provides authz gRPC server
 cd backend
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 
-# 3. Run Realtime Hub (terminal 2) - connects to TM (:50052) + editor (:50053) authz gRPC via Traefik, subscribes to Kafka
+# 3. Run Document IO Service (terminal 2) - foundation-only OKP1 runtime, OpenAPI on :8084 and gRPC on :50056
+./gradlew :document-io-service:bootRun --args='--spring.profiles.active=saas'
+
+# 4. Run Realtime Hub (terminal 3) - connects to TM (:50052) + editor (:50053) authz gRPC via Traefik, subscribes to Kafka
 ./gradlew :realtime-hub:bootRun --args='--spring.profiles.active=saas'
 
-# 4. Run Editor service (terminal 3) - connects to TM authz gRPC (:50052) and serves editor authz gRPC on :50054
+# 5. Run Editor service (terminal 4) - connects to TM authz gRPC (:50052) and serves editor authz gRPC on :50054
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 
-# 5. Run frontend (terminal 4)
+# 6. Run frontend (terminal 5)
 cd ../frontend/web-client
 npm install
 npm run generate:api  # Required: generates gitignored API clients from Traefik
 npm run dev
 
-# 6. Open http://localhost:5173 in your browser
+# 7. Open http://localhost:5173 in your browser
 #    OR access via Traefik gateway: http://localhost:8888/api/projects
 ```
+
+Current OKP1 note:
+- `document-io-service` intentionally exposes only the module/runtime/contract/tooling foundation.
+- The `catnib.documentio.v1` gRPC surface exists and validates inherited principal context, but all
+  methods return `UNIMPLEMENTED` until later OKPs add real import/export behavior.
+- Public import/export descriptor ownership is reserved to `document-io-service`, but the actual
+  REST handlers land in later OKPs together with the workflows they serve.
 
 ### Quick Start (Electron Desktop)
 
@@ -2154,8 +2185,22 @@ Desktop executor behavior:
 - graceful shutdown: `shutdown` -> bounded await -> `shutdownNow` fallback
 - runtime metrics:
   - `catnib.grpc.desktop.executor.active-threads`
-  - `catnib.grpc.desktop.executor.queue-depth`
-  - `catnib.grpc.desktop.executor.rejections`
+- `catnib.grpc.desktop.executor.queue-depth`
+- `catnib.grpc.desktop.executor.rejections`
+
+#### gRPC Topology (Document IO Service)
+
+| Flow | Desktop | SaaS |
+|------|---------|------|
+| Document IO service server (`DocumentIoGrpcHandler`) | In-process runner (`InProcessGrpcServerRunner`) | Network server (`GrpcServerRunner`, default `catnib.grpc.server-port=50056`) |
+| Editor -> Document IO client (`DocumentIoGrpcClient`) | In-process channel (`InProcessServerNameProvider`) | Network gRPC via Traefik ingress `:50055` |
+
+Current OKP1 behavior:
+
+- `DocumentIoRequestValidationInterceptor` validates `tenant_id` / `user_id` request fields
+  against propagated caller metadata and rejects malformed or mismatched context.
+- `DocumentIoGrpcHandler` intentionally returns `UNIMPLEMENTED` after context validation, because
+  OKP1 reserves the stable service contract without shipping import/export behavior yet.
 
 #### gRPC Health Indicators
 
@@ -3781,6 +3826,7 @@ OpenAPI and Swagger routes are intentionally **public and unprivileged**:
 |---------|--------------|------------|
 | Editor | http://localhost:8888/editor/v3/api-docs | http://localhost:8888/editor/swagger-ui/index.html |
 | TM | http://localhost:8888/tm/v3/api-docs | http://localhost:8888/tm/swagger-ui/index.html |
+| Document IO | http://localhost:8888/document-io/v3/api-docs | http://localhost:8888/document-io/swagger-ui/index.html |
 | Realtime Hub | http://localhost:8888/realtime/v3/api-docs | http://localhost:8888/realtime/swagger-ui/index.html |
 
 **Accessing services directly:**
@@ -3789,6 +3835,7 @@ OpenAPI and Swagger routes are intentionally **public and unprivileged**:
 |---------|--------------|------------|
 | Editor (SaaS) | http://localhost:8083/v3/api-docs | http://localhost:8083/swagger-ui/index.html |
 | TM (SaaS) | http://localhost:8081/v3/api-docs | http://localhost:8081/swagger-ui/index.html |
+| Document IO (SaaS) | http://localhost:8084/v3/api-docs | http://localhost:8084/swagger-ui/index.html |
 | Realtime Hub (SaaS) | http://localhost:8082/v3/api-docs | http://localhost:8082/swagger-ui/index.html |
 | Desktop Bundle | http://localhost:8085/v3/api-docs | http://localhost:8085/swagger-ui/index.html |
 
@@ -4242,19 +4289,22 @@ docker compose -f proof-of-concept/docker-compose.yml logs kafka
 
 #### "gRPC call failed"
 
-**SaaS mode:** TM and editor authz gRPC paths must both be reachable via Traefik:
+**SaaS mode:** TM, editor, and document-io gRPC paths must be reachable via Traefik:
 - TM authz ingress `50052` -> upstream TM server `50051`
 - Editor authz ingress `50053` -> upstream editor server `50054`
+- Document IO ingress `50055` -> upstream document-io server `50056`
 
 Start order:
 ```bash
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
+./gradlew :document-io-service:bootRun --args='--spring.profiles.active=saas'
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
 ```
 
-**Desktop mode:** Check logs for both in-process authz servers:
+**Desktop mode:** Check logs for all in-process gRPC servers:
 - `In-process gRPC server started with name: tm-service-<uuid>`
 - `Editor in-process gRPC server started with name: editor-service-<uuid>`
+- `Document-io in-process gRPC server started with name: document-io-service-<uuid>`
 
 #### "WebSocket connection refused"
 
@@ -4357,7 +4407,7 @@ Invalid: `english`, `en_US`, `en-Latn-US`
 
 Check that the backend is running on the expected port:
 - Desktop mode: 8085
-- SaaS mode: Traefik gateway on 8888 (individual services on 8081, 8082, 8083)
+- SaaS mode: Traefik gateway on 8888 (individual services on 8081, 8082, 8083, 8084)
 
 **Desktop mode:**
 ```bash
@@ -4374,6 +4424,7 @@ The Vite proxy configuration routes:
 - `/api/*` → Traefik gateway
 - `/editor/*` → Traefik gateway (for OpenAPI specs)
 - `/tm/*` → Traefik gateway (for OpenAPI specs)
+- `/document-io/*` → Traefik gateway (for OpenAPI specs)
 - `/realtime/*` → Traefik gateway (for WebSocket and OpenAPI specs)
 
 #### "API client types not matching"

@@ -23,6 +23,7 @@ proof-of-concept/backend/
 ├── app-platform/    # Shared library (EventBus, validation, pagination, exceptions)
 ├── contracts/                # gRPC proto definitions and generated stubs
 ├── editor-service/           # Editor service (projects REST + PROJECT authz gRPC server/client)
+├── document-io-service/      # Document IO service (OKP1 contract/runtime foundation)
 ├── tm-service/               # TM service (translation memories, translation units, authz gRPC server)
 ├── realtime-hub/             # Realtime hub (WebSocket/STOMP + authz gRPC clients)
 └── desktop-bundle/           # Combined desktop build (single JVM, dual SQLite)
@@ -35,9 +36,10 @@ proof-of-concept/backend/
 | **app-platform** | Shared library | `CacheRegion`/`CacheRegionFactory` (Redis/Caffeine backends), `BlobStore` (S3/FileSystem), `EventBus` (Kafka/InMemory with protobuf), `PageOf`, `MatchedIndices`, `SearchMode`, `@Bcp47LanguageCode`, Security (JWT/Desktop), `ResourceType`, `EventTopics`, Boot-owned shared component scan |
 | **contracts** | gRPC + Event definitions | `authorization.proto`, `tm_events.proto`, generated Java stubs |
 | **editor-service** | User-facing service | REST API (Projects), PROJECT authz gRPC server/client, event publishing |
+| **document-io-service** | Document IO split foundation | `catnib.documentio.v1` proto, fail-closed gRPC validation, stateless OKP1 runtime |
 | **tm-service** | TM engine | REST API (TMs, TUs), gRPC authorization server, protobuf event publishing, FTS/regex search |
 | **realtime-hub** | WebSocket gateway | STOMP endpoint, EventBus subscriber, gRPC authz client, sealed WebSocket messages |
-| **desktop-bundle** | Single-JVM deployment | Dual SQLite databases, all three services bundled, `ModulePrefixedBeanNameGenerator`, desktop secret negotiation |
+| **desktop-bundle** | Single-JVM deployment | Dual SQLite databases, editor/TM/realtime/document-io modules bundled, `ModulePrefixedBeanNameGenerator`, desktop secret negotiation |
 
 ### Centralized Dependency Versions
 
@@ -95,6 +97,7 @@ cd proof-of-concept/backend
 
 # Compile specific module
 ./gradlew :editor-service:classes
+./gradlew :document-io-service:classes
 ./gradlew :tm-service:classes
 ./gradlew :realtime-hub:classes
 ./gradlew :desktop-bundle:classes
@@ -114,6 +117,7 @@ cd proof-of-concept/backend
 # Run tests for a specific module
 ./gradlew :app-platform:test        # EventBus (protobuf), Security, Cache, Storage
 ./gradlew :editor-service:test               # Security integration, Flyway, JPA audit, multi-tenancy, gRPC health
+./gradlew :document-io-service:test          # Document IO contract/interceptor/runtime foundation
 ./gradlew :tm-service:test                   # Repositories, controllers, authorization (Testcontainers)
 ./gradlew :realtime-hub:test                 # WebSocket JWT auth, STOMP authorization, AuthzResult handling, cache invalidation
 ./gradlew :desktop-bundle:test               # In-process gRPC, WebSocket flow, ArchUnit, SQLite repos
@@ -259,13 +263,19 @@ cd proof-of-concept/backend
 ./gradlew :tm-service:bootRun --args='--spring.profiles.active=saas'
 ```
 
-**Terminal 2 - Realtime Hub:**
+**Terminal 2 - Document IO Service:**
+```bash
+cd proof-of-concept/backend
+./gradlew :document-io-service:bootRun --args='--spring.profiles.active=saas'
+```
+
+**Terminal 3 - Realtime Hub:**
 ```bash
 cd proof-of-concept/backend
 ./gradlew :realtime-hub:bootRun --args='--spring.profiles.active=saas'
 ```
 
-**Terminal 3 - Editor Service:**
+**Terminal 4 - Editor Service:**
 ```bash
 cd proof-of-concept/backend
 ./gradlew :editor-service:bootRun --args='--spring.profiles.active=saas'
@@ -274,12 +284,19 @@ cd proof-of-concept/backend
 | Service | HTTP Port | gRPC Port | WebSocket | Database Schema |
 |---------|-----------|-----------|-----------|-----------------|
 | Editor Service | 8083 | 50054 (authz server) | — | `catnib_editor` |
+| Document IO Service | 8084 | 50056 | — | None in OKP1 (stateless foundation) |
 | TM Service | 8081 | 50051 | — | `catnib_tm` |
 | Realtime Hub | 8082 | — | /ws | None (stateless) |
+
+Current OKP1 note:
+- `document-io-service` is intentionally foundation-only in this PR.
+- Its gRPC contract and runtime wiring are live, but handlers return `UNIMPLEMENTED` until later
+  OKPs add import/export behavior and descriptor REST endpoints.
 
 SaaS gRPC routing in local dev:
 - `localhost:50052` (Traefik `grpc-tm`) -> TM authz upstream `localhost:50051`
 - `localhost:50053` (Traefik `grpc-editor`) -> editor authz upstream `localhost:50054`
+- `localhost:50055` (Traefik `grpc-document-io`) -> document-io upstream `localhost:50056`
 - Realtime Hub uses both routes (`catnib.grpc.upstreams.tm.*` and
   `catnib.grpc.upstreams.editor.*`) based on
   resource type.
@@ -289,7 +306,7 @@ SaaS gRPC routing in local dev:
 - `pg_trgm` extension for trigram-based fuzzy search
 - Kafka for event bus (topics are derived from event type, e.g. `catnib.events.translation-unit-created`)
 - Network gRPC transport (TCP)
-- gRPC server bind key: `catnib.grpc.server-port` (`50051` TM, `50054` editor)
+- gRPC server bind key: `catnib.grpc.server-port` (`50051` TM, `50054` editor, `50056` document-io)
 - Outbound authz clients use the canonical upstream registry:
   - `catnib.grpc.upstreams.tm.host` / `port` / `transport-mode`
   - `catnib.grpc.upstreams.editor.host` / `port` / `transport-mode`
@@ -303,8 +320,8 @@ SaaS gRPC routing in local dev:
 
 **Ingress validation guardrails (startup fail-fast):**
 - local hosts are restricted to `localhost`, `127.0.0.1`, `::1`, `host.docker.internal`
-- local targets must use Traefik ingress ports `50052` (TM) and `50053` (editor)
-- direct local runtime service ports `50051`/`50054` are rejected for clients
+- local targets must use Traefik ingress ports `50052` (TM), `50053` (editor), and `50055` (document-io)
+- direct local runtime service ports `50051`/`50054`/`50056` are rejected for clients
 - non-local `PLAINTEXT` is rejected; set `catnib.grpc.<upstream>.transport-mode=TLS`
 - TLS here means gRPC `useTransportSecurity()` + JVM trust-store validation at ingress boundary;
   service modules do not manage per-service cert/key material
@@ -558,7 +575,7 @@ Before running the frontend, generate TypeScript API clients from backend OpenAP
 
 **For SaaS Mode:**
 ```bash
-# Ensure backend services (Editor 8083, TM 8081, Hub 8082) AND Traefik (8888) are running
+# Ensure backend services (Editor 8083, TM 8081, Document IO 8084, Hub 8082) AND Traefik (8888) are running
 cd proof-of-concept/frontend/web-client
 npm install
 npm run generate:api
@@ -568,8 +585,10 @@ SaaS OpenAPI availability checks (same readiness contract used by VS Code prelau
 - `http://localhost:8081/actuator/health`
 - `http://localhost:8082/actuator/health`
 - `http://localhost:8083/actuator/health`
+- `http://localhost:8084/actuator/health`
 - `http://localhost:8888/editor/v3/api-docs`
 - `http://localhost:8888/tm/v3/api-docs`
+- `http://localhost:8888/document-io/v3/api-docs`
 - `http://localhost:8888/realtime/v3/api-docs`
 
 **For Desktop Mode:**
@@ -582,7 +601,7 @@ VITE_API_URL=http://localhost:8085 npm run generate:api
 
 This generates React Query hooks in `src/api/generated/`:
 - `desktop-bundle.ts` (if running in desktop mode)
-- `editor-service.ts` + `tm-service.ts` + `realtime-service.ts` (if running in SaaS mode)
+- `editor-service.ts` + `tm-service.ts` + `document-io-service.ts` + `realtime-service.ts` (if running in SaaS mode)
 - `index-desktop.ts` / `index-saas.ts` (entry points)
 
 After P27, regenerated TM clients will reference `TranslationUnitVariantSummary` as the public TU
@@ -1086,6 +1105,7 @@ Output: `dist/` contains platform-specific installers.
 | Artifact | Location |
 |----------|----------|
 | Editor Service JAR | `backend/editor-service/build/libs/editor-service-*.jar` |
+| Document IO Service JAR | `backend/document-io-service/build/libs/document-io-service-*.jar` |
 | TM Service JAR | `backend/tm-service/build/libs/tm-service-*.jar` |
 | Desktop Bundle JAR | `backend/desktop-bundle/build/libs/desktop-bundle-*.jar` |
 | Frontend Build | `frontend/web-client/dist/` |
@@ -1126,14 +1146,16 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 
 ### "gRPC unavailable"
 
-**In SaaS mode**, verify all authz hops:
+**In SaaS mode**, verify all gRPC hops:
 - TM authz: upstream `50051`, ingress `50052`
 - editor authz: upstream `50054`, ingress `50053`
+- document-io: upstream `50056`, ingress `50055`
 - Realtime Hub depends on both for `/topic/tm/*` and `/topic/project/*` authorization.
 
 **In Desktop mode**, gRPC uses in-process transport (no network ports). Check logs for:
 - `In-process gRPC server started with name: tm-service-<uuid>`
 - `Editor in-process gRPC server started with name: editor-service-<uuid>`
+- `Document-io in-process gRPC server started with name: document-io-service-<uuid>`
 
 ### "Electron backend startup timeout"
 

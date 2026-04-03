@@ -91,10 +91,12 @@ services:
       - "--entrypoints.web.address=:8888"
       - "--entrypoints.grpc-tm.address=:50052"
       - "--entrypoints.grpc-editor.address=:50053"
+      - "--entrypoints.grpc-document-io.address=:50055"
     ports:
       - "8888:8888" # API gateway, including editor-service blob transfer descriptor issuance
       - "50052:50052" # gRPC TM ingress
       - "50053:50053" # gRPC editor ingress
+      - "50055:50055" # gRPC document-io ingress
       - "8090:8080" # Traefik Dashboard
     volumes:
       - ./traefik:/etc/traefik:ro

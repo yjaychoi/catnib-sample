@@ -17,7 +17,7 @@ class DesktopModuleDescriptorLoaderIntegrationTest {
 
     assertThat(descriptors)
         .extracting(DesktopModuleDescriptor::moduleId)
-        .containsExactly("editor", "fixture", "realtime", "tm");
+        .containsExactly("documentio", "editor", "fixture", "realtime", "tm");
     assertThat(
             descriptors.stream()
                 .flatMap(descriptor -> descriptor.persistenceSlices().stream())

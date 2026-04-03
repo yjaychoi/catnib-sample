@@ -36,6 +36,7 @@ class EventBusHandlerRulesTest {
     Class<?>[] anchorClasses = {
       com.catnib.poc.platform.ProfileNames.class,
       com.catnib.poc.editor.EditorServiceApplication.class,
+      com.catnib.poc.documentio.DocumentIoServiceApplication.class,
       com.catnib.poc.tm.TmServiceApplication.class,
       com.catnib.poc.realtime.RealtimeHubApplication.class,
       com.catnib.poc.desktop.DesktopBundleApplication.class

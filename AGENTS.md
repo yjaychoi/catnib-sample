@@ -22,6 +22,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [Service-Owned Resource Role Bindings](#service-owned-resource-role-bindings) | Single generic binding table per service, owner/role rules |
 | [API Scope Gate and REST Annotation Contract](#api-scope-gate-and-rest-annotation-contract) | Mandatory scope annotations and coarse-entry rules |
 | [New Entity Vertical Slice Playbook](#new-entity-vertical-slice-playbook) | Mandatory end-to-end checklist for authz + routing + invalidation |
+| [Document Workbench Service Split](#document-workbench-service-split) | Canonical editor-vs-IO ownership, naming, and transport rules |
 | [Integration Testing Standards](#integration-testing-standards) | **CRITICAL**: Use `@BaseSpringBootTest` to avoid footguns |
 | [Blob Storage Development Guidelines](#blob-storage-development-guidelines) | S3/FileSystem cross-deployment safety |
 | [JDBC Security Guidelines](#jdbc-security-guidelines) | Parameterized queries, SearchClause pattern |
@@ -310,10 +311,15 @@ contracts (gRPC API + transports)
      ↓ api
 app-platform (foundation)
      ↓ implementation
-editor-service / tm-service / realtime-hub
+editor-service / tm-service / realtime-hub / document-io-service
      ↓ implementation
 desktop-bundle (aggregator)
 ```
+
+`document-io-service` is a sibling runtime module, not a child of `editor-service`. Cross-service
+document-workbench work must stay on shared contracts and fail-closed transport boundaries; do
+**not** introduce direct module-to-module domain coupling just because the feature spans both
+services.
 
 ### Backend Dependency Reproducibility
 
@@ -705,6 +711,64 @@ A vertical slice is incomplete if any of these are true:
 3. gRPC authz accepts unspecified actions.
 4. Role-binding create/delete lifecycle omits after-commit invalidation.
 5. Local SaaS debug path works only with manual tokens and not with documented Traefik JWT.
+
+---
+
+## Document Workbench Service Split
+
+The document-workbench port has one fixed ownership split. Do **not** improvise alternate nouns or
+service boundaries.
+
+### Canonical Ownership
+
+- `editor-service` owns the user-facing document/workbench domain:
+  - `Document`
+  - `TextBranch`
+  - `SegmentationVersion`
+  - `SegmentAnnotation`
+  - `TranslationStep`
+- `document-io-service` owns the Okapi-facing immutable import/export domain:
+  - `SourcePackage`
+  - `PackagePart`
+  - `ReinsertionSlot`
+  - `ExportArtifact`
+
+### Naming Rules
+
+- The service name is exactly `document-io-service`.
+- Plain `Document` remains editor-owned.
+- Do **not** introduce a competing public `DocumentPackage` aggregate in Catnib.
+- `SourcePackage` is the IO-side top-level noun; `PackagePart` is the IO-side subdocument noun.
+- `ReinsertionSlot` remains the canonical reinsertion/write-back unit.
+
+### Resource And Route Rules
+
+- Public `DOCUMENT` authorization remains editor-owned.
+- Non-owning services must not add alternate public document resource types or alternate
+  document-authz paths.
+- User-facing workbench/read/write routes remain in `editor-service`.
+- User-visible import/export descriptor issuance and artifact-download ownership belongs to
+  `document-io-service`, but OKP1 lands only the service/module/contract foundation.
+- Until OKP2/OKP5 add the actual REST handlers, treat those descriptor surfaces as reserved to
+  `document-io-service`; do not add new editor-owned stopgap endpoints for them.
+
+### Transport Rules
+
+- Internal editor-to-IO orchestration uses the shared proto package `catnib.documentio.v1`.
+- Editor-to-IO gRPC calls must propagate inherited end-user tenant/user/authority metadata through
+  `TenantPropagatingClientInterceptor`.
+- `document-io-service` must reconstruct context with `TenantContextServerInterceptor` and reject
+  request/metadata mismatches through `DocumentIoRequestValidationInterceptor`.
+- Foundation-only handlers must fail closed with explicit `UNIMPLEMENTED`; do not silently accept
+  requests that bypass context validation just because later OKPs own the real behavior.
+
+### Desktop Aggregation Rule
+
+- `desktop-bundle` aggregates `document-io-service` as a normal desktop module through
+  `DesktopDocumentIoAutoConfiguration`.
+- Shared desktop public-surface convergence for document import/export must happen through the
+  aggregated runtime; do **not** create a second desktop-only route family that bypasses the
+  module-owned service boundary.
 
 ---
 

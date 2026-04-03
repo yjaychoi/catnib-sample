@@ -40,5 +40,12 @@ export default defineConfig(
             client: "react-query",
           },
         },
+        documentIoService: {
+          input: "http://localhost:8888/document-io/v3/api-docs",
+          output: {
+            target: "./src/api/generated/document-io-service.ts",
+            client: "react-query",
+          },
+        },
       }
 );

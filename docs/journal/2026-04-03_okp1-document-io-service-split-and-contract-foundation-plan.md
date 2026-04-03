@@ -1,8 +1,8 @@
-# Implementation Plan: OKP1 Document-IO Service Split and Contract Foundation
+# Implementation Plan + Report: OKP1 Document-IO Service Split and Contract Foundation
 
 **Date:** 2026-04-03
-**Type:** Implementation Plan
-**Status:** Draft
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Establish the service boundary, naming, routing, contracts, and tooling foundation for the Catnib document-workbench port.
 **Target Issues:** N/A
 
@@ -298,11 +298,128 @@ Resolved Decisions:
 
 ## Documentation Updates
 
-- Add document/workbench ownership rules to `AGENTS.md`.
-- Update runtime topology docs in `proof-of-concept/README.md`.
-- Update build/run/debug steps in:
+- Added document/workbench ownership rules to `AGENTS.md`.
+- Updated runtime topology docs in `proof-of-concept/README.md`.
+- Updated build/run/debug steps in:
   - `proof-of-concept/BUILD_STEPS.md`
   - `proof-of-concept/VSCODE_DEBUGGING.md`
+
+## What Was Implemented
+
+- Added a new backend runtime module, `document-io-service`, to the Gradle build and desktop
+  aggregation topology.
+- Added the shared internal `catnib.documentio.v1` gRPC contract for source-package import,
+  topology lookup, export generation, and export-artifact lookup.
+- Added editor-side gRPC client wiring for document-io calls using the existing tenant-propagating
+  metadata path and desktop/SaaS transport split.
+- Added document-io gRPC server wiring, in-process server wiring, and fail-closed request
+  validation for inherited tenant/user metadata.
+- Added a no-op `DocumentIoGrpcHandler` foundation implementation that intentionally returns
+  `UNIMPLEMENTED` until later OKPs deliver real import/export behavior.
+- Added Traefik, VS Code, Vite, Orval, and architecture-test awareness for the new service.
+- Updated shared naming/ownership seams so `Document` remains editor-owned while the IO-side
+  aggregate is explicitly `SourcePackage`.
+
+## File Change Summary
+
+- New module and runtime files under `proof-of-concept/backend/document-io-service/`
+- New shared proto:
+  - `proof-of-concept/backend/contracts/src/main/proto/document_io.proto`
+- Shared platform/runtime changes:
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/authz/ResourceType.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/GrpcServerNames.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/grpc/InProcessServerNameProvider.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/transfer/BlobTransferDescriptors.java`
+- Editor integration:
+  - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/infrastructure/grpc/DocumentIoGrpcClient.java`
+  - `proof-of-concept/backend/editor-service/src/main/resources/application.yml`
+- Tooling/runtime wiring:
+  - `proof-of-concept/docker-compose.yml`
+  - `proof-of-concept/traefik/local-dev.yml`
+  - `.vscode/launch.json`
+  - `.vscode/tasks.json`
+  - `proof-of-concept/frontend/web-client/orval.config.ts`
+  - `proof-of-concept/frontend/web-client/vite.config.ts`
+- Architecture/integration test updates in `desktop-bundle`
+
+## Implementation Deviations from Plan
+
+- Public import/export descriptor-route relocation was intentionally deferred. The existing
+  project-scoped descriptor controllers remain in `editor-service` in OKP1, while
+  `document-io-service` now owns the contract/runtime foundation that later OKPs will build on.
+- The draft checklist named placeholder authz-oriented classes
+  (`AuthorizationRequestValidationInterceptor`, `AuthorizationGrpcHandler`). The implemented
+  foundation uses the more specific `DocumentIoRequestValidationInterceptor` and
+  `DocumentIoGrpcHandler`.
+- Several shared seams listed in the checklist did not require direct edits because the existing
+  implementations already satisfied OKP1 once the new module, client wiring, server names, and
+  validation layer were added:
+  - `PrincipalContext`
+  - `GrpcUpstreamRegistryProperties`
+  - `TenantPropagatingClientInterceptor`
+  - `TenantContextServerInterceptor`
+  - `proof-of-concept/backend/build.gradle`
+  - `proof-of-concept/backend/contracts/build.gradle`
+  - `proof-of-concept/backend/desktop-bundle/src/main/java/com/catnib/poc/desktop/storage/BlobController.java`
+- OKP1 remained intentionally stateless. No persistence model, Flyway migrations, import parsing,
+  or export-artifact generation logic was added in this phase.
+
+## Verification Snapshot
+
+Verified commands and outcomes:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :document-io-service:test \
+  :editor-service:classes \
+  :desktop-bundle:test \
+  --tests "com.catnib.poc.desktop.integration.DesktopModuleDescriptorLoaderIntegrationTest" \
+  --tests "com.catnib.poc.desktop.architecture.ModuleDependencyRulesTest" \
+  --tests "com.catnib.poc.desktop.architecture.GrpcHardeningRulesTest" \
+  --tests "com.catnib.poc.desktop.architecture.RuntimeWiringOwnershipTest" \
+  --tests "com.catnib.poc.desktop.architecture.EventBusHandlerRulesTest"
+```
+
+Outcome: passed.
+
+```bash
+cd proof-of-concept/backend
+./gradlew build --write-verification-metadata sha256
+```
+
+Outcome: passed.
+
+```bash
+cd proof-of-concept/frontend/web-client
+npm test
+```
+
+Outcome: passed (`vitest`, 1 file / 4 tests).
+
+```bash
+cd proof-of-concept/frontend/desktop
+npm run test:electron-main
+```
+
+Outcome: passed (`node --test`, 12 tests).
+
+## Operational Readiness Notes
+
+- SaaS HTTP port for `document-io-service`: `8084`
+- SaaS gRPC server port for `document-io-service`: `50056`
+- Traefik gRPC ingress port for `document-io-service`: `50055`
+- Desktop runtime now starts an in-process `document-io-service-<uuid>` gRPC server alongside the
+  existing bundled services.
+- Current OKP1 runtime behavior is foundation-only. A successfully routed gRPC call that returns
+  `UNIMPLEMENTED` is expected until later OKPs implement real document IO behavior.
+
+## Known Gaps / Remaining Work
+
+- Implement actual source-package import parsing and immutable topology persistence.
+- Implement source-package topology retrieval backed by storage.
+- Implement export-artifact generation and artifact lookup behavior.
+- Relocate user-visible import/export descriptor issuance to `document-io-service`.
+- Wire later workbench/frontend flows to the new contract and eventual public IO surfaces.
 
 ## References
 

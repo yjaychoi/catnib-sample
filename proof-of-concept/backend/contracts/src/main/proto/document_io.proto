@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package catnib.documentio.v1;
+
+option java_multiple_files = true;
+option java_package = "com.catnib.poc.contracts.documentio";
+
+// Internal editor-to-document-io contract for import/export orchestration.
+//
+// Foundation note:
+// OKP1 reserves the stable wire surface and fail-closed caller-context model only. The service
+// methods intentionally return UNIMPLEMENTED until the import/export behaviors land in later OKPs.
+service DocumentIoService {
+  rpc ImportSourcePackage(ImportSourcePackageRequest) returns (ImportSourcePackageResponse);
+  rpc GetSourcePackageTopology(GetSourcePackageTopologyRequest)
+      returns (GetSourcePackageTopologyResponse);
+  rpc GenerateExportArtifact(GenerateExportArtifactRequest)
+      returns (GenerateExportArtifactResponse);
+  rpc GetExportArtifact(GetExportArtifactRequest) returns (GetExportArtifactResponse);
+}
+
+message ImportSourcePackageRequest {
+  string tenant_id = 1;
+  string user_id = 2;
+  string project_id = 3;
+  string document_name = 4;
+  string source_lang = 5;
+  string target_lang = 6;
+  string source_blob_key = 7;
+}
+
+message ImportSourcePackageResponse {
+  string source_package_id = 1;
+  string format_kind = 2;
+  string skeleton_checksum = 3;
+  string effective_filter_config_fingerprint = 4;
+}
+
+message GetSourcePackageTopologyRequest {
+  string tenant_id = 1;
+  string user_id = 2;
+  string source_package_id = 3;
+}
+
+message GetSourcePackageTopologyResponse {
+  string source_package_id = 1;
+  string source_lang = 2;
+  string format_kind = 3;
+  repeated PackagePartSummary package_parts = 4;
+}
+
+message PackagePartSummary {
+  string package_part_id = 1;
+  string name = 2;
+  int32 ordinal = 3;
+  int32 reinsertion_slot_count = 4;
+}
+
+message GenerateExportArtifactRequest {
+  string tenant_id = 1;
+  string user_id = 2;
+  string document_id = 3;
+  string source_package_id = 4;
+  string translation_step_id = 5;
+  string target_lang = 6;
+  string suggested_file_name = 7;
+}
+
+message GenerateExportArtifactResponse {
+  string export_artifact_id = 1;
+  string blob_key = 2;
+  string artifact_checksum = 3;
+  int64 artifact_size_bytes = 4;
+}
+
+message GetExportArtifactRequest {
+  string tenant_id = 1;
+  string user_id = 2;
+  string export_artifact_id = 3;
+}
+
+message GetExportArtifactResponse {
+  string export_artifact_id = 1;
+  string target_lang = 2;
+  string file_name = 3;
+  string blob_key = 4;
+  string artifact_checksum = 5;
+  int64 artifact_size_bytes = 6;
+}

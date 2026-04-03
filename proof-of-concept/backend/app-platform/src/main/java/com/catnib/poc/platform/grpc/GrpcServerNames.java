@@ -17,4 +17,7 @@ public final class GrpcServerNames {
 
   /** The in-process server name for the Editor service authz server. */
   public static final String EDITOR_SERVICE = "editor-service";
+
+  /** The in-process server name for the Document IO service orchestration server. */
+  public static final String DOCUMENT_IO_SERVICE = "document-io-service";
 }

@@ -1,0 +1,22 @@
+plugins {
+    id 'org.springframework.boot'
+}
+
+springBoot {
+    mainClass = 'com.catnib.poc.documentio.DocumentIoServiceApplication'
+}
+
+dependencies {
+    implementation project(':app-platform')
+    runtimeOnly 'org.postgresql:postgresql'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
+    testImplementation 'io.grpc:grpc-testing'
+    testImplementation 'org.springframework.security:spring-security-test'
+    testImplementation testFixtures(project(':app-platform'))
+}
+
+bootJar {
+    archiveBaseName = 'document-io-service'
+}

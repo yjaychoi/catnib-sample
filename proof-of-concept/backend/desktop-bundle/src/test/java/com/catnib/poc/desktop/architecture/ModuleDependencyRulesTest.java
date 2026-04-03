@@ -33,6 +33,7 @@ class ModuleDependencyRulesTest {
 
   private static final String PLATFORM_PKG = "com.catnib.poc.platform..";
   private static final String EDITOR_PKG = "com.catnib.poc.editor..";
+  private static final String DOCUMENT_IO_PKG = "com.catnib.poc.documentio..";
   private static final String TM_PKG = "com.catnib.poc.tm..";
   private static final String DESKTOP_PKG = "com.catnib.poc.desktop..";
 
@@ -70,7 +71,7 @@ class ModuleDependencyRulesTest {
         .resideInAPackage(PLATFORM_PKG)
         .should()
         .dependOnClassesThat()
-        .resideInAnyPackage(EDITOR_PKG, TM_PKG, DESKTOP_PKG)
+        .resideInAnyPackage(EDITOR_PKG, DOCUMENT_IO_PKG, TM_PKG, DESKTOP_PKG)
         .because("app-platform is the base module")
         .check(importedClasses);
   }
@@ -82,8 +83,9 @@ class ModuleDependencyRulesTest {
         .resideInAPackage(EDITOR_PKG)
         .should()
         .dependOnClassesThat()
-        .resideInAPackage(TM_PKG)
-        .because("editor-service should use contracts module, not tm-service directly")
+        .resideInAnyPackage(TM_PKG, DOCUMENT_IO_PKG)
+        .because(
+            "editor-service should use contracts module, not tm-service or document-io-service directly")
         .check(importedClasses);
   }
 
@@ -100,10 +102,22 @@ class ModuleDependencyRulesTest {
   }
 
   @Test
+  void document_io_service_should_not_depend_on_other_application_modules() {
+    noClasses()
+        .that()
+        .resideInAPackage(DOCUMENT_IO_PKG)
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(EDITOR_PKG, TM_PKG, DESKTOP_PKG)
+        .because("document-io-service should remain isolated behind contracts and app-platform")
+        .check(importedClasses);
+  }
+
+  @Test
   void only_desktop_bundle_can_import_desktop_package() {
     noClasses()
         .that()
-        .resideInAnyPackage(PLATFORM_PKG, EDITOR_PKG, TM_PKG)
+        .resideInAnyPackage(PLATFORM_PKG, EDITOR_PKG, DOCUMENT_IO_PKG, TM_PKG)
         .should()
         .dependOnClassesThat()
         .resideInAPackage(DESKTOP_PKG)

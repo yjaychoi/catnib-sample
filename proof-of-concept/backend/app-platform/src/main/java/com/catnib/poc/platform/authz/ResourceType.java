@@ -3,7 +3,13 @@ package com.catnib.poc.platform.authz;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
-/** Canonical resource identity shared across authz, invalidation, and realtime routing. */
+/**
+ * Canonical public resource identity shared across authz, invalidation, and realtime routing.
+ *
+ * <p>The document-workbench split reserves public document ownership for editor-service. Internal
+ * document-io-service auth roots must not extend this shared enum with competing public
+ * document-like resource types during OKP1.
+ */
 public enum ResourceType {
   TRANSLATION_MEMORY,
   PROJECT,

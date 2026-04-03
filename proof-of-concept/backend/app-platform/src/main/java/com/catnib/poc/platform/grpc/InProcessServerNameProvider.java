@@ -21,11 +21,13 @@ public class InProcessServerNameProvider {
 
   private final String tmServerName;
   private final String editorServerName;
+  private final String documentIoServerName;
 
   public InProcessServerNameProvider() {
     String suffix = UUID.randomUUID().toString().substring(0, 8);
     this.tmServerName = GrpcServerNames.TM_SERVICE + "-" + suffix;
     this.editorServerName = GrpcServerNames.EDITOR_SERVICE + "-" + suffix;
+    this.documentIoServerName = GrpcServerNames.DOCUMENT_IO_SERVICE + "-" + suffix;
   }
 
   /**
@@ -45,5 +47,10 @@ public class InProcessServerNameProvider {
   /** Returns the editor in-process server name. */
   public String getEditorServerName() {
     return editorServerName;
+  }
+
+  /** Returns the document-io in-process server name. */
+  public String getDocumentIoServerName() {
+    return documentIoServerName;
   }
 }

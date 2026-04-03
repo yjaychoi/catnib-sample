@@ -27,6 +27,11 @@ http:
         prefixes:
           - "/realtime"
 
+    strip-document-io-prefix:
+      stripPrefix:
+        prefixes:
+          - "/document-io"
+
     # Rate limiting middlewares
     rate-limit-api:
       rateLimit:
@@ -72,6 +77,16 @@ http:
         - inject-default-jwt
       priority: 100
 
+    document-io-openapi-router:
+      entryPoints:
+        - web
+      rule: "PathPrefix(`/document-io/v3/api-docs`) || PathPrefix(`/document-io/swagger-ui`)"
+      service: document-io-service
+      middlewares:
+        - strip-document-io-prefix
+        - inject-default-jwt
+      priority: 100
+
     # API routers (regular priority)
     editor-router:
       entryPoints:
@@ -114,6 +129,12 @@ http:
       rule: "PathPrefix(`/catnib.authz.v1.AuthorizationService/`)"
       service: editor-grpc-service
 
+    document-io-grpc-router:
+      entryPoints:
+        - grpc-document-io
+      rule: "PathPrefix(`/catnib.documentio.v1.DocumentIoService/`)"
+      service: document-io-grpc-service
+
   services:
     editor-service:
       loadBalancer:
@@ -139,3 +160,13 @@ http:
       loadBalancer:
         servers:
           - url: "http://host.docker.internal:8082"
+
+    document-io-service:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:8084"
+
+    document-io-grpc-service:
+      loadBalancer:
+        servers:
+          - url: "h2c://host.docker.internal:50056"

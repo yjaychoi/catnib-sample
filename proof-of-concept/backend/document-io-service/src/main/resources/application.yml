@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: document-io-service
+  threads:
+    virtual:
+      enabled: true
+  kafka:
+    bootstrap-servers: localhost:29092
+    consumer:
+      group-id: document-io-service
+      auto-offset-reset: latest
+    producer:
+      client-id: document-io-service-producer
+      acks: all
+      properties:
+        delivery.timeout.ms: 5000
+        request.timeout.ms: 3000
+  mvc:
+    apiversion:
+      use:
+        header: Api-Version
+      default: 1.0
+      required: false
+
+server:
+  port: 8084
+  forward-headers-strategy: framework
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+catnib:
+  jpa:
+    enabled: false
+  security:
+    mode: jwt
+  grpc:
+    server-port: 50056
+    deadline-default: 5s
+    shutdown-timeout: 5s
+  storage:
+    enabled: false

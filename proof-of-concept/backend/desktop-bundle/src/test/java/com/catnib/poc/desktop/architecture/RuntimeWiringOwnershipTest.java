@@ -3,6 +3,7 @@ package com.catnib.poc.desktop.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.desktop.DesktopBundleApplication;
+import com.catnib.poc.documentio.DocumentIoServiceApplication;
 import com.catnib.poc.editor.EditorServiceApplication;
 import com.catnib.poc.platform.AppPlatformPackageMarker;
 import com.catnib.poc.platform.config.AppPlatformAutoConfiguration;
@@ -35,6 +36,7 @@ class RuntimeWiringOwnershipTest {
   @Test
   void runtimeApplicationsOnlyScanTheirOwnLocalPackages() {
     assertLocalScan(EditorServiceApplication.class, EditorServiceApplication.class);
+    assertLocalScan(DocumentIoServiceApplication.class, DocumentIoServiceApplication.class);
     assertLocalScan(TmServiceApplication.class, TmServiceApplication.class);
     assertLocalScan(RealtimeHubApplication.class, RealtimeHubApplication.class);
     assertLocalScan(DesktopBundleApplication.class, DesktopBundleApplication.class);

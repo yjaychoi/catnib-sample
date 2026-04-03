@@ -43,6 +43,7 @@ explicit ownership surface for `spring.profiles.active`.
 | Configuration | Type | Description |
 |---------------|------|-------------|
 | `PoC: Editor Service (SaaS)` | Java | Debug editor-service with `saas` profile (HTTP 8083, gRPC server 50054) |
+| `PoC: Document IO Service (SaaS)` | Java | Debug document-io-service with `saas` profile (HTTP 8084, gRPC server 50056, foundation-only OKP1 runtime) |
 | `PoC: TM Service (SaaS)` | Java | Debug tm-service with `saas` profile (HTTP 8081, gRPC server 50051) |
 | `PoC: Realtime Hub (SaaS)` | Java | Debug realtime-hub with `saas` profile (HTTP 8082, WebSocket /ws, gRPC clients via Traefik 50052/50053) |
 | `PoC: Backend Desktop Bundle (Permissive Dev)` | Java | Debug desktop-bundle with `desktop` profile plus explicit permissive local-dev overrides (port 8085, includes all services) |
@@ -65,6 +66,8 @@ SaaS Java launch configs must use the namespaced keys:
   `-Dcatnib.grpc.upstreams.tm.host=... -Dcatnib.grpc.upstreams.tm.port=... -Dcatnib.grpc.upstreams.tm.transport-mode=...`
 - editor upstream:
   `-Dcatnib.grpc.upstreams.editor.host=... -Dcatnib.grpc.upstreams.editor.port=... -Dcatnib.grpc.upstreams.editor.transport-mode=...`
+- document-io upstreams use the same server bind key for their own runtime:
+  `-Dcatnib.grpc.server-port=50056`
 
 Legacy launch keys are obsolete and should not be reintroduced:
 
@@ -73,7 +76,7 @@ Legacy launch keys are obsolete and should not be reintroduced:
 - `-Deditor.grpc.*=...`
 
 Local SaaS debug intentionally uses `transport-mode=PLAINTEXT` for Traefik h2c ingress ports
-(`50052`, `50053`). If ingress is later switched to TLS, update launch configs to
+(`50052`, `50053`, `50055`). If ingress is later switched to TLS, update launch configs to
 `transport-mode=TLS` for affected upstreams.
 
 ### Compound Configurations (Full Stack)
@@ -82,7 +85,7 @@ Local SaaS debug intentionally uses `transport-mode=PLAINTEXT` for Traefik h2c i
 |---------------|------------|----------|
 | `PoC: Full Stack (Desktop, Permissive Dev)` | Desktop Bundle + Electron | Full desktop app debugging with explicit permissive local-dev overrides (includes realtime hub) |
 | `PoC: Full Stack (Desktop, Strict Local Dev)` | Desktop Bundle + Electron | Full desktop app debugging with strict desktop auth and a fixed local shared secret (includes realtime hub) |
-| `PoC: Full Stack (SaaS)` | TM Service + Realtime Hub + Editor Service + Web Client | Full SaaS stack debugging |
+| `PoC: Full Stack (SaaS)` | TM Service + Document IO Service + Realtime Hub + Editor Service + Web Client | Full SaaS stack debugging |
 
 ---
 
@@ -100,7 +103,7 @@ All tasks are defined in `.vscode/tasks.json`.
 | `PoC: Docker Logs (LocalStack)` | Tail LocalStack container logs (S3 service) |
 | `PoC: Docker Logs (Redis)` | Tail Redis container logs (cache service) |
 | `PoC: Docker Logs (Traefik)` | Tail Traefik container logs (gateway routing and access logs) |
-| `PoC: Verify Traefik gRPC Ports` | Verify Traefik TM/editor gRPC ingress is reachable on `localhost:50052` and `localhost:50053` |
+| `PoC: Verify Traefik gRPC Ports` | Verify Traefik TM/editor/document-io gRPC ingress is reachable on `localhost:50052`, `localhost:50053`, and `localhost:50055` |
 
 > **Note:** Desktop mode uses embedded SQLite, in-memory event bus, filesystem storage, and Caffeine cache — no Docker infrastructure required.
 >
@@ -116,6 +119,7 @@ All tasks are defined in `.vscode/tasks.json`.
 | Task | Description |
 |------|-------------|
 | `PoC: Build Editor Service` | Compile editor-service classes |
+| `PoC: Build Document IO Service` | Compile document-io-service classes |
 | `PoC: Build TM Service` | Compile tm-service classes |
 | `PoC: Build Realtime Hub` | Compile realtime-hub classes |
 | `PoC: Build Desktop Bundle` | Compile desktop-bundle classes |
@@ -125,6 +129,7 @@ All tasks are defined in `.vscode/tasks.json`.
 | Task | Dependencies | Description |
 |------|--------------|-------------|
 | `PoC: Prep Editor Service (saas)` | Docker Compose + Build Editor | Used by SaaS editor launch |
+| `PoC: Prep Document IO Service (saas)` | Docker Compose + Build Document IO Service | Used by SaaS document-io launch |
 | `PoC: Prep TM Service (saas)` | Docker Compose + Build TM | Used by SaaS TM launch |
 | `PoC: Prep Realtime Hub (saas)` | Docker Compose + Build Realtime Hub | Used by SaaS realtime-hub launch |
 
@@ -243,29 +248,36 @@ For testing the distributed microservices architecture.
    - Wait for "Started TmServiceApplication"
    - gRPC server starts on port 50051
 
-3. **Start Realtime Hub:**
+3. **Start Document IO Service:**
+   - Press `F5` → Select **`PoC: Document IO Service (SaaS)`**
+   - Wait for "Started DocumentIoServiceApplication"
+   - Exposes foundation-only OKP1 gRPC upstream on `50056` and OpenAPI on http://localhost:8084
+   - Current behavior is intentionally contract-only: `catnib.documentio.v1` handlers validate
+     inherited principal context and then return `UNIMPLEMENTED`
+
+4. **Start Realtime Hub:**
    - Press `F5` → Select **`PoC: Realtime Hub (SaaS)`**
    - Wait for "Started RealtimeHubApplication"
    - Connects to TM authz via Traefik `50052 -> 50051` and editor authz via `50053 -> 50054`
    - WebSocket endpoint available at ws://localhost:8082/ws
 
-4. **Start Editor Service:**
+5. **Start Editor Service:**
    - Press `F5` → Select **`PoC: Editor Service (SaaS)`**
    - Wait for "Started EditorServiceApplication"
    - Connects to TM authz gRPC via Traefik ingress `50052` (upstream `50051`)
    - Exposes editor authz gRPC upstream on `50054` (Traefik ingress `50053`) via `catnib.grpc.server-port`
    - REST API available at http://localhost:8083
 
-5. **Start frontend:**
+6. **Start frontend:**
    - Run task: `PoC: Vite (web-client)`
-   - The task waits up to 600s for all three service health endpoints plus Traefik OpenAPI endpoints,
+   - The task waits up to 600s for all four service health endpoints plus Traefik OpenAPI endpoints,
      regenerates Orval clients through Traefik, then starts Vite
    - If readiness or client generation fails, the task aborts intentionally (no stale-client fallback)
    - OpenAPI routes are expected to stay public and unprivileged while remaining detached from
      tenant/auth context
    - No `VITE_API_URL` needed (default proxy routes to Traefik gateway)
 
-6. **Open browser:** http://localhost:5173
+7. **Open browser:** http://localhost:5173
    - Or test via Traefik gateway: http://localhost:8888/api/projects
 
 **Set breakpoints for cross-service debugging:**
@@ -289,13 +301,14 @@ Browser SUBSCRIBE /topic/project/123 → Traefik:8888 → Realtime Hub:8082 → 
 **Ingress transport mode note:** Launch configs pin local SaaS gRPC clients to
 `catnib.grpc.upstreams.tm.transport-mode=PLAINTEXT` /
 `catnib.grpc.upstreams.editor.transport-mode=PLAINTEXT` for Traefik h2c
-entrypoints. Non-local ingress targets must be configured with `transport-mode=TLS`.
+entrypoints, while document-io exposes its own server bind on `50056` behind Traefik ingress
+`50055`. Non-local ingress targets must be configured with `transport-mode=TLS`.
 
 #### Or Use Compound Configuration
 
 1. Press `F5` → Select **`PoC: Full Stack (SaaS)`**
-2. This launches TM Service + Realtime Hub + Editor Service + Web Client together
-3. All four are debuggable simultaneously
+2. This launches TM Service + Document IO Service + Realtime Hub + Editor Service + Web Client together
+3. All five are debuggable simultaneously
 
 ### Debugging Specific Scenarios
 
@@ -581,8 +594,10 @@ The `PoC: Vite (web-client)` task automatically:
    - `http://localhost:8081/actuator/health`
    - `http://localhost:8082/actuator/health`
    - `http://localhost:8083/actuator/health`
+   - `http://localhost:8084/actuator/health`
    - `http://localhost:8888/editor/v3/api-docs`
    - `http://localhost:8888/tm/v3/api-docs`
+   - `http://localhost:8888/document-io/v3/api-docs`
    - `http://localhost:8888/realtime/v3/api-docs`
 2. Runs `npm run generate:api` to regenerate Orval clients
 3. Starts the Vite dev server only if both readiness and generation succeed
@@ -848,15 +863,17 @@ kill -9 <PID>
 **In SaaS mode:**
 - TM service must be running before Realtime Hub and Editor service
 - Check TM service logs for "gRPC server started on port 50051"
+- Check document-io-service logs for "gRPC server started on port 50056"
 - Check editor-service logs for "Editor gRPC server started on port 50054"
-- Verify Traefik gRPC ingress ports 50052 (TM) and 50053 (editor) are reachable
-- Verify no port conflicts on 50051/50052 and 50054/50053 port pairs
+- Verify Traefik gRPC ingress ports 50052 (TM), 50053 (editor), and 50055 (document-io) are reachable
+- Verify no port conflicts on 50051/50052, 50054/50053, and 50056/50055 port pairs
 
 **In Desktop mode:**
 - gRPC uses in-process transport (no network ports)
-- Check logs for both authz servers:
+- Check logs for all in-process gRPC servers:
   - "In-process gRPC server started with name: tm-service-<uuid>"
   - "Editor in-process gRPC server started with name: editor-service-<uuid>"
+  - "Document-io in-process gRPC server started with name: document-io-service-<uuid>"
 - Ensure `desktop` profile is active (components use `@Conditional(DesktopCondition.class)`)
 - Verify `InProcessGrpcServerRunner` and `InProcessServerNameProvider` are loaded
 

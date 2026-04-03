@@ -11,11 +11,17 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import software.amazon.awssdk.awscore.presigner.PresignedRequest;
 
-final class BlobTransferDescriptors {
+/**
+ * Shared descriptor assembly helpers used by public import/export transfer surfaces.
+ *
+ * <p>Editor-service and document-io-service both issue descriptor-based blob transfers, so the
+ * helper must stay reusable across service boundaries rather than package-private to one issuer.
+ */
+public final class BlobTransferDescriptors {
 
   private BlobTransferDescriptors() {}
 
-  static BlobTransferDescriptor fromPresignedRequest(
+  public static BlobTransferDescriptor fromPresignedRequest(
       BlobTransferKind kind, PresignedRequest presignedRequest, List<String> responseHeaders) {
     @Nullable String payloadBase64 =
         presignedRequest
@@ -36,7 +42,7 @@ final class BlobTransferDescriptors {
         responseHeaders);
   }
 
-  static BlobTransferDescriptor desktopHttpDescriptor(
+  public static BlobTransferDescriptor desktopHttpDescriptor(
       BlobTransferKind kind,
       BlobTransferHttpMethod method,
       URI url,
@@ -55,7 +61,7 @@ final class BlobTransferDescriptors {
         responseHeaders);
   }
 
-  static String encodePathPreservingSegments(String rawPath) {
+  public static String encodePathPreservingSegments(String rawPath) {
     return java.util.Arrays.stream(rawPath.split("/", -1))
         .map(
             segment ->
@@ -65,7 +71,7 @@ final class BlobTransferDescriptors {
         .orElse("");
   }
 
-  static String decodePathPreservingSegments(String encodedPath) {
+  public static String decodePathPreservingSegments(String encodedPath) {
     return java.util.Arrays.stream(encodedPath.split("/", -1))
         .map(
             segment ->
