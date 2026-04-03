@@ -1,0 +1,249 @@
+# Implementation Plan: OKP5 Translation Step Workflow, Materialization, and Export APIs
+
+**Date:** 2026-04-03
+**Type:** Implementation Plan
+**Status:** Draft
+**Scope:** Port the sample-app translation-step workflow into Catnib-native editor/IO services, including step APIs, inline-tag validation, materialization, and export artifact generation through Catnib blob transfers.
+**Target Issues:** N/A
+
+## Executive Summary
+
+This PR ports the sample app's core document-translation workflow into Catnib's split architecture. `editor-service` owns translation steps, translations, slices, stale/materialized state, and user-facing workflow APIs. `document-io-service` owns export artifact production and descriptor issuance. The highest-risk areas are preserving the sample app's exact inline-tag contract without importing Okapi into `editor-service`, and preserving publish-after-success export semantics through Catnib blob-transfer infrastructure.
+
+## Context and Problem Statement
+
+The sample app's value is not only its import parser. Its critical behavior also includes:
+
+- translation steps bound to a source branch/segmentation
+- inline protected-tag editing behavior
+- step materialization and downstream stale/rebind logic
+- export generation from persisted source-package topology
+
+HUMAN_REVIEW requires:
+
+- exact inline-tag contract from the sample app
+- no Okapi import or reflection in `editor-service`
+- exports must be normal Catnib blob transfers
+- export UX must support selecting language/step from a modal
+
+## Scope and Non-Goals
+
+In scope:
+
+- translation-step persistence and REST APIs in `editor-service`
+- normalized inline-tag validation in `editor-service`
+- materialization flow and stale-state rules
+- export orchestration from `editor-service` to `document-io-service`
+- export artifact persistence and descriptor issuance in `document-io-service`
+
+Out of scope:
+
+- frontend step-lane/editor interaction wiring, including save/confirm/materialize/export controls
+- split/join/resegment UI
+- realtime collaboration
+- TM feature work
+
+## Validated Current State
+
+- sample workflow and inline-tag behavior live in:
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/src/main/java/com/okapi/pivotcat/service/PivotCatService.java`
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/src/main/java/com/okapi/pivotcat/okapi/ApplyTargetStep.java`
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/src/main/java/com/okapi/pivotcat/okapi/TargetInlineReinsertionCodec.java`
+- sample frontend editing behavior expects:
+  - exact raw-token counts
+  - placeholder `_id` / `_class`
+  - semantic descriptors
+  - `fmtReinsertionCapable`
+- Catnib already has descriptor-driven blob transfer execution in the frontend:
+  - `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts`
+
+## Target State
+
+After this PR:
+
+- `editor-service` exposes project/document-scoped translation-step APIs
+- translation save/confirm/materialize semantics are Catnib-native but behaviorally equivalent to the sample app
+- inline-tag validation runs in `editor-service` against normalized IO metadata, not Okapi objects
+- `document-io-service` produces export artifacts from materialized target text and returns Catnib blob descriptors for download
+- the backend intentionally stops at API/contract parity; the bound step lane and workflow controls are owned by the dedicated follow-up frontend parity PR
+
+## Constraints and Invariants
+
+- workflow children inherit from `DOCUMENT` authorization rather than introducing separate first-class public authz resources in this phase
+- inline-tag contract must remain sample-app-compatible
+- `editor-service` must not depend on Okapi runtime or reflection
+- explicit empty targets are allowed only per the exported contract; missing target coverage is fatal
+- exports are generated only from materialized steps
+- export artifacts are IO-owned and publish-after-success only
+
+## Alternatives Considered and Decision Rationale
+
+### Option A: Mirror sample-app workflow inside `document-io-service`
+
+Rejected.
+
+- It would pull user-facing workbench behavior away from `editor-service`.
+- It conflicts with the editor-owned document model.
+
+### Option B: Keep workflow in `editor-service`, treat IO as a write-back engine
+
+Accepted.
+
+- It aligns with HUMAN_REVIEW and the existing `Document` ownership.
+- It keeps Okapi-specific behavior behind the IO boundary.
+
+## Anti-Patterns / Footguns to Avoid
+
+- Do not let export downloads bypass blob descriptors.
+- Do not validate inline tags against raw sample-app `PivotCatService` helpers inside `editor-service`.
+- Do not store workflow state only in frontend drafts.
+- Do not allow export from stale or non-materialized steps.
+
+## Implementation Plan (Phased)
+
+## Phase A: Editor Workflow Domain
+
+- Add editor-side tables/entities/use cases for:
+  - `TranslationStep`
+  - `StepTranslation`
+  - `StepTranslationSlice`
+  - materialized slot state or equivalent editor-side projections needed before export handoff
+- Expose APIs for:
+  - create step
+  - load step detail
+  - update translation
+  - materialize step
+
+## Phase B: Inline-Tag Validation Boundary
+
+- Port sample-app inline-tag semantics into editor-owned validation code using normalized IO metadata only.
+- Freeze the public editor-facing inline-tag payload shape:
+  - placeholders with `_id` / `_class`
+  - semantic `fmt` descriptors
+  - raw-token multiplicity windows
+  - `fmtReinsertionCapable`
+- Ensure editor-side validation fails before export if target markup is invalid.
+
+## Phase C: IO Export Engine
+
+- Add export gRPC/REST flows in `document-io-service`.
+- Reconstruct export output from:
+  - persisted `SourcePackage`
+  - materialized target text keyed by `ReinsertionSlot`
+- Persist `ExportArtifact`.
+- Expose a public descriptor-issuance endpoint for artifact download.
+
+## Phase D: Readiness And Query Surface
+
+- Surface export readiness and latest artifact metadata through editor step/detail APIs.
+- Keep artifact byte execution in IO/blob infrastructure, not in editor-service.
+
+## File-by-File Checklist
+
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/translationstep/*`
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/translationstep/*`
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/translationstep/*`
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/dto/translationstep/*`
+- `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/*`
+- `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/*`
+- `proof-of-concept/backend/document-io-service/src/main/java/.../service/export/*`
+- `proof-of-concept/backend/document-io-service/src/main/java/.../api/rest/export/*`
+- `proof-of-concept/backend/document-io-service/src/main/java/.../api/grpc/export/*`
+- `proof-of-concept/backend/document-io-service/src/main/resources/db/migration/postgresql/document_io/*`
+- `proof-of-concept/backend/document-io-service/src/main/resources/db/migration/sqlite/document_io/*`
+- `proof-of-concept/backend/contracts/src/main/proto/document_io.proto`
+- `proof-of-concept/frontend/web-client/orval.config.ts`
+- `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts`
+
+## Testing and Verification Plan
+
+Unit tests:
+
+- inline-tag validation against normalized topology payloads
+- stale/materialized state transitions
+- slice coverage validation
+
+Integration tests:
+
+- create step from imported document
+- save translation with valid inline tags
+- reject translation with invalid inline tags
+- materialize step and produce export artifact
+- artifact descriptor issuance through blob-transfer infrastructure
+
+Verification commands:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :editor-service:test --tests "*TranslationStep*"
+./gradlew :editor-service:test --tests "*Inline*"
+./gradlew :document-io-service:test --tests "*Export*"
+./gradlew :editor-service:test --tests "OpenApiIntegrationTest"
+```
+
+## Rollout Plan
+
+1. Land backend workflow APIs before wiring them into the interactive frontend.
+2. Verify export generation end-to-end with manual API calls before exposing export UI.
+3. Keep realtime and collaboration semantics out of this PR.
+
+Safe stop point:
+
+- workflow APIs exist, export produces blob-backed artifacts, but the frontend still uses read-only or limited editing paths
+
+## Rollback Plan
+
+Rollback triggers:
+
+- inline-tag validation cannot be preserved without Okapi leakage into `editor-service`
+- export artifact creation cannot uphold publish-after-success semantics
+
+Procedure:
+
+1. Revert step APIs and IO export handlers.
+2. Keep imported documents and read-only workbench APIs in place.
+3. Leave the frontend read-only until the workflow port is re-attempted.
+
+Expected rollback state:
+
+- documents remain importable and browsable; translation workflow/export remains unavailable
+
+## Risks and Mitigations
+
+- Risk: inline-tag contract drifts between IO and editor services.
+  Mitigation: freeze the payload shape in shared contracts and test it directly.
+- Risk: export artifacts become orphaned or partially published.
+  Mitigation: IO-owned publish-after-success semantics and cleanup tests.
+- Risk: workflow state becomes too coupled to sample-app naming/shape.
+  Mitigation: re-express the model in Catnib names and use-case classes rather than porting `PivotCatService`.
+
+## Acceptance Criteria
+
+- translation-step APIs exist and follow Catnib REST/OpenAPI conventions
+- inline-tag validation matches sample-app behavior while remaining editor-owned
+- materialization and stale/rebind rules work on imported documents
+- export artifacts are generated by `document-io-service` and downloaded through Catnib blob descriptors
+
+## Open Questions and Decisions
+
+Open Questions:
+
+- None for PR scope. Frontend interaction design for the bound step lane is handled by OKP7.
+
+Resolved Decisions:
+
+- workflow stays editor-owned
+- export artifacts stay IO-owned
+- the sample app's inline-tag contract is preserved, but Okapi does not enter `editor-service`
+
+## Documentation Updates
+
+- `proof-of-concept/README.md`
+- `proof-of-concept/BUILD_STEPS.md`
+- `proof-of-concept/VSCODE_DEBUGGING.md`
+
+## References
+
+- `proof-of-concept/INITIAL_FRONTEND.md`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/SPECIFICATION.md`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/OKAPI_INTEGRATION.md`

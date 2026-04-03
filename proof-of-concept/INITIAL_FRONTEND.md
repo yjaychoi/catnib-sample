@@ -1,16 +1,46 @@
-# Initial Frontend Integration Problem Inventory
+# Initial Frontend Integration Decisions
 
-This document is the initial blocker and decision inventory for replacing Catnib's temporary proof-of-concept frontend with a production-direction frontend derived from the `pivot-segmentation-cat` sample app and redesigned to match the Catnib mockups.
+## Status
 
-It is intentionally exhaustive. The goal is not to propose final solutions here. The goal is to capture every major compatibility issue, unresolved ownership question, and architectural mismatch that must be resolved before the sample app can be folded into Catnib safely.
+This document is the authoritative decision record for absorbing the `pivot-segmentation-cat`
+sample app into Catnib during the `OKP1` through `OKP8` implementation sequence.
 
-This version is a validated update of the original inventory. The document has been checked against the current Catnib and `pivot-segmentation-cat` code, not just their surrounding prose. That validation surfaced several additional blockers that the initial draft understated or omitted entirely, especially around existing `DOCUMENT` ownership in Catnib, REST/OpenAPI/codegen contracts, desktop transport behavior, shell-state ownership, and large-workbench performance rules.
+It replaces the earlier "problem inventory plus HTML review comments" mode of use.
 
-## Scope Of This Document
+- The earlier inventory framing was useful for finding blockers.
+- It is no longer the right source of truth for implementation decisions.
+- The decisions that used to live only in `HUMAN_REVIEW` comments are now part of the document
+  itself.
+- `OKP1` through `OKP8` remain the execution sequence and PR sizing plan.
+- This document is the authoritative source for product, ownership, API-surface, storage,
+  frontend-scope, and rollout decisions while implementing those plans.
 
-This inventory is based on a full read of the following materials:
+Where quoting is necessary to preserve intent, the relevant `HUMAN_REVIEW` text is quoted
+verbatim below.
 
-- `proof-of-concept/README.md`
+## Basis
+
+This document is based on:
+
+- the full content of `docs/journal/2026-04-03_okp1-document-io-service-split-and-contract-foundation-plan.md`
+- the full content of `docs/journal/2026-04-03_okp2-source-package-import-and-project-document-creation-plan.md`
+- the full content of `docs/journal/2026-04-03_okp3-editor-workbench-read-surface-and-segment-query-plan.md`
+- the full content of `docs/journal/2026-04-03_okp4-workbench-shell-design-system-and-frontend-replacement-foundation-plan.md`
+- the full content of `docs/journal/2026-04-03_okp5-translation-step-materialization-and-export-plan.md`
+- the full content of `docs/journal/2026-04-03_okp6-document-editor-interactions-and-segmentation-ui-plan.md`
+- the full content of `docs/journal/2026-04-03_okp7-step-workflow-frontend-parity-and-regression-matrix-plan.md`
+- the full content of `docs/journal/2026-04-03_okp8-document-realtime-runtime-parity-and-cutover-plan.md`
+- the original `HUMAN_REVIEW` comments that were previously embedded in this file
+
+The older comments should no longer be consulted separately.
+
+## Validated Source Review
+
+The decision set in this document is also grounded in direct source review of the repo and the
+sample app, not only in the `OKP` plans.
+
+Reviewed documentation/config/design inputs:
+
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/docker-compose.yml`
 - `proof-of-concept/Dockerfile.postgres`
@@ -35,7 +65,7 @@ This inventory is based on a full read of the following materials:
 - `mockups/shared/styles.css`
 - `mockups/shared/theme-toggle.js`
 
-This inventory is also grounded in follow-up source review of:
+Reviewed code areas:
 
 - `proof-of-concept/frontend/web-client/*`
 - `proof-of-concept/frontend/desktop/electron/*`
@@ -46,7 +76,7 @@ This inventory is also grounded in follow-up source review of:
 - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/*`
 - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/*`
 
-The validation pass specifically checked the current implementation seams that materially affect frontend replacement:
+Specific seams checked because they materially constrain the port:
 
 - `proof-of-concept/frontend/web-client/src/App.tsx`
 - `proof-of-concept/frontend/web-client/vite.config.ts`
@@ -67,278 +97,258 @@ The validation pass specifically checked the current implementation seams that m
 - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/SourceTokenCell.tsx`
 - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/TargetInlineEditor.tsx`
 
-## Current High-Level Situation
+The point of keeping this list is not historical completeness for its own sake. It is to preserve
+which concrete repo artifacts the decisions below were validated against.
 
-Catnib and the sample app are not two frontends built against the same backend surface.
+Review-derived decisions are reflected in context in the sections below rather than as one detached
+quote block.
 
-Catnib currently has:
+## 1. Adoption Scope
 
-- a temporary React frontend in `proof-of-concept/frontend/web-client`
-- a desktop Electron wrapper in `proof-of-concept/frontend/desktop`
-- a Spring Boot 4, Java 25, multi-service backend
-- a split SaaS/desktop runtime model
-- an existing internal editor-owned `DOCUMENT` slice with schema, authz ownership, and reserved realtime routing, but no public workbench REST surface yet
-- strong security, tenant, authorization, realtime, storage, and deployment conventions
+The port is not frontend-only.
 
-The sample app currently has:
+Catnib is absorbing:
 
-- a complete document-workbench frontend and backend pair
-- a monolithic Spring Boot 3 / Java 21 backend
-- its own schema, API shape, state model, import/export pipeline, and workflow lifecycle
-- no Catnib security model
-- no Catnib service split
-- no Catnib realtime model
-- no Catnib object-storage descriptor model
+- the sample app's frontend behavior for document import, browsing, segmentation, target editing,
+  step workflow, inline-tag editing, materialization, and export
+- the sample app's backend workflow model, re-expressed in Catnib service boundaries,
+  persistence conventions, security model, API contracts, and runtime topology
 
-The mockups define:
+Catnib is not absorbing:
 
-- a shared workbench shell
-- two editor kinds: document editor and TM editor
-- two layout variants for each: longform and traditional
-- a VS Code-like UI grammar that the sample app does not currently implement
+- the sample app's visual design
+- the sample app's monolithic backend shape
+- the sample app's manual-fetch frontend architecture
+- the sample app's local-filesystem upload/download assumptions
+- the sample app's Spring Boot 3 / Java 21 / React 18 / Vite 5 baselines
 
-Because of that, "folding in the sample app" is not a simple UI reskin. It is a cross-cutting architecture decision that touches backend ownership, API design, storage, security, frontend state management, desktop wiring, and rollout strategy.
+The mockups are the visual ground truth.
+The sample app is the behavior ground truth for the document workbench only.
 
-## 1. Integration Scope Is Not Yet Defined
+## 2. What Is Being Replaced
 
-The first problem is ambiguity about what "fold in the sample app" actually means.
+The replacement scope is:
 
-### 1.1 Frontend-Only Reuse vs Full Workflow Port
+- the temporary browser UI in `proof-of-concept/frontend/web-client`
+- the Electron renderer UI in `proof-of-concept/frontend/desktop`
 
-The sample app can be used in two very different ways:
+The replacement does not discard Catnib's frontend architecture.
 
-- as a source of frontend editor behavior only
-- as a source of both frontend behavior and backend workflow model
-
-Those two options have radically different costs and risks.
-
-If the sample app is treated as frontend-only reuse:
-
-- Catnib must build equivalent backend APIs, persistence, and workflow semantics itself
-- the sample frontend state and components must be adapted to Catnib-generated API types
-- almost all of the sample backend model becomes a design reference, not executable code
-
-If the sample app is treated as a broader workflow port:
-
-- Catnib must adopt or reimplement the sample app's document-workbench backend model
-- Catnib must decide which service owns that model
-- Catnib must reconcile the sample app's schema and runtime with Catnib's security and deployment contracts
-
-Until this choice is explicit, every implementation decision downstream stays unstable.
-
-### 1.2 "Replace The Temporary Frontend" Is Underspecified
-
-Catnib's current frontend is a very small integration harness in `proof-of-concept/frontend/web-client/src/App.tsx`.
-
-That app currently proves:
-
-- OpenAPI client generation works
-- project and TM APIs are reachable
-- STOMP realtime can connect
-- desktop and SaaS proxying work
-
-The sample app frontend is not a drop-in replacement for that harness because it expects a completely different backend surface.
-
-The replacement boundary must therefore be defined explicitly:
-
-- replace only the browser UI
-- replace browser UI and Electron renderer
-- replace browser UI, Electron renderer, and desktop workflow assumptions
-- replace the current generated-client architecture
-
-### 1.3 The Ownership Service For The Workbench Is Not Chosen
-
-Catnib today has:
-
-- `editor-service` owning projects and editor-side resources
-- `tm-service` owning translation memories and translation units
-- `realtime-hub` owning websocket fan-out and authz orchestration
-
-The sample app introduces a large document-workbench model:
-
-- `DocumentPackage`
-- `DocumentPart`
-- `ReinsertionSlot`
-- `TextBranch`
-- `SegmentationVersion`
-- `TranslationStep`
-- `ExportArtifact`
-
-That model does not map cleanly onto Catnib's current service ownership.
-
-The main unresolved ownership question is:
-
-- does `editor-service` own the entire document-workbench model
-- does Catnib create a new document/workbench service
-- does TM-service participate directly in segmentation/step persistence
-- does Catnib split the model across services
-
-This is constrained by current Catnib wiring more than the original inventory made explicit. In local SaaS development, `/api/documents` is already routed to `editor-service` through Traefik, and `DOCUMENT` is already an editor-owned resource in Catnib's authz and realtime layers. Choosing a different owning service is therefore possible, but it is not a neutral starting point.
-
-Without this decision, frontend and backend contracts cannot stabilize.
-
-## 2. Runtime And Framework Mismatches
-
-The sample app is built on a different technical baseline from Catnib.
-
-### 2.1 Spring Boot Version Mismatch
-
-Catnib uses Spring Boot 4.0.5.
-
-The sample app backend uses Spring Boot 3.3.5 in `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/build.gradle`.
-
-This matters because Catnib has already codified Boot 4-specific conventions, including:
-
-- Boot 4 auto-configuration package relocations
-- Boot-owned Jackson 3 mapper ownership
-- current module auto-configuration boundaries
-
-The sample app backend cannot be copied into Catnib unchanged because its Spring assumptions are older.
-
-### 2.2 Java Version Mismatch
-
-Catnib uses Java 25.
-
-The sample app uses Java 21.
-
-Catnib also has explicit Java 25 compatibility policy around:
-
-- native access flags
-- sqlite-jdbc
-- Netty
-
-That means the sample app runtime and build scripts cannot be carried over without upgrading and retesting them under Catnib's Java 25 contract.
-
-### 2.3 Frontend Stack Mismatch
-
-Catnib frontend stack:
+The following are mandatory:
 
 - React 19
 - Vite 7
-- React Query
 - Orval-generated API clients
+- React Query
+- Catnib's existing browser/Electron/Vite transport strategy
 
-Sample app frontend stack:
+The current generated-client architecture is not optional and must not be replaced with a manual
+fetch subsystem.
 
-- React 18
-- Vite 5
-- manual `fetch`-based API client
+## 3. Service Ownership And Domain Boundaries
 
-This creates several immediate incompatibilities:
+### 3.1 Top-Level Ownership
 
-- hook usage and dependency expectations are different
-- the sample app is not written around generated OpenAPI types
-- Catnib's current frontend pipeline expects Orval as the API contract boundary
+`editor-service` owns the user-facing document/workbench domain.
 
-### 2.4 Build Tooling Mismatch
+`document-io-service` owns Okapi-facing import/export and immutable source-package topology.
 
-Catnib is a Gradle 9 multi-module backend plus separate frontend packages.
+This is the authoritative split.
 
-The sample app is a standalone Gradle backend and standalone frontend.
+### 3.2 Required Service Name
 
-Its build and runtime assumptions do not account for:
+The Okapi-facing service is named `document-io-service`.
 
-- Catnib's root version management
-- Catnib's backend dependency lock and verification policies
-- Catnib's multi-module service topology
-- Catnib's desktop bundle packaging path
+The following names must not be used for the Okapi-facing service:
 
-## 3. The Backend Data Model Does Not Match Catnib
+- `document-service`
+- `parser-service`
+- `file-service`
 
-The sample app and Catnib are modeling different domains at different maturity levels.
+### 3.3 Required Noun Ownership
 
-### 3.1 Catnib Already Has Internal Document Ownership But No Public Workbench API Yet
+Plain `Document` is reserved for the editor domain.
 
-Catnib already has an internal `Document` entity in `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/domain/document/Document.java`.
+The IO-side monolithic sample nouns must be renamed for Catnib:
 
-That matters because Catnib is not starting from a blank document domain. The current internal slice already encodes several assumptions:
+| Sample-App Term | Catnib Owner | Catnib Term |
+|---|---|---|
+| `DocumentPackage` | `document-io-service` | `SourcePackage` |
+| `DocumentPart` | `document-io-service` | `PackagePart` |
+| `ReinsertionSlot` | `document-io-service` | `ReinsertionSlot` |
+| `TextBranch` | `editor-service` | `TextBranch` |
+| `SegmentationVersion` | `editor-service` | `SegmentationVersion` |
+| `TranslationStep` | `editor-service` | `TranslationStep` |
+| `ExportArtifact` | `document-io-service` | `ExportArtifact` |
 
-- documents are editor-owned resources
-- documents belong to projects
-- documents are intended to become first-class editor resources later
-- document reads already have authorization-aware repository logic
-- PostgreSQL and SQLite schemas for `documents` already exist in `editor-service` migrations
-- editor-owned role binding allowlists already include `DOCUMENT`
-- editor-service gRPC authorization already handles `DOCUMENT`
-- realtime routing already reserves `/topic/document/{documentId}` as an editor-authorized route
+`ReinsertionSlot` may remain named as-is. No plainer alias is required.
 
-However, Catnib still lacks the public workbench-facing REST surface:
+### 3.4 Required Entity Ownership
 
-- there is no public `/api/documents` controller in current Catnib
-- there is no workbench endpoint
-- there is no segmentation endpoint
-- there is no translation-step endpoint
-- there is no annotation endpoint
-- there is no export artifact endpoint
+`editor-service` owns:
 
-The sample frontend depends on all of those APIs.
+- `Project`
+- `Document`
+- `TextBranch`
+- `SegmentationVersion`
+- `SegmentAnnotation`
+- `TranslationStep`
+- editor-visible workflow/readiness state derived from export/materialization
 
-This creates two distinct decisions that the original inventory did not separate clearly enough:
+`document-io-service` owns:
 
-- whether the new workbench model extends the existing `editor-service` `Document` resource
-- whether Catnib introduces a second competing document aggregate and migrates to it later
+- `SourcePackage`
+- `PackagePart`
+- `ReinsertionSlot`
+- skeleton/source-package binary storage
+- import-time compatibility tuple
+- normalized write-back topology
+- `ExportArtifact`
 
-That second option would create avoidable duplication and migration risk.
+### 3.5 Call Boundary Rule
 
-There is a second hidden constraint here as well: Catnib does not currently expose public document REST endpoints, but the route shape is no longer unclaimed. `/api/documents` is already treated as editor-owned by current gateway wiring, while realtime and gRPC authz already treat `DOCUMENT` as an editor-owned resource type. A workbench design that assigns document ownership elsewhere would therefore have to undo multiple existing assumptions, not just add a controller.
+The IO service is not a general-purpose workbench read/write service.
 
-This means the frontend cannot be integrated first and "hooked up later" unless Catnib first defines or ports the backend model behind it, and does so in a way that is explicitly compatible with the existing internal `DOCUMENT` ownership slice.
+The authoritative boundary is:
 
-### 3.2 The Sample App Introduces An Entire Canonical Workflow Model That Catnib Does Not Yet Persist
+- `document-io-service` is called for import and export responsibilities
+- `editor-service` owns everything else in the document workbench path
 
-The sample app persists tables such as:
+That means:
 
-- `documents`
-- `document_parts`
-- `reinsertion_slots`
-- `reinsertion_slot_anchors`
-- `reinsertion_slot_inline_bindings`
-- `reinsertion_slot_boundary_signals`
-- `text_branches`
-- `branch_slot_content`
-- `segmentation_versions`
-- `segments`
-- `segment_annotations`
-- `translation_steps`
-- `step_translations`
-- `step_translation_slices`
-- `step_materialized_slots`
-- `export_artifacts`
+- workbench browsing is editor-owned
+- segmentation is editor-owned
+- step workflow is editor-owned
+- inline-tag validation is editor-owned
+- materialization/state transitions are editor-owned
+- import parsing is IO-owned
+- export write-back/artifact production is IO-owned
 
-Those tables appear in:
+## 4. User-Facing Document Model
 
-- `schema-sqlite.sql`
-- `schema-postgres.sql`
+The user-facing `Document` is an editor-side aggregate created when a document is imported into a
+project.
 
-Catnib has nothing equivalent in its production-direction backend today.
+That relationship is not optional.
 
-This is not a small schema addition. It is a new subsystem.
+The authoritative lifecycle is:
 
-### 3.3 The Sample Schema Ignores Catnib's Multi-Tenancy And Audit Rules
+1. project exists
+2. user imports a file into that project
+3. successful parse creates the user-facing `Document`
+4. editor-side branch, segmentation, and workflow state are created from the parse result
 
-Catnib standards require:
+Re-imports are out of scope.
 
-- tenant-aware data ownership
-- audit fields
-- optimistic locking
-- SaaS RLS in PostgreSQL
-- dual PostgreSQL/SQLite support through Catnib patterns
+Cross-project document loading is not allowed.
 
-The sample app schema does not encode Catnib's tenant model.
+Documents are project-owned.
 
-It also does not follow Catnib's `BaseEntity` conventions.
+The editor-side `Document` references the IO-side `SourcePackage`. That linkage is the bridge
+between the user-facing document and the immutable import/write-back topology.
 
-The consequences are:
+The expected editor-side shape includes at least:
 
-- the sample schema cannot simply be pasted into Catnib migrations
-- every table would need redesign for Catnib's tenant/audit/security model
-- all query logic would need reevaluation under tenant scoping and desktop/SaaS parity
+- `Document.id`
+- `Document.projectId`
+- `Document.name`
+- `Document.sourceLang`
+- `Document.formatKind`
+- `Document.sourcePackageId`
 
-### 3.4 ID Strategy Mismatch
+## 5. Public API And Route Ownership
 
-Catnib domain entities use UUIDs.
+### 5.1 Project Scope Is Mandatory
 
-The sample app uses string identifiers such as:
+Public document/workbench routes are project-scoped.
+
+Do not recreate the sample app's global saved-document surface.
+
+Authoritative rules:
+
+- documents are listed within a project
+- documents are opened within a project
+- document workbench bootstrap is project-scoped
+- cross-project document browsing/loading is not part of this port
+
+### 5.2 Editor-Owned Public Surface
+
+Public document/workbench APIs stay in `editor-service`.
+
+That includes:
+
+- document list/load/workbench routes
+- segment query/search/filter/jump routes
+- segmentation mutation routes
+- annotation routes
+- translation-step workflow routes
+
+### 5.3 User-Visible IO Surface
+
+`document-io-service` is user-visible only for import/export blob descriptor operations and export
+artifact descriptor issuance.
+
+It is not the owner of the public user-facing document/workbench API surface.
+
+### 5.4 Desktop Route Merge
+
+When Catnib runs in desktop mode, app-platform owns the public route seam and backend services opt
+in so that descriptor/file-transfer functionality is merged into one desktop surface.
+
+This is the required strategy for:
+
+- import upload descriptor issuance
+- export download descriptor issuance
+- any other user-visible IO descriptor path in this port
+
+## 6. Runtime, Framework, And Tooling Baseline
+
+All functionality is ported onto Catnib's existing stack.
+
+### 6.1 Backend Baseline
+
+Mandatory:
+
+- Spring Boot 4
+- Java 25
+- Catnib module boundaries
+- Catnib Flyway ownership
+- Catnib dependency/version management
+
+The sample app's Spring Boot 3 / Java 21 code may be used only as a behavior reference.
+
+### 6.2 Frontend Baseline
+
+Mandatory:
+
+- React 19
+- Vite 7
+- Orval-generated clients
+- React Query
+
+The sample app's React 18 / Vite 5 / handwritten `fetch` layer must not be imported as the
+architectural pattern.
+
+### 6.3 Build Tooling
+
+All build, packaging, and runtime wiring must follow Catnib's tooling.
+
+That includes:
+
+- Gradle module structure
+- backend dependency locking and verification
+- frontend package boundaries
+- Electron packaging/runtime scripts
+- VS Code launches/tasks
+- Traefik local SaaS topology
+
+## 7. Persistence, IDs, Migrations, And Queries
+
+### 7.1 UUIDs Everywhere
+
+Public and persisted IDs in the Catnib workbench port use UUIDs.
+
+Sample string identifiers such as:
 
 - `doc-*`
 - `branch-*`
@@ -346,906 +356,544 @@ The sample app uses string identifiers such as:
 - `step-*`
 - `rs-*`
 
-This mismatch affects:
+must not survive into Catnib's public or persisted contracts.
 
-- persistence model
-- REST DTO contracts
-- frontend key assumptions
-- blob path derivation
-- cross-service authz routing if those resources become first-class Catnib resources
+### 7.2 Schema Translation Rule
 
-This is more severe for documents than the original draft made explicit. Catnib's current `DOCUMENT` authz path parses resource IDs as UUIDs, and Catnib's realtime document route uses UUID-shaped path validation. Keeping sample-style string identifiers for the public document/workbench model would therefore conflict directly with existing Catnib `DOCUMENT` authorization and websocket route assumptions.
+The sample schema must be translated into Catnib migration and module conventions.
 
-### 3.5 The Sample App Backend Is Centered On One Large Service Class
+Do not carry over:
 
-The sample backend routes almost all domain behavior through `PivotCatService.java`.
+- `spring.sql.init`
+- clean-break SQL bootstrap files as the runtime contract
+- sample table definitions that ignore Catnib tenant/audit/UUID rules
 
-That is incompatible with Catnib's current architectural preferences:
+### 7.3 Existing Database Policy For This Port
 
-- use-case-first classes
-- module/service ownership boundaries
-- smaller explicit seams
-- testable, role-focused use cases
+Existing PoC databases may be dropped for this feature port.
 
-Even if the sample model is adopted, the implementation shape should not be copied literally into Catnib.
+For modifications of existing tables during this port:
 
-### 3.6 Sample Service Wrappers Are Not Real Domain Boundaries
+- modify the initial table-creation migrations rather than layering new "alter" migrations for the
+  sole purpose of consolidating this feature-port structure
 
-`DocumentPackageService`, `TextBranchService`, `TranslationStepService`, and `WorkbenchQueryService` in the sample app are thin delegating wrappers around `PivotCatService`.
+This is a special-case policy for this port only.
 
-That means:
+### 7.4 Query Redesign Rule
 
-- they are not independent service ownership seams
-- they do not solve modularization by themselves
-- they are not enough to map cleanly into Catnib modules
+Every table and query introduced from sample-app functionality must be redesigned to fit Catnib
+conventions.
 
-## 4. Security, Authorization, And Tenant Context Are Incompatible
+That includes:
 
-This is one of the largest blockers.
+- tenant ownership
+- audit fields
+- dual PostgreSQL/SQLite behavior
+- service ownership boundaries
+- repository conventions
+- OpenAPI/public error behavior at the API edge
 
-### 4.1 The Sample App Has No Catnib Security Model
+## 8. Authorization, Resource Ownership, And Tenant Context
 
-The sample app source does not implement:
+### 8.1 Catnib Security Model Wins
+
+The sample app contributes no security architecture.
+
+All ported behavior must be implemented under Catnib's existing conventions for:
 
 - JWT auth
 - desktop shared-secret auth
-- tenant context propagation
-- method-scope gates
-- resource role bindings
-- gRPC authz checks
-- websocket auth
-- distributed rate limiting
-- authz cache invalidation
+- tenant context
+- `PrincipalContext`
+- scope annotations
+- resource authorization
+- gRPC metadata propagation
+- websocket auth and rate limiting
 
-Catnib requires all of those concepts.
+### 8.2 Authz Resources For This Port
 
-This means the sample backend cannot be trusted as-is in Catnib's runtime model.
+For phase 1, the public authz resource hierarchy is:
 
-### 4.2 New REST Endpoints Would Violate Catnib's Scope, Versioning, OpenAPI, And Error Contracts Unless Redesigned
-
-Catnib requires every protected REST handler to carry:
-
-- `@RequireReadScope`
-- `@RequireWriteScope`
-- `@RequireAdminScope`
-
-The sample controller has plain Spring mappings only.
-
-That means every imported endpoint would need:
-
-- explicit scope annotations
-- Catnib `Api-Version` behavior and client expectations
-- Catnib OpenAPI annotation and codegen discipline
-- Catnib `ApiScopeGate` alignment
-- downstream resource authorization decisions
-- Catnib public error payloads instead of the sample app's `{ error, message }` shape
-
-This is important because the contract mismatch is not just about authz. The sample app's current REST surface also differs from Catnib in:
-
-- DTO naming conventions
-- OpenAPI/codegen ownership
-- error response structure
-- generated-client compatibility expectations
-- gateway-facing versioned API assumptions
-
-If Catnib imports those endpoints naively, it will get a frontend/backend split where the workbench surface behaves differently from the rest of the product.
-
-### 4.3 Resource Ownership For New Workflow Objects Is Undefined
-
-If Catnib adds public resources such as:
-
-- documents
-- text branches
-- segmentation versions
-- translation steps
-- export artifacts
-
-it must decide:
-
-- which resource types become first-class authz resources
-- whether they inherit from project ownership
-- whether they require their own role bindings
-- whether realtime subscriptions should be authorized against them
-
-Today Catnib's realtime routing/authz matrix only knows:
-
-- `TRANSLATION_MEMORY`
 - `PROJECT`
 - `DOCUMENT`
 
-The sample app assumes a document-workbench world without mapping those authorization boundaries into Catnib.
+Workflow children in `editor-service` inherit from `DOCUMENT` rather than becoming separate
+first-class public authz resources in this phase.
 
-### 4.4 Tenant Context Propagation Is Missing Throughout The Sample Stack
+That includes:
 
-Catnib's backend rules depend on tenant/user extraction from:
+- `TextBranch`
+- `SegmentationVersion`
+- `TranslationStep`
+- related editor-side workflow children
 
-- JWT
-- desktop auth
-- gRPC metadata
-- explicit context wrappers
+`document-io-service` may have one service-level auth-root/inheritance model for its own internal
+entities and user-visible descriptor operations, but it does not introduce a competing public
+document resource model.
 
-The sample app does not encode those patterns.
+### 8.3 Role Bindings
 
-If imported blindly, the result would bypass core Catnib tenancy assumptions.
+Role bindings are required.
 
-## 5. Realtime And Collaboration Contracts Are Missing
+Editor-side resources inherit through the project/document model.
+TM-side resources remain under translation-memory ownership.
+The IO service uses its own service-level inheritance model where needed.
 
-Catnib already has a realtime architecture. The sample app does not participate in it.
+### 8.4 Tenant Context Across Editor And IO
 
-### 5.1 No WebSocket Or STOMP Integration In The Sample App
+Editor-to-IO calls must use explicit gRPC/metadata/principal rules consistent with Catnib's
+fail-closed context model.
 
-The sample app has no:
+The decision is:
 
-- STOMP client
-- websocket endpoint
-- realtime event model
-- fan-out or invalidation path
+- no ad hoc trust
+- no implicit service-side elevation
+- no missing-context tolerance
+- validated inherited end-user context from `editor-service` into `document-io-service`
 
-Catnib mockups and future workbench expectations may not require live collaboration immediately, but Catnib as a platform already includes realtime infrastructure.
+## 9. Blob, File, Import, And Export Handling
 
-The unresolved question is:
+### 9.1 General Rule
 
-- will the new frontend ignore Catnib realtime initially
-- or will document/step state eventually participate in realtime updates
+All file operations in this port use Catnib blob-transfer functionality.
 
-That choice affects backend event model design now.
+Do not:
 
-### 5.2 No Realtime Authz Routing For Workbench Resources
+- copy sample-app local filesystem upload/download code into user-facing paths
+- add direct renderer filesystem access
+- introduce a second upload/download strategy beside Catnib descriptors
 
-If any future pane subscribes to document or workbench events, Catnib will need:
+### 9.2 Import Rule
 
-- topic definitions
-- owner-routed authz checks
-- cache invalidation rules
-- new event payloads
+Imports use Catnib blob descriptors first.
 
-The sample app provides no template for this because it is entirely request/response.
+The authoritative model is:
 
-## 6. Storage And Import/Export Semantics Do Not Match Catnib
+1. upload descriptor is issued through Catnib's descriptor path
+2. the uploaded source blob is handed off to the import flow
+3. `document-io-service` parses and persists the immutable import topology
+4. `editor-service` creates user-facing document and editor workflow state only after parse success
 
-The sample app's import/export model and Catnib's storage model are not aligned.
+Import is atomic with parse success from the user's perspective.
 
-### 6.1 The Sample App Uses Local Filesystem Paths For Skeletons And Exports
+Failed imports clean up resources.
 
-The sample backend stores:
+### 9.3 Export Rule
 
-- immutable skeletons under `app.skeleton-dir`
-- exports under `app.export-dir`
+Exports are normal Catnib blob transfers with no exceptions.
 
-This is configured in:
+The authoritative model is:
 
-- `AppProperties.java`
-- `application.yml`
+1. `editor-service` determines workflow/export readiness
+2. `document-io-service` writes the output artifact
+3. output artifact is staged to blob storage
+4. user-facing download descriptor is issued by `document-io-service`
+5. frontend downloads through the existing descriptor execution path
 
-Catnib, by contrast, already has:
+### 9.4 Desktop/SaaS Equivalence
 
-- `BlobStore`
-- S3/LocalStack path in SaaS
-- filesystem blob path in desktop
-- descriptor-based upload/download execution
-- desktop hidden `/blobs/**` transport
+As far as the user is concerned, desktop and SaaS file operations are the same feature.
 
-Therefore a major decision is unresolved:
+Backend implementation differences such as:
 
-- should sample-app skeletons and export artifacts be modeled as Catnib blobs
-- should they use Catnib descriptor issuance and frontend execution
-- or should the workbench subsystem introduce a parallel storage model
+- filesystem versus S3
+- single-part desktop versus capability-advertised SaaS multipart
 
-Parallel storage would be a major architecture smell because Catnib already has a storage abstraction.
+must remain backend/blob-client concerns, not product-surface differences.
 
-The storage mismatch is also entangled with Catnib's existing project-scoped transport model. Catnib's public blob issuance surface is owned by `editor-service` under project-scoped routes, and desktop execution depends on the hidden `/blobs/**` transport plus negotiated desktop auth. A workbench that keeps sample-app-style direct filesystem/export delivery would bypass not only `BlobStore`, but Catnib's existing browser/Electron transport parity model as well.
+The frontend handles the path appropriately for desktop versus SaaS mode by using Catnib's
+existing descriptor and capability model.
 
-### 6.2 Export Artifact Delivery Does Not Match Catnib's Descriptor-Oriented Client Model
+## 10. Shell, Layout, And Phase-1 Frontend Scope
 
-The sample app exposes direct artifact download at `/api/artifacts/{artifactId}/download`.
+### 10.1 Visual Ground Truth
 
-Catnib's frontend already has a reusable descriptor execution layer in `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts`.
+The mockups are the visual ground truth.
 
-A core unresolved question is:
+The port must import sample-app functionality into that visual system.
 
-- do exports become normal Catnib blob transfers
-- or do exports bypass Catnib's descriptor transport model
+It must not import:
 
-If exports bypass it, Catnib ends up with two incompatible browser/desktop file transfer strategies.
+- sample-app one-off visual design
+- mockup imperative JS as production code
+- mockup CDN assets as production dependencies
 
-### 6.3 Desktop Auth Requirements Are Missing In The Sample Model
+### 10.2 Phase-1 Editors
 
-Catnib desktop runtime requires:
-
-- negotiated shared secret
-- Electron header injection
-- dev strict/permissive modes
-
-The sample app has none of that.
-
-Any imported import/export or artifact-download path would need to be validated under Catnib's desktop auth transport rules.
-
-### 6.4 Multipart And Large File Behavior Is Undefined
-
-Catnib already distinguishes:
-
-- desktop single-part upload/download only
-- SaaS multipart uploads when capability-advertised
-
-The sample app does not model imports and exports through that capability system.
-
-The unresolved questions include:
-
-- whether large source document import uses Catnib blob transfer before backend processing
-- whether export artifacts are staged to blob storage then descriptor-downloaded
-- whether the workbench frontend should own raw file upload or use shared storage issuance flows
-
-## 7. Database, Migration, And Deployment Models Conflict
-
-### 7.1 The Sample App Uses `spring.sql.init` Clean-Break Schemas, Not Catnib Flyway Streams
-
-The sample backend uses:
-
-- `schema-sqlite.sql`
-- `schema-postgres.sql`
-- `spring.sql.init.mode=always`
-
-Catnib requires:
-
-- service-owned Flyway migrations
-- separate PostgreSQL and SQLite migration streams
-- production-safe migration ownership
-- dual runtime parity through Catnib's repository and persistence patterns
-
-This is not a minor migration-format mismatch. It means the entire sample schema must be translated into Catnib's migration and module conventions.
-
-### 7.2 The Sample App Assumes A Clean-Break Database
-
-The sample spec explicitly says:
-
-- startup should fail against legacy schema state
-- existing local DB contents are not migrated
-
-Catnib already has an active proof-of-concept backend with migrations and persisted concepts.
-
-That creates a policy decision:
-
-- allow a destructive reset for this subsystem in PoC
-- or design a migration path from current Catnib data
-
-Without an explicit choice, schema work cannot begin safely.
-
-### 7.3 Dual SQLite/PostgreSQL Support Must Be Re-Expressed In Catnib Patterns
-
-The sample app supports SQLite and PostgreSQL, but not through Catnib's:
-
-- profile conditions
-- service-owned persistence slices
-- repository split patterns
-- desktop bundle transaction routing
-
-If the workbench subsystem is adopted, it has to be implemented in the Catnib way, not merely "because the sample app also supports both databases."
-
-## 8. The Frontend Architecture Does Not Match The Mockup System
-
-This is the largest frontend-specific blocker.
-
-### 8.1 The Sample App Does Not Implement The Mockup Workbench Shell
-
-The mockups define a shared shell with:
-
-- Activity Bar
-- Header
-- Left Sidebar
-- Tab strip
-- Center pane
-- Right Sidebar
-- Bottom Panel
-- Status Bar
-- shell-level theme
-- shell-level pane state
-
-The sample app frontend is a single-page workbench with:
-
-- one custom top bar
-- one lane strip
-- one main grid
-- one right pane
-- one bottom log area
-
-Those are not the same architecture.
-
-To match the mockups, the sample UI must be restructured into:
-
-- shell state above pane state
-- editor-kind routing
-- variant routing
-- right-pane composition switching
-- bottom-panel view switching
-- tab-bound pane selection
-
-### 8.2 The Sample App Only Covers The Document Workbench, Not The Full Mockup Surface
-
-The mockups define four concrete pages:
+Phase 1 implements:
 
 - longform document editor
 - traditional document editor
-- longform TM editor
-- traditional TM editor
 
-The sample app only implements the document-style pivot segmentation workbench.
+Phase 1 does not implement:
 
-It does not provide:
+- TM editor functionality
+- TM feature behavior
 
-- a mockup-compatible TM editor mode
-- mockup-compatible traditional grid layout
-- shell-level Explorer / Strings / TM Management views
-- the right-pane compositions shown in all mockups
+The shell and component architecture must remain future-ready for TM support later.
 
-### 8.3 The Sample App Visual Language Conflicts With The Catnib Mockups
+### 10.3 Left Pane
 
-The sample frontend CSS in `frontend/src/styles/app.css` uses:
+Phase 1 implements:
 
-- gradient-heavy backgrounds
-- rounded cards
-- warm visual style
-- a bespoke layout language
+- file explorer
+- strings explorer
 
-The mockups explicitly require:
+Phase 1 does not implement TM functionality in the left pane.
 
-- VS Code-like shell
-- quieter chrome
-- flat panes
-- semantic color discipline
-- dense IDE-like framing
-- Monokai-inspired dark mode
+The shell-state architecture must still preserve these later constraints:
 
-So even if behavior is reused, the sample app presentation layer cannot be ported directly.
+- left-pane tabs are shell-level tabs rather than document-only component children
+- left-pane tab visibility is not tied to one center-pane kind
+- later tabs may move between left, right, and bottom panes without forcing a shell rewrite
+- future TM-oriented left-pane behavior must be possible without redefining the left pane as a
+  different subsystem
 
-### 8.4 The Mockup Shared Assets Are Design References, Not Production Assets
+### 10.4 Right Pane
 
-The mockup shared files explicitly warn against shipping them as-is:
+Phase 1 right-pane functionality is:
 
-- `tailwind-config.js` is a token bridge, not a production theme system
-- `font-loading.js` is mockup-only glue
-- `theme-toggle.js` is imperative mockup code
-- `layout.js` is imperative mockup shell wiring
-- `scrollbars.js` assumes DOM/class inference and direct OverlayScrollbars initialization
-- mockup HTML uses CDN Tailwind and Google-hosted Material Symbols
+- segment metadata only
 
-This means the real frontend must recreate the same behaviors and token vocabulary using:
+Do not add:
 
-- real React state
-- a real theme provider/store
-- real packaged assets
-- real component composition
+- TM matches
+- terminology
+- other right-pane feature tabs not backed by sample-app functionality
 
-not by copying mockup scripts verbatim.
+The right-pane host/tab primitives should still be shared-capable for later editor kinds.
 
-### 8.5 The Mockups Require A Shell-Level State Model That The Sample App Does Not Have
+The shell architecture must also assume that right-pane tab availability depends on the active
+center-pane kind, even though phase 1 only enables the metadata path.
 
-The mockups encode shell state through data attributes such as:
+### 10.5 Bottom Pane
 
-- `data-center-pane-kind`
-- `data-center-pane-variant`
-- `data-right-pane-kind`
-- `data-bottom-panel-views`
+Phase 1 bottom-pane functionality is:
 
-The sample app state is centered on:
+- shell scaffolding only
 
-- `workbench`
-- active segmentation
-- active step
-- selected row
-- translation drafts
-- metadata pane draft
+Do not implement:
 
-Those are pane-level concerns, not shell-level concerns.
-
-A new top-level state architecture is required to host both:
-
-- shell chrome state
-- pane/workflow state
-
-This is not something the mockup shared scripts solve for the real app. `layout.js`, `theme-toggle.js`, and `scrollbars.js` are imperative mockup glue and explicitly not production React state. Catnib currently has no real shell-state subsystem for activity view, tab-to-pane pairing, paired right pane kind, supported bottom-panel views, theme persistence, or pane-size persistence, and the sample app does not provide one either.
-
-### 8.6 Traditional And Longform Layout Variants Need An Explicit Product Rule
-
-The mockups assume both longform and traditional variants are valid for:
-
-- document editor
-- TM editor
-
-The unresolved UX/product decisions are:
-
-- is the variant global per user
-- per project
-- per tab
-- per file type
-- per editor kind
-
-This affects routing, tab state, persisted preferences, and component ownership.
-
-### 8.7 Tabs, Pane Pairing, And Shell Persistence Need Explicit Rules
-
-The mockup pages and shared shell scripts imply more shell-level state than the initial inventory called out.
-
-They assume tab-level ownership of:
-
-- center pane kind
-- center pane variant
-- paired right-pane kind
-- supported bottom-panel views
-
-They also assume persisted shell behavior for:
-
-- left sidebar visibility and selected activity
-- right sidebar visibility and width
-- bottom panel visibility and height
-- theme preference
-
-That creates concrete product and architecture decisions:
-
-- whether those states are persisted per browser profile, per workspace, per project, or per tab
-- whether tab selection can swap both center and right pane together
-- whether unsupported bottom-panel views disappear or remain visible-but-empty
-- whether shell state is shared between browser and Electron sessions
-
-The sample app does not own that state today, and Catnib does not yet have a shell state system to host it.
-
-### 8.8 Large-Document Performance, Virtualization, And Pane Persistence Are Undefined
-
-The sample app currently renders the workbench through a large page-level React component and row rendering path.
-
-The mockups, by contrast, imply a denser and more persistent IDE-like shell with:
-
-- many open tabs
-- persistent side panes
-- large scrollable segment or TM-entry surfaces
-- comments, problems, preview, terminology, and TM matches visible together
-
-That means Catnib needs explicit rules for:
-
-- row virtualization or non-virtualized rendering thresholds
-- scroll-container ownership across center pane, sidebars, and bottom panel
-- open-tab restoration
-- selected-row restoration
-- pane-size persistence
-- large-workbench memory behavior in browser and Electron
-
-Without those rules, Catnib could successfully port the sample behavior and still end up with an editor that performs poorly under realistic document sizes.
-
-## 9. The Sample Frontend API Strategy Conflicts With Catnib's Generated Client Strategy
-
-### 9.1 The Sample App Uses Handwritten Fetch APIs
-
-The sample frontend `api.ts` uses direct `fetch` and handwritten DTO typings.
-
-Catnib currently uses:
-
-- Orval-generated clients
-- React Query hooks
-- API surface derived from OpenAPI
-
-To integrate the sample frontend into Catnib, a decision is needed:
-
-- rewrite the workbench frontend around Orval-generated clients
-- or carve out a separate manual-fetch subsystem inside Catnib
-
-Keeping two API client styles in the same frontend would increase maintenance cost and inconsistency.
-
-### 9.2 The Current Catnib Vite/Proxy And Desktop Transport Setup Only Knows The Existing Service Surface
-
-Current Vite routing in `vite.config.ts` knows:
-
-- desktop single backend mode
-- SaaS proxying through Traefik
-- current `/api`, `/editor`, `/tm`, `/realtime` surfaces
-
-It also already encodes important Catnib-specific transport behavior that the sample frontend does not have:
-
-- desktop-mode `/api` proxying to the bundled backend
-- desktop-mode `/ws` proxying for WebSocket auth parity
-- optional injection of `X-Catnib-Desktop-Auth` for strict desktop local dev
-- SaaS routing through Traefik rather than directly to service ports
-
-If the workbench APIs are added:
-
-- their proxy strategy must be defined
-- their OpenAPI generation strategy must be defined
-- their desktop and SaaS origins must stay aligned
-- their desktop auth transport behavior must stay aligned with the existing Electron and Vite proxy path
-
-The sample app's Vite config only proxies `/api` to one backend on `localhost:8086`. It does not solve Catnib's browser/Electron/SaaS topology problem.
-
-### 9.3 The Current Catnib Frontend Has No Workbench Theme Or Component Library Yet
-
-Current Catnib frontend source has:
-
-- a temporary `App.tsx`
-- minimal `App.css`
-- no shell component system
-- no workbench-specific design tokens
-
-The sample app cannot be integrated into a design system that does not yet exist. That system must be created.
-
-## 10. Editor Behavior Is Valuable, But Not Plug-And-Play
-
-Some sample components are highly reusable, but only as behavior sources.
-
-### 10.1 `SourceTokenCell` Is Behavior-Relevant But Layout-Specific Assumptions Must Be Reframed
-
-`SourceTokenCell.tsx` already implements:
-
-- source token rendering
-- modifier-based split interaction
-- source-tag insertion behavior
-- row selection behavior
-
-That is useful.
-
-But it assumes:
-
-- the sample app's row model
-- the sample app's event handlers
-- the sample app's editor architecture
-
-It must be adapted into the mockup-defined document rows and traditional grid rows, not copied as-is.
-
-### 10.2 `TargetInlineEditor` Encodes Critical Behavior But Requires Shell Integration
-
-`TargetInlineEditor.tsx` handles:
-
-- inline markup chips
-- IME-safe editing
-- code-point-based selections
-- protected token rendering
-- custom deletion behavior
-
-This is probably the most valuable frontend behavior asset in the sample app.
-
-But it must still be integrated into:
-
-- Catnib's target row components
-- mockup-specific row actions
-- mockup styling
-- real persistence/save/materialize/export controls
-- real shell focus and panel state
-
-### 10.3 The Sample Frontend Assumes The Document Workbench Owns Everything
-
-The sample app assumes the workbench page owns:
-
-- import UI
-- saved-document loading
-- step creation
-- segmentation operations
-- export
-- metadata editing
-- diagnostics
-
-The mockups distribute those responsibilities differently across:
-
-- header
-- activity views
-- sidebars
-- tabs
-- bottom panel
-- right pane
-
-That means behavior reuse requires decomposition first.
-
-## 11. TM Editor Requirements Are Not Covered By The Sample App
-
-The mockups require a TM editor as a first-class pane kind.
-
-### 11.1 The Sample App Is Not A TM Management UI
-
-The sample app is a document import / segmentation / pivot translation workbench.
-
-The mockups require a separate TM editor experience with:
-
-- TM-focused center panes
-- entry metadata right pane
-- comments/metadata bottom panel
-- longform and traditional TM modes
-
-Catnib already has TM-service APIs, but the sample app does not provide a direct UI template for that editor.
-
-### 11.2 Shared Shell And Shared Components Need Deliberate Design
-
-The mockups imply that document and TM editors should share:
-
-- shell chrome
-- tabs
-- layout behavior
-- status bar patterns
-- metadata presentation primitives
-
-but not necessarily:
-
-- right-pane contents
-- center-pane editing logic
-- row action sets
-
-That component boundary does not exist today in either Catnib or the sample app.
-
-## 12. Electron/Desktop Integration Adds Another Layer Of Incompatibility
-
-### 12.1 The Sample App Has No Electron Integration
-
-Catnib has:
-
-- desktop Electron wrapper
-- backend lifecycle management
-- packaged JAR startup
-- strict/permissive desktop auth modes
-- shared-secret injection for localhost traffic
-
-The sample app has none of this.
-
-Therefore:
-
-- its frontend cannot be considered desktop-ready just because it runs in a browser
-- every import/export/download flow must be validated through Catnib desktop auth behavior
-- any assumptions about direct filesystem access in renderer code are invalid in Catnib
-
-### 12.2 Desktop Strict Auth Must Be Preserved
-
-Catnib's Electron main process injects `X-Catnib-Desktop-Auth` for localhost requests.
-
-Catnib's browser-side dev tooling also already depends on matching behavior:
-
-- Vite can inject the desktop auth header in strict local dev
-- Electron packaged mode injects headers at the session layer
-- packaged startup waits for authenticated backend readiness rather than only raw process start
-
-The real replacement frontend must continue to work with:
-
-- packaged desktop
-- strict local dev
-- permissive local dev
-
-Any new frontend API client layer must honor those existing transport assumptions.
-
-### 12.3 Desktop And SaaS Must Stay Feature-Equivalent Enough For The Same UI
-
-Catnib deliberately supports one frontend across:
-
-- browser/SaaS
-- Electron/desktop
-
-If the new workbench depends on backend capabilities that differ by runtime, the frontend must either:
-
-- hide them coherently through capability-driven UX
-- or the backend must standardize them
-
-That design is unresolved.
-
-## 13. Mockup-Specific Functional Gaps Need Real Product Decisions
-
-The mockups imply more than layout. They imply feature surfaces that do not currently exist in working form.
-
-### 13.1 Explorer, Strings List, And TM Management Side Views Need Real State Sources
-
-The left sidebar mockups show:
-
-- project explorer
-- strings list
-- TM management
-
-The product must define:
-
-- which backend endpoints feed these
-- whether they are document-specific or project-global
-- how selection syncs with open tabs and center panes
-
-### 13.2 Comments, Problems, Preview, And Metadata Panes Need Real Backing Models
-
-The bottom panel mockups show:
-
-- preview
 - comments
 - problems
-- metadata
+- preview
+- bottom metadata content
 
-The current sample app only has a simple status log and metadata draft flow.
+Do implement the bottom-pane host/scaffold so the shell is structurally correct.
 
-Catnib currently has no complete backing model for:
+The shell architecture must assume that bottom-pane tab availability and content also depend on the
+active center-pane kind later, even though phase 1 ships only the scaffold.
 
-- document comments
-- QA problem streams
-- preview rendering
+### 10.6 Sample-Behavior Placement In The Mockup Shell
 
-Those must be defined as real features or consciously deferred.
+The authoritative placement rules are:
 
-### 13.3 TM Match And Terminology Sidebars Need Real Data Contracts
+- import is owned by the left sidebar
+- saved-document loading happens when a document is clicked in the left sidebar
+- loaded document content appears in the center pane
+- step creation is added as a dropdown in the left-pane document explorer when a project is open
+- the step dropdown selects existing steps and includes a "create new step" path
+- segmentation operations are owned by the center pane
+- export is available from:
+  - document right click in the left-pane explorer
+  - Header > File
+- metadata editing is owned by the right pane
 
-Document editor mockups assume:
+### 10.7 Layout Variant Rule
 
-- TM matches with provenance and fuzzy/ICE scoring
-- terminology cards with approval states
+Layout variant is global per user.
 
-Catnib currently has TM storage but not a visible mockup-aligned TM-match sidebar implementation.
+It is not:
 
-The sample app also does not provide a real TM-match engine integrated into that mockup design.
+- per project
+- per document
+- per tab
+- per editor kind
 
-So the product must decide:
+## 11. Shell State And Persistence Rules
 
-- what is mocked initially
-- what is computed now
-- what backend API shape delivers TM matches and terminology
+The shell requires a real state subsystem. The sample app does not provide one.
 
-## 14. Routing, API Surface, And Gateway Wiring Need To Be Redesigned
+Phase-1 shell persistence must cover:
 
-### 14.1 Traefik And OpenAPI Surface Need New Ownership Rules
+- theme
+- global layout variant
+- selected activity view
+- pane visibility
+- pane sizes
+- open tabs
+- active tab
 
-Catnib's current gateway and Orval generation are built around:
+Tab and pane architecture must support:
 
-- `editor-service`
-- `tm-service`
-- `realtime-hub`
+- center-pane kind
+- center-pane resource ownership
+- paired right-pane behavior later
+- bottom-panel behavior later
+- pane-local tabs whose availability depends on the active center-pane kind
+- later movement of tabs between left, right, and bottom panes without reworking the shell model
 
-If a new document/workbench service appears, or if `editor-service` grows large new API groups, then:
+The following are not phase-1 acceptance gates unless later OKPs explicitly add them:
 
-- Traefik routes must be updated
-- OpenAPI generation strategy must be updated
-- frontend codegen input sources must be updated
-- VS Code readiness tasks must be updated
+- scroll restoration
+- selected-row restoration
+- active-step restoration across sessions
 
-The starting point is not neutral here. Current local Traefik wiring already sends `/api/documents` to `editor-service`, while current Orval generation only knows the `editor`, `tm`, and `realtime` OpenAPI surfaces. If workbench APIs remain editor-owned, Catnib must decide how those operations appear inside the existing editor OpenAPI surface. If workbench APIs move elsewhere, the gateway, codegen, launch wiring, and readiness contracts all need explicit expansion.
+Those may be implemented if helpful, but they are not required to satisfy the current plan set.
 
-### 14.2 Blob, Workbench, And TM APIs Must Coexist Without Confusing Frontend Boundaries
+## 12. Document Browsing, Query, Search, And Virtualization
 
-The replacement frontend will likely need all of these simultaneously:
+### 12.1 Virtualization Is Mandatory
 
-- project APIs
-- document/workbench APIs
-- TM APIs
-- blob transfer APIs
-- realtime APIs
+The document editor must support row virtualization.
 
-Those surfaces currently come from different places and are not modeled together in one UI contract.
+The authoritative behavior is:
 
-## 15. Testing And Rollout Are Major Problems, Not Afterthoughts
+- scrollbar size reflects total segment count
+- exact total rendered height need not require loading all segments
+- query/render threshold is the visible rows plus top and bottom overscan
+- regular scrolling must not expose unloaded gaps
 
-### 15.1 The Current Temporary Frontend Is The Only Simple End-To-End Smoke Harness
+### 12.2 Required Document-Segment API Family
 
-If it is replaced too early, Catnib loses:
+The document/segment model in `editor-service` must support browsing APIs equivalent in shape to
+the existing TM-service browse/search pattern.
 
-- a simple way to verify generated clients
-- a simple way to verify desktop/SaaS path parity
-- a simple way to verify websocket connection and event fan-out
+The required capabilities are:
 
-The rollout plan must therefore define:
+- filter segments based on a filter string
+- jump to and cycle through search-string matches based on segment index
+- jump to and cycle through search-string matches based on index within a filtered subset of
+  segments based on a filter string
+- search modes including case-insensitive and regex
 
-- whether the temporary frontend stays alongside the new frontend for a period
-- whether workbench replacement ships behind a feature flag
-- how frontend smoke coverage is preserved
+The sample app's monolithic workbench payload is rejected for Catnib.
 
-### 15.2 A New Test Matrix Is Required
+### 12.3 Project Scope Still Applies
 
-The combined system will need coverage for:
+These browse/search APIs are project-owned document APIs.
 
-- import of DOCX/PPTX/XLSX
+They are not global document APIs.
+
+## 13. Inline-Tag And Editing Contract
+
+The inline-tag contract from the sample app is retained exactly at the editor-facing behavior
+level.
+
+The stable editor/IO contract must preserve the behaviorally necessary pieces:
+
+- placeholder `_id`
+- placeholder `_class`
+- semantic `fmt` descriptors
+- raw-token multiplicity windows
+- `fmtReinsertionCapable`
+
+The editor-side target-editing behavior must match the sample app exactly while keeping:
+
+- no Okapi runtime in `editor-service`
+- no reflection in `editor-service`
+- code-point-safe editing
+- IME-safe editing
+
+The normalized cross-service contract can be redesigned to fit the new service boundary, but the
+editing behavior must stay sample-app-equivalent.
+
+## 14. Translation Step Workflow Rules
+
+The sample-app workflow model is ported into Catnib under Catnib ownership.
+
+Required phase-1 workflow behavior:
+
+- choose active step for an open document
+- create a new step from the document context
+- edit bound target rows
+- save and confirm rows
+- materialize a step
+- export from a chosen step/language via modal
+- surface stale/downstream state
+
+The create-step modal must be designed consistently with the design philosophy.
+
+The export modal must allow path and language selection and fit the design philosophy.
+
+## 15. Realtime And Concurrency Rules
+
+### 15.1 Realtime Participation Is Required
+
+The port must participate in Catnib realtime.
+
+The required phase-1 behavior is:
+
+- other viewers of the same document receive updates
+- document-scoped topic is sufficient for phase 1
+- phase-1 concurrency is first-commit-wins
+- if a segment currently being edited becomes out of date, the UI must show that state
+
+### 15.2 Topic Rule
+
+Use:
+
+- `/topic/document/{documentId}`
+
+Do not introduce finer-grained step-, segment-, or export-specific public topics for phase 1.
+
+### 15.3 Sender Exclusion Rule
+
+The editing user must not process a duplicate update for its own successful write.
+
+Implementation may enforce this:
+
+- server-side
+- client-side
+
+but the observable phase-1 behavior must still be sender-excluded realtime updates for "all other
+users who have that document open."
+
+### 15.4 Collaboration Semantics
+
+Phase 1 is not collaborative merging.
+
+The rule is:
+
+- first commit wins
+- later conflicting edit fails
+- if the currently edited segment becomes stale due to a remote update, the UI marks it out of date
+
+## 16. Desktop And SaaS Runtime Rules
+
+The replacement frontend must work across:
+
+- browser SaaS
+- desktop strict local dev
+- desktop permissive local dev
+- packaged Electron
+
+The frontend must honor all Catnib desktop requirements:
+
+- Vite `/api` and `/ws` proxy strategy
+- desktop auth header injection in strict local dev
+- Electron session-layer header injection in packaged mode
+- no direct filesystem access in renderer code
+
+There are no planned browser/SaaS feature differences for this port.
+
+## 17. Testing, Smoke Coverage, And Rollout
+
+### 17.1 Sample-App Regression Guarantees
+
+Catnib must rewrite equivalent Catnib-native tests for the sample app's non-regression guarantees.
+
+Do not accept "happy path only" parity claims.
+
+### 17.2 Required Coverage Areas
+
+The port requires Catnib-native coverage for:
+
+- blob-transfer-based import and export
+- DOCX/PPTX/XLSX import paths
 - split/join/resegment
 - step creation/save/materialize/export
 - inline chip editing
-- IME behavior
+- IME-safe editing
 - artifact download
 - desktop strict auth
 - SaaS gateway routing
-- OpenAPI generation
-- mockup shell layout state
-- tab/right-pane/bottom-panel state persistence
-- row virtualization or large-document rendering behavior
-- TM editor behavior
-- project/document/TM cross-navigation
+- paged segment browsing/search/filter/jump
+- realtime collaboration behavior
+- smoke modal behavior
 
-Today that matrix does not exist inside Catnib.
+TM editor behavior is out of scope for phase 1 and is not required coverage for this port.
 
-### 15.3 The Sample App's Own Non-Regression Matrix Must Be Ported Or Re-Expressed
+### 17.3 Smoke Harness Rule
 
-The sample spec includes a strong completed-issue non-regression matrix.
+Add a smoke test item to Header > Run that opens a smoke-test modal.
 
-If Catnib adopts the sample workflow model, those guarantees need to survive the port.
+The smoke modal is the replacement smoke entry point during cutover.
 
-That means Catnib must choose:
+The temporary frontend harness remains a fallback until `OKP8` completes the final cutover.
 
-- port the sample tests
-- rewrite equivalent Catnib-native tests
-- or accept losing hard-won workflow guarantees
+## 18. Authoritative Implementation Sequence
 
-The third option should not be acceptable.
+The implementation sequence is the `OKP` plan set below. These are not optional reorderings unless
+an explicit replacement plan supersedes them.
 
-## 16. Documentation And Standards Gaps Must Be Closed
+### OKP1
 
-Catnib's `AGENTS.md` currently codifies backend and architecture rules, but it does not yet codify a workbench/document-frontend subsystem equivalent to the sample app plus mockups.
+Establish the `editor-service` versus `document-io-service` split, naming, gRPC context rules,
+public descriptor-surface ownership, and tooling updates.
 
-Before implementation stabilizes, Catnib will need documentation for:
+### OKP2
 
-- workbench service ownership
-- document API boundaries
-- mockup-derived shell rules
-- layout variant ownership
-- frontend theme/token contracts
-- import/export storage ownership
-- workbench auth/resource ownership
+Implement project-scoped import using Catnib blob transfers, `document-io-service` parse/capture,
+editor-side `Document` creation, and failure cleanup.
 
-Without that, the replacement frontend will drift quickly.
+### OKP3
 
-## 17. Consolidated Problem List
+Implement project-scoped document/workbench read APIs plus paged segment browsing, filter, search,
+jump, filtered-subset jump, and metadata read/write APIs.
 
-The following problems must all be resolved before the sample app can replace Catnib's temporary frontend safely:
+### OKP4
 
-1. The integration scope is undefined: frontend-only reuse versus broader backend/workflow adoption.
-2. The owning Catnib service for the document-workbench model is undefined.
-3. The sample backend is on Spring Boot 3 and Java 21, while Catnib is on Spring Boot 4 and Java 25.
-4. The sample frontend is on React 18/Vite 5/manual fetch, while Catnib is on React 19/Vite 7/Orval/React Query.
-5. Catnib already has internal editor-owned `DOCUMENT` domain ownership, but it has no public document/workbench REST surface equivalent to the sample app.
-6. The migration path from Catnib's existing internal `Document` slice to a public workbench model is undefined, including whether `/api/documents` remains editor-service-owned and how project ownership is preserved.
-7. The sample schema introduces a large subsystem that Catnib does not yet persist.
-8. The sample schema does not follow Catnib tenant, audit, optimistic-locking, RLS, UUID, or project-scoping conventions.
-9. The sample backend implementation shape conflicts with Catnib's use-case-first architecture.
-10. The sample app has no Catnib security model at all.
-11. Imported workbench endpoints would also violate Catnib's REST contract around versioning, OpenAPI/codegen expectations, and public error payloads unless redesigned.
-12. New workbench resources do not yet have Catnib authz ownership or resource-type decisions.
-13. The sample app has no realtime model, while Catnib already has one.
-14. The sample app uses filesystem skeleton/export storage rather than Catnib's BlobStore, project-scoped descriptor issuance, and desktop hidden transport model.
-15. Export download behavior in the sample app conflicts with Catnib's descriptor-oriented frontend transfer strategy.
-16. Desktop auth, Vite proxy injection, and Electron transport requirements are absent from the sample app.
-17. The sample app uses `spring.sql.init` schemas instead of Catnib Flyway migration streams.
-18. The sample app assumes clean-break schema startup, while Catnib already has PoC state and migrations.
-19. The sample frontend layout does not match the mockup-defined workbench shell.
-20. The sample app only covers the document workbench, not the mockup TM editor modes.
-21. The sample frontend visual language conflicts sharply with the VS Code-like mockup philosophy.
-22. The mockup shared JS/CSS assets are illustrative and cannot be shipped directly.
-23. The shell-level state model required by the mockups does not exist yet in Catnib or the sample app, and the mockup shared scripts are illustrative only.
-24. Tab-level center-pane switching, paired right-pane switching, and bottom-panel view ownership are undefined.
-25. Traditional versus longform variant ownership is undefined.
-26. Large-document performance rules such as row virtualization, pane persistence, and tab restoration are undefined.
-27. Manual-fetch sample APIs conflict with Catnib's generated-client frontend strategy.
-28. Vite proxy, Traefik, OpenAPI generation, `/api/documents` route ownership, and desktop auth transport rules need redesign for any new workbench API surface.
-29. The sample editor behavior components are useful, but only after they are decomposed from the sample layout and adapted to the mockup shell.
-30. TM editor behavior and data contracts remain largely uncovered by the sample app.
-31. Mockup sidebars and bottom panels imply product features not yet implemented in Catnib.
-32. The replacement frontend must work across browser SaaS, strict desktop local dev, permissive desktop local dev, and packaged Electron without diverging behavior.
-33. Rollout requires a coexistence or feature-flag strategy so Catnib does not lose its current smoke harness.
-34. A much broader backend, frontend, desktop, performance, and integration test matrix is required before replacement.
-35. Sample-app non-regression guarantees must be ported or rewritten, not discarded.
-36. Catnib documentation and standards must be extended to cover the new workbench subsystem before implementation spreads.
+Build the React shell, design-token system, global variant persistence, explorer/strings views,
+and read-only longform/traditional document panes.
 
-## 18. Bottom Line
+### OKP5
 
-The sample app is a strong source of:
+Port translation-step persistence, inline-tag validation boundary, materialization, export
+artifact production, and descriptor issuance.
 
-- document-workbench behavior
-- segmentation and step workflow semantics
-- inline markup editor behavior
-- import/export system design
+### OKP6
 
-The mockups are a strong source of:
+Port split/join/resegment UI, source token behavior, import entry UX, and right-pane metadata
+editing in longform and traditional document layouts.
 
-- shell structure
-- component grammar
-- color semantics
-- editor-kind and layout-variant vocabulary
+### OKP7
 
-Catnib is a strong source of:
+Port the full step lane in the frontend and rewrite the sample-app regression matrix as
+Catnib-native coverage.
 
-- backend platform standards
-- authz and tenant architecture
-- desktop/SaaS parity model
-- blob transfer model
-- realtime architecture
+### OKP8
 
-The problem is that those three sources are not already compatible.
+Add document realtime participation, stale-row handling, smoke modal, runtime verification across
+desktop/SaaS modes, and final cutover away from the temporary harness.
 
-The validated code review also shows that the incompatibility is deeper than the original inventory suggested. The remaining blockers are not limited to backend ownership and frontend reskinning. They also include:
+## 19. Remaining Implementation Freedom
 
-- reconciliation with Catnib's existing internal `DOCUMENT` resource
-- reconciliation with Catnib's current UUID-based `DOCUMENT` authz and realtime route assumptions
-- Catnib-specific REST/OpenAPI/codegen behavior
-- Catnib's existing `/api/documents` gateway ownership and project-scoped editor assumptions
-- desktop proxy and Electron transport constraints
-- Catnib's existing blob-transfer and hidden desktop transport model
-- shell-state and tab/pane ownership rules implied by the mockups
-- the absence of a real shell-state subsystem in either current Catnib frontend or the sample app
-- performance and persistence requirements for a real IDE-like workbench
+The following are implementation details, not open product or ownership decisions:
 
-Before the sample app can replace Catnib's temporary frontend, Catnib must explicitly resolve the ownership, API, schema, security, storage, shell, and rollout questions listed above. Until then, any attempt to "just port the UI" or "just drop in the sample frontend" will produce a partial system that violates Catnib's current runtime assumptions or fails to match the mockups.
+- exact DTO field names as long as the required ownership and behavior contracts are preserved
+- exact schema column names as long as the ownership/naming split is preserved
+- whether sender exclusion is enforced server-side or client-side
+- exact component decomposition inside the React shell
+- exact internal normalized representation of source-inline bindings, as long as the behavior and
+  editor/IO boundary rules are preserved
+- exact query implementation strategy for virtualization, as long as the required browse/search
+  semantics and performance rules are preserved
+
+The following are not open anymore and must not be re-litigated during implementation:
+
+- frontend-only reuse versus workflow-model port
+- editor-service ownership of the user-facing document/workbench domain
+- use of `document-io-service`
+- use of Catnib blob transfers for all file operations
+- project-owned documents
+- longform plus traditional document editors as the phase-1 editor scope
+- global-per-user layout variant
+- realtime participation in phase 1
+- document-scoped topic granularity in phase 1
+- Catnib-native regression-matrix rewrite
+
+## 20. Bottom Line
+
+The correct mental model for this port is:
+
+- sample app supplies document-workbench functionality
+- mockups supply the visual grammar and shell composition
+- Catnib supplies platform architecture, security, storage, realtime, and runtime conventions
+
+The port succeeds only if all three are combined without importing the sample app's monolith,
+visual language, or file-handling assumptions into Catnib.
+
+This document resolves the decision questions needed to implement `OKP1` through `OKP8`.
+Any future implementation work on this port should treat the decisions above as settled unless a
+new explicit decision document supersedes them.

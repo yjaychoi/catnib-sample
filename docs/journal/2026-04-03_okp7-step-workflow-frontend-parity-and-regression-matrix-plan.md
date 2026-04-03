@@ -1,0 +1,312 @@
+# Implementation Plan: OKP7 Step Workflow Frontend Parity and Regression Matrix Hardening
+
+**Date:** 2026-04-03
+**Type:** Implementation Plan
+**Status:** Draft
+**Scope:** Own the end-to-end document step-workflow lane in the frontend and rewrite the sample app's completed-issue non-regression matrix as Catnib-native backend/frontend coverage before final cutover.
+**Target Issues:** N/A
+
+## Executive Summary
+
+This PR closes the two remaining gaps in the plan set that were blocking a credible claim of full sample-app absorption. First, it owns the bound step workflow end to end in the new Catnib UI: step selection, step creation, target editing, save/confirm, materialize, export initiation, and stale-state handling in both longform and traditional document layouts. Second, it owns the Catnib-native rewrite of the sample app's completed-issue non-regression matrix from `SPECIFICATION.md` section 18.10 and the Okapi integration guardrails called out in `OKAPI_INTEGRATION.md`. The main risk is trying to treat this as "just frontend wiring" when it is actually the parity-hardening PR that proves the port preserves sample-app workflow guarantees.
+
+## Context and Problem Statement
+
+After OKP5 and OKP6, Catnib can have:
+
+- backend step/materialize/export APIs
+- segmentation and metadata interactions in the document canvas
+- a mockup-faithful shell and document browsing foundation
+
+What those plans still do not own is the full translator-facing workflow lane the sample app actually provides:
+
+- choosing the active step for an open document
+- creating a new step from the current document/branch context
+- editing bound target rows with sample-app inline-tag semantics
+- saving/confirming rows and reflecting workflow status in the lane
+- materializing a step and surfacing downstream stale state
+- initiating export from a concrete selected step/language
+
+There is a second gap as well: no existing PR owned the Catnib-native rewrite of the sample app's issue-backed regression guarantees. `SPECIFICATION.md` section 18.10 explicitly says the redesign is incomplete until every `Complete` issue is covered by retained or rewritten tests. `OKAPI_INTEGRATION.md` also identifies concrete guardrail tests and failure modes that must remain intact after the split. The plan also has to account for the resolved issue registers themselves: the sample app's `ISSUES.md` records many completed guarantees that are more specific than the spec summary, and Catnib's own `proof-of-concept/ISSUES.md` records platform/runtime fixes that the new workflow must not undo.
+
+This PR exists so OKP8 can stay what it should be: realtime, runtime parity, smoke coverage, and final cutover. Final cutover must not double as workflow-parity recovery.
+
+## Scope and Non-Goals
+
+In scope:
+
+- left-explorer step selector for the open document
+- step creation modal and step-lane state ownership
+- bound step-detail hydration and lane switching
+- target editing in both longform and traditional document layouts using sample-app-equivalent inline-tag behavior
+- row-level save and confirm controls
+- materialize controls, readiness states, and downstream stale indicators
+- export modal entry from explorer context and Header > File
+- artifact download initiation through Catnib blob-transfer clients
+- Catnib-native rewrite of the sample app's completed-issue non-regression matrix
+- traceability from sample-app guarantees/tests to Catnib-native replacements
+
+Out of scope:
+
+- realtime event delivery and remote-update subscription handling
+- final frontend cutover
+- split/join/resegment core mutation ownership
+- import parsing and source-package capture
+- TM editor features
+- bottom-pane feature content
+
+## Validated Current State
+
+- OKP5 explicitly stops at backend workflow APIs and leaves frontend workflow controls out of scope.
+- OKP6 now focuses on segmentation interactions, import entry, and metadata editing rather than the full step lane.
+- The sample app's translator-facing workflow behavior is currently distributed across:
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/App.tsx`
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/SourceTokenCell.tsx`
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/TargetInlineEditor.tsx`
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/targetInlineEditing.ts`
+- The sample app's formal regression obligations are documented in:
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/SPECIFICATION.md` section 18.10
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/OKAPI_INTEGRATION.md` sections 8 and 9
+
+## Target State
+
+After this PR:
+
+- an open document has an explicit active-step lane in the shell
+- users can create/select steps from the explorer and switch bound workflow context without leaving the document editor
+- users can edit target rows, save/confirm them, materialize the step, and initiate export from the new Catnib UI
+- longform and traditional document layouts share one workflow state model and one inline-tag behavior model
+- stale-step and export-readiness states are visible and prevent invalid workflow actions
+- every required sample-app completed-issue guarantee is covered by a named Catnib-native backend/frontend test
+
+## Constraints and Invariants
+
+- generated clients and React Query remain the only frontend API path
+- no Okapi runtime or reflection enters `editor-service` or the frontend
+- the public inline-tag contract remains sample-app-compatible:
+  - placeholder `_id` / `_class`
+  - `fmt` descriptors
+  - raw-token multiplicity windows
+  - `fmtReinsertionCapable`
+- workflow lane state must work in browser SaaS, desktop permissive local dev, desktop strict local dev, and packaged Electron
+- OKP8 is the only PR that owns final cutover; this PR must finish parity before that handoff
+- every `Complete` issue in `SPECIFICATION.md` section 18.10 must be mapped to retained or rewritten Catnib-native coverage before this PR is considered done
+- resolved guarantees from `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/ISSUES.md` and relevant resolved Catnib issues in `proof-of-concept/ISSUES.md` must be treated as regression requirements for any touched workflow surface
+
+## Alternatives Considered and Decision Rationale
+
+### Option A: Keep the step workflow spread across OKP5, OKP6, and OKP8
+
+Rejected.
+
+- It leaves no single PR accountable for full workflow parity.
+- It turns final cutover into a cleanup PR for unresolved behavior debt.
+
+### Option B: Add a dedicated parity/hardening PR between editor interactions and final cutover
+
+Accepted.
+
+- It gives one PR clear ownership of the end-to-end step lane.
+- It gives one PR clear ownership of the regression-matrix rewrite.
+- It keeps OKP8 focused on realtime/parity/cutover instead of absorbing unfinished workflow work.
+
+## Anti-Patterns / Footguns to Avoid
+
+- Do not treat save/confirm/materialize/export as local-only shell state; all transitions must round-trip through real APIs.
+- Do not add a second manual-fetch or ad hoc websocket layer for workflow state.
+- Do not ship the new workflow lane without the regression-matrix rewrite.
+- Do not let longform and traditional layouts diverge in workflow semantics.
+- Do not weaken sample-app issue coverage by replacing named guarantees with vague smoke tests.
+
+## Implementation Plan (Phased)
+
+## Phase A: Step Lane Ownership And Explorer Integration
+
+- Add a left-explorer step selector for the currently open document.
+- Add a step creation modal consistent with the mockup design system and Catnib design philosophy.
+- Model explicit workbench states for:
+  - source-only document view
+  - bound active-step view
+  - detached stale-step view
+- Hydrate step summaries from workbench payloads and full step detail from the step-detail API.
+
+## Phase B: Bound Target Editing And Workflow Controls
+
+- Integrate the bound target editor in both document layouts using one shared workflow hook/state model.
+- Add row-level save and confirm controls with explicit status/rendering updates.
+- Preserve source-tag insertion, code-point-safe editing, and IME-safe behavior from the sample app.
+- Surface row/step invalid states from backend validation rather than silently accepting bad markup.
+
+## Phase C: Materialize And Export Workflow
+
+- Add materialize controls and readiness state in the active step lane.
+- Surface downstream stale-state indicators from step detail responses.
+- Add export entry points from:
+  - explorer context menu
+  - Header > File
+- Implement export modal step/language selection and artifact download initiation through `blobTransferClient`.
+
+## Phase D: Regression Matrix Rewrite
+
+- Rewrite the sample app's completed-issue non-regression matrix as Catnib-native coverage.
+- Add a traceability table in this PR's implementation notes or commit series mapping sample guarantees to Catnib tests.
+- Fail the PR if any `Complete` issue from `SPECIFICATION.md` section 18.10 is left unmapped.
+- Include resolved-issue-register coverage, not just the spec summary:
+  - sample-app `ISSUES.md` completed items for absorbed workflow behavior
+  - relevant resolved Catnib `proof-of-concept/ISSUES.md` items for shared platform/runtime invariants touched by this PR
+- Any reviewed issue intentionally deferred as not applicable must be listed explicitly with rationale.
+
+## Regression Matrix Ownership
+
+This PR must explicitly cover the sample app's guarantee categories, not just "add more tests."
+
+- Markup semantics, placeholder identity, line-break consumption, and persisted-token authority:
+  - retain or rewrite Catnib-native equivalents of `ImportCaptureStepSemanticsTest`, `ImportCaptureLongestSpanTest`, `RsLongestSpanIntegrationTest`, `SplitPlaceholderPolicyIntegrationTest`, and `TargetInlineMarkupIntegrationTest`
+- Workflow correctness, slice coverage, materialization, stale-state, and downstream rebinds:
+  - retain or rewrite Catnib-native equivalents of `MaterializationIntegrationTest`, `TranslationPersistenceIntegrationTest`, `MinimalFlowIntegrationTest`, and `TranslationLoadingQueryShapeIntegrationTest`
+- Ownership, catalog/load behavior, startup guards, and platform parity:
+  - retain or rewrite Catnib-native equivalents of `DocumentScopeIntegrationTest`, `DocumentCatalogIntegrationTest`, `PlatformParityIntegrationTest`, `StartupSchemaIntegrationTest`, and `OwnershipIntegrityGuardTest`
+- Frontend interaction parity:
+  - retain or rewrite Catnib-native equivalents of `App.test.tsx`, `SourceTokenCell.test.tsx`, `targetInlineEditing.test.ts`, `TargetInlineEditor` coverage, and any lane-specific interaction tests required to prove save/confirm/materialize/export behavior
+
+## File-by-File Checklist
+
+- `proof-of-concept/frontend/web-client/src/workbench/document/StepLane.tsx`
+- `proof-of-concept/frontend/web-client/src/workbench/document/useStepLaneState.ts`
+- `proof-of-concept/frontend/web-client/src/workbench/document/useTranslationDrafts.ts`
+- `proof-of-concept/frontend/web-client/src/workbench/document/BoundStepDetailPane.tsx`
+- `proof-of-concept/frontend/web-client/src/workbench/explorer/DocumentStepSelector.tsx`
+- `proof-of-concept/frontend/web-client/src/workbench/modals/CreateStepModal.tsx`
+- `proof-of-concept/frontend/web-client/src/workbench/modals/ExportDocumentModal.tsx`
+- `proof-of-concept/frontend/web-client/src/components/document/BoundTargetEditorRow.tsx`
+- `proof-of-concept/frontend/web-client/src/components/document/StepWorkflowActions.tsx`
+- `proof-of-concept/frontend/web-client/src/components/document/__tests__/*`
+- `proof-of-concept/frontend/web-client/src/workbench/document/__tests__/*`
+- `proof-of-concept/frontend/web-client/src/App.tsx`
+- `proof-of-concept/frontend/web-client/src/api/generated/*`
+- `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts`
+- `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/*TranslationStep*Test.java`
+- `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/*Materialization*Test.java`
+- `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/*Inline*Test.java`
+- `proof-of-concept/backend/document-io-service/src/test/java/com/catnib/poc/documentio/*Export*Test.java`
+
+## Testing and Verification Plan
+
+Frontend tests:
+
+- step selector and active-step lane switching
+- create-step modal validation and submission
+- target editing with source-tag insertion in both longform and traditional layouts
+- row-level save and confirm controls
+- materialize controls and stale/export-readiness rendering
+- export modal behavior and descriptor-driven download initiation
+
+Backend/integration tests:
+
+- create step from imported document
+- save translation with valid inline markup
+- reject translation with invalid inline markup
+- materialize step and propagate stale/downstream state correctly
+- export readiness and artifact descriptor issuance
+
+Regression-matrix verification:
+
+- add or update tests until every `Complete` issue in `SPECIFICATION.md` section 18.10 has a named Catnib-native counterpart
+- verify the retained guardrail set from `OKAPI_INTEGRATION.md` still exists after the service split
+- add or update tests until every reviewed resolved issue from the sample-app and Catnib issue registers that affects this workflow surface is mapped to automation, a compile-time guard, or an explicit documented non-applicability decision
+
+Verification commands:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :editor-service:test --tests "*TranslationStep*"
+./gradlew :editor-service:test --tests "*Materialization*"
+./gradlew :editor-service:test --tests "*Inline*"
+./gradlew :document-io-service:test --tests "*Export*"
+
+cd proof-of-concept/frontend/web-client
+npm test
+npm run build
+```
+
+Pass criteria:
+
+- both document layouts share one working bound step workflow
+- save/confirm/materialize/export controls work against real APIs
+- export initiation uses Catnib blob-transfer execution only
+- every required sample-app completed-issue guarantee is covered by retained or rewritten Catnib-native tests
+- the PR includes explicit traceability to the reviewed sample-app and Catnib issue-register guarantees, not only to the spec summary
+
+## Rollout Plan
+
+1. Land the step-lane state model and read-only lane rendering first.
+2. Enable save/confirm/materialize/export controls only after backend parity tests are green.
+3. Finish the regression-matrix rewrite before handing off to the realtime/cutover PR.
+
+Safe stop point:
+
+- the bound step lane is visible and test-backed, but final cutover and realtime are still deferred to OKP8
+
+## Rollback Plan
+
+Rollback triggers:
+
+- bound step workflow semantics drift from the sample app
+- regression-matrix rewrite remains incomplete
+- longform and traditional layouts diverge behaviorally
+
+Procedure:
+
+1. Revert the bound step lane and workflow controls.
+2. Keep OKP4/OKP6 shell and segmentation work in place.
+3. Leave OKP5 backend APIs available for a later re-attempt.
+
+Expected rollback state:
+
+- Catnib keeps the shell, import flow, and backend workflow APIs, but returns to the pre-step-lane UI until parity is recovered
+
+## Risks and Mitigations
+
+- Risk: workflow parity is declared done based on happy-path manual checks only.
+  Mitigation: make the rewritten regression matrix a merge gate for this PR.
+- Risk: longform and traditional layouts drift in control semantics.
+  Mitigation: keep one shared lane state model and one shared bound-target editing model under layout-specific presentation wrappers.
+- Risk: export UX bypasses Catnib transfer rules.
+  Mitigation: route all downloads through `blobTransferClient` and existing descriptor execution seams only.
+
+## Acceptance Criteria
+
+- users can select and create steps from the document explorer
+- users can edit bound target rows, save/confirm them, materialize the step, and initiate export in both document layouts
+- stale/export-readiness states are visible and enforce the expected workflow restrictions
+- the workflow lane uses Catnib-generated clients and descriptor-based export execution only
+- every `Complete` issue from `SPECIFICATION.md` section 18.10 is mapped to retained or rewritten Catnib-native coverage
+
+## Open Questions and Decisions
+
+Open Questions:
+
+- None for this PR scope. Realtime remote-update delivery and final cutover belong to OKP8.
+
+Resolved Decisions:
+
+- this PR owns the end-to-end step workflow lane
+- this PR owns the Catnib-native rewrite of the sample app's non-regression matrix
+- OKP8 remains the only cutover/realtime owner
+
+## Documentation Updates
+
+- `proof-of-concept/README.md`
+- `proof-of-concept/BUILD_STEPS.md`
+- `proof-of-concept/VSCODE_DEBUGGING.md`
+- `AGENTS.md` to codify the issue-register-driven regression-preservation rule for future plan authors and implementers
+
+## References
+
+- `proof-of-concept/INITIAL_FRONTEND.md`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/SPECIFICATION.md`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/OKAPI_INTEGRATION.md`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/ISSUES.md`
+- `proof-of-concept/ISSUES.md`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/App.tsx`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/TargetInlineEditor.tsx`

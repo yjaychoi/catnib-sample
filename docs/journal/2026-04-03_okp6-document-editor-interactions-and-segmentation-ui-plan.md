@@ -1,0 +1,255 @@
+# Implementation Plan: OKP6 Document Editor Interactions, Segmentation UI, and Metadata Editing
+
+**Date:** 2026-04-03
+**Type:** Implementation Plan
+**Status:** Draft
+**Scope:** Port the document-editor interaction layer that is independent of the step-workflow lane into Catnib's longform and traditional document panes, including split/join/resegment, source-side interaction primitives, import entry points, and right-pane metadata editing.
+**Target Issues:** N/A
+
+## Executive Summary
+
+This PR turns the read-only shell into an interactive document canvas, but it stops short of the full step-workflow lane. It ports the sample app's source-side interaction behavior into the mockup-driven Catnib layouts: source token rendering, split/join/resegment controls, import entry points, and segment metadata editing. Full step-lane ownership, including save/confirm/materialize/export controls and step selection/creation UX, is split into OKP7 so this PR stays focused and appropriately sized. The main risk is coupling the port too tightly to the sample app's layout instead of adapting its behavior into Catnib's shell and variant system.
+
+This plan must also preserve the resolved right-pane and interaction correctness fixes already captured in the sample-app and Catnib issue registers, especially row-scoped metadata freshness and request-race safety.
+
+## Context and Problem Statement
+
+By this point the backend provides:
+
+- imported documents
+- workbench read/query APIs
+- translation-step/materialize/export APIs
+
+What is still missing is the actual user-facing editor behavior. The sample app already has the most valuable interaction pieces:
+
+- `SourceTokenCell.tsx`
+- `TargetInlineEditor.tsx`
+- `targetInlineEditing.ts`
+
+HUMAN_REVIEW requires that these behaviors be ported, but rendered in the Catnib mockup design rather than in the sample app's one-off UI.
+
+## Scope and Non-Goals
+
+In scope:
+
+- longform document editor variant
+- traditional document editor variant
+- split/join/resegment backend endpoints and frontend interactions
+- import modal entry from the left explorer
+- right-pane metadata editing for `SegmentAnnotation`
+- source-side interaction primitives that the bound step lane will reuse later
+
+Out of scope:
+
+- step selection dropdown and step creation modal
+- row-level save/confirm/materialize/export workflow controls
+- export modal entry from the explorer context menu and Header > File
+- TM feature panes
+- TM match/terminology tabs
+- comments/problems/preview content
+- collaborative conflict resolution beyond first-commit-wins + stale-row indication handled later
+
+## Validated Current State
+
+- the sample interaction code lives in:
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/SourceTokenCell.tsx`
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/TargetInlineEditor.tsx`
+  - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/targetInlineEditing.ts`
+- the mockups define the required phase-1 visual structures in:
+  - `mockups/pages/longform_document_editor.html`
+  - `mockups/pages/traditional_document_editor.html`
+
+## Target State
+
+After this PR:
+
+- users can import a document from the explorer and open it in longform or traditional layout
+- users can split, join, and resegment through Catnib-native UI affordances
+- users can edit segment metadata in the right pane
+- source-side interaction primitives are in place for the later bound step lane
+
+## Constraints and Invariants
+
+- phase-1 implements only document editor functionality from the sample app
+- right pane is metadata-only in phase 1
+- bottom pane remains scaffolding-only in phase 1
+- longform and traditional layouts must both remain first-class document editor variants
+- layout variant is global per user
+- source tokens and inline-tag behavior must remain sample-app-equivalent
+- all backend mutations must use Catnib-generated clients
+- full step-lane/save/materialize/export parity is intentionally deferred to the dedicated follow-up PR
+- metadata-pane state must remain keyed to the loaded segment identity and must ignore stale async responses
+
+## Alternatives Considered and Decision Rationale
+
+### Option A: Implement only one document layout first
+
+Rejected.
+
+- the user requested the full mockup-aligned replacement
+- both longform and traditional are required document variants
+
+### Option B: Port the sample app's center pane directly and reskin later
+
+Rejected.
+
+- it would delay the hardest adaptation work and produce the wrong component boundaries
+
+### Option C: Port behavior into both Catnib layouts now
+
+Accepted.
+
+- it keeps behavior and design aligned from the start
+
+## Anti-Patterns / Footguns to Avoid
+
+- Do not add TM/terminology feature tabs in phase 1.
+- Do not wire split actions to manual numeric offset input as the primary UX.
+- Do not bypass step/materialize/export APIs with local-only state.
+- Do not reintroduce sample-app manual fetch helpers.
+
+## Implementation Plan (Phased)
+
+## Phase A: Backend Mutations For Segmentation And Metadata
+
+- Add Catnib-native endpoints for:
+  - split
+  - join-next
+  - resegment
+  - segment annotation update
+- Ensure stale/materialized workflow effects are consistent with OKP5.
+
+## Phase B: Import Entry UX
+
+- Add an import modal from the explorer.
+- Keep import entry consistent with the shell and design-token system rather than sample-app top-form assumptions.
+
+## Phase C: Longform And Traditional Editor Integration
+
+- Port `SourceTokenCell` behavior into both document layouts.
+- Port `TargetInlineEditor` behavior into both document layouts.
+- Keep all editing and selection logic code-point safe and IME-safe.
+
+## Phase D: Metadata Pane
+
+- Bind the right pane to the selected segment's `SegmentAnnotation`.
+- Implement save/update flows through generated clients.
+- Key metadata draft state by `(segmentationId, segmentId)` rather than by one global mutable draft.
+- Ignore stale/out-of-order metadata responses when selection changes and keep save disabled unless the loaded draft still matches the current selection.
+- Keep TM/terminology tabs absent even though the shell supports later expansion.
+
+## File-by-File Checklist
+
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/documentsegment/*`
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/documentsegment/*`
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/documentannotation/*`
+- `proof-of-concept/frontend/web-client/src/workbench/document/*`
+- `proof-of-concept/frontend/web-client/src/workbench/explorer/*`
+- `proof-of-concept/frontend/web-client/src/workbench/modals/*`
+- `proof-of-concept/frontend/web-client/src/components/document/*`
+- `proof-of-concept/frontend/web-client/src/components/shell/*`
+- `proof-of-concept/frontend/web-client/src/App.tsx`
+- `proof-of-concept/frontend/web-client/src/index.css`
+- `proof-of-concept/frontend/web-client/src/api/generated/*`
+
+## Testing and Verification Plan
+
+Frontend tests:
+
+- source-token click/split behavior
+- source-side tag interaction behavior needed for later step-lane reuse
+- variant rendering in longform and traditional layouts
+- metadata-pane binding, stale-response suppression, and save gating for the selected row only
+- import modal workflow
+
+Backend tests:
+
+- split/join/resegment mutation tests
+- annotation mutation tests
+- stale-step enforcement during segmentation changes
+- metadata read/write integration proving row A responses cannot overwrite row B after selection changes
+
+Verification commands:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :editor-service:test --tests "*Segment*"
+./gradlew :editor-service:test --tests "*Annotation*"
+
+cd proof-of-concept/frontend/web-client
+npm test
+npm run build
+```
+
+## Rollout Plan
+
+1. Land backend mutation APIs before turning on the editor interactions in the frontend.
+2. Enable document editor interactions in both layouts together.
+3. Keep bottom-pane content and TM panes deferred.
+
+Safe stop point:
+
+- users can fully operate the document editor in both layouts, but without realtime collaboration yet
+
+## Rollback Plan
+
+Rollback triggers:
+
+- inline/protected-tag behavior regresses relative to the sample app
+- the dual-layout implementation becomes unstable in Electron
+
+Procedure:
+
+1. Revert the interactive editor components and mutation endpoint wiring.
+2. Return to the read-only shell from OKP4 while keeping workflow APIs from OKP5.
+
+Expected rollback state:
+
+- Catnib retains the workbench shell and workflow APIs but temporarily returns to read-only browsing
+
+## Risks and Mitigations
+
+- Risk: ported behavior drifts from sample-app protected-tag semantics.
+  Mitigation: port the relevant interaction tests and add Catnib-native equivalents.
+- Risk: both layouts diverge behaviorally.
+  Mitigation: keep shared editor behavior hooks/components underneath layout-specific presentation wrappers.
+- Risk: modal workflows drift from mockup grammar.
+  Mitigation: design modals directly from the mockup token system and design philosophy.
+
+## Acceptance Criteria
+
+- both longform and traditional document editors are usable
+- split/join/resegment works through Catnib-native UI and APIs
+- import entry exists in the required shell location
+- metadata editing works in the right pane
+- source-side interaction behavior matches sample-app expectations and is ready for later step-lane integration
+
+## Open Questions and Decisions
+
+Open Questions:
+
+- None for this PR scope. TM-specific shells remain intentionally deferred.
+
+Resolved Decisions:
+
+- phase-1 includes only document editor functionality from the sample app
+- right-pane metadata is in scope now
+- bottom-pane shell is present but bottom-pane feature content is not
+- variant is global per user, not per document/tab
+
+## Documentation Updates
+
+- `proof-of-concept/README.md`
+- `proof-of-concept/BUILD_STEPS.md`
+- `proof-of-concept/VSCODE_DEBUGGING.md`
+- `AGENTS.md` to codify right-pane row-scoping/request-freshness guardrails for future workbench plans
+
+## References
+
+- `mockups/pages/longform_document_editor.html`
+- `mockups/pages/traditional_document_editor.html`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/SourceTokenCell.tsx`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/TargetInlineEditor.tsx`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/ISSUES.md`
+- `proof-of-concept/ISSUES.md`
+- `proof-of-concept/INITIAL_FRONTEND.md`

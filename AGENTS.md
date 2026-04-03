@@ -54,6 +54,12 @@ This standard defines the mandatory plan structure, status lifecycle, anti-patte
 
 When writing or updating plans in `docs/journal/` (or any plan doc under `docs/`), treat this standard as required guidance alongside the technical conventions in this file.
 
+Additional mandatory rule for major replacement or re-platforming plans:
+
+- If a plan replaces or re-platforms a major existing workflow, legacy path, or temporary harness, the author must review the relevant defect-history sources and treat resolved issues as mandatory non-regression inputs.
+- Those resolved issues must be reflected explicitly in plan constraints, phased work, testing/regression ownership, or documented intentional deferrals with rationale.
+- When that review produces new standing guardrails or conventions, the implementation must update `AGENTS.md` and/or the concrete docs that describe the affected workflow or runtime procedure (for example `BUILD_STEPS.md` or `VSCODE_DEBUGGING.md`) in the same PR so the preservation rule becomes repo-visible and is not rediscovered ad hoc later.
+
 ---
 
 ## Spring Boot 4 Auto-Configuration Package Names

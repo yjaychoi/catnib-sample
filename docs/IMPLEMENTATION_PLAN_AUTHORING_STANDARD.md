@@ -1,7 +1,7 @@
 # Implementation Plan Authoring Standard
 
 **Status:** Active
-**Last Updated:** 2026-02-07
+**Last Updated:** 2026-04-03
 **Applies To:** All new implementation plans/reports in `docs/journal/` and plan documents in `docs/`
 **Audience:** Engineers and AI agents authoring design and implementation guidance
 
@@ -98,6 +98,7 @@ All documents must include these sections (names can vary slightly, intent canno
 
 - docs to update as part of delivery,
 - canonical source-of-truth references.
+- if the plan codifies new guardrails meant to prevent recurrence, explicitly include `AGENTS.md` and/or the concrete docs that currently describe the affected workflow, build path, or runtime procedure.
 
 ---
 
@@ -203,6 +204,12 @@ When relevant, plans must align with `AGENTS.md` conventions, including:
 
 If implementation changes a convention documented in `AGENTS.md`, the same change must update `AGENTS.md`.
 
+When a plan replaces or re-platforms a major existing workflow, legacy path, temporary harness, or similar historically bug-prone surface, it must also:
+
+- identify the regression sources reviewed (for example prior implementation reports, defect-history documents, or historical bug matrices),
+- treat resolved issues from both the source system and Catnib as mandatory non-regression requirements unless explicitly marked not applicable with rationale,
+- carry those requirements into constraints, phased work, testing, acceptance criteria, and documentation updates.
+
 ---
 
 ## 8. Evidence Quality Requirements
@@ -244,6 +251,7 @@ Testing sections must specify expected coverage by level.
 
 - previously fixed bug coverage,
 - protocol and compatibility guards.
+- for major replacement or re-platforming work, explicit coverage or traceability for the reviewed resolved defect-history items relevant to that surface.
 
 ### 9.4 Non-Functional Verification (when relevant)
 
@@ -360,6 +368,7 @@ A document is non-compliant if it:
 - [ ] Acceptance criteria are measurable (for Type A/Hybrid).
 - [ ] Open questions and resolved decisions are separated.
 - [ ] Documentation updates listed.
+- [ ] Relevant resolved defect-history sources were reviewed for major replacement or re-platforming work and their preserved guarantees are named in the plan.
 
 ---
 
@@ -395,6 +404,12 @@ A document is non-compliant if it:
 ## Documentation Updates
 ## References
 ```
+
+For major replacement or re-platforming plans, also add either:
+
+- `## Regression Sources Reviewed`
+
+or make the equivalent content explicit inside `Validated Current State` and `Testing and Verification Plan`, with concrete references to the reviewed issue registers and the preserved resolved-issue guarantees.
 
 ## 17.2 Type B Template (Implementation Report)
 
