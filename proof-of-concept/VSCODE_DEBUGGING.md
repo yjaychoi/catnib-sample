@@ -137,14 +137,16 @@ All tasks are defined in `.vscode/tasks.json`.
 
 | Task | Description |
 |------|-------------|
-| `PoC: Vite (web-client)` | Strict bounded readiness wait (SaaS + Traefik, max 600s) → Generate Orval clients → Start Vite (fails prelaunch if not ready) |
-| `PoC: Vite (desktop-renderer)` | Bounded readiness wait (desktop bundle, max 120s) → Generate Orval clients if ready → Start renderer (fallback starts with existing generated clients) |
+| `PoC: Vite (web-client)` | Strict bounded readiness wait (SaaS + Traefik, max 600s) → Generate API clients + desktop adapters → Start Vite (fails prelaunch if not ready) |
+| `PoC: Vite (desktop-renderer)` | Bounded readiness wait (desktop bundle, max 120s) → Generate API clients + desktop adapters if ready → Start renderer (fallback starts with existing generated clients) |
 | `PoC: Vite (desktop-renderer, Strict Local Dev)` | Desktop renderer task that also passes the shared strict local-dev secret into the Vite proxy so `/api` and `/ws` dev traffic stays authenticated |
-| `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients from OpenAPI specs |
+| `PoC: Generate API Clients` | Manually regenerate TypeScript API clients and derived desktop adapters from OpenAPI specs |
 | `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
 
-> **Note:** Full Stack launches automatically regenerate Orval clients after backends are healthy.
-> If you modify API contracts while the frontend is running, run `PoC: Generate Orval Clients` manually.
+> **Note:** Full Stack launches automatically regenerate API clients and derived desktop adapters
+> after backends are healthy.
+> If you modify API contracts while the frontend is running, run `PoC: Generate API Clients`
+> manually.
 > Vite's HMR will hot-reload the regenerated client files automatically.
 >
 > When a runtime includes the owning persistence slice, these launches also include the always-on
@@ -275,7 +277,7 @@ For testing the distributed microservices architecture.
 6. **Start frontend:**
    - Run task: `PoC: Vite (web-client)`
    - The task waits up to 600s for all four service health endpoints plus Traefik OpenAPI endpoints,
-     regenerates Orval clients through Traefik, then starts Vite
+     regenerates API clients and derived desktop adapters through Traefik, then starts Vite
    - If readiness or client generation fails, the task aborts intentionally (no stale-client fallback)
    - OpenAPI routes are expected to stay public and unprivileged while remaining detached from
      tenant/auth context
@@ -608,10 +610,17 @@ To debug startup issues in the desktop bundle:
 
 ---
 
-## Orval Client Generation
+## API Client Generation
 
 > [!IMPORTANT]
-> **Orval-generated files are gitignored.** After cloning the repository, you must generate API clients before running the frontend.
+> **Generated API client files are gitignored.** After cloning the repository, you must generate
+> them before running the frontend. `npm run generate:api` performs two steps:
+>
+> 1. run Orval against the current OpenAPI inputs
+> 2. run `scripts/generate-desktop-adapters.mjs`
+>
+> `index-saas.ts` remains source-controlled, while `index-desktop.ts` and `src/api/desktop/*` are
+> generated outputs.
 
 ### Automatic Generation (During Launch)
 
@@ -625,7 +634,7 @@ The `PoC: Vite (web-client)` task automatically:
    - `http://localhost:8888/tm/v3/api-docs`
    - `http://localhost:8888/document-io/v3/api-docs`
    - `http://localhost:8888/realtime/v3/api-docs`
-2. Runs `npm run generate:api` to regenerate Orval clients
+2. Runs `npm run generate:api` to regenerate API clients and derived desktop adapters
 3. Starts the Vite dev server only if both readiness and generation succeed
 
 **Full Stack launches (`PoC: Full Stack (Desktop, Permissive Dev)`, `PoC: Full Stack (Desktop, Strict Local Dev)`, `PoC: Full Stack (SaaS)`) handle generation automatically.**
@@ -634,7 +643,7 @@ The `PoC: Vite (web-client)` task automatically:
 
 When you modify API contracts and want to regenerate clients:
 
-1. Run task: `PoC: Generate Orval Clients`
+1. Run task: `PoC: Generate API Clients`
 
 2. Or manually:
    ```bash
@@ -740,7 +749,7 @@ Vite provides Hot Module Replacement:
 1. Save `.tsx`/`.css` file
 2. Browser updates instantly (<100ms)
 3. React state is preserved
-4. **Orval clients:** After regenerating with `npm run generate:api`, Vite HMR hot-reloads the generated files without full page refresh.
+4. **API clients:** After regenerating with `npm run generate:api`, Vite HMR hot-reloads the generated files without full page refresh.
 
 ---
 

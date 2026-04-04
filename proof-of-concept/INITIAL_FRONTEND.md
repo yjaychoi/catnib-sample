@@ -148,12 +148,27 @@ The following are mandatory:
 
 - React 19
 - Vite 7
-- Orval-generated API clients
+- Catnib-generated frontend API clients and barrels
 - React Query
 - Catnib's existing browser/Electron/Vite transport strategy
 
 The current generated-client architecture is not optional and must not be replaced with a manual
 fetch subsystem.
+
+The required frontend client contract is:
+
+- feature code imports only from `proof-of-concept/frontend/web-client/src/api/generated`
+- root exports are the editor-service surface
+- namespaced exports are `tmService`, `documentIoService`, and `realtimeService`
+- `src/api/generated/index-saas.ts` is source-controlled and defines the canonical SaaS namespace
+  contract
+- `src/api/generated/index-desktop.ts` and `src/api/desktop/*` are generated outputs
+- desktop continues to generate exactly one `desktop-bundle.ts`; it does not generate one OpenAPI
+  client per service
+- `npm run generate:api` is the supported regeneration path and must run both Orval and the
+  desktop namespace-derivation script
+- feature additions inside an existing service must not require hand-edited desktop adapters or
+  runtime-conditional frontend imports
 
 ## 3. Service Ownership And Domain Boundaries
 
@@ -333,7 +348,7 @@ Mandatory:
 
 - React 19
 - Vite 7
-- Orval-generated clients
+- Catnib-generated frontend API client surface
 - React Query
 
 The sample app's React 18 / Vite 5 / handwritten `fetch` layer must not be imported as the

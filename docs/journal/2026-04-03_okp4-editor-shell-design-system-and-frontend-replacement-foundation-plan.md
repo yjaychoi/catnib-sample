@@ -55,7 +55,7 @@ In scope:
 - shell-level Explorer, Strings List, and TM Management activities
 - a single context-aware `StringsList` view model that can render document and TM rows without a second activity
 - tab strip, header, status bar, right-pane scaffolding, bottom-pane scaffolding
-- Orval-generated client integration for document routes and shell context wiring
+- Catnib-generated client-surface integration for document routes and shell context wiring
 - read-only document browsing in the new shell while the temporary harness remains available during transition
 - TM-pane scaffolding sufficient to verify editor-kind-agnostic shell contracts and Strings List context switching
 
@@ -109,7 +109,7 @@ After this PR:
 - a single Strings List activity shows document segment summaries with workflow status in document context and TM entry summaries without document-only status badges in TM context
 - read-only longform/traditional document panes and TM-pane scaffolding share the same shell primitives
 - layout variant and shell chrome state persist as user preferences
-- Orval-generated clients drive the editor shell instead of manual fetch wrappers
+- Catnib-generated clients drive the editor shell instead of manual fetch wrappers
 
 ## Constraints and Invariants
 
@@ -117,6 +117,8 @@ After this PR:
 - mockups are a literal layout and styling target for OKP4, not a loose design direction
 - React state replaces mockup imperative scripts; mockup scripts are not shipped
 - Catnib's generated-client architecture must be retained
+- the frontend import contract remains `./api/generated` in both runtimes, with a source-controlled
+  SaaS barrel and generated desktop namespace adapters derived from the single desktop bundle
 - Vite proxying and Electron desktop auth/header injection must remain intact
 - the shell is shared across editor kinds, not document-first
 - the shell must be editor-kind-agnostic enough to host document, TM, and future pane kinds without structural rewrite
@@ -234,7 +236,7 @@ Accepted.
 ## Anti-Patterns / Footguns to Avoid
 
 - Do not ship mockup CDN assets or Google-hosted fonts/icons directly.
-- Do not keep a second manual-fetch API layer beside Orval/React Query.
+- Do not keep a second manual-fetch API layer beside the Catnib-generated client surface and React Query.
 - Do not let pane-kind logic live inside shell layout hooks.
 - Do not model the editor shell as a document editor wrapper with TM bolted on later.
 - Do not add a second TM-only Strings activity just because document behavior lands first.

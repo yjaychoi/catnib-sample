@@ -553,11 +553,13 @@ docker compose -f proof-of-concept/docker-compose.yml down -v
 proof-of-concept/frontend/
 ├── web-client/               # React 19 + TypeScript + Vite 7
 │   ├── src/
-│   │   ├── api/generated/    # Orval-generated React Query clients
+│   │   ├── api/desktop/      # Generated desktop service adapters derived from desktop-bundle.ts
+│   │   ├── api/generated/    # Generated clients + source-controlled frontend barrel contract
 │   │   ├── components/       # ErrorBoundary
 │   │   ├── App.tsx           # Main component
 │   │   └── main.tsx          # Entry point with QueryClientProvider
 │   ├── orval.config.ts       # OpenAPI → TypeScript codegen config
+│   ├── scripts/generate-desktop-adapters.mjs # Derives desktop namespaces from desktop-bundle.ts
 │   ├── vite.config.ts        # Vite + API proxy config
 │   └── package.json
 │
@@ -568,12 +570,18 @@ proof-of-concept/frontend/
     └── package.json
 ```
 
-### Step 1: Generate API Clients (Orval)
+### Step 1: Generate API Clients
 
 Before running the frontend, generate TypeScript API clients from backend OpenAPI specs. The generation command depends on which backend mode you are targeting.
 
 > [!IMPORTANT]
-> **Orval-generated files are gitignored.** After cloning the repository, you must generate clients before running the frontend. The VS Code Full Stack debug configurations handle this automatically.
+> **Generated API client files are gitignored.** After cloning the repository, you must generate
+> them before running the frontend. `npm run generate:api` now performs two steps:
+>
+> 1. run Orval against the current OpenAPI inputs
+> 2. run `scripts/generate-desktop-adapters.mjs`
+>
+> The VS Code Full Stack debug configurations handle this automatically.
 
 **For SaaS Mode:**
 ```bash
@@ -601,10 +609,24 @@ npm install
 VITE_API_URL=http://localhost:8085 npm run generate:api
 ```
 
-This generates React Query hooks in `src/api/generated/`:
-- `desktop-bundle.ts` (if running in desktop mode)
-- `editor-service.ts` + `tm-service.ts` + `document-io-service.ts` + `realtime-service.ts` (if running in SaaS mode)
-- `index-desktop.ts` / `index-saas.ts` (entry points)
+Generated outputs now include:
+- desktop mode:
+  - `src/api/generated/desktop-bundle.ts`
+  - `src/api/generated/index-desktop.ts`
+  - `src/api/desktop/*`
+- SaaS mode:
+  - `src/api/generated/editor-service.ts`
+  - `src/api/generated/tm-service.ts`
+  - `src/api/generated/document-io-service.ts`
+  - `src/api/generated/realtime-service.ts`
+
+Frontend barrel ownership is intentional:
+- `src/api/generated/index-saas.ts` is source-controlled
+- `src/api/generated/index-desktop.ts` is generated
+
+Feature code should import only from `src/api/generated` and rely on the shared namespace contract:
+- root exports = editor-service surface
+- namespaced exports = `tmService`, `documentIoService`, `realtimeService`
 
 After P27, regenerated TM clients will reference `TranslationUnitVariantSummary` as the public TU
 variant schema instead of the domain embeddable type.
@@ -617,7 +639,9 @@ npm run dev
 ```
 
 - **Dev Server:** http://localhost:5173
-- **Uses:** Orval-generated React Query hooks like `useGetProjects()`
+- **Uses:** the shared generated client contract from `./api/generated` (for example
+  `useGetProjects()`, `tmService.useGetTranslationMemories()`,
+  `documentIoService.useIssueProjectDocumentImportUpload()`)
 
 ### API Proxy and Alias Configuration
 
@@ -626,13 +650,15 @@ Vite is configured to handle the differences between SaaS and Desktop modes seam
 **Vite Proxy Logic (`vite.config.ts`):**
 ```typescript
 if (apiUrl) {
-  // Desktop mode: route all /api to single backend
+  // Desktop mode: route /api and /ws to the single backend
   proxyConfig["/api"] = { target: apiUrl, changeOrigin: true };
+  proxyConfig["/ws"] = { target: apiUrl, changeOrigin: true, ws: true };
 } else {
   // SaaS mode: route API requests through Traefik gateway
   const traefik = process.env.VITE_TRAEFIK_URL || "http://localhost:8888";
   proxyConfig["/api"] = { target: traefik, changeOrigin: true };
   proxyConfig["/editor"] = { target: traefik, changeOrigin: true };
+  proxyConfig["/document-io"] = { target: traefik, changeOrigin: true };
   proxyConfig["/tm"] = { target: traefik, changeOrigin: true };
   proxyConfig["/realtime"] = { target: traefik, changeOrigin: true };
 }
@@ -648,13 +674,18 @@ resolve: {
       replacement: resolve(
         __dirname,
         isDesktopMode
-          ? "./src/api/generated/index-desktop.ts"  // Re-exports desktop-bundle.ts
-          : "./src/api/generated/index-saas.ts"     // Re-exports services
+          ? "./src/api/generated/index-desktop.ts"  // Generated desktop namespace contract
+          : "./src/api/generated/index-saas.ts"     // Source-controlled SaaS namespace contract
       ),
     },
   ],
 }
 ```
+
+The alias keeps the frontend import contract runtime-agnostic:
+- import feature code from `./api/generated` only
+- do not import `desktop-bundle.ts` or `src/api/desktop/*` directly
+- do not branch on runtime because of API client shape
 
 ### Step 3: Run Electron Desktop (Development)
 
@@ -704,7 +735,7 @@ In production:
 - UI loads after backend health check passes (`/actuator/health`)
 - Backend shuts down gracefully when app closes (`SIGTERM`)
 
-### Regenerating Orval Clients
+### Regenerating API Clients
 
 After changing API contracts:
 
@@ -716,7 +747,7 @@ npm run generate:api
 VITE_API_URL=http://localhost:8085 npm run generate:api
 ```
 
-> **Note:** Vite's HMR will hot-reload regenerated Orval clients automatically.
+> **Note:** Vite's HMR will hot-reload regenerated API client files automatically.
 
 ---
 
@@ -1077,14 +1108,15 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 
 | Task | Description |
 |------|-------------|
-| `PoC: Vite (web-client)` | Strict bounded SaaS readiness wait (services + Traefik, max 600s) → Generate Orval clients when ready → Start Vite (fails if readiness/generation checks fail) |
-| `PoC: Vite (desktop-renderer)` | Bounded desktop readiness wait → Generate Orval clients when ready → Start Vite renderer (fallback starts with existing generated clients) |
-| `PoC: Generate Orval Clients` | Manually regenerate TypeScript API clients |
+| `PoC: Vite (web-client)` | Strict bounded SaaS readiness wait (services + Traefik, max 600s) → Generate API clients + desktop adapters when ready → Start Vite (fails if readiness/generation checks fail) |
+| `PoC: Vite (desktop-renderer)` | Bounded desktop readiness wait → Generate API clients + desktop adapters when ready → Start Vite renderer (fallback starts with existing generated clients) |
+| `PoC: Generate API Clients` | Manually regenerate TypeScript API clients and derived desktop adapters |
 | `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
 
 Run with: `Cmd+Shift+P` → `Tasks: Run Task` → Select task
 
-> **Note:** Full Stack launches automatically regenerate Orval clients after backends are healthy.
+> **Note:** Full Stack launches automatically regenerate API clients and derived desktop adapters
+> after backends are healthy.
 > `PoC: Vite (web-client)` is intentionally strict: it aborts if SaaS readiness is incomplete after
 > 600 seconds or if `npm run generate:api` fails, to avoid starting Vite with stale/missing generated
 > clients.

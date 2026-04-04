@@ -228,6 +228,15 @@ node_modules/
 node_modules
 package-lock.json
 
+### PoC frontend generated API surfaces ###
+proof-of-concept/frontend/web-client/src/api/generated/desktop-bundle.ts
+proof-of-concept/frontend/web-client/src/api/generated/editor-service.ts
+proof-of-concept/frontend/web-client/src/api/generated/tm-service.ts
+proof-of-concept/frontend/web-client/src/api/generated/document-io-service.ts
+proof-of-concept/frontend/web-client/src/api/generated/realtime-service.ts
+proof-of-concept/frontend/web-client/src/api/generated/index-desktop.ts
+proof-of-concept/frontend/web-client/src/api/desktop/
+
 ### Build directories ###
 build/
 build

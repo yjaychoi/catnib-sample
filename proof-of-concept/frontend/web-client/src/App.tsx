@@ -1,9 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import {
-  useGetProjects,
-  useGetTranslationMemories,
-  useCreateTranslationUnits,
-} from "./api/generated";
+import { tmService, useGetProjects } from "./api/generated";
 import { Client } from "@stomp/stompjs";
 import "./App.css";
 
@@ -65,9 +61,13 @@ function App() {
   } = useGetProjects();
 
   // TM Service APIs
-  const { data: tmsResponse, isLoading: loadingTMs, error: tmError } = useGetTranslationMemories();
+  const {
+    data: tmsResponse,
+    isLoading: loadingTMs,
+    error: tmError,
+  } = tmService.useGetTranslationMemories();
 
-  const createUnits = useCreateTranslationUnits();
+  const createUnits = tmService.useCreateTranslationUnits();
 
   const projects = projectsResponse?.data?.items ?? [];
   const translationMemories = tmsResponse?.data?.items ?? [];
