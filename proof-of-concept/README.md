@@ -3570,6 +3570,28 @@ Document import flow semantics:
   `document-io-service`, and creates the editor-side `Document`
 - failures clean up partial editor bootstrap state and call back into document-io cleanup paths
 
+### Document Editor Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/projects/{projectId}/documents` | List project documents (offset pagination with literal name search) |
+| `GET` | `/api/projects/{projectId}/documents/{documentId}/editor` | Get the document editor bootstrap payload plus the initial segment page |
+| `GET` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments` | List document segments (offset pagination with optional filter + filter mode) |
+| `GET` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/search-matches` | Get matching document-segment indices for jump-to-match, optionally within a filtered subset |
+| `GET` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation` | Get the current segment annotation |
+| `PUT` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation` | Create or update the segment annotation |
+
+Document editor read semantics:
+- all document routes stay project-scoped; there is no global saved-document browse surface
+- the editor bootstrap payload includes document header state, reference-data catalogs, source-branch
+  state, active segmentation summary, and the first segment page for immediate shell hydration
+- document list `search` is a literal case-insensitive substring filter on the document name
+- document-segment list `filter` operates on segment source text and supports `SUBSTRING_IC`,
+  `SUBSTRING`, and `REGEX` through `filterMode`
+- document-segment search-matches requires `search`, supports `searchMode`, and can scope match
+  indices to a filtered subset through `filter` + `filterMode`
+- invalid or out-of-scope `{segmentationId}` / `{segmentId}` paths fail with `404`
+
 ### TM Service Endpoints
 
 #### Translation Memory
@@ -3697,20 +3719,22 @@ All list endpoints support these parameters:
 | `limit` | Maximum items per page (1-200, default 50) |
 | `sort` | Field to sort by (endpoint-specific) |
 | `dir` | Sort direction: `ASC` or `DESC` |
-| `search` | Search filter (endpoint-specific). Project/TM list endpoints use literal substring semantics; TU endpoints add `searchMode`. |
+| `search` | Search pattern (endpoint-specific). Project/TM/document list endpoints use literal substring semantics on names; document/TU search-matches endpoints use it as the match string. |
+| `filter` | Optional subset filter for document-segment and translation-unit browse/search endpoints. |
 
 Invalid bounds are rejected at the REST boundary:
 - `offset < 0` -> `400 VALIDATION_ERROR`
 - `limit < 1` or `limit > 200` -> `400 VALIDATION_ERROR`
 - omitted `offset`/`limit` still default to `0` and `50`
 
-### Search Modes (TranslationUnit only)
+### Search Modes (TranslationUnit and DocumentSegment)
 
-The TranslationUnit list and search-matches endpoints support advanced search:
+The TranslationUnit and document-segment browse/search endpoints support advanced search:
 
 | Parameter | Description |
 |-----------|-------------|
 | `searchMode` | `SUBSTRING_IC` (default), `SUBSTRING`, or `REGEX` |
+| `filterMode` | `SUBSTRING_IC` (default), `SUBSTRING`, or `REGEX` for the optional subset filter |
 | `searchTargets` | Fields to search: `SOURCE_SEG`, or target language codes (`es`, `fr`, etc.). Max 16 values. |
 | `filterSearchTargets` | (`search-matches` only) same token rules as `searchTargets`; max 16 values. |
 
@@ -3728,6 +3752,9 @@ Substring literal rules:
 - `%`, `_`, and `\\` are treated as literal text in substring modes (not wildcard operators)
 - SQLite `SUBSTRING_IC` keeps the FTS fast path but literalizes user input before `MATCH`, so
   operator-heavy text (for example `foo OR bar`) is interpreted as text, not FTS query syntax
+- document-segment filtered browsing uses `filter` + `filterMode`
+- document-segment jump-to-match uses `search` + `searchMode`, optionally narrowed by `filter` +
+  `filterMode`
 
 > [!NOTE]
 > Both PostgreSQL and SQLite use **PCRE2** for regex. PostgreSQL uses the `omni_regex` extension's `regexp_like()` function; SQLite uses the `sqlean` `re` extension. This ensures identical regex behavior across deployments. Invalid regex patterns return HTTP 400 with `INVALID_REGEX` error code.
@@ -4024,6 +4051,9 @@ See [VSCODE_DEBUGGING.md](./VSCODE_DEBUGGING.md) for VS Code launch configuratio
 # TranslationUnit controller integration tests
 ./gradlew :tm-service:test --tests "TranslationUnitControllerIntegrationTest"
 
+# Document editor read/query integration tests
+./gradlew :editor-service:test --tests "DocumentEditorReadIntegrationTest"
+
 # OpenAPI test
 ./gradlew :editor-service:test --tests "OpenApiIntegrationTest"
 ```
@@ -4149,6 +4179,38 @@ curl http://localhost:8085/actuator/health
 # Projects list
 curl http://localhost:8085/api/projects
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"Website Redesign",...}]}
+
+# Project-scoped document list (replace {projectId} with an imported-document project)
+curl "http://localhost:8085/api/projects/{projectId}/documents"
+# → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"budget-report.docx","segmentCount":4,...}]}
+
+# Project-scoped document name search is literal and case-insensitive
+curl "http://localhost:8085/api/projects/{projectId}/documents?search=budget"
+
+# Editor bootstrap (document header + source branch + active segmentation + first page)
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/editor"
+
+# Document segments (virtualized page load)
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments?offset=1&limit=2"
+# → {"offset":1,"limit":2,"total":4,"items":[...]}
+
+# Filtered document segments
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments?filter=pending&filterMode=SUBSTRING_IC"
+# → {"total":1,"items":[...]}
+
+# Document search-matches across the full segmentation
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/search-matches?search=budget&searchMode=SUBSTRING_IC"
+# → {"indices":[0,1,3],"total":4}
+
+# Document search-matches within a filtered subset
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/search-matches?search=budget&filter=pending&filterMode=SUBSTRING_IC"
+# → {"indices":[0],"total":1}
+
+# Document segment annotation read/write
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation"
+curl -X PUT "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation" \
+  -H "Content-Type: application/json" \
+  -d '{"scene":"budget-review","speaker":"Team Lead","listener":"Finance","politeness":"formal","period":"contemporary","labels":["critical","finance"]}'
 
 # Project search treats %, _, and \ literally
 curl "http://localhost:8085/api/projects?search=literal_100%25%5C%5Cpath"

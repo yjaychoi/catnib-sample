@@ -5,8 +5,11 @@ import com.catnib.poc.platform.authz.ResourceAction;
 import com.catnib.poc.platform.authz.ResourceRole;
 import com.catnib.poc.platform.authz.ResourceType;
 import com.catnib.poc.platform.authz.RolePermissionMatrix;
+import com.catnib.poc.platform.search.LikePatternEscaper;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
@@ -20,6 +23,20 @@ public final class DocumentSpecifications {
       RolePermissionMatrix.rolesAllowing(ResourceAction.READ);
 
   private DocumentSpecifications() {}
+
+  /** Returns documents belonging to the given project. */
+  public static Specification<Document> projectIdEquals(UUID projectId) {
+    return (root, query, cb) -> cb.equal(root.get("projectId"), projectId);
+  }
+
+  /** Returns documents whose name contains the given literal case-insensitive substring. */
+  public static Specification<Document> nameContains(@Nullable String search) {
+    if (search == null || search.isBlank()) {
+      return Specification.unrestricted();
+    }
+    String pattern = LikePatternEscaper.containsLiteral(search.toLowerCase(Locale.ROOT));
+    return (root, query, cb) -> cb.like(cb.lower(root.get("name")), pattern, '\\');
+  }
 
   /** Returns documents readable by the given user via ownership or explicit document binding. */
   public static Specification<Document> readableBy(UUID userId) {

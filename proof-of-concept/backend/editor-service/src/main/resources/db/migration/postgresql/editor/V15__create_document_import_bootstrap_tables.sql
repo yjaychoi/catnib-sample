@@ -81,7 +81,31 @@ CREATE TABLE segments (
         ON DELETE CASCADE
 );
 
+CREATE TABLE segment_annotations (
+    id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL,
+    segment_id UUID NOT NULL,
+    scene TEXT,
+    speaker TEXT,
+    listener TEXT,
+    politeness TEXT,
+    period TEXT,
+    labels_json TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by_user_id UUID NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by_user_id UUID NOT NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    UNIQUE (tenant_id, id),
+    UNIQUE (tenant_id, segment_id),
+    CONSTRAINT fk_segment_annotations_segment
+        FOREIGN KEY (tenant_id, segment_id)
+        REFERENCES segments (tenant_id, id)
+        ON DELETE CASCADE
+);
+
 CREATE INDEX idx_text_branches_tenant_document ON text_branches (tenant_id, document_id);
 CREATE INDEX idx_branch_slot_content_tenant_branch ON branch_slot_content (tenant_id, branch_id);
 CREATE INDEX idx_segmentation_versions_tenant_branch ON segmentation_versions (tenant_id, branch_id);
 CREATE INDEX idx_segments_tenant_segmentation ON segments (tenant_id, segmentation_id);
+CREATE INDEX idx_segment_annotations_tenant_segment ON segment_annotations (tenant_id, segment_id);

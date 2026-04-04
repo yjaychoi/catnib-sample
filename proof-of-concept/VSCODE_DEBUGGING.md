@@ -473,6 +473,28 @@ for direct REST authentication.
    - `GET .../translation-memories/11111111-1111-1111-1111-111111111111/translation-units/search-matches?search=test`
    - expected result is `404 NOT_FOUND` (same as list endpoint)
 
+**Document Editor Read Surface (OKP3):**
+1. Set breakpoints in:
+   - `ListDocumentsController.list()`
+   - `GetDocumentEditorController.get()`
+   - `ListDocumentSegmentsController.list()`
+   - `SearchMatchingDocumentSegmentIndicesController.matches()`
+   - `GetDocumentSegmentAnnotationController.get()`
+   - `UpdateDocumentSegmentAnnotationController.update()`
+2. Exercise these routes:
+   - `GET /api/projects/{projectId}/documents`
+   - `GET /api/projects/{projectId}/documents/{documentId}/editor`
+   - `GET /api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments`
+   - `GET /api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/search-matches`
+   - `GET|PUT /api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation`
+3. Verify:
+   - document reads remain project-scoped
+   - editor bootstrap returns document header state plus the initial segment page
+   - segment list paging uses deterministic totals and ordinals for virtualization
+   - `search` + `searchMode` can be narrowed by `filter` + `filterMode`
+   - invalid/out-of-scope `{segmentationId}` paths fail with `404`
+   - annotation reads start blank and round-trip updated metadata
+
 **Cache Regions (SaaS - Redis):**
 1. Set breakpoints in `RedisCacheRegionFactory.createRegion(...)`, region `put(...)`, or `getIfPresent()`
 2. Observe JSON envelope serialization via `ObjectMapper` and command execution through
@@ -767,6 +789,7 @@ You can run and debug specific tests directly from VS Code.
 | **Editor** | `GrpcPropertiesTest` | Unit | Verifies gRPC client/server properties binding and defaults |
 | **Editor** | `TmGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for TM service connectivity |
 | **Editor** | `JwtMissingClaimsHttpTest` | Integration | Verifies fail-closed JWT claim validation behavior |
+| **Editor** | `DocumentEditorReadIntegrationTest` | Integration | Verifies project-scoped document listing, editor bootstrap, paged segment queries, filtered match indices, and annotation round-trip behavior |
 | **Editor** | `OpenApiIntegrationTest` | Integration | Verifies OpenAPI spec generation in no-DB context (`catnib.grpc.server-port=0` bind guard) |
 | **Editor** | `PostgresFlywayIntegrationTest` | Integration | Verifies strict separation of Flyway and JPA |
 | **Editor** | `PostgresJpaAuditTest` | Integration | Verifies JPA auditing fields with PostgreSQL (Testcontainers) |
@@ -828,6 +851,9 @@ the protobuf probe status as either `KNOWN_WARNING_PRESENT` or `WARNING_NOT_OBSE
 
 # Example: Run controller integration tests
 ./gradlew :tm-service:test --tests "TranslationUnitControllerIntegrationTest"
+
+# Example: Run document editor read/query integration tests
+./gradlew :editor-service:test --tests "DocumentEditorReadIntegrationTest"
 ```
 
 ---

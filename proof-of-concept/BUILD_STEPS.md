@@ -741,6 +741,38 @@ curl http://localhost:8085/actuator/health
 curl http://localhost:8085/api/projects
 # → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"Sample Project A","createdAt":"..."}]}
 
+# Project-scoped document list (replace {projectId} with a project that already imported a document)
+curl "http://localhost:8085/api/projects/{projectId}/documents"
+# → {"offset":0,"limit":50,"total":1,"items":[{"id":"...","name":"budget-report.docx","segmentCount":4,...}]}
+
+# Project-scoped document search is a literal case-insensitive substring filter on document name
+curl "http://localhost:8085/api/projects/{projectId}/documents?search=budget"
+
+# Document editor bootstrap (document header + source branch + active segmentation + initial segment page)
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/editor"
+
+# Virtualized document segment page (replace {segmentationId} with the document's active segmentation)
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments?offset=1&limit=2"
+# → {"offset":1,"limit":2,"total":4,"items":[...]}
+
+# Filtered document segments
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments?filter=pending&filterMode=SUBSTRING_IC"
+# → {"total":1,"items":[...]}
+
+# Document search-matches across the full result set
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/search-matches?search=budget&searchMode=SUBSTRING_IC"
+# → {"indices":[0,1,3],"total":4}
+
+# Document search-matches within a filtered subset
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/search-matches?search=budget&filter=pending&filterMode=SUBSTRING_IC"
+# → {"indices":[0],"total":1}
+
+# Document segment annotations round-trip through project/document/segmentation path scope
+curl "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation"
+curl -X PUT "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation" \
+  -H "Content-Type: application/json" \
+  -d '{"scene":"budget-review","speaker":"Team Lead","listener":"Finance","politeness":"formal","period":"contemporary","labels":["critical","finance"]}'
+
 # Project name search treats %, _, and \ literally
 curl "http://localhost:8085/api/projects?search=literal_100%25%5C%5Cpath"
 

@@ -3,6 +3,6 @@ spring:
     hikari:
       # Editor integration tests create many distinct cached contexts against one shared
       # PostgreSQL container; keep idle pools small so the suite does not exhaust Postgres.
-      maximum-pool-size: 4
+      maximum-pool-size: 1
       minimum-idle: 0
       idle-timeout: 10000

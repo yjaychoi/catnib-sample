@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,6 +21,13 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 class SecurityTenantResolverRuntimeTest {
 
   private final SecurityTenantResolver resolver = new SecurityTenantResolver();
+
+  @BeforeEach
+  void setUp() {
+    SecurityContextHolder.clearContext();
+    TenantContext.clear();
+    SecurityTenantResolver.clearEmfBuildPhase();
+  }
 
   @AfterEach
   void tearDown() {

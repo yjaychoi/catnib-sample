@@ -10,7 +10,13 @@ import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartAbort;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartComplete;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartCreate;
 import com.catnib.poc.editor.usecase.blobtransfer.IssueMultipartPart;
+import com.catnib.poc.editor.usecase.document.ListDocuments;
+import com.catnib.poc.editor.usecase.documentannotation.GetDocumentSegmentAnnotation;
+import com.catnib.poc.editor.usecase.documentannotation.UpdateDocumentSegmentAnnotation;
+import com.catnib.poc.editor.usecase.documenteditor.GetDocumentEditor;
 import com.catnib.poc.editor.usecase.documentimport.CreateDocumentImport;
+import com.catnib.poc.editor.usecase.documentsegment.ListDocumentSegments;
+import com.catnib.poc.editor.usecase.documentsegment.SearchMatchingDocumentSegmentIndices;
 import com.catnib.poc.editor.usecase.project.CreateProject;
 import com.catnib.poc.editor.usecase.project.GetProject;
 import com.catnib.poc.editor.usecase.project.ListProjects;
@@ -102,6 +108,30 @@ class OpenApiIntegrationTest {
   @MockitoBean
   private CreateDocumentImport createDocumentImport;
 
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private ListDocuments listDocuments;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private GetDocumentEditor getDocumentEditor;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private ListDocumentSegments listDocumentSegments;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private SearchMatchingDocumentSegmentIndices searchMatchingDocumentSegmentIndices;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private GetDocumentSegmentAnnotation getDocumentSegmentAnnotation;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private UpdateDocumentSegmentAnnotation updateDocumentSegmentAnnotation;
+
   @Autowired private ApplicationContext applicationContext;
   @Autowired private OpenApiRequestContextProbe openApiRequestContextProbe;
 
@@ -177,6 +207,33 @@ class OpenApiIntegrationTest {
     assertThat(limitSchema.path("minimum").intValue()).isEqualTo(1);
     assertThat(limitSchema.path("maximum").intValue()).isEqualTo(200);
     assertThat(limitSchema.path("default").intValue()).isEqualTo(50);
+  }
+
+  @Test
+  void openApiExposesDocumentEditorReadSurface() {
+    webTestClient
+        .get()
+        .uri("/v3/api-docs")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(String.class)
+        .value(
+            body -> {
+              assertThat(body).contains("/api/projects/{projectId}/documents");
+              assertThat(body).contains("/api/projects/{projectId}/documents/{documentId}/editor");
+              assertThat(body)
+                  .contains(
+                      "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments");
+              assertThat(body)
+                  .contains(
+                      "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/search-matches");
+              assertThat(body)
+                  .contains(
+                      "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation");
+              assertThat(body).contains("DocumentEditorBootstrap");
+              assertThat(body).contains("DocumentSegmentAnnotationSummary");
+            });
   }
 
   private JsonNode parameterSchema(JsonNode root, String path, String parameterName) {

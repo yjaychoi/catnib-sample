@@ -73,6 +73,8 @@ public class RlsDataSourceConfig {
     ds.setJdbcUrl(Objects.requireNonNull(url, "Flyway URL cannot be null"));
     ds.setUsername(flywayUser);
     ds.setPassword(flywayPassword);
+    ds.setMaximumPoolSize(2);
+    ds.setMinimumIdle(0);
 
     if (mainProperties.getDriverClassName() != null) {
       ds.setDriverClassName(mainProperties.getDriverClassName());
