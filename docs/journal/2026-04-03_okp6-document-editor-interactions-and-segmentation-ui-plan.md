@@ -80,6 +80,12 @@ After this PR:
 - full step-lane/save/materialize/export parity is intentionally deferred to the dedicated follow-up PR
 - metadata-pane state must remain keyed to the loaded segment identity and must ignore stale async responses
 - no frontend directory/package path in this phase may use `workbench`
+- the mockups are a literal visual acceptance target for this PR, not inspiration
+- inherit the exact shell geometry guardrail from `proof-of-concept/INITIAL_FRONTEND.md` and OKP4
+  (`45px` activity bar, `35px` header/tab bar, `224px` left pane, `256px` right pane,
+  `192px` bottom panel, `1px` borders) unless a later explicit decision overrides it
+- where live data is missing, use representative fixture-backed rows/panes that preserve the
+  mockup composition and density rather than substitute cards, dashboards, or alternate layouts
 
 ## Panel Tab Taxonomy
 
@@ -136,6 +142,10 @@ Accepted.
 - Do not wire split actions to manual numeric offset input as the primary UX.
 - Do not bypass step/materialize/export APIs with local-only state.
 - Do not reintroduce sample-app manual fetch helpers.
+- Do not approximate mockup measurements, divider placement, or highlight treatment by eye.
+- Do not introduce placeholder center cards or other substitute compositions where the document
+  mockups already define the target pane layout.
+- Do not sign off this PR based only on feature presence or rough dark-theme similarity.
 
 ## Implementation Plan (Phased)
 
@@ -192,6 +202,19 @@ Frontend tests:
 - variant rendering in longform and traditional layouts
 - metadata-pane binding, stale-response suppression, and save gating for the selected row only
 - import modal workflow
+
+Manual visual verification:
+
+- compare the React implementation side-by-side with:
+  - `mockups/pages/longform_document_editor.html`
+  - `mockups/pages/traditional_document_editor.html`
+- explicitly verify:
+  - activity bar, header, and tab-strip geometry
+  - left/right/bottom pane dimensions
+  - border placement and `1px` line treatment
+  - row density, padding rhythm, and margins
+  - selected-row and active-tab highlight treatment
+  - absence of invented placeholder cards or substitute pane compositions
 
 Backend tests:
 
@@ -253,6 +276,8 @@ Expected rollback state:
 - split/join/resegment works through Catnib-native UI and APIs
 - import entry exists in the required shell location
 - metadata editing works in the right pane
+- both document editor variants remain recognizably the same layout as their target mockups rather
+  than a structurally similar reinterpretation
 - the PR preserves the shell taxonomy:
   - left `Strings List` stays one context-adaptive tab
   - right metadata stays context-adaptive

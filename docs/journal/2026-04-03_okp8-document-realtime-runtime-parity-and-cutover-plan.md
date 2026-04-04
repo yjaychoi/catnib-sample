@@ -77,6 +77,11 @@ After this PR:
 - smoke coverage must survive the frontend cutover
 - collaboration semantics remain first-commit-wins in this phase
 - document realtime must extend Catnib's shared realtime envelope/resource-type contracts and publish after commit through existing event infrastructure rather than inventing parallel document-only transport shapes
+- final cutover must preserve the visual-fidelity guardrail from `proof-of-concept/INITIAL_FRONTEND.md`
+  and OKP4 through OKP7; runtime parity does not permit relaxing shell geometry or mockup
+  composition
+- the replacement frontend must remain recognizably the same layout as the target mockup pages,
+  including pane widths, border treatment, spacing rhythm, and highlight behavior
 
 ## Panel Tab Taxonomy
 
@@ -132,6 +137,9 @@ Accepted.
 - Do not silently echo edits back to the sender without reviewing whether anti-echo is required.
 - Do not drop smoke coverage when removing the temporary frontend.
 - Do not regress desktop strict-auth behavior during shell cutover.
+- Do not treat successful runtime smoke checks as a substitute for side-by-side mockup validation.
+- Do not use cutover pressure as a reason to keep visually divergent shell chrome or substitute
+  placeholder layouts.
 
 ## Implementation Plan (Phased)
 
@@ -227,6 +235,13 @@ Manual verification:
 - edit in one session and verify the other receives the update
 - verify strict local desktop auth still works through Electron and Vite proxying
 - verify the smoke-test modal succeeds on the replacement frontend
+- compare the replacement frontend side-by-side with the targeted mockup pages and explicitly verify:
+  - `mockups/pages/longform_document_editor.html`
+  - `mockups/pages/traditional_document_editor.html`
+  - `mockups/pages/longform_tm_editor.html`
+  - `mockups/pages/traditional_tm_editor.html`
+- for each targeted page, check pane geometry, border thickness, divider placement, spacing
+  density, highlight treatment, and absence of invented substitute layouts
 
 ## Rollout Plan
 
@@ -279,6 +294,8 @@ Expected rollback state:
 - the dedicated step-workflow parity/regression PR is already green, so cutover is not carrying unresolved workflow parity debt
 - the temporary frontend is no longer the primary UI path
 - cutover preserves explicit context-adaptive, context-gated, and global panel-tab behavior
+- cutover preserves mockup-faithful shell geometry and presentation rather than shipping a merely
+  functional but visually divergent replacement
 
 ## Open Questions and Decisions
 

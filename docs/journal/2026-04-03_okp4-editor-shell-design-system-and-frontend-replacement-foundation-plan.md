@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-This PR introduces the real editor shell foundation required by the mockups, but it does not own the final frontend cutover. It establishes the reusable shell, design tokens, pane persistence, global layout-variant selection, shell-level Explorer/Strings/TM activities, a single context-aware Strings List, and read-only pane scaffolding while the temporary harness remains available until the later parity/cutover PR. The key risk is building a document-editor wrapper instead of a shared shell that can host document and TM contexts without a later shell rewrite.
+This PR introduces the real editor shell foundation required by the mockups, but it does not own the final frontend cutover. It establishes the reusable shell, design tokens, pane persistence, global layout-variant selection, shell-level Explorer/Strings/TM activities, a single context-aware Strings List, and read-only pane scaffolding while the temporary harness remains available until the later parity/cutover PR. The key risks are twofold: building a document-editor wrapper instead of a shared shell that can host document and TM contexts without a later shell rewrite, and treating the mockups as approximate inspiration rather than as the literal visual acceptance target.
 
 ## Context and Problem Statement
 
@@ -28,6 +28,14 @@ The mockups require:
 - longform and traditional document editor variants
 - longform and traditional TM editor variants
 - one Strings List activity whose content contract changes with the active tab/context rather than forking into separate document-vs-TM pages
+
+Additional validated constraint from a reverted implementation attempt:
+
+- a structurally-correct shell that is visually "close enough" is still a failure
+- mockup fidelity must be enforced at the level of geometry, borders, spacing, highlight treatment,
+  and pane composition, not only at the level of feature presence
+- invented placeholder compositions such as generic center cards or substitute shell chrome are not
+  acceptable when the mockups already define the target arrangement
 
 HUMAN_REVIEW narrows phase-1 scope:
 
@@ -106,6 +114,7 @@ After this PR:
 ## Constraints and Invariants
 
 - mockups are the visual ground truth
+- mockups are a literal layout and styling target for OKP4, not a loose design direction
 - React state replaces mockup imperative scripts; mockup scripts are not shipped
 - Catnib's generated-client architecture must be retained
 - Vite proxying and Electron desktop auth/header injection must remain intact
@@ -116,6 +125,61 @@ After this PR:
 - phase-1 right pane ships metadata only; TM/terminology tabs remain absent
 - phase-1 bottom pane ships shell scaffolding only
 - `editor` naming is acceptable; the problem is document-first shell structure, not the word
+- where a mockup page already defines concrete pane composition, OKP4 must match that composition
+  instead of inventing a substitute "foundation" view
+- if live backend data is not yet available for a mockup state, OKP4 must use fixture-backed
+  content that preserves the same visual structure, row density, spacing rhythm, and pane widths
+  rather than introducing new cards, banners, empty states, or alternate layouts
+- exact shell geometry from the mockups is mandatory unless a later decision document explicitly
+  overrides it:
+  - activity bar width: `45px`
+  - shared header height: `35px`
+  - editor tab bar height: `35px`
+  - default left sidebar width: `224px`
+  - default right sidebar width: `256px`
+  - default bottom panel height: `192px`
+  - shell dividers and pane borders: `1px`
+- border radii, highlight strips, row heights, padding blocks, and divider density must be copied
+  from the mockup source CSS/HTML values rather than reinterpreted from memory
+
+## Visual Fidelity Contract
+
+OKP4 is not complete if the shell merely has the same regions and activities. It must also match
+the mockup presentation with high fidelity.
+
+Mandatory rules:
+
+1. Implement from concrete mockup measurements and classes, not from remembered screenshots.
+2. Recreate the shell chrome first:
+   - activity bar
+   - header
+   - tab strip
+   - left sidebar
+   - center pane container
+   - right sidebar
+   - bottom panel
+   - status bar
+3. For each of the four mockup pages, the React implementation must preserve:
+   - pane widths and heights
+   - border placement and line thickness
+   - highlight style and intensity
+   - spacing, padding, and row density
+   - typography hierarchy
+   - visible shell actions and labels
+4. Do not replace a flat-pane mockup section with a card, hero, dashboard, or generic empty state.
+5. Do not collapse multiple visual layers from the mockup into one simplified container just
+   because the data is temporary.
+6. Do not change widths, margins, or divider placement to "improve" the design during OKP4.
+7. If the mockup shows concrete representative rows, tabs, or panes, use representative fixture
+   content in the same structure until live data is wired.
+
+Representative no-go examples:
+
+- a centered "foundation" card in the editor canvas when the mockup shows full-width pane chrome
+- approximate panel widths because they "feel about right"
+- thicker or softer borders than the mockup
+- different active-row or selected-tab highlight shapes/colors because they seem cleaner
+- additional padding/margins that lower the information density relative to the mockup
   `editor`
 
 ## Panel Tab Taxonomy
@@ -175,6 +239,11 @@ Accepted.
 - Do not model the editor shell as a document editor wrapper with TM bolted on later.
 - Do not add a second TM-only Strings activity just because document behavior lands first.
 - Do not add TM feature behavior in this phase just because the shell can host TM later.
+- Do not approximate mockup measurements or line treatments by eye.
+- Do not invent replacement center-pane compositions when a target mockup page already exists.
+- Do not use generic empty-state cards, marketing panels, or "foundation" placeholders as a
+  substitute for mockup-faithful pane layout.
+- Do not sign off visual work based only on token names or rough dark-theme similarity.
 
 ## Implementation Plan (Phased)
 
@@ -184,6 +253,8 @@ Accepted.
   - `mockups/DESIGN_PHILOSOPHY.md`
   - `mockups/shared/styles.css`
   - `mockups/shared/tailwind-config.js`
+- Lift exact measurements, border treatments, radii, padding, and highlight rules from the mockup
+  source files into app-owned constants/CSS variables before composing higher-level panes.
 - Implement:
   - `ActivityBar`
   - `Header`
@@ -237,6 +308,8 @@ Accepted.
 - Implement read-only TM-pane scaffolding sufficient to verify shared shell contracts and Strings
   List context switching against the TM mockups.
 - Keep right-pane metadata scaffolding and bottom-panel scaffolding visible but feature-limited.
+- Where live data is incomplete, use fixture-backed rows/panes that preserve the exact mockup
+  composition instead of introducing substitute layouts.
 
 ## File-by-File Checklist
 
@@ -289,6 +362,22 @@ Integration/manual verification:
   to a separate TM-only strings page
 - document-context Strings List rows show workflow status; TM-context rows omit document-only status
 - variant preference is global per user and persists between sessions
+- visual verification must be performed page-by-page against all four mockups:
+  - `mockups/pages/longform_document_editor.html`
+  - `mockups/pages/traditional_document_editor.html`
+  - `mockups/pages/longform_tm_editor.html`
+  - `mockups/pages/traditional_tm_editor.html`
+- for each page, compare the React implementation side-by-side with the mockup and explicitly check:
+  - activity bar width and active indicator treatment
+  - header height and divider placement
+  - tab strip height, padding, and active-tab line treatment
+  - left/right/bottom pane dimensions
+  - center-pane row density and margins
+  - border thickness and separator count
+  - selected-row and active-panel highlight colors/shapes
+  - absence of invented placeholder cards or substitute compositions
+- do not mark OKP4 complete until a reviewer can say the React page is recognizably the same
+  layout as the target mockup without having to mentally "translate" it
 
 ## Rollout Plan
 
@@ -324,7 +413,8 @@ Expected rollback state:
   Mitigation: keep shell providers/layout hooks separate from document/TM pane logic and use
   explicit context adapters.
 - Risk: visual implementation drifts from the mockups.
-  Mitigation: treat mockup tokens/layout relationships as source-of-truth acceptance criteria.
+  Mitigation: treat mockup HTML/CSS geometry and page composition as literal acceptance criteria,
+  require side-by-side visual verification, and ban invented substitute layouts.
 - Risk: Electron transport regressions during frontend replacement.
   Mitigation: keep existing Vite proxy and session-header injection strategies intact and test them explicitly.
 - Risk: the first delivered Strings List calcifies around document-only assumptions.
@@ -344,6 +434,16 @@ Expected rollback state:
   tabs
 - Layout variant is global per user and persists.
 - The temporary frontend harness still remains available because final cutover is owned later by OKP8.
+- For each targeted OKP4 page, the React implementation matches the corresponding mockup's shell
+  geometry and chrome treatment closely enough that:
+  - activity bar, header, tabs, sidebars, bottom panel, and status bar are the same overall
+    composition
+  - border placement and thickness are not materially different
+  - highlights, row density, and spacing are not materially different
+  - no invented center-pane placeholder card or substitute layout remains
+- A reviewer using side-by-side screenshots of the React implementation and the mockup can verify
+  that the differences are limited to expected data/runtime substitutions rather than layout/style
+  reinterpretation.
 
 ## Open Questions and Decisions
 
@@ -374,5 +474,17 @@ Resolved Decisions:
 - `mockups/pages/traditional_document_editor.html`
 - `mockups/pages/longform_tm_editor.html`
 - `mockups/pages/traditional_tm_editor.html`
+- `mockups/shared/tailwind-config.js`
+- `mockups/shared/layout.js`
+- `mockups/shared/scrollbars.css`
 - `mockups/shared/styles.css`
 - `proof-of-concept/INITIAL_FRONTEND.md`
+
+## Addendum (2026-04-04)
+
+The plan is hardened after a reverted implementation attempt that satisfied shell-state and activity
+structure requirements but failed visual fidelity expectations. The previous attempt proved that
+functional parity alone is not enough for OKP4. From this point forward, OKP4 must be treated as
+both an architectural shell-foundation task and a strict mockup-reproduction task for the targeted
+pages. Any future implementation that is structurally correct but visually divergent should be
+considered non-compliant with this plan.

@@ -520,6 +520,37 @@ existing descriptor and capability model.
 
 The mockups are the visual ground truth.
 
+They are also a literal implementation target for `OKP4` through `OKP8`, not a loose design
+direction.
+
+A frontend implementation is non-compliant if it is structurally correct but visually divergent in
+geometry, borders, spacing, highlight treatment, row density, or pane composition.
+
+Where a mockup page already defines a concrete pane composition, the implementation must preserve
+that composition rather than inventing substitute cards, dashboards, banners, empty states, or
+"foundation" placeholders.
+
+If live data is not yet available for a target mockup state, use fixture-backed content that keeps
+the same pane widths, row density, spacing rhythm, and visible shell chrome. Missing live data is
+not a justification for introducing an alternate layout.
+
+Exact shell geometry inherited from the mockups is mandatory unless a later decision document
+explicitly overrides it:
+
+- activity bar width: `45px`
+- shared header height: `35px`
+- editor tab bar height: `35px`
+- default left sidebar width: `224px`
+- default right sidebar width: `256px`
+- default bottom panel height: `192px`
+- shell dividers and pane borders: `1px`
+
+Measurements, radii, padding blocks, highlight strips, and divider density must be taken from the
+mockup HTML/CSS source files rather than reconstructed from memory or approximated by eye.
+
+Any `OKP4` through `OKP8` PR that changes frontend presentation must include side-by-side visual
+verification against the targeted mockup page or pages before sign-off.
+
 The port must import sample-app functionality into that visual system.
 
 It must not import:
@@ -549,6 +580,8 @@ to prove that:
 - the shell is editor-kind-agnostic
 - tab activation can switch between document and TM contexts
 - shared shell activities react to that context change correctly
+- TM scaffolding/fixtures still preserve the concrete mockup composition for the targeted TM pages
+  rather than substituting a generic center card or placeholder layout
 
 The shell and component architecture must treat the document editor as one pane family, not as the
 container for the whole frontend.

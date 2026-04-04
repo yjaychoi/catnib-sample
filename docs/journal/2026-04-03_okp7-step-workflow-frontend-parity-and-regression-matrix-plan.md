@@ -92,6 +92,11 @@ After this PR:
 - OKP8 is the only PR that owns final cutover; this PR must finish parity before that handoff
 - every `Complete` issue in `SPECIFICATION.md` section 18.10 must be mapped to retained or rewritten Catnib-native coverage before this PR is considered done
 - resolved guarantees from `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/ISSUES.md` and relevant resolved Catnib issues in `proof-of-concept/ISSUES.md` must be treated as regression requirements for any touched workflow surface
+- the workflow lane must be integrated into the mockup-defined document layouts without relaxing
+  the visual-fidelity guardrail established in `proof-of-concept/INITIAL_FRONTEND.md` and OKP4
+- exact shell geometry, divider treatment, spacing rhythm, and highlight treatment remain merge
+  gates while adding step-bound workflow controls; feature parity is not a substitute for visual
+  parity
 
 ## Panel Tab Taxonomy
 
@@ -146,6 +151,10 @@ Accepted.
 - Do not ship the new workflow lane without the regression-matrix rewrite.
 - Do not let longform and traditional layouts diverge in workflow semantics.
 - Do not weaken sample-app issue coverage by replacing named guarantees with vague smoke tests.
+- Do not introduce workflow cards, banners, or replacement pane compositions that diverge from the
+  target mockup layouts.
+- Do not change pane widths, margins, border thickness, or highlight style during workflow-lane
+  integration just because the controls are dense.
 
 ## Implementation Plan (Phased)
 
@@ -236,6 +245,17 @@ Frontend tests:
 - materialize controls and stale/export-readiness rendering
 - export modal behavior and descriptor-driven download initiation
 
+Manual visual verification:
+
+- compare the bound-step React implementation side-by-side with:
+  - `mockups/pages/longform_document_editor.html`
+  - `mockups/pages/traditional_document_editor.html`
+- explicitly verify:
+  - workflow controls land inside the intended mockup regions instead of creating substitute shells
+  - shell geometry, pane widths, and divider placement remain intact
+  - row density, selection treatment, and inline-editor highlighting remain mockup-faithful
+  - no added workflow card, hero, or dashboard container replaces a flat-pane mockup section
+
 Backend/integration tests:
 
 - create step from imported document
@@ -316,6 +336,8 @@ Expected rollback state:
 - stale/export-readiness states are visible and enforce the expected workflow restrictions
 - the workflow lane uses Catnib-generated clients and descriptor-based export execution only
 - every `Complete` issue from `SPECIFICATION.md` section 18.10 is mapped to retained or rewritten Catnib-native coverage
+- both document layouts preserve the target mockup presentation while hosting the full workflow
+  lane; no substitute layout or visually divergent shell chrome is introduced
 - the workflow lane does not violate the shell taxonomy:
   - `Explorer` remains global
   - `Strings List` remains context-adaptive
