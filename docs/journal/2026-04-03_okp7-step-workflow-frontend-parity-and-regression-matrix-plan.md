@@ -93,6 +93,35 @@ After this PR:
 - every `Complete` issue in `SPECIFICATION.md` section 18.10 must be mapped to retained or rewritten Catnib-native coverage before this PR is considered done
 - resolved guarantees from `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/ISSUES.md` and relevant resolved Catnib issues in `proof-of-concept/ISSUES.md` must be treated as regression requirements for any touched workflow surface
 
+## Panel Tab Taxonomy
+
+OKP7 owns the step lane inside the shell, so it must explicitly respect the panel-tab taxonomy
+established in the earlier docs.
+
+For the left, right, and bottom panels, there are three shell-tab categories:
+
+1. Context-adaptive tabs
+   - stay present across multiple center-pane kinds, but change data/rendering based on the active
+     center pane/resource
+2. Context-gated tabs
+   - exist only for specific center-pane kinds and disappear when unsupported
+3. Global tabs
+   - do not change with the active center pane
+
+OKP7-specific consequences:
+
+- the left `Strings List` remains one context-adaptive tab while the step lane changes document
+  workflow state inside the center pane
+- the left `Explorer` remains a global shell tab even when it hosts step selectors and context
+  menus for the open document
+- right-pane metadata remains context-adaptive; workflow-specific document tabs remain
+  context-gated instead of being promoted to global shell tabs
+- bottom-panel tabs must keep their category explicit when step-lane state begins affecting what is
+  available or how it renders
+- tab category and pane placement are separate concerns
+- step-lane work must not couple any tab permanently to the left, right, or bottom pane
+- if a tab later moves between panes, its workflow semantics and category must remain intact
+
 ## Alternatives Considered and Decision Rationale
 
 ### Option A: Keep the step workflow spread across OKP5, OKP6, and OKP8
@@ -129,6 +158,8 @@ Accepted.
   - bound active-step view
   - detached stale-step view
 - Hydrate step summaries from the editor-bootstrap payload and full step detail from the step-detail API.
+- Keep the step selector inside the global `Explorer` tab; do not create a separate workflow-only
+  left-pane tab for document steps.
 
 ## Phase B: Bound Target Editing And Workflow Controls
 
@@ -145,6 +176,10 @@ Accepted.
   - explorer context menu
   - Header > File
 - Implement export modal step/language selection and artifact download initiation through `blobTransferClient`.
+- Keep export affordances attached to the correct tab category:
+  - explorer context menu inside a global left tab
+  - Header > File outside panel-tab ownership
+  - do not invent a second panel tab just to host export actions
 
 ## Phase D: Regression Matrix Rewrite
 
@@ -281,6 +316,10 @@ Expected rollback state:
 - stale/export-readiness states are visible and enforce the expected workflow restrictions
 - the workflow lane uses Catnib-generated clients and descriptor-based export execution only
 - every `Complete` issue from `SPECIFICATION.md` section 18.10 is mapped to retained or rewritten Catnib-native coverage
+- the workflow lane does not violate the shell taxonomy:
+  - `Explorer` remains global
+  - `Strings List` remains context-adaptive
+  - workflow-only tabs/actions remain context-gated where appropriate
 
 ## Open Questions and Decisions
 
@@ -293,6 +332,7 @@ Resolved Decisions:
 - this PR owns the end-to-end step workflow lane
 - this PR owns the Catnib-native rewrite of the sample app's non-regression matrix
 - OKP8 remains the only cutover/realtime owner
+- panel tabs remain explicitly categorized as context-adaptive, context-gated, or global
 
 ## Documentation Updates
 

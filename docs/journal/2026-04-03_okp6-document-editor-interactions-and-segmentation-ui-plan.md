@@ -81,6 +81,34 @@ After this PR:
 - metadata-pane state must remain keyed to the loaded segment identity and must ignore stale async responses
 - no frontend directory/package path in this phase may use `workbench`
 
+## Panel Tab Taxonomy
+
+For the left, right, and bottom panels, there are three shell-tab categories. OKP6 must preserve
+this taxonomy while adding document-editor interactions.
+
+1. Context-adaptive tabs
+   - stay present across multiple center-pane kinds, but change data/rendering based on the active
+     center pane/resource
+2. Context-gated tabs
+   - exist only for specific center-pane kinds and disappear when unsupported
+3. Global tabs
+   - do not change with the active center pane
+
+OKP6-specific consequences:
+
+- left `Strings List` remains one context-adaptive shell tab even though OKP6 only implements full
+  document-editor behavior
+- left `Explorer` and `TM Management` remain global shell tabs
+- right-pane metadata is treated as a context-adaptive tab category, not a document-only permanent
+  tab
+- TM matches, terminology, preview, and problems remain context-gated tab categories and therefore
+  stay absent in this PR rather than rendered as inert placeholders
+- bottom-pane shell scaffolding must keep the distinction between context-adaptive, context-gated,
+  and global tabs explicit even though most feature content remains deferred
+- tab category and pane placement are separate concerns
+- none of these tabs are allowed to become permanently coupled to the left, right, or bottom pane
+- later tab moves between left/right/bottom panes must not require rewriting the interaction model
+
 ## Alternatives Considered and Decision Rationale
 
 ### Option A: Implement only one document layout first
@@ -138,6 +166,8 @@ Accepted.
 - Key metadata draft state by `(segmentationId, segmentId)` rather than by one global mutable draft.
 - Ignore stale/out-of-order metadata responses when selection changes and keep save disabled unless the loaded draft still matches the current selection.
 - Keep TM/terminology tabs absent even though the shell supports later expansion.
+- Keep metadata modeled as a context-adaptive tab category so TM entry metadata can later reuse the
+  same shell slot without rewriting right-pane ownership.
 
 ## File-by-File Checklist
 
@@ -223,6 +253,10 @@ Expected rollback state:
 - split/join/resegment works through Catnib-native UI and APIs
 - import entry exists in the required shell location
 - metadata editing works in the right pane
+- the PR preserves the shell taxonomy:
+  - left `Strings List` stays one context-adaptive tab
+  - right metadata stays context-adaptive
+  - unsupported context-gated tabs disappear instead of remaining visible-but-disabled
 - source-side interaction behavior matches sample-app expectations and is ready for later step-lane integration
 
 ## Open Questions and Decisions
@@ -237,6 +271,7 @@ Resolved Decisions:
 - right-pane metadata is in scope now
 - bottom-pane shell is present but bottom-pane feature content is not
 - variant is global per user, not per document/tab
+- panel tabs are explicitly categorized as context-adaptive, context-gated, or global
 
 ## Documentation Updates
 

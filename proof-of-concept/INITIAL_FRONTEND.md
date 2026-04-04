@@ -123,7 +123,17 @@ Catnib is not absorbing:
 - the sample app's Spring Boot 3 / Java 21 / React 18 / Vite 5 baselines
 
 The mockups are the visual ground truth.
-The sample app is the behavior ground truth for the document editor only.
+The sample app is the behavior ground truth for document-editor workflows only.
+
+It is not the ground truth for:
+
+- the overall shell information architecture
+- shell composition
+- TM workflows
+- how shared shell activities such as Explorer, Strings List, and TM Management are organized
+
+Documents are one center-pane family inside the Catnib shell.
+They are not the organizing principle for the whole frontend.
 
 ## 2. What Is Being Replaced
 
@@ -520,26 +530,74 @@ It must not import:
 
 ### 10.2 Phase-1 Editors
 
-Phase 1 implements:
+Phase 1 frontend foundation must prove the shared editor shell against both document and TM
+center-pane kinds.
+
+Phase 1 implements full behavior for:
 
 - longform document editor
 - traditional document editor
 
-Phase 1 does not implement:
+Phase 1 does not implement full behavior for:
 
-- TM editor functionality
-- TM feature behavior
+- TM editor CRUD/workflow parity
+- TM feature-complete behavior
 
-The shell and component architecture must remain future-ready for TM support later.
+OKP4 must still include TM-pane scaffolding, fixtures, or equivalent contract coverage sufficient
+to prove that:
+
+- the shell is editor-kind-agnostic
+- tab activation can switch between document and TM contexts
+- shared shell activities react to that context change correctly
+
+The shell and component architecture must treat the document editor as one pane family, not as the
+container for the whole frontend.
+
+### 10.2.1 Authoritative Panel Tab Taxonomy
+
+For the left, right, and bottom panels, there are **three** shell-tab categories.
+
+1. Context-adaptive tabs
+   - These stay present across multiple center-pane kinds, but the data they query and/or the way
+     they render changes based on the active center pane/resource.
+2. Context-gated tabs
+   - These exist only for specific center-pane kinds and disappear completely when the active
+     center pane does not support them.
+3. Global tabs
+   - These do not change based on the active center pane and remain available regardless of what is
+     open in the center pane.
+
+This taxonomy is mandatory.
+
+- Do not collapse context-adaptive tabs into duplicated document-vs-TM tabs.
+- Do not keep context-gated tabs mounted as inert placeholders when the active center pane does not
+  support them; they must disappear.
+- Do not misclassify global tabs as document-owned just because documents land first.
+- Each panel may host any mix of these three categories; a given panel does not need to use all
+  three categories in phase 1.
+- Tab category and pane placement are separate concerns.
+- A tab may later move between the left, right, and bottom panes without changing whether it is
+  context-adaptive, context-gated, or global.
+- The shell state model must not hardcode any tab to one permanent pane location.
 
 ### 10.3 Left Pane
 
 Phase 1 implements:
 
 - file explorer
-- strings explorer
+- one shared strings explorer / strings list shell activity
 
-Phase 1 does not implement TM functionality in the left pane.
+Phase 1 does not implement a separate TM-only left-pane feature surface.
+
+The Strings List rules are mandatory:
+
+- there is one shell-level `Strings List` activity
+- it must change its row model and visible metadata based on the active center-pane/resource context
+- when a document is active, it shows document segment summaries and document-workflow status
+- when a TM is active, it shows TM entry summaries and omits document-only workflow status badges
+- do not create a second `TM Strings` page or a duplicated TM-only strings sidebar
+- `Strings List` is a context-adaptive tab, not a context-gated or duplicated tab
+- `Explorer` and `TM Management` are global shell activities rather than document-owned tabs
 
 The shell-state architecture must still preserve these later constraints:
 
@@ -566,6 +624,13 @@ The right-pane host/tab primitives should still be shared-capable for later edit
 The shell architecture must also assume that right-pane tab availability depends on the active
 center-pane kind, even though phase 1 only enables the metadata path.
 
+Right-pane taxonomy rules:
+
+- metadata is a context-adaptive tab category
+- TM matches and terminology are context-gated tab categories
+- if the active center pane does not support a context-gated right-pane tab, that tab disappears
+  rather than remaining visible but disabled
+
 ### 10.5 Bottom Pane
 
 Phase 1 bottom-pane functionality is:
@@ -584,6 +649,13 @@ Do implement the bottom-pane host/scaffold so the shell is structurally correct.
 The shell architecture must assume that bottom-pane tab availability and content also depend on the
 active center-pane kind later, even though phase 1 ships only the scaffold.
 
+Bottom-pane taxonomy rules:
+
+- comments and metadata are expected to be context-adaptive tab categories when they are fully
+  implemented
+- preview and problems are context-gated tab categories
+- a future bottom-pane tab may be global, but phase 1 does not require a concrete example
+
 ### 10.6 Sample-Behavior Placement In The Mockup Shell
 
 The authoritative placement rules are:
@@ -591,6 +663,8 @@ The authoritative placement rules are:
 - import is owned by the left sidebar
 - saved-document loading happens when a document is clicked in the left sidebar
 - loaded document content appears in the center pane
+- the Strings List is owned by the left-sidebar shell activity and changes with the active
+  center-pane/resource context rather than forking into separate document and TM pages
 - step creation is added as a dropdown in the left-pane document explorer when a project is open
 - the step dropdown selects existing steps and includes a "create new step" path
 - segmentation operations are owned by the center pane
@@ -628,6 +702,7 @@ Tab and pane architecture must support:
 
 - center-pane kind
 - center-pane resource ownership
+- one context-aware Strings List contract derived from the active center-pane kind/resource
 - paired right-pane behavior later
 - bottom-panel behavior later
 - pane-local tabs whose availability depends on the active center-pane kind
@@ -834,8 +909,10 @@ jump, filtered-subset jump, and metadata read/write APIs.
 
 ### OKP4
 
-Build the React shell, design-token system, global variant persistence, explorer/strings views,
-and read-only longform/traditional document panes.
+Build the React editor shell, design-token system, global variant persistence, shell-level
+Explorer/Strings/TM activities, one context-aware Strings List view, and read-only
+longform/traditional document panes plus TM-pane scaffolding sufficient to verify shared shell
+contracts.
 
 ### OKP5
 
@@ -877,6 +954,8 @@ The following are not open anymore and must not be re-litigated during implement
 - use of `document-io-service`
 - use of Catnib blob transfers for all file operations
 - project-owned documents
+- a shared editor shell rather than a document-first shell
+- a single context-aware Strings List instead of separate document-vs-TM strings pages
 - longform plus traditional document editors as the phase-1 editor scope
 - global-per-user layout variant
 - realtime participation in phase 1
@@ -890,6 +969,8 @@ The correct mental model for this port is:
 - sample app supplies document-editor functionality
 - mockups supply the visual grammar and shell composition
 - Catnib supplies platform architecture, security, storage, realtime, and runtime conventions
+- the frontend shell is a shared CAT editor shell whose activities and pane contracts outlive any
+  one editor kind
 
 The port succeeds only if all three are combined without importing the sample app's monolith,
 visual language, or file-handling assumptions into Catnib.

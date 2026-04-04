@@ -3,12 +3,12 @@
 **Date:** 2026-04-03
 **Type:** Implementation Plan
 **Status:** Draft
-**Scope:** Introduce a mockup-faithful React shell, generated-client integration, and document browsing scaffolding for both browser and Electron without taking final cutover ownership away from the later parity PR.
+**Scope:** Introduce a mockup-faithful React editor shell, shared shell-state, context-aware shell activities, and read-only pane scaffolding for browser and Electron without taking final cutover ownership away from the later parity PR.
 **Target Issues:** N/A
 
 ## Executive Summary
 
-This PR introduces the real editor shell foundation required by the mockups, but it does not own the final frontend cutover. It establishes the reusable shell, design tokens, pane persistence, global layout-variant selection, project/document explorer, strings explorer, and read-only document loading while the temporary harness remains available until the later parity/cutover PR. The key risk is accidentally reproducing the mockup HTML/scripts verbatim instead of building a real React shell with Catnib's generated-client and desktop transport conventions.
+This PR introduces the real editor shell foundation required by the mockups, but it does not own the final frontend cutover. It establishes the reusable shell, design tokens, pane persistence, global layout-variant selection, shell-level Explorer/Strings/TM activities, a single context-aware Strings List, and read-only pane scaffolding while the temporary harness remains available until the later parity/cutover PR. The key risk is building a document-editor wrapper instead of a shared shell that can host document and TM contexts without a later shell rewrite.
 
 ## Context and Problem Statement
 
@@ -26,10 +26,12 @@ The mockups require:
 - persistent pane sizes and visibility
 - left Explorer/Strings/TM tabs as shell-level navigation
 - longform and traditional document editor variants
+- longform and traditional TM editor variants
+- one Strings List activity whose content contract changes with the active tab/context rather than forking into separate document-vs-TM pages
 
 HUMAN_REVIEW narrows phase-1 scope:
 
-- implement longform and traditional document editors only
+- implement full document behavior only in phase 1
 - implement file explorer and strings explorer now
 - right pane only needs metadata support now
 - bottom pane only needs scaffolding now
@@ -39,21 +41,23 @@ HUMAN_REVIEW narrows phase-1 scope:
 
 In scope:
 
-- mockup-faithful shell design system and component architecture
+- mockup-faithful editor-shell design system and component architecture
 - React-based replacement for mockup imperative shell glue
 - global theme and variant persistence
-- left Explorer and Strings views
+- shell-level Explorer, Strings List, and TM Management activities
+- a single context-aware `StringsList` view model that can render document and TM rows without a second activity
 - tab strip, header, status bar, right-pane scaffolding, bottom-pane scaffolding
-- Orval-generated client integration for new document/editor routes
+- Orval-generated client integration for document routes and shell context wiring
 - read-only document browsing in the new shell while the temporary harness remains available during transition
+- TM-pane scaffolding sufficient to verify editor-kind-agnostic shell contracts and Strings List context switching
 
 Out of scope:
 
 - split/join/resegment editing behavior
 - translation-step editing and export UI
-- TM editor features
+- full TM editor CRUD/workflow parity
 - bottom-pane feature content
-- TM/terminology right-pane tabs
+- TM/terminology right-pane feature behavior beyond shell pairing/state contracts
 
 ## Validated Current State
 
@@ -69,6 +73,23 @@ Out of scope:
   - `mockups/shared/theme-toggle.js`
   - `mockups/shared/scrollbars.js`
 
+## Regression Sources Reviewed
+
+- `proof-of-concept/INITIAL_FRONTEND.md`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/SPECIFICATION.md`
+- `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/OKAPI_INTEGRATION.md`
+- `mockups/DESIGN_PHILOSOPHY.md`
+- `mockups/pages/longform_document_editor.html`
+- `mockups/pages/traditional_document_editor.html`
+- `mockups/pages/longform_tm_editor.html`
+- `mockups/pages/traditional_tm_editor.html`
+- `mockups/shared/layout.js`
+- `mockups/shared/styles.css`
+
+These sources establish a non-regression requirement that the shell primitives remain shared while
+center-pane kind, right-pane kind, and Strings List content are context-driven. The mockups do not
+show a document-only shell or a separate TM-only Strings activity; the plan must preserve that.
+
 ## Target State
 
 After this PR:
@@ -76,7 +97,9 @@ After this PR:
 - Catnib has a real React editor shell and design token system matching the mockups
 - the browser and Electron renderer can load the same shell foundation without making it the sole/default UI yet
 - project explorer can list documents and open them into tabs
-- strings explorer can show document segment summaries from paged/read-only APIs
+- active shell context is explicit: center-pane kind, active resource, paired right pane kind, and supported bottom-panel views
+- a single Strings List activity shows document segment summaries with workflow status in document context and TM entry summaries without document-only status badges in TM context
+- read-only longform/traditional document panes and TM-pane scaffolding share the same shell primitives
 - layout variant and shell chrome state persist as user preferences
 - Orval-generated clients drive the editor shell instead of manual fetch wrappers
 
@@ -86,11 +109,40 @@ After this PR:
 - React state replaces mockup imperative scripts; mockup scripts are not shipped
 - Catnib's generated-client architecture must be retained
 - Vite proxying and Electron desktop auth/header injection must remain intact
-- the shell must be editor-kind-agnostic enough to host TM later
+- the shell is shared across editor kinds, not document-first
+- the shell must be editor-kind-agnostic enough to host document, TM, and future pane kinds without structural rewrite
+- there is exactly one shell-level Strings List activity; do not create a second TM-only strings page
+- active center-pane kind/resource drives Strings List row model and paired right/bottom pane availability
 - phase-1 right pane ships metadata only; TM/terminology tabs remain absent
 - phase-1 bottom pane ships shell scaffolding only
-- `workbench` must not be used as a frontend package/directory name; use `shell`, `document-editor`,
-  and other concrete UI/module names instead
+- `editor` naming is acceptable; the problem is document-first shell structure, not the word
+  `editor`
+
+## Panel Tab Taxonomy
+
+For the left, right, and bottom panels, there are three shell-tab categories and OKP4 must make
+them explicit in state, component boundaries, and acceptance criteria.
+
+1. Context-adaptive tabs
+   - stay present across multiple center-pane kinds, but change queried data and/or rendering based
+     on the active center pane/resource
+2. Context-gated tabs
+   - exist only for specific center-pane kinds and disappear entirely when unsupported
+3. Global tabs
+   - do not change with the active center pane and remain available regardless of what is open in
+     the center pane
+
+OKP4-specific consequences:
+
+- `Strings List` is context-adaptive and must not be split into separate document-vs-TM activities
+- `Explorer` and `TM Management` are global shell activities
+- right-pane metadata is modeled as context-adaptive
+- document-only TM matches/terminology and document-only bottom-panel tabs are context-gated
+- a given panel may use only a subset of the three categories in phase 1, but the shell state
+  model must support all three
+- tab category and pane placement are orthogonal
+- any tab may later move between the left, right, and bottom panes without changing category
+- OKP4 must not hardwire tab identity to a permanent pane location
 
 ## Alternatives Considered and Decision Rationale
 
@@ -113,14 +165,16 @@ Rejected.
 Accepted.
 
 - it matches Catnib's actual runtime architecture
-- it keeps later TM/editor-kind expansion possible
+- it keeps later TM/editor-kind expansion possible without a shell rewrite
 
 ## Anti-Patterns / Footguns to Avoid
 
 - Do not ship mockup CDN assets or Google-hosted fonts/icons directly.
 - Do not keep a second manual-fetch API layer beside Orval/React Query.
 - Do not let pane-kind logic live inside shell layout hooks.
-- Do not add TM feature tabs/content in this phase just because the shell can host them later.
+- Do not model the editor shell as a document editor wrapper with TM bolted on later.
+- Do not add a second TM-only Strings activity just because document behavior lands first.
+- Do not add TM feature behavior in this phase just because the shell can host TM later.
 
 ## Implementation Plan (Phased)
 
@@ -138,6 +192,7 @@ Accepted.
   - `RightSidebarShell`
   - `BottomPanelShell`
   - `StatusBar`
+  - shell-level activity and pane contracts that do not assume document ownership
 
 ## Phase B: Shell State And Persistence
 
@@ -148,17 +203,39 @@ Accepted.
   - pane visibility/sizes
   - open tabs
   - active tab
+- Track explicit active shell context for each tab:
+  - center-pane kind
+  - active resource identity
+  - paired right-pane kind
+  - supported bottom-panel views
+  - tab category for each left/right/bottom tab: context-adaptive, context-gated, or global
+- model pane placement separately from tab identity so later left/right/bottom moves do not require
+  a shell rewrite
 - Keep persistence browser/Electron-compatible.
 
-## Phase C: Generated-Client Editor Bootstrap
+## Phase C: Shell Activities And Context Adapters
 
-- Generate clients for the new document/editor APIs.
-- Replace the temporary `App.tsx` harness with project/document explorer loading and read-only document browsing.
+- Implement shell-level Explorer, Strings List, and TM Management activities.
+- Implement a single `StringsList` component with context adapters:
+  - document context -> document segment summaries/status from editor-owned read APIs
+  - TM context -> TM entry summaries without document workflow badges
+- If live TM data wiring is not ready in OKP4, prove the TM adapter contract with fixture-backed
+  shell tabs rather than forking a second view.
+- Make context-gated tabs disappear when unsupported instead of rendering permanent disabled chrome.
+
+## Phase D: Generated-Client Shell Bootstrap
+
+- Generate clients for the document routes needed by OKP3 and reuse existing generated TM clients
+  for shell activity wiring where applicable.
+- Replace the temporary `App.tsx` harness with an editor-shell root that can host document tabs,
+  TM tabs, and shared shell activities.
 - Keep desktop strict/permissive transport behavior aligned through existing Vite/Electron hooks.
 
-## Phase D: Read-Only Center Pane Variants
+## Phase E: Read-Only Center Pane Variants
 
 - Implement read-only longform and traditional document pane renderers using the new editor shell.
+- Implement read-only TM-pane scaffolding sufficient to verify shared shell contracts and Strings
+  List context switching against the TM mockups.
 - Keep right-pane metadata scaffolding and bottom-panel scaffolding visible but feature-limited.
 
 ## File-by-File Checklist
@@ -169,7 +246,9 @@ Accepted.
 - `proof-of-concept/frontend/web-client/src/App.css`
 - `proof-of-concept/frontend/web-client/src/components/*` (new shell and pane components)
 - `proof-of-concept/frontend/web-client/src/shell/*` (new shell state, routes, hooks, view models)
+- `proof-of-concept/frontend/web-client/src/shell/activities/*` (Explorer, Strings List, TM Management adapters)
 - `proof-of-concept/frontend/web-client/src/document-editor/*` (document-editor pane renderers and adapters)
+- `proof-of-concept/frontend/web-client/src/tm-editor/*` (TM-pane scaffolding and adapters)
 - `proof-of-concept/frontend/web-client/src/api/generated/*`
 - `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts` (only if import/export shell entry points need integration stubs)
 - `proof-of-concept/frontend/web-client/orval.config.ts`
@@ -186,7 +265,9 @@ Unit/component tests:
 - shell-state persistence
 - theme and variant switching
 - tab activation and paired pane switching
-- explorer/document loading hooks
+- Explorer/document loading hooks
+- Strings List adapter switching between document and TM contexts without changing activities
+- TM-pane shell scaffolding contracts
 
 Frontend verification:
 
@@ -204,6 +285,9 @@ Integration/manual verification:
   - strict local dev
   - packaged Electron
 - explorer opens project-owned documents into tabs
+- switching from a document tab to a TM tab changes the Strings List row model instead of navigating
+  to a separate TM-only strings page
+- document-context Strings List rows show workflow status; TM-context rows omit document-only status
 - variant preference is global per user and persists between sessions
 
 ## Rollout Plan
@@ -214,7 +298,8 @@ Integration/manual verification:
 
 Safe stop point:
 
-- the new read-only shell can browse imported documents in both variants while the temporary harness still exists as a fallback/non-default path
+- the new read-only shell can browse imported documents, host TM-pane scaffolding, and swap
+  Strings List context correctly while the temporary harness still exists as a fallback/non-default path
 
 ## Rollback Plan
 
@@ -236,17 +321,27 @@ Expected rollback state:
 ## Risks and Mitigations
 
 - Risk: shell state becomes tangled with pane/editor-specific behavior.
-  Mitigation: keep shell providers/layout hooks separate from document editor logic.
+  Mitigation: keep shell providers/layout hooks separate from document/TM pane logic and use
+  explicit context adapters.
 - Risk: visual implementation drifts from the mockups.
   Mitigation: treat mockup tokens/layout relationships as source-of-truth acceptance criteria.
 - Risk: Electron transport regressions during frontend replacement.
   Mitigation: keep existing Vite proxy and session-header injection strategies intact and test them explicitly.
+- Risk: the first delivered Strings List calcifies around document-only assumptions.
+  Mitigation: require one shared Strings List component plus TM-context verification in OKP4 itself.
 
 ## Acceptance Criteria
 
 - Catnib has a mockup-faithful React editor shell in both browser and Electron.
-- Explorer and Strings views are implemented and read data from real backend APIs.
+- Explorer, Strings List, and TM Management are shell-level activities.
+- Strings List is one shared shell view whose content changes with active context:
+  - document context -> document segment summaries with workflow status
+  - TM context -> TM entry summaries without document-only workflow status badges
 - Longform and traditional document layouts exist as read-only variants.
+- TM-pane scaffolding exists in enough fidelity to verify shared shell context switching against the
+  TM mockups.
+- the shell state model explicitly distinguishes context-adaptive, context-gated, and global panel
+  tabs
 - Layout variant is global per user and persists.
 - The temporary frontend harness still remains available because final cutover is owned later by OKP8.
 
@@ -259,12 +354,15 @@ Open Questions:
 Resolved Decisions:
 
 - the sample app contributes behavior, not visual design
-- the shell must be React-owned and generated-client-driven
+- the editor shell must be React-owned and generated-client-driven
+- documents are one center-pane family, not the shell's organizing principle
+- the Strings List is one context-aware shell activity, not separate document/TM pages
 - right-pane metadata ships now; TM/terminology panes do not
 - bottom-pane shell scaffolding ships now; bottom-pane feature content does not
 
 ## Documentation Updates
 
+- `proof-of-concept/INITIAL_FRONTEND.md`
 - `proof-of-concept/README.md` frontend architecture section
 - `proof-of-concept/BUILD_STEPS.md` frontend run steps
 - `proof-of-concept/VSCODE_DEBUGGING.md` frontend and Electron debugging notes
@@ -274,5 +372,7 @@ Resolved Decisions:
 - `mockups/DESIGN_PHILOSOPHY.md`
 - `mockups/pages/longform_document_editor.html`
 - `mockups/pages/traditional_document_editor.html`
+- `mockups/pages/longform_tm_editor.html`
+- `mockups/pages/traditional_tm_editor.html`
 - `mockups/shared/styles.css`
 - `proof-of-concept/INITIAL_FRONTEND.md`

@@ -78,6 +78,32 @@ After this PR:
 - collaboration semantics remain first-commit-wins in this phase
 - document realtime must extend Catnib's shared realtime envelope/resource-type contracts and publish after commit through existing event infrastructure rather than inventing parallel document-only transport shapes
 
+## Panel Tab Taxonomy
+
+OKP8 is the cutover PR, so it must preserve the shell taxonomy rather than letting cutover work
+smear panel behavior together.
+
+For the left, right, and bottom panels, there are three shell-tab categories:
+
+1. Context-adaptive tabs
+   - stay present across multiple center-pane kinds, but change data/rendering based on the active
+     center pane/resource
+2. Context-gated tabs
+   - exist only for specific center-pane kinds and disappear when unsupported
+3. Global tabs
+   - do not change with the active center pane
+
+OKP8-specific consequences:
+
+- realtime subscription state must update context-adaptive and context-gated tabs correctly when
+  document state changes
+- cutover must not hardcode document-only assumptions into left/right/bottom panel availability
+- the smoke modal validates the replacement shell under this taxonomy rather than under a
+  document-only shortcut
+- tab category and pane placement are separate concerns
+- cutover must preserve the ability to move tabs later between the left, right, and bottom panes
+  without changing their category or rewriting subscription logic
+
 ## Alternatives Considered and Decision Rationale
 
 ### Option A: Defer realtime until after the frontend cutover
@@ -124,6 +150,10 @@ Accepted.
 - Add document-editor STOMP subscription management keyed by open document tabs.
 - Update visible rows when remote events arrive.
 - If the current row is being edited and becomes outdated, mark it visibly stale and block silent overwrite.
+- Preserve panel-tab category behavior while applying remote updates:
+  - update context-adaptive tabs in place
+  - update or hide context-gated tabs based on the active center-pane kind
+  - never treat global tabs as document-bound subscribers
 
 ## Phase C: Smoke-Test Modal
 
@@ -134,6 +164,10 @@ Accepted.
   - realtime connectivity
   - import/export wiring visibility
   - desktop/SaaS environment indicators as appropriate
+  - panel-tab taxonomy sanity checks:
+    - context-adaptive tabs change with the active center pane
+    - context-gated tabs disappear when unsupported
+    - global tabs remain stable regardless of active center pane
 
 ## Phase D: Final Cutover
 
@@ -244,6 +278,7 @@ Expected rollback state:
 - the new shell exposes a smoke-test modal under Header > Run
 - the dedicated step-workflow parity/regression PR is already green, so cutover is not carrying unresolved workflow parity debt
 - the temporary frontend is no longer the primary UI path
+- cutover preserves explicit context-adaptive, context-gated, and global panel-tab behavior
 
 ## Open Questions and Decisions
 
@@ -256,6 +291,7 @@ Resolved Decisions:
 - phase-1 collaboration is first-commit-wins
 - document-scoped topics are sufficient for phase 1
 - realtime participation is required before final cutover
+- panel tabs remain explicitly categorized as context-adaptive, context-gated, or global through cutover
 
 ## Documentation Updates
 

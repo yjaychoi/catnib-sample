@@ -76,6 +76,31 @@ After this PR:
 - exports are generated only from materialized steps
 - export artifacts are IO-owned and publish-after-success only
 
+## Panel Tab Taxonomy Dependency
+
+OKP5 is backend/API-focused, but it feeds later shell tabs and must preserve the shell taxonomy
+introduced in `INITIAL_FRONTEND.md` and OKP4.
+
+For the left, right, and bottom panels, there are three shell-tab categories:
+
+1. Context-adaptive tabs
+   - stay present across multiple center-pane kinds, but change data/rendering based on the active
+     center pane/resource
+2. Context-gated tabs
+   - exist only for specific center-pane kinds and disappear when unsupported
+3. Global tabs
+   - do not change with the active center pane
+
+OKP5 implications:
+
+- this PR must not introduce duplicate document-vs-TM workflow payloads just to satisfy shell tabs
+- step detail, export readiness, and artifact metadata must be shaped so later context-adaptive and
+  context-gated tabs can consume them without ad hoc UI-only translation layers
+- this PR does not introduce new tab categories; it only supplies data/contracts consumed by them
+- tab category and pane placement are separate concerns
+- OKP5 contracts must remain usable if a consumer tab later moves between the left, right, and
+  bottom panes
+
 ## Alternatives Considered and Decision Rationale
 
 ### Option A: Mirror sample-app workflow inside `document-io-service`
@@ -136,6 +161,8 @@ Accepted.
 ## Phase D: Readiness And Query Surface
 
 - Surface export readiness and latest artifact metadata through editor step/detail APIs.
+- Surface them in a way that later shell tabs can consume as either context-adaptive or
+  context-gated content without creating duplicated APIs per center-pane kind.
 - Keep artifact byte execution in IO/blob infrastructure, not in editor-service.
 
 ## File-by-File Checklist
