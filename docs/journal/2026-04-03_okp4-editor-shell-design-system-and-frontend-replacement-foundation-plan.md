@@ -3,12 +3,12 @@
 **Date:** 2026-04-03
 **Type:** Implementation Plan
 **Status:** Draft
-**Scope:** Introduce a mockup-faithful React editor shell, shared shell-state, context-aware shell activities, and read-only pane scaffolding for browser and Electron without taking final cutover ownership away from the later parity PR.
+**Scope:** Introduce a mockup-faithful React editor shell, shared shell-state, real generated-client shell bootstrap for project/document browsing, context-aware shell activities, and TM-pane scaffolding for browser and Electron without taking final cutover ownership away from the later parity PR.
 **Target Issues:** N/A
 
 ## Executive Summary
 
-This PR introduces the real editor shell foundation required by the mockups, but it does not own the final frontend cutover. It establishes the reusable shell, design tokens, pane persistence, global layout-variant selection, shell-level Explorer/Strings/TM activities, a single context-aware Strings List, and read-only pane scaffolding while the temporary harness remains available until the later parity/cutover PR. The key risks are twofold: building a document-editor wrapper instead of a shared shell that can host document and TM contexts without a later shell rewrite, and treating the mockups as approximate inspiration rather than as the literal visual acceptance target.
+This PR introduces the real editor shell foundation required by the mockups, but it does not own the final frontend cutover. It establishes the reusable shell, design tokens, pane persistence, global layout-variant selection, shell-level Explorer/Strings/TM activities, a single context-aware Strings List, real project/document bootstrap through the generated client surface for the read-only document path, and TM-pane scaffolding while the temporary harness remains available until the later parity/cutover PR. The key risks are threefold: building a document-editor wrapper instead of a shared shell that can host document and TM contexts without a later shell rewrite, treating the mockups as approximate inspiration rather than as the literal visual acceptance target, and shipping a React mockup backed by runtime fixture workbench state instead of absorbing the real in-scope document workflows from the earlier OKPs.
 
 ## Context and Problem Statement
 
@@ -36,6 +36,10 @@ Additional validated constraint from a reverted implementation attempt:
   and pane composition, not only at the level of feature presence
 - invented placeholder compositions such as generic center cards or substitute shell chrome are not
   acceptable when the mockups already define the target arrangement
+- a shell implementation that opens fake projects/documents from local fixture state is also a
+  failure when the relevant project/document APIs are already in scope
+- shell state must not hardwire panel-view identity to one permanent pane location; location-specific
+  abstractions create the wrong evolution seam for later left/right/bottom movement
 
 HUMAN_REVIEW narrows phase-1 scope:
 
@@ -54,6 +58,8 @@ In scope:
 - global theme and variant persistence
 - shell-level Explorer, Strings List, and TM Management activities
 - a single context-aware `StringsList` view model that can render document and TM rows without a second activity
+- real project/document explorer wiring for the in-scope read-only document path
+- real project-scoped document tab opening and editor bootstrap through Catnib-generated clients
 - tab strip, header, status bar, right-pane scaffolding, bottom-pane scaffolding
 - Catnib-generated client-surface integration for document routes and shell context wiring
 - read-only document browsing in the new shell while the temporary harness remains available during transition
@@ -124,14 +130,28 @@ After this PR:
 - the shell must be editor-kind-agnostic enough to host document, TM, and future pane kinds without structural rewrite
 - there is exactly one shell-level Strings List activity; do not create a second TM-only strings page
 - active center-pane kind/resource drives Strings List row model and paired right/bottom pane availability
+- OKP4 must absorb the already-in-scope project/document browse/open/bootstrap behavior from the
+  earlier OKPs; it is not allowed to replace that behavior with shell-owned fake entities
+- runtime fixture projects, documents, saved-document rows, or workbench bootstrap payloads are
+  forbidden in the primary application path
+- if TM scaffolding still needs fixtures in OKP4, those fixtures must be isolated to out-of-scope
+  TM-pane verification and must not masquerade as persisted explorer/workbench data
 - phase-1 right pane ships metadata only; TM/terminology tabs remain absent
 - phase-1 bottom pane ships shell scaffolding only
 - `editor` naming is acceptable; the problem is document-first shell structure, not the word
 - where a mockup page already defines concrete pane composition, OKP4 must match that composition
   instead of inventing a substitute "foundation" view
-- if live backend data is not yet available for a mockup state, OKP4 must use fixture-backed
-  content that preserves the same visual structure, row density, spacing rhythm, and pane widths
-  rather than introducing new cards, banners, empty states, or alternate layouts
+- if live backend data is not yet available for an out-of-scope TM scaffolding state, OKP4 may use
+  isolated fixture-backed TM content that preserves the same visual structure, row density, spacing
+  rhythm, and pane widths rather than introducing new cards, banners, empty states, or alternate
+  layouts; this exception does not apply to in-scope document/project/workbench flows
+- panel-view identity must be modeled independently from pane placement
+- location-prefixed panel-view abstractions are forbidden:
+  - `BottomPanelContent`
+  - `BottomPanelContentView`
+  - `RightSidebarContent`
+  - `LeftSidebarContent`
+  - equivalent location-bound names/contracts
 - exact shell geometry from the mockups is mandatory unless a later decision document explicitly
   overrides it:
   - activity bar width: `45px`
@@ -174,6 +194,8 @@ Mandatory rules:
 6. Do not change widths, margins, or divider placement to "improve" the design during OKP4.
 7. If the mockup shows concrete representative rows, tabs, or panes, use representative fixture
    content in the same structure until live data is wired.
+8. Visual fidelity does not waive the requirement to use real generated-client data for in-scope
+   document/project/workbench behavior.
 
 Representative no-go examples:
 
@@ -182,7 +204,9 @@ Representative no-go examples:
 - thicker or softer borders than the mockup
 - different active-row or selected-tab highlight shapes/colors because they seem cleaner
 - additional padding/margins that lower the information density relative to the mockup
-  `editor`
+- fake projects or imported documents created inside shell state instead of loaded from real APIs
+- a read-only document tab that is visually correct but bootstrapped from a fixture workbench payload
+- a bottom-only content/view abstraction that prevents later left/right/bottom movement of the same view
 
 ## Panel Tab Taxonomy
 
@@ -209,6 +233,8 @@ OKP4-specific consequences:
 - tab category and pane placement are orthogonal
 - any tab may later move between the left, right, and bottom panes without changing category
 - OKP4 must not hardwire tab identity to a permanent pane location
+- OKP4 must not encode location into view identity or component naming; placement belongs in shell
+  descriptors/state, not in the view contract itself
 
 ## Alternatives Considered and Decision Rationale
 
@@ -241,6 +267,10 @@ Accepted.
 - Do not model the editor shell as a document editor wrapper with TM bolted on later.
 - Do not add a second TM-only Strings activity just because document behavior lands first.
 - Do not add TM feature behavior in this phase just because the shell can host TM later.
+- Do not ship runtime fixture projects/documents/workbench state in the primary app path.
+- Do not treat a visually accurate React mockup as sufficient when in-scope document browse/open
+  flows are not actually wired to backend APIs.
+- Do not introduce `BottomPanelContent`-style location-specific abstractions for panel views.
 - Do not approximate mockup measurements or line treatments by eye.
 - Do not invent replacement center-pane compositions when a target mockup page already exists.
 - Do not use generic empty-state cards, marketing panels, or "foundation" placeholders as a
@@ -293,7 +323,8 @@ Accepted.
   - document context -> document segment summaries/status from editor-owned read APIs
   - TM context -> TM entry summaries without document workflow badges
 - If live TM data wiring is not ready in OKP4, prove the TM adapter contract with fixture-backed
-  shell tabs rather than forking a second view.
+  TM shell tabs rather than forking a second view, but keep those fixtures isolated from the real
+  project/document/workbench bootstrap path.
 - Make context-gated tabs disappear when unsupported instead of rendering permanent disabled chrome.
 
 ## Phase D: Generated-Client Shell Bootstrap
@@ -302,6 +333,12 @@ Accepted.
   for shell activity wiring where applicable.
 - Replace the temporary `App.tsx` harness with an editor-shell root that can host document tabs,
   TM tabs, and shared shell activities.
+- Boot the OKP4 document path from real generated-client project/document APIs:
+  - explorer/project state
+  - project-scoped document list/open behavior
+  - document editor bootstrap for read-only document tabs
+- Do not synthesize fake projects, fake documents, or fake workbench payloads inside the new shell
+  root/store for these in-scope flows.
 - Keep desktop strict/permissive transport behavior aligned through existing Vite/Electron hooks.
 
 ## Phase E: Read-Only Center Pane Variants
@@ -310,8 +347,11 @@ Accepted.
 - Implement read-only TM-pane scaffolding sufficient to verify shared shell contracts and Strings
   List context switching against the TM mockups.
 - Keep right-pane metadata scaffolding and bottom-panel scaffolding visible but feature-limited.
-- Where live data is incomplete, use fixture-backed rows/panes that preserve the exact mockup
-  composition instead of introducing substitute layouts.
+- Read-only document panes must still use real project/document/editor bootstrap data.
+- If TM scaffolding uses fixtures because live TM behavior is still out of scope, keep those
+  fixtures confined to TM-pane verification and out of the real document/workbench path.
+- Where fixture use is allowed, preserve the exact mockup composition instead of introducing
+  substitute layouts.
 
 ## File-by-File Checklist
 
@@ -340,6 +380,7 @@ Unit/component tests:
 - shell-state persistence
 - theme and variant switching
 - tab activation and paired pane switching
+- pane-placement orthogonality for panel-view descriptors
 - Explorer/document loading hooks
 - Strings List adapter switching between document and TM contexts without changing activities
 - TM-pane shell scaffolding contracts
@@ -359,10 +400,15 @@ Integration/manual verification:
   - permissive local dev
   - strict local dev
   - packaged Electron
+- project/explorer state in the OKP4 document path comes from real generated-client API calls
 - explorer opens project-owned documents into tabs
+- opening a document tab triggers the real project-scoped document/editor bootstrap path rather
+  than resolving a fixture workbench payload from shell state
 - switching from a document tab to a TM tab changes the Strings List row model instead of navigating
   to a separate TM-only strings page
 - document-context Strings List rows show workflow status; TM-context rows omit document-only status
+- if TM scaffolding still uses fixtures, those fixtures are isolated from real project/document
+  explorer state and cannot be mistaken for persisted user data
 - variant preference is global per user and persists between sessions
 - visual verification must be performed page-by-page against all four mockups:
   - `mockups/pages/longform_document_editor.html`
@@ -417,6 +463,10 @@ Expected rollback state:
 - Risk: visual implementation drifts from the mockups.
   Mitigation: treat mockup HTML/CSS geometry and page composition as literal acceptance criteria,
   require side-by-side visual verification, and ban invented substitute layouts.
+- Risk: the OKP4 shell path ships with fake project/document/workbench data instead of real API
+  bootstrap for in-scope document behavior.
+  Mitigation: require generated-client-backed explorer/document bootstrap verification and ban
+  runtime fixture entities in the primary app path.
 - Risk: Electron transport regressions during frontend replacement.
   Mitigation: keep existing Vite proxy and session-header injection strategies intact and test them explicitly.
 - Risk: the first delivered Strings List calcifies around document-only assumptions.
@@ -429,11 +479,15 @@ Expected rollback state:
 - Strings List is one shared shell view whose content changes with active context:
   - document context -> document segment summaries with workflow status
   - TM context -> TM entry summaries without document-only workflow status badges
+- the primary OKP4 document route uses real generated-client project/document/bootstrap APIs rather
+  than runtime fixture projects/documents/workbench state
 - Longform and traditional document layouts exist as read-only variants.
 - TM-pane scaffolding exists in enough fidelity to verify shared shell context switching against the
   TM mockups.
 - the shell state model explicitly distinguishes context-adaptive, context-gated, and global panel
   tabs
+- the shell state model also keeps panel-view identity independent from pane placement, with no
+  location-prefixed content/view abstractions
 - Layout variant is global per user and persists.
 - The temporary frontend harness still remains available because final cutover is owned later by OKP8.
 - For each targeted OKP4 page, the React implementation matches the corresponding mockup's shell
@@ -490,3 +544,23 @@ functional parity alone is not enough for OKP4. From this point forward, OKP4 mu
 both an architectural shell-foundation task and a strict mockup-reproduction task for the targeted
 pages. Any future implementation that is structurally correct but visually divergent should be
 considered non-compliant with this plan.
+
+## Addendum (2026-04-05)
+
+The plan is further hardened after a second reverted implementation attempt demonstrated a separate
+failure mode: building a React shell that looked like the mockups while substituting shell-owned
+fixture projects/documents/workbench state for the real in-scope document flows and introducing
+location-bound panel abstractions that conflicted with the documented future movement rules.
+
+From this point forward, OKP4 is also non-compliant if it:
+
+- replaces project/document browse/open/bootstrap with runtime fixtures in the primary app path
+- treats `read-only` as permission to avoid wiring real generated-client document flows
+- introduces bottom-only or otherwise location-prefixed panel-view abstractions that block later
+  left/right/bottom movement
+
+Future implementations must therefore satisfy both halves of the contract simultaneously:
+
+1. strict mockup-faithful shell reproduction for the targeted pages
+2. real absorption of the already-in-scope document/project behavior into Catnib's generated-client
+   frontend/runtime architecture

@@ -125,6 +125,20 @@ Catnib is not absorbing:
 The mockups are the visual ground truth.
 The sample app is the behavior ground truth for document-editor workflows only.
 
+For in-scope `OKP` work, those two truths must be combined rather than substituted for one
+another.
+
+That means:
+
+- mockups define the visual system and shell composition
+- sample-app document workflows define the user-facing functional behavior that must be absorbed
+  into Catnib
+- Catnib implementation work must not "satisfy" an in-scope workflow by rendering a React mockup
+  with local fixture state instead of wiring the real project/document/import/open path
+- if an `OKP` says a project, document, import, load, browse, or workbench flow exists, the
+  implementation must use real Catnib APIs and persisted backend state for that flow rather than
+  shell-owned fake entities
+
 It is not the ground truth for:
 
 - the overall shell information architecture
@@ -545,9 +559,10 @@ Where a mockup page already defines a concrete pane composition, the implementat
 that composition rather than inventing substitute cards, dashboards, banners, empty states, or
 "foundation" placeholders.
 
-If live data is not yet available for a target mockup state, use fixture-backed content that keeps
-the same pane widths, row density, spacing rhythm, and visible shell chrome. Missing live data is
-not a justification for introducing an alternate layout.
+If live data is not yet available for an out-of-scope mockup state, use isolated fixture-backed
+content that keeps the same pane widths, row density, spacing rhythm, and visible shell chrome.
+This allowance does not apply to in-scope project/document/workbench flows. Missing live data is
+not a justification for introducing an alternate layout or fake persisted document state.
 
 Exact shell geometry inherited from the mockups is mandatory unless a later decision document
 explicitly overrides it:
@@ -601,7 +616,31 @@ to prove that:
 The shell and component architecture must treat the document editor as one pane family, not as the
 container for the whole frontend.
 
-### 10.2.1 Authoritative Panel Tab Taxonomy
+### 10.2.1 Runtime Fixture Data Prohibition
+
+Runtime fixture data is forbidden for in-scope document/project/workbench flows.
+
+Do not ship:
+
+- fake projects in shell state, `App.tsx`, or workbench stores
+- fake imported documents standing in for real import/open behavior
+- fake saved-document rows in the left sidebar or explorer as a substitute for backend-backed
+  project/document loading
+- fake workbench bootstrap payloads in the primary application path when the corresponding backend
+  APIs are already in scope
+
+Permitted fixture usage is intentionally narrow:
+
+- tests
+- story/demo-only surfaces that are not the primary app route
+- out-of-scope TM-pane scaffolding used only to prove shell contracts, provided it is isolated from
+  real project/document explorer state and cannot masquerade as persisted user data
+
+`Read-only` does not mean `fixture-backed` for in-scope document browsing/opening behavior.
+If a document tab can be opened in the real app path, it must come from a real project-scoped
+document API.
+
+### 10.2.2 Authoritative Panel Tab Taxonomy
 
 For the left, right, and bottom panels, there are **three** shell-tab categories.
 
@@ -627,6 +666,27 @@ This taxonomy is mandatory.
 - A tab may later move between the left, right, and bottom panes without changing whether it is
   context-adaptive, context-gated, or global.
 - The shell state model must not hardcode any tab to one permanent pane location.
+
+### 10.2.3 Pane Location Independence Rule
+
+Panel view identity is not allowed to encode permanent pane location.
+
+Required modeling rule:
+
+- shell state uses generic tab/view descriptors plus placement, category, and supported-context
+  metadata
+
+Forbidden modeling patterns:
+
+- `BottomPanelContent`
+- `BottomPanelContentView`
+- `RightSidebarContent`
+- `LeftSidebarContent`
+- any equivalent location-prefixed type whose name or contract assumes the view permanently belongs
+  to one pane
+
+The point of the shell model is to allow a tab/view to move between left, right, and bottom panes
+later without a rename-driven rewrite of state, component boundaries, or persistence shape.
 
 ### 10.3 Left Pane
 
@@ -721,6 +781,16 @@ The authoritative placement rules are:
   - Header > File
 - metadata editing is owned by the right pane
 
+These placement rules are behavioral requirements, not optional visual suggestions.
+
+Specifically:
+
+- the left sidebar must allow creating/opening the real project/document context required by the
+  port
+- document tabs must be opened from real explorer/document state, not synthesized shell fixtures
+- import entry points must lead into the real Catnib descriptor-backed import flow or remain absent
+  until implemented; they must not create pretend imported documents in local shell state
+
 ### 10.7 Layout Variant Rule
 
 Layout variant is global per user.
@@ -755,6 +825,14 @@ Tab and pane architecture must support:
 - bottom-panel behavior later
 - pane-local tabs whose availability depends on the active center-pane kind
 - later movement of tabs between left, right, and bottom panes without reworking the shell model
+
+The persistence/state model must also preserve the distinction between:
+
+- real backend-owned resources such as projects, documents, segment rows, and steps
+- shell chrome preferences such as pane sizes, visibility, selected activity, and open tabs
+
+Those two classes of state must not be blurred by inventing fake backend entities inside the shell
+store.
 
 The following are not phase-1 acceptance gates unless later OKPs explicitly add them:
 
@@ -961,6 +1039,15 @@ Build the React editor shell, design-token system, global variant persistence, s
 Explorer/Strings/TM activities, one context-aware Strings List view, and read-only
 longform/traditional document panes plus TM-pane scaffolding sufficient to verify shared shell
 contracts.
+
+`OKP4` does not authorize a mockup-only replacement of the frontend.
+
+Its mandatory behavioral floor is:
+
+- real project/explorer-driven document opening
+- real project-scoped document browsing/bootstrap for the read-only document path
+- no runtime fixture projects/documents/workbench state in the primary application route
+- pane/tab modeling that keeps view identity independent from left/right/bottom placement
 
 ### OKP5
 

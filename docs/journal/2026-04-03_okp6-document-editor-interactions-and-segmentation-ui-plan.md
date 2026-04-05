@@ -81,11 +81,17 @@ After this PR:
 - metadata-pane state must remain keyed to the loaded segment identity and must ignore stale async responses
 - no frontend directory/package path in this phase may use `workbench`
 - the mockups are a literal visual acceptance target for this PR, not inspiration
+- in-scope document editor interactions must run against real project/document/segment APIs and
+  persisted state; runtime fixture documents, segment rows, annotations, or editor bootstrap payloads
+  are forbidden in the primary app path
+- panel/view modeling must remain pane-location-agnostic; location-prefixed abstractions are not
+  allowed just because phase-1 right pane and bottom pane scope is narrow
 - inherit the exact shell geometry guardrail from `proof-of-concept/INITIAL_FRONTEND.md` and OKP4
   (`45px` activity bar, `35px` header/tab bar, `224px` left pane, `256px` right pane,
   `192px` bottom panel, `1px` borders) unless a later explicit decision overrides it
-- where live data is missing, use representative fixture-backed rows/panes that preserve the
-  mockup composition and density rather than substitute cards, dashboards, or alternate layouts
+- where live data is missing for out-of-scope TM scaffolding only, use representative isolated
+  fixtures that preserve the mockup composition and density rather than substitute cards,
+  dashboards, or alternate layouts; this exception does not apply to in-scope document interactions
 
 ## Panel Tab Taxonomy
 
@@ -114,6 +120,8 @@ OKP6-specific consequences:
 - tab category and pane placement are separate concerns
 - none of these tabs are allowed to become permanently coupled to the left, right, or bottom pane
 - later tab moves between left/right/bottom panes must not require rewriting the interaction model
+- do not encode pane location into interaction/view-model identity for metadata or deferred panel
+  content
 
 ## Alternatives Considered and Decision Rationale
 
@@ -142,6 +150,12 @@ Accepted.
 - Do not wire split actions to manual numeric offset input as the primary UX.
 - Do not bypass step/materialize/export APIs with local-only state.
 - Do not reintroduce sample-app manual fetch helpers.
+- Do not ship runtime fixture documents, segments, annotations, or editor bootstrap payloads in the
+  primary document-editor route.
+- Do not treat visually correct document panes as sufficient if import/open/split/join/metadata
+  behavior is still riding on shell-owned fake entities.
+- Do not introduce `BottomPanelContent`/`RightSidebarContent`-style location-bound abstractions for
+  metadata or deferred panel content.
 - Do not approximate mockup measurements, divider placement, or highlight treatment by eye.
 - Do not introduce placeholder center cards or other substitute compositions where the document
   mockups already define the target pane layout.
@@ -162,12 +176,15 @@ Accepted.
 
 - Add an import modal from the explorer.
 - Keep import entry consistent with the shell and design-token system rather than sample-app top-form assumptions.
+- The modal and explorer wiring must trigger the real descriptor-backed import flow and open the
+  resulting real document; they must not synthesize a pretend imported document in shell state.
 
 ## Phase C: Longform And Traditional Editor Integration
 
 - Port `SourceTokenCell` behavior into both document layouts.
 - Port `TargetInlineEditor` behavior into both document layouts.
 - Keep all editing and selection logic code-point safe and IME-safe.
+- Bind both layouts to real editor-bootstrap and segment-query data rather than fixture-backed row models.
 
 ## Phase D: Metadata Pane
 
@@ -202,6 +219,8 @@ Frontend tests:
 - variant rendering in longform and traditional layouts
 - metadata-pane binding, stale-response suppression, and save gating for the selected row only
 - import modal workflow
+- document open/import/interaction flows use real generated-client APIs rather than runtime fixture
+  document or segment state
 
 Manual visual verification:
 
@@ -215,6 +234,8 @@ Manual visual verification:
   - row density, padding rhythm, and margins
   - selected-row and active-tab highlight treatment
   - absence of invented placeholder cards or substitute pane compositions
+  - no fake imported document, fake segment rows, or fake annotation payloads are standing in for
+    the real document route in the primary app path
 
 Backend tests:
 
@@ -269,12 +290,17 @@ Expected rollback state:
   Mitigation: keep shared editor behavior hooks/components underneath layout-specific presentation wrappers.
 - Risk: modal workflows drift from mockup grammar.
   Mitigation: design modals directly from the mockup token system and design philosophy.
+- Risk: interaction work is declared done while the primary route still depends on fixture-backed
+  document/segment state.
+  Mitigation: make real generated-client import/open/bootstrap verification a merge gate.
 
 ## Acceptance Criteria
 
 - both longform and traditional document editors are usable
 - split/join/resegment works through Catnib-native UI and APIs
 - import entry exists in the required shell location
+- import/open/edit flows in the primary document route use real project/document/segment APIs and
+  not runtime fixture entities
 - metadata editing works in the right pane
 - both document editor variants remain recognizably the same layout as their target mockups rather
   than a structurally similar reinterpretation
@@ -282,6 +308,8 @@ Expected rollback state:
   - left `Strings List` stays one context-adaptive tab
   - right metadata stays context-adaptive
   - unsupported context-gated tabs disappear instead of remaining visible-but-disabled
+- panel/view identity remains independent from pane placement; no location-prefixed abstractions
+  such as `BottomPanelContent` or `RightSidebarContent` are introduced
 - source-side interaction behavior matches sample-app expectations and is ready for later step-lane integration
 
 ## Open Questions and Decisions
@@ -314,3 +342,15 @@ Resolved Decisions:
 - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/ISSUES.md`
 - `proof-of-concept/ISSUES.md`
 - `proof-of-concept/INITIAL_FRONTEND.md`
+
+## Addendum (2026-04-05)
+
+This plan must be read together with the later hardening added to `INITIAL_FRONTEND.md` and OKP4.
+
+For OKP6 specifically, the consequences are:
+
+- document-editor interaction parity is not complete if the primary route still depends on runtime
+  fixture documents, segment rows, or annotation payloads
+- import/open interactions must always resolve into real project-owned document state
+- narrow phase-1 right-pane/bottom-pane scope does not permit location-bound view abstractions that
+  would block later left/right/bottom movement

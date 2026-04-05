@@ -77,6 +77,11 @@ After this PR:
 - smoke coverage must survive the frontend cutover
 - collaboration semantics remain first-commit-wins in this phase
 - document realtime must extend Catnib's shared realtime envelope/resource-type contracts and publish after commit through existing event infrastructure rather than inventing parallel document-only transport shapes
+- final cutover must not leave the primary frontend route dependent on runtime fixture projects,
+  documents, steps, readiness state, or workbench payloads
+- smoke validation must exercise real generated-client/project/document/workflow/runtime paths, not
+  fixture-backed success states
+- panel/view modeling and subscription handling must remain pane-location-agnostic through cutover
 - final cutover must preserve the visual-fidelity guardrail from `proof-of-concept/INITIAL_FRONTEND.md`
   and OKP4 through OKP7; runtime parity does not permit relaxing shell geometry or mockup
   composition
@@ -108,6 +113,7 @@ OKP8-specific consequences:
 - tab category and pane placement are separate concerns
 - cutover must preserve the ability to move tabs later between the left, right, and bottom panes
   without changing their category or rewriting subscription logic
+- do not encode pane location into realtime-driven view identity or smoke/cutover wiring
 
 ## Alternatives Considered and Decision Rationale
 
@@ -137,6 +143,10 @@ Accepted.
 - Do not silently echo edits back to the sender without reviewing whether anti-echo is required.
 - Do not drop smoke coverage when removing the temporary frontend.
 - Do not regress desktop strict-auth behavior during shell cutover.
+- Do not keep runtime fixture project/document/workflow state in the primary frontend route after
+  cutover.
+- Do not let the smoke modal pass against fake or locally synthesized document/workflow state.
+- Do not introduce location-prefixed panel-view abstractions during cutover cleanup.
 - Do not treat successful runtime smoke checks as a substitute for side-by-side mockup validation.
 - Do not use cutover pressure as a reason to keep visually divergent shell chrome or substitute
   placeholder layouts.
@@ -176,11 +186,14 @@ Accepted.
     - context-adaptive tabs change with the active center pane
     - context-gated tabs disappear when unsupported
     - global tabs remain stable regardless of active center pane
+- The modal must execute against real runtime state and real backend/frontend paths; it must not
+  report success from fixture-backed shell state alone.
 
 ## Phase D: Final Cutover
 
 - remove or demote the temporary frontend harness from default launch paths
 - update docs, build steps, and debug instructions to use the new document-editor frontend as the canonical UI
+- ensure the canonical UI path no longer depends on runtime fixture workbench/workflow state
 
 ## File-by-File Checklist
 
@@ -215,6 +228,8 @@ Frontend tests:
 - remote update handling
 - stale-row marking while editing
 - smoke-test modal behavior
+- cutover path uses real generated-client/project/document/workflow state rather than runtime
+  fixtures
 
 Runtime verification:
 
@@ -235,6 +250,8 @@ Manual verification:
 - edit in one session and verify the other receives the update
 - verify strict local desktop auth still works through Electron and Vite proxying
 - verify the smoke-test modal succeeds on the replacement frontend
+- verify the smoke-test modal is exercising real document/workflow/runtime state rather than
+  fixture-backed shell shortcuts
 - compare the replacement frontend side-by-side with the targeted mockup pages and explicitly verify:
   - `mockups/pages/longform_document_editor.html`
   - `mockups/pages/traditional_document_editor.html`
@@ -284,6 +301,8 @@ Expected rollback state:
   Mitigation: keep event payloads structured enough to update specific rows while staying on the document topic.
 - Risk: the smoke modal becomes a toy instead of a real cutover gate.
   Mitigation: tie it to real backend/frontend health paths and use it as the documented manual smoke flow.
+- Risk: cutover ships while the primary route still depends on runtime fixture project/document/workflow state.
+  Mitigation: make fixture-free primary-route verification a cutover merge gate.
 
 ## Acceptance Criteria
 
@@ -291,9 +310,12 @@ Expected rollback state:
 - the UI clearly marks stale rows on remote update during local editing
 - the replacement frontend works in browser SaaS and all required desktop modes
 - the new shell exposes a smoke-test modal under Header > Run
+- the primary replacement route and smoke modal both operate on real project/document/workflow
+  state rather than runtime fixture shortcuts
 - the dedicated step-workflow parity/regression PR is already green, so cutover is not carrying unresolved workflow parity debt
 - the temporary frontend is no longer the primary UI path
 - cutover preserves explicit context-adaptive, context-gated, and global panel-tab behavior
+- panel/view identity remains independent from pane placement through realtime and cutover wiring
 - cutover preserves mockup-faithful shell geometry and presentation rather than shipping a merely
   functional but visually divergent replacement
 
@@ -324,3 +346,15 @@ Resolved Decisions:
 - `proof-of-concept/ISSUES.md`
 - `proof-of-concept/frontend/desktop/electron/main.cjs`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java`
+
+## Addendum (2026-04-05)
+
+This plan must also inherit the later hardening added to `INITIAL_FRONTEND.md` and OKP4.
+
+For OKP8 specifically, the consequences are:
+
+- final cutover is non-compliant if the primary UI path still relies on runtime fixture
+  project/document/workflow state
+- the smoke modal is non-compliant if it validates only shell-local placeholder state
+- cutover/realtime cleanup must not introduce pane-location-bound abstractions just because this is
+  the final integration PR

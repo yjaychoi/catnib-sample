@@ -92,6 +92,10 @@ After this PR:
 - OKP8 is the only PR that owns final cutover; this PR must finish parity before that handoff
 - every `Complete` issue in `SPECIFICATION.md` section 18.10 must be mapped to retained or rewritten Catnib-native coverage before this PR is considered done
 - resolved guarantees from `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/ISSUES.md` and relevant resolved Catnib issues in `proof-of-concept/ISSUES.md` must be treated as regression requirements for any touched workflow surface
+- the step lane must be powered by real generated-client API state in the primary document route;
+  runtime fixture steps, translations, readiness cards, or export state are forbidden there
+- panel/view modeling for the workflow lane must remain pane-location-agnostic; no location-bound
+  abstractions are allowed just because the current mockups place workflow affordances in one area
 - the workflow lane must be integrated into the mockup-defined document layouts without relaxing
   the visual-fidelity guardrail established in `proof-of-concept/INITIAL_FRONTEND.md` and OKP4
 - exact shell geometry, divider treatment, spacing rhythm, and highlight treatment remain merge
@@ -126,6 +130,7 @@ OKP7-specific consequences:
 - tab category and pane placement are separate concerns
 - step-lane work must not couple any tab permanently to the left, right, or bottom pane
 - if a tab later moves between panes, its workflow semantics and category must remain intact
+- do not encode pane location into workflow lane view-model identity or component naming
 
 ## Alternatives Considered and Decision Rationale
 
@@ -151,6 +156,11 @@ Accepted.
 - Do not ship the new workflow lane without the regression-matrix rewrite.
 - Do not let longform and traditional layouts diverge in workflow semantics.
 - Do not weaken sample-app issue coverage by replacing named guarantees with vague smoke tests.
+- Do not ship runtime fixture steps, translations, readiness state, or export affordances in the
+  primary app path.
+- Do not treat a visually correct workflow lane as sufficient if it is backed by placeholder
+  workflow state instead of real APIs.
+- Do not introduce location-prefixed panel-view abstractions for workflow content.
 - Do not introduce workflow cards, banners, or replacement pane compositions that diverge from the
   target mockup layouts.
 - Do not change pane widths, margins, border thickness, or highlight style during workflow-lane
@@ -167,6 +177,7 @@ Accepted.
   - bound active-step view
   - detached stale-step view
 - Hydrate step summaries from the editor-bootstrap payload and full step detail from the step-detail API.
+- Do not synthesize fake step lists or fake step detail in shell state for the primary lane path.
 - Keep the step selector inside the global `Explorer` tab; do not create a separate workflow-only
   left-pane tab for document steps.
 
@@ -176,6 +187,8 @@ Accepted.
 - Add row-level save and confirm controls with explicit status/rendering updates.
 - Preserve source-tag insertion, code-point-safe editing, and IME-safe behavior from the sample app.
 - Surface row/step invalid states from backend validation rather than silently accepting bad markup.
+- Bind lane state to real generated-client step/detail/update/materialize/export flows rather than
+  fixture-backed workflow shims.
 
 ## Phase C: Materialize And Export Workflow
 
@@ -244,6 +257,8 @@ Frontend tests:
 - row-level save and confirm controls
 - materialize controls and stale/export-readiness rendering
 - export modal behavior and descriptor-driven download initiation
+- workflow lane hydration and updates use real generated-client API seams rather than runtime
+  fixture state
 
 Manual visual verification:
 
@@ -255,6 +270,8 @@ Manual visual verification:
   - shell geometry, pane widths, and divider placement remain intact
   - row density, selection treatment, and inline-editor highlighting remain mockup-faithful
   - no added workflow card, hero, or dashboard container replaces a flat-pane mockup section
+  - no fake step list, fake readiness card, or fake export state is standing in for the real
+    workflow lane in the primary route
 
 Backend/integration tests:
 
@@ -328,6 +345,10 @@ Expected rollback state:
   Mitigation: keep one shared lane state model and one shared bound-target editing model under layout-specific presentation wrappers.
 - Risk: export UX bypasses Catnib transfer rules.
   Mitigation: route all downloads through `blobTransferClient` and existing descriptor execution seams only.
+- Risk: workflow parity is declared done while the primary route still depends on fixture-backed
+  step/readiness/export state.
+  Mitigation: require real generated-client workflow-lane verification and ban runtime fixture
+  workflow entities in the primary app path.
 
 ## Acceptance Criteria
 
@@ -335,6 +356,8 @@ Expected rollback state:
 - users can edit bound target rows, save/confirm them, materialize the step, and initiate export in both document layouts
 - stale/export-readiness states are visible and enforce the expected workflow restrictions
 - the workflow lane uses Catnib-generated clients and descriptor-based export execution only
+- the workflow lane in the primary route is powered by real step/detail/update/materialize/export
+  APIs rather than runtime fixture step state
 - every `Complete` issue from `SPECIFICATION.md` section 18.10 is mapped to retained or rewritten Catnib-native coverage
 - both document layouts preserve the target mockup presentation while hosting the full workflow
   lane; no substitute layout or visually divergent shell chrome is introduced
@@ -342,6 +365,8 @@ Expected rollback state:
   - `Explorer` remains global
   - `Strings List` remains context-adaptive
   - workflow-only tabs/actions remain context-gated where appropriate
+- panel/view identity remains independent from pane placement; no location-prefixed workflow view
+  abstractions are introduced
 
 ## Open Questions and Decisions
 
@@ -372,3 +397,16 @@ Resolved Decisions:
 - `proof-of-concept/ISSUES.md`
 - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/App.tsx`
 - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/frontend/src/TargetInlineEditor.tsx`
+
+## Addendum (2026-04-05)
+
+This plan must also inherit the later hardening added to `INITIAL_FRONTEND.md` and OKP4.
+
+For OKP7 specifically, the consequences are:
+
+- full workflow parity is not achieved if the visible step lane is driven by runtime fixture step,
+  readiness, or export state
+- longform/traditional parity is not enough by itself; the lane must bind real APIs in the primary
+  route
+- workflow-lane implementation must not reintroduce pane-location-bound abstractions while adding
+  dense controls to the mockup-defined layouts
