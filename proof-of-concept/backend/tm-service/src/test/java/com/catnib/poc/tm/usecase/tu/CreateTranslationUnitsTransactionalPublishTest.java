@@ -106,6 +106,9 @@ class CreateTranslationUnitsTransactionalPublishTest extends AbstractTmPostgresT
     return new CreateTranslationUnitsCommand(
         List.of(
             new TranslationUnitInput(
-                "en-US", marker, Set.of(new VariantInput("ko-KR", "variant-" + marker)))));
+                "tm_" + marker,
+                "en-US",
+                marker,
+                Set.of(new VariantInput("ko-KR", "variant-" + marker)))));
   }
 }

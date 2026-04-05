@@ -62,6 +62,7 @@ CREATE TABLE segments (
     tenant_id UUID NOT NULL,
     segmentation_id UUID NOT NULL,
     ordinal INTEGER NOT NULL,
+    string_id TEXT NOT NULL,
     start_reinsertion_slot_id UUID NOT NULL,
     start_token_offset INTEGER NOT NULL,
     end_reinsertion_slot_id UUID NOT NULL,

@@ -40,6 +40,7 @@ public final class TmBootstrapCatalog {
           new BootstrapTranslationUnit(
               HELLO_WORLD_ID,
               PRODUCT_MANUAL_ID,
+              "tm_hello_world",
               "en-US",
               "Hello, World!",
               List.of(
@@ -50,6 +51,7 @@ public final class TmBootstrapCatalog {
           new BootstrapTranslationUnit(
               WELCOME_TO_OUR_APPLICATION_ID,
               PRODUCT_MANUAL_ID,
+              "tm_welcome_to_our_application",
               "en-US",
               "Welcome to our application.",
               List.of(
@@ -60,6 +62,7 @@ public final class TmBootstrapCatalog {
           new BootstrapTranslationUnit(
               PLEASE_ENTER_YOUR_USERNAME_ID,
               PRODUCT_MANUAL_ID,
+              "tm_please_enter_your_username",
               "en-US",
               "Please enter your username.",
               List.of(
@@ -102,6 +105,7 @@ public final class TmBootstrapCatalog {
   public record BootstrapTranslationUnit(
       UUID id,
       UUID translationMemoryId,
+      String stringId,
       String sourceLang,
       String sourceSeg,
       List<BootstrapVariant> variants) {
@@ -110,6 +114,7 @@ public final class TmBootstrapCatalog {
       return TranslationUnit.withId(
           id,
           translationMemory,
+          stringId,
           sourceLang,
           sourceSeg,
           variants.stream().map(BootstrapVariant::toVariant).toList());

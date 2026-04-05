@@ -53,6 +53,10 @@ export default defineConfig((): UserConfig => {
       target: apiUrl,
       changeOrigin: true,
     });
+    proxyConfig["/blobs"] = withDesktopAuth({
+      target: apiUrl,
+      changeOrigin: true,
+    });
     proxyConfig["/ws"] = withDesktopAuth({
       target: apiUrl,
       changeOrigin: true,

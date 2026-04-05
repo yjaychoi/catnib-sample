@@ -210,7 +210,10 @@ public class CreateDocumentImport {
                                     UUID.fromString(slot.getReinsertionSlotId()),
                                     requireNonBlank(
                                         slot.getSourcePlainText(),
-                                        "topology.reinsertionSlot.sourcePlainText")))));
+                                        "topology.reinsertionSlot.sourcePlainText"),
+                                    requireNonBlank(
+                                        slot.getStringId(),
+                                        "topology.reinsertionSlot.stringId")))));
     return new DocumentBootstrapData(
         requireNonBlank(topology.getSourceLang(), "topology.sourceLang"), slots);
   }

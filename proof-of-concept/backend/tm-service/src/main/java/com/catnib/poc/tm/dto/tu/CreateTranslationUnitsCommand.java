@@ -21,6 +21,14 @@ public record CreateTranslationUnitsCommand(
 
   @Schema(description = "A translation unit to create")
   public record TranslationUnitInput(
+      @Schema(
+              description =
+                  "Stable user-facing entry identifier. Document-confirm flows must pass the "
+                      + "imported string identity rather than a storage UUID.",
+              example = "tm_legal_contact_support")
+          @NotBlank(message = "String ID is required")
+          @Size(max = 191)
+          String stringId,
       @Schema(description = "Source language code (BCP 47 format)", example = "en-US")
           @NotBlank(message = "Source language is required")
           @Size(max = 12)

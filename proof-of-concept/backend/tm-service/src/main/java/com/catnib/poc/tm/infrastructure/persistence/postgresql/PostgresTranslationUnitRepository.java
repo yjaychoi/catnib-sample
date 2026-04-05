@@ -76,7 +76,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
     // Tenant partitioning is enforced by PostgreSQL RLS in SaaS mode.
     String itemsSql =
         """
-        SELECT tu.id, tu.tm_id, tu.source_lang, tu.source_seg, tu.created_by_user_id, tu.created_at, tu.updated_by_user_id, tu.updated_at
+        SELECT tu.id, tu.tm_id, tu.string_id, tu.source_lang, tu.source_seg, tu.created_by_user_id, tu.created_at, tu.updated_by_user_id, tu.updated_at
         FROM translation_units tu
         WHERE tu.tm_id = ?%s
         ORDER BY tu.%s %s, tu.id %s
@@ -409,6 +409,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
             (Map<String, @Nullable Object> row) -> {
               UUID id = RowValueExtractor.requireUuid(row, "id");
               UUID tmId = RowValueExtractor.requireUuid(row, "tm_id");
+              String stringId = RowValueExtractor.requireString(row, "string_id");
               String sourceLang = RowValueExtractor.requireString(row, "source_lang");
               String sourceSeg = RowValueExtractor.requireString(row, "source_seg");
               UUID createdByUserId = RowValueExtractor.requireUuid(row, "created_by_user_id");
@@ -418,6 +419,7 @@ public class PostgresTranslationUnitRepository extends SimpleJpaRepository<Trans
               return new TranslationUnitListItem(
                   id,
                   tmId,
+                  stringId,
                   sourceLang,
                   sourceSeg,
                   variantsByTu.getOrDefault(id, Set.of()),

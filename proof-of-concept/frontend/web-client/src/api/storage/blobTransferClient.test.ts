@@ -24,6 +24,42 @@ function descriptor(overrides: Partial<BlobTransferDescriptor> = {}): BlobTransf
 }
 
 describe("blobTransferClient", () => {
+  it("routes desktop-session descriptors through same-origin browser paths", async () => {
+    vi.stubGlobal("window", {
+      location: {
+        href: "http://localhost:5173/",
+        protocol: "http:",
+      },
+    });
+
+    const request = vi.fn(async (config: unknown) => ({
+      status: 200,
+      data: "",
+      headers: {},
+      config,
+      statusText: "OK",
+    }));
+    const client = createBlobTransferClient({
+      request: request as unknown as HttpClientRequest,
+    });
+
+    await client.execute(
+      descriptor({
+        authRequirement: "DESKTOP_SESSION",
+        browserExecutable: false,
+        method: "PUT",
+        url: "http://localhost:8085/blobs/tenants/demo/projects/demo/imports/incoming/proof.pptx",
+      }),
+      { body: "payload" }
+    );
+
+    expect((request.mock.calls[0]?.[0] as { url?: string } | undefined)?.url).toBe(
+      "/blobs/tenants/demo/projects/demo/imports/incoming/proof.pptx"
+    );
+
+    vi.unstubAllGlobals();
+  });
+
   it("executes descriptor payloads and captures configured headers", async () => {
     const request = vi.fn(async (config: unknown) => ({
       status: 200,

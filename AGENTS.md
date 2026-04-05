@@ -26,6 +26,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [Integration Testing Standards](#integration-testing-standards) | **CRITICAL**: Use `@BaseSpringBootTest` to avoid footguns |
 | [Blob Storage Development Guidelines](#blob-storage-development-guidelines) | S3/FileSystem cross-deployment safety |
 | [Frontend Generated API Client Contract](#frontend-generated-api-client-contract) | Mandatory Orval/barrel/desktop-adapter rules |
+| [Frontend Shell Fidelity And User-Facing Imported Identities](#frontend-shell-fidelity-and-user-facing-imported-identities) | Mockup-exact shell rules and no-UUID display IDs |
 | [JDBC Security Guidelines](#jdbc-security-guidelines) | Parameterized queries, SearchClause pattern |
 | [Transaction Guidelines](#transaction-guidelines) | Use case transactions, desktop bundle resolution |
 | [BaseEntity Features](#baseentity-features) | Multi-tenancy, auditing, optimistic locking |
@@ -752,6 +753,9 @@ service boundaries.
 - Do **not** introduce a competing public `DocumentPackage` aggregate in Catnib.
 - `SourcePackage` is the IO-side top-level noun; `PackagePart` is the IO-side subdocument noun.
 - `ReinsertionSlot` remains the canonical reinsertion/write-back unit.
+- Reinsertion-anchor uniqueness must be scoped to the imported source package, not globally to the
+  tenant alone. Identical filenames or identical anchor keys imported into different projects /
+  source packages must not collide.
 
 ### Resource And Route Rules
 
@@ -1374,6 +1378,76 @@ Mandatory rules:
   `scripts/generate-desktop-adapters.mjs`
 
 Full rationale, file ownership, and generation flow live in `proof-of-concept/README.md`.
+
+---
+
+## Frontend Shell Fidelity And User-Facing Imported Identities
+
+For workbench-shell/editor-pane work that is driven by the repo mockups:
+
+- implement from the concrete mockup HTML/CSS sources, not from remembered screenshots
+- if a mockup page already defines a pane composition, the React implementation must match that
+  structure; generic cards, substitute scaffolds, or alternate shell arrangements are forbidden
+- filter controls, divider placement, icon alignment, row density, and active-row treatment must
+  match the mockup geometry rather than being approximated from “close enough” shell primitives
+- sample-app inline tag-chip behavior is authoritative and must be ported without exception across
+  document/TM panes:
+  - opening / self-closing / closing chip shapes
+  - semantic label rendering from parsed inline markup
+  - color swatches for color-valued semantics
+  - hidden `_id` / `_class` metadata in visible text and tooltips
+  - no flattening or replacement with uniform mockup-blue inline spans
+  - if the shell palette is adapted, chip colors must stay subdued within the Monokai workbench
+    and the same semantic signature must map deterministically to the same tone family across
+    opening / closing / self-closing variants
+- shared scroll containers must follow the mockup OverlayScrollbars contract exactly:
+  - `os-theme-custom`
+  - square thumbs
+  - grey token-driven thumb colors
+  - overlay/no gutter behavior
+  - hidden by default, visible on hover only
+- center-pane scrolling must belong to the pane `ScrollContainer`; do not leave native scrolling on
+  wrapper shells such as `center-canvas`
+- the editor tab bar must not show a persistent visible scrollbar; horizontal overflow should be
+  hinted with shell chrome such as edge fades instead of consuming tab-bar height with a gutter
+- file-type glyph choice and file-type icon color are separate concerns:
+  - file type decides the glyph
+  - document/TM file type also decides the icon tint for Explorer rows and center-pane tabs
+  - active/inactive highlight state must not collapse distinct file-type icons into one uniform tint
+- in the Explorer tree, nested folders use the folder glyph plus a disclosure chevron on the far
+  right; do not place the disclosure chevron on the left where it changes tree alignment
+- the Explorer does not render a project-name root row; the active project name belongs in the
+  header/modal workflow, not as a tree item above the documents
+- immediate children of the project root use the base left gutter; only deeper descendants
+  accumulate extra indentation
+- the header project-name control uses normal foreground text, not a subdued/muted title treatment
+- nested-folder disclosure chevrons are right-edge controls that point left when closed and rotate
+  counterclockwise to point down when open
+- right-edge header action clusters (sidebar headers, right-pane headers, bottom-panel headers)
+  must use the mockup `icon-group-tight` geometry; do not add extra inter-icon spacing or
+  oversized trailing right padding that pushes the cluster away from the edge
+- editor tabs must keep fixed geometry while hovering and while the active tab changes; do not
+  change tab width/padding just to reveal the close affordance
+- tab close buttons are visible on all tabs; do not hide them on inactive tabs if that would create
+  width shifts or divider drift
+- button-backed shell list rows (Explorer rows, Strings List rows, TM rows, project-switcher rows)
+  must reset native button chrome so active highlight backgrounds are continuous and do not show
+  seams/gaps between adjacent rows
+
+User-facing imported identities follow a separate rule:
+
+- storage UUIDs remain valid resource IDs, but they must not be shown as the user-facing row/entry
+  identity in document editors, TM editors, Strings List, or metadata panes
+- document-facing UI must use the authoritative imported `stringId`
+- TM-facing UI must use a separately persisted stable imported entry identity carried forward when a
+  confirmed document segment is saved into TM
+- do **not** derive TM display IDs from TU UUIDs or from segmentation ordinals
+- bootstrap/manual TM rows must still use explicit stable non-UUID entry identifiers if imported
+  IDs are unavailable
+- Strings List text summaries must not dump raw inline markup payloads; compact list summaries
+  collapse inline tags to literal `</>` markers instead
+- those `</>` markers in Strings List summaries should render as smaller, colored inline tokens
+  rather than at full body-text weight
 
 ---
 

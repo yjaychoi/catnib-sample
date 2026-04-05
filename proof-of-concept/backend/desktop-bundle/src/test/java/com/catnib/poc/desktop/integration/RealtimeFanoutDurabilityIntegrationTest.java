@@ -242,7 +242,10 @@ class RealtimeFanoutDurabilityIntegrationTest {
     return new CreateTranslationUnitsCommand(
         List.of(
             new TranslationUnitInput(
-                "en", sourceSeg, Set.of(new VariantInput("ja", "variant-" + sourceSeg)))));
+                "tm_" + sourceSeg,
+                "en",
+                sourceSeg,
+                Set.of(new VariantInput("ja", "variant-" + sourceSeg)))));
   }
 
   private static Path deadLetterPath() {

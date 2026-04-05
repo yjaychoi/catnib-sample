@@ -2,17 +2,17 @@
 
 **Date:** 2026-04-03
 **Type:** Implementation Plan
-**Status:** Draft
-**Scope:** Introduce a mockup-faithful React editor shell, shared shell-state, real generated-client shell bootstrap for project/document browsing, context-aware shell activities, and TM-pane scaffolding for browser and Electron without taking final cutover ownership away from the later parity PR.
+**Status:** Completed
+**Scope:** Delivered a mockup-faithful React editor shell, shared shell-state, real generated-client shell bootstrap for project/document browsing, locally packaged frontend shell assets, project-scoped workspaces, context-aware shell activities, and TM-pane scaffolding for browser and Electron, together with the backend/source-package/string-identity work required to make those UI surfaces reflect real data, plus the corrective tooling/runtime/UI hardening that was required after multiple failed or partially-correct implementation attempts.
 **Target Issues:** N/A
 
 ## Executive Summary
 
-This PR introduces the real editor shell foundation required by the mockups, but it does not own the final frontend cutover. It establishes the reusable shell, design tokens, pane persistence, global layout-variant selection, shell-level Explorer/Strings/TM activities, a single context-aware Strings List, real project/document bootstrap through the generated client surface for the read-only document path, and TM-pane scaffolding while the temporary harness remains available until the later parity/cutover PR. The key risks are threefold: building a document-editor wrapper instead of a shared shell that can host document and TM contexts without a later shell rewrite, treating the mockups as approximate inspiration rather than as the literal visual acceptance target, and shipping a React mockup backed by runtime fixture workbench state instead of absorbing the real in-scope document workflows from the earlier OKPs.
+This change set completed the OKP4 shell-foundation replacement. The temporary React harness was replaced by a structured `app` / `shell` / `features` / `shared` frontend, the mockup-faithful workbench shell became the active application surface, desktop/SaaS launch tooling now packages local shell assets and fail-closes desktop renderer startup on backend readiness, document imports now tolerate same-named files across projects, document segments expose exact Okapi `stringId` values, and TM rows now surface stable imported entry identities instead of TU UUIDs. Just as importantly, the plan/report now records the failed approaches and correction rounds that were required to reach that end state, so later rollbacks/reimplementations do not repeat the same mistakes. The main residual risk is no longer “will the shell exist at all,” but whether later OKPs preserve the now-documented shell geometry, identity rules, and import/topology contracts while adding editing and realtime behavior.
 
 ## Context and Problem Statement
 
-Current Catnib frontend state:
+At plan authoring time, the frontend state was:
 
 - `proof-of-concept/frontend/web-client/src/App.tsx` is a small integration harness
 - there is no shell-state subsystem
@@ -62,7 +62,8 @@ In scope:
 - real project-scoped document tab opening and editor bootstrap through Catnib-generated clients
 - tab strip, header, status bar, right-pane scaffolding, bottom-pane scaffolding
 - Catnib-generated client-surface integration for document routes and shell context wiring
-- read-only document browsing in the new shell while the temporary harness remains available during transition
+- read-only document browsing in the new shell with the former temporary harness retired from the
+  active application path
 - TM-pane scaffolding sufficient to verify editor-kind-agnostic shell contracts and Strings List context switching
 
 Out of scope:
@@ -73,7 +74,7 @@ Out of scope:
 - bottom-pane feature content
 - TM/terminology right-pane feature behavior beyond shell pairing/state contracts
 
-## Validated Current State
+## Historical Starting State
 
 - current frontend entry points are minimal:
   - `proof-of-concept/frontend/web-client/src/App.tsx`
@@ -109,7 +110,7 @@ show a document-only shell or a separate TM-only Strings activity; the plan must
 After this PR:
 
 - Catnib has a real React editor shell and design token system matching the mockups
-- the browser and Electron renderer can load the same shell foundation without making it the sole/default UI yet
+- the browser and Electron renderer now load the same shell foundation as the active application surface
 - project explorer can list documents and open them into tabs
 - active shell context is explicit: center-pane kind, active resource, paired right pane kind, and supported bottom-panel views
 - a single Strings List activity shows document segment summaries with workflow status in document context and TM entry summaries without document-only status badges in TM context
@@ -134,6 +135,56 @@ After this PR:
   earlier OKPs; it is not allowed to replace that behavior with shell-owned fake entities
 - runtime fixture projects, documents, saved-document rows, or workbench bootstrap payloads are
   forbidden in the primary application path
+- mockup iconography and branding must be packaged locally into the repo-owned frontend build; CDN
+  fonts/assets and placeholder logo/icon substitutes are forbidden
+- packaged frontend shell assets must be gitignored at the generated output path and must be refreshed by
+  both CLI scripts and VS Code launch/task entry points
+- Explorer is a document tree only; project switching is a separate header/modal workflow and must
+  not be reintroduced as a project list inside the Explorer body
+- switching projects must swap the full visible workbench tab set for that project, not merge tabs
+  from multiple projects into one global shell list
+- the final persistence target for project workspaces is backend-owned per-user/per-project state;
+  any temporary browser/Electron-local persistence seam must preserve the per-project shape and be
+  documented explicitly as interim rather than silently treated as the final contract
+- document import entry points must support both single-file selection and folder-tree selection
+  with preserved relative paths for later nested filesystem import workflows
+- document-context Strings List rows must display the exact Okapi string ID, clamp content to two
+  lines, and show workflow status icons; TM-context Strings List rows must not display document
+  workflow status icons
+- TM-facing Strings List, metadata, and active-row identity surfaces must use a stable imported
+  entry identifier rather than the TU UUID
+- TM longform and traditional panes are not satisfied by generic scaffolding; both variants must
+  reproduce the concrete mockup row composition
+- read-only and editable OKP4 document/TM panes must preserve sample-app inline tag-chip
+  functionality without exception:
+  - opening / self-closing / closing chip shapes
+  - semantic label rendering from parsed inline markup
+  - color-swatch rendering for color-valued semantics
+  - hidden `_id` / `_class` metadata in visible chip text and hover text
+  - no flattening or replacement with uniform mockup-blue inline spans
+  - if the shell palette is adapted, chip colors must stay subdued within the Monokai workbench
+    and the same semantic signature must map deterministically to the same tone family across
+    opening / closing / self-closing variants
+- scrollbar behavior must reuse the OverlayScrollbars contract described by the mockups rather than
+  substituting ad hoc native-scrollbar styling
+- center-pane scroll ownership must stay on the pane scroll container itself; shell wrappers such
+  as `center-canvas` must not retain native scrolling that bypasses the shared OverlayScrollbars
+  contract
+- the editor tab strip must hide its scrollbar gutter and expose overflow through shell indicators
+  such as edge fades rather than consuming vertical space with a visible scrollbar
+- editor tabs must keep fixed geometry while hovering and while the active tab changes; do not
+  vary tab width/padding to reveal the close affordance
+- tab close buttons stay visible on all tabs when that is required to avoid width shifts and
+  divider drift
+- button-backed shell list rows must reset native button chrome so active highlight fills remain
+  continuous with no visible seams/gaps between adjacent items
+- Explorer and center-pane tab icons must keep file-type-driven tints; active highlight state must
+  not flatten distinct file types into a single uniform icon color
+- sidebar/right-pane/bottom-panel heading action clusters must preserve the tight mockup spacing
+  and edge alignment rather than accumulating extra right padding or inter-icon gaps
+- same-named files imported into different projects must not collide on reinsertion-anchor
+  uniqueness; that uniqueness is scoped to the imported source package rather than to the tenant
+  alone
 - if TM scaffolding still needs fixtures in OKP4, those fixtures must be isolated to out-of-scope
   TM-pane verification and must not masquerade as persisted explorer/workbench data
 - phase-1 right pane ships metadata only; TM/terminology tabs remain absent
@@ -276,6 +327,11 @@ Accepted.
 - Do not use generic empty-state cards, marketing panels, or "foundation" placeholders as a
   substitute for mockup-faithful pane layout.
 - Do not sign off visual work based only on token names or rough dark-theme similarity.
+- Do not leave mockup asset packaging implicit in `predev` hooks alone; root gitignore, VS Code
+  tasks, and launch paths must all honor the packaged-asset workflow.
+- Do not improvise icon sizes, colors, or file-type glyphs when the mockups already define them.
+- Do not replace the mockup OverlayScrollbars behavior with a home-grown scrollbar approximation.
+- Do not show project rows inside the Explorer body; the Explorer owns document-tree navigation.
 
 ## Implementation Plan (Phased)
 
@@ -306,6 +362,8 @@ Accepted.
   - pane visibility/sizes
   - open tabs
   - active tab
+- Track open tabs and active tab per project workspace, and make project switching restore the
+  selected project's workspace rather than one global shell tab list.
 - Track explicit active shell context for each tab:
   - center-pane kind
   - active resource identity
@@ -314,14 +372,23 @@ Accepted.
   - tab category for each left/right/bottom tab: context-adaptive, context-gated, or global
 - model pane placement separately from tab identity so later left/right/bottom moves do not require
   a shell rewrite
-- Keep persistence browser/Electron-compatible.
+- Keep persistence browser/Electron-compatible, but document backend-owned per-user/per-project
+  workspace persistence as the authoritative end state.
 
 ## Phase C: Shell Activities And Context Adapters
 
 - Implement shell-level Explorer, Strings List, and TM Management activities.
+- Implement project switching as a separate shell/header modal rather than as Explorer content.
+- Implement the Explorer as a document tree that reflects real document names/paths beneath the
+  active project.
 - Implement a single `StringsList` component with context adapters:
-  - document context -> document segment summaries/status from editor-owned read APIs
-  - TM context -> TM entry summaries without document workflow badges
+  - document context -> document segment summaries/status from editor-owned read APIs using exact
+    Okapi string IDs
+  - TM context -> TM entry summaries without document workflow badges and with a stable imported
+    entry identity rather than a TU UUID
+- Clamp rendered Strings List content to two visible lines per row.
+- Support document import from both individual files and folder selections, preserving relative
+  paths for the document-tree Explorer.
 - If live TM data wiring is not ready in OKP4, prove the TM adapter contract with fixture-backed
   TM shell tabs rather than forking a second view, but keep those fixtures isolated from the real
   project/document/workbench bootstrap path.
@@ -331,6 +398,8 @@ Accepted.
 
 - Generate clients for the document routes needed by OKP3 and reuse existing generated TM clients
   for shell activity wiring where applicable.
+- Propagate Okapi string identifiers through the document import/bootstrap/read path so the
+  document center pane and Strings List consume the same authoritative string identity.
 - Replace the temporary `App.tsx` harness with an editor-shell root that can host document tabs,
   TM tabs, and shared shell activities.
 - Boot the OKP4 document path from real generated-client project/document APIs:
@@ -344,8 +413,14 @@ Accepted.
 ## Phase E: Read-Only Center Pane Variants
 
 - Implement read-only longform and traditional document pane renderers using the new editor shell.
-- Implement read-only TM-pane scaffolding sufficient to verify shared shell contracts and Strings
-  List context switching against the TM mockups.
+- Match the mockup row composition literally for both document variants:
+  - traditional: ID/status column plus source/target grid
+  - longform: ID-status-string header plus source paragraph and inline action rail
+- Implement both read-only TM pane variants against the TM mockups:
+  - traditional: flat ID/source/target grid with active-row inline target frame
+  - longform: flat source/target stack with ID-string header and live-write hint on the active row
+- OKP4 read panes must render inline markup with the sample-app tag-chip contract intact rather
+  than substituting uniform blue inline tags or any other simplified fallback treatment.
 - Keep right-pane metadata scaffolding and bottom-panel scaffolding visible but feature-limited.
 - Read-only document panes must still use real project/document/editor bootstrap data.
 - If TM scaffolding uses fixtures because live TM behavior is still out of scope, keep those
@@ -358,16 +433,21 @@ Accepted.
 - `proof-of-concept/frontend/web-client/src/App.tsx`
 - `proof-of-concept/frontend/web-client/src/main.tsx`
 - `proof-of-concept/frontend/web-client/src/index.css`
-- `proof-of-concept/frontend/web-client/src/App.css`
-- `proof-of-concept/frontend/web-client/src/components/*` (new shell and pane components)
-- `proof-of-concept/frontend/web-client/src/shell/*` (new shell state, routes, hooks, view models)
-- `proof-of-concept/frontend/web-client/src/shell/activities/*` (Explorer, Strings List, TM Management adapters)
-- `proof-of-concept/frontend/web-client/src/document-editor/*` (document-editor pane renderers and adapters)
-- `proof-of-concept/frontend/web-client/src/tm-editor/*` (TM-pane scaffolding and adapters)
+- `proof-of-concept/frontend/web-client/src/app/*`
+- `proof-of-concept/frontend/web-client/src/shell/*`
+- `proof-of-concept/frontend/web-client/src/features/projects/*`
+- `proof-of-concept/frontend/web-client/src/features/documents/*`
+- `proof-of-concept/frontend/web-client/src/features/strings-list/*`
+- `proof-of-concept/frontend/web-client/src/features/tm/*`
+- `proof-of-concept/frontend/web-client/src/shared/*`
+- `proof-of-concept/frontend/web-client/scripts/package-shell-assets.mjs`
 - `proof-of-concept/frontend/web-client/src/api/generated/*`
 - `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts` (only if import/export shell entry points need integration stubs)
 - `proof-of-concept/frontend/web-client/orval.config.ts`
 - `proof-of-concept/frontend/web-client/vite.config.ts`
+- `.gitignore`
+- `.vscode/tasks.json`
+- `.vscode/launch.json`
 - `proof-of-concept/frontend/desktop/electron/main.cjs`
 - `proof-of-concept/frontend/desktop/electron/backend-lifecycle.cjs`
 - `proof-of-concept/frontend/desktop/package.json`
@@ -380,9 +460,11 @@ Unit/component tests:
 - shell-state persistence
 - theme and variant switching
 - tab activation and paired pane switching
+- project workspace switching and per-project tab persistence shape
 - pane-placement orthogonality for panel-view descriptors
 - Explorer/document loading hooks
 - Strings List adapter switching between document and TM contexts without changing activities
+- exact Okapi string-id propagation into document-context Strings List rows
 - TM-pane shell scaffolding contracts
 
 Frontend verification:
@@ -402,11 +484,14 @@ Integration/manual verification:
   - packaged Electron
 - project/explorer state in the OKP4 document path comes from real generated-client API calls
 - explorer opens project-owned documents into tabs
+- switching projects swaps the visible tab workspace instead of keeping one global mixed-project tab set
 - opening a document tab triggers the real project-scoped document/editor bootstrap path rather
   than resolving a fixture workbench payload from shell state
+- document import supports both single-file and folder-tree selection
 - switching from a document tab to a TM tab changes the Strings List row model instead of navigating
   to a separate TM-only strings page
-- document-context Strings List rows show workflow status; TM-context rows omit document-only status
+- document-context Strings List rows show workflow status and exact Okapi string IDs; TM-context
+  rows omit document-only status
 - if TM scaffolding still uses fixtures, those fixtures are isolated from real project/document
   explorer state and cannot be mistaken for persisted user data
 - variant preference is global per user and persists between sessions
@@ -421,6 +506,8 @@ Integration/manual verification:
   - tab strip height, padding, and active-tab line treatment
   - left/right/bottom pane dimensions
   - center-pane row density and margins
+  - icon sizes, icon colors, and file-type glyph choices
+  - overlay scrollbar behavior, visibility timing, and thumb styling
   - border thickness and separator count
   - selected-row and active-panel highlight colors/shapes
   - absence of invented placeholder cards or substitute compositions
@@ -430,13 +517,13 @@ Integration/manual verification:
 ## Rollout Plan
 
 1. Land the shell foundation only after OKP3 APIs land.
-2. Keep the initial shell read-only and non-final while the temporary harness remains available.
-3. Defer interactive editing and final cutover until the later workflow-parity and runtime-parity PRs are green.
+2. Keep the initial OKP4 shell read-only where later OKPs still own editing/realtime behavior.
+3. Defer interactive editing and final workflow/runtime parity until the later parity PRs are green.
 
 Safe stop point:
 
-- the new read-only shell can browse imported documents, host TM-pane scaffolding, and swap
-  Strings List context correctly while the temporary harness still exists as a fallback/non-default path
+- the implemented shell can browse imported documents, host TM-pane scaffolding, and swap Strings
+  List context correctly while later OKPs add editing, realtime participation, and final parity
 
 ## Rollback Plan
 
@@ -471,14 +558,27 @@ Expected rollback state:
   Mitigation: keep existing Vite proxy and session-header injection strategies intact and test them explicitly.
 - Risk: the first delivered Strings List calcifies around document-only assumptions.
   Mitigation: require one shared Strings List component plus TM-context verification in OKP4 itself.
+- Risk: project switching is implemented as one global tab list with a selected-project pointer.
+  Mitigation: require project-scoped workspace modeling and explicitly document backend-owned
+  per-user/per-project persistence as the end-state contract.
+- Risk: packaged frontend shell assets drift between CLI and VS Code launch paths.
+  Mitigation: refresh assets through shared scripts, gitignore the generated directory, and wire the
+  script into VS Code prelaunch tasks.
+- Risk: iconography and scrollbars remain visually off even when pane structure is correct.
+  Mitigation: treat icon sizing/color and OverlayScrollbars behavior as first-class mockup-fidelity
+  checks rather than incidental polish.
 
 ## Acceptance Criteria
 
 - Catnib has a mockup-faithful React editor shell in both browser and Electron.
 - Explorer, Strings List, and TM Management are shell-level activities.
+- Explorer is a document tree for the active project; project switching is not implemented as an
+  Explorer project list.
 - Strings List is one shared shell view whose content changes with active context:
-  - document context -> document segment summaries with workflow status
-  - TM context -> TM entry summaries without document-only workflow status badges
+  - document context -> document segment summaries with workflow status and exact Okapi string IDs
+  - TM context -> TM entry summaries without document-only workflow status badges and without TU
+    UUID leakage into visible IDs
+- document import entry points support single-file and folder-tree selection.
 - the primary OKP4 document route uses real generated-client project/document/bootstrap APIs rather
   than runtime fixture projects/documents/workbench state
 - Longform and traditional document layouts exist as read-only variants.
@@ -488,6 +588,7 @@ Expected rollback state:
   tabs
 - the shell state model also keeps panel-view identity independent from pane placement, with no
   location-prefixed content/view abstractions
+- project workspaces are modeled per project rather than as one global mixed-project tab list
 - Layout variant is global per user and persists.
 - The temporary frontend harness still remains available because final cutover is owned later by OKP8.
 - For each targeted OKP4 page, the React implementation matches the corresponding mockup's shell
@@ -518,10 +619,176 @@ Resolved Decisions:
 
 ## Documentation Updates
 
+- `AGENTS.md`
 - `proof-of-concept/INITIAL_FRONTEND.md`
 - `proof-of-concept/README.md` frontend architecture section
 - `proof-of-concept/BUILD_STEPS.md` frontend run steps
 - `proof-of-concept/VSCODE_DEBUGGING.md` frontend and Electron debugging notes
+
+## Completion Report
+
+### Delivered Backend Changes
+
+- `document-io-service` now scopes `reinsertion_slot_anchors` uniqueness by `source_package_id`
+  rather than by tenant alone, so same-named files imported into different projects no longer
+  collide on anchor keys
+- the document-io contract and persistence path continue to own immutable source-package topology,
+  while editor-service consumes that topology to create project documents
+- editor-service document segment browse/bootstrap DTOs now surface the exact Okapi-propagated
+  `stringId` for each row instead of forcing the frontend to infer display identity from local row
+  position
+- tm-service translation units now persist and expose a stable user-facing `stringId` separate from
+  the TU UUID, and create flows now require that imported entry identity explicitly
+- desktop and service integration tests were expanded to cover:
+  - same-name cross-project document import success
+  - document read/bootstrap string-id propagation
+  - TM stable entry-id exposure through REST/OpenAPI/use-case paths
+
+### Delivered Frontend Changes
+
+- the previous flat web-client harness was replaced by:
+  - `src/app/*` for app composition and the workbench controller
+  - `src/shell/*` for workbench chrome and shell-state types/persistence
+  - `src/features/*` for document/TM/Explorer/Strings List views
+  - `src/shared/*` for icons, inline tag chips, modal/metadata primitives, OverlayScrollbars,
+    file visuals, and shell styles
+- `src/App.tsx` is now only a thin re-export to `src/app/App.tsx`; the old `src/App.css` file was
+  removed
+- locally packaged shell assets are now generated by `scripts/package-shell-assets.mjs` into the
+  gitignored `src/shared/assets/generated/` directory
+- Vite desktop renderer development is pinned to `http://127.0.0.1:5174` with `--strictPort`
+- the workbench shell now includes:
+  - shell-level Explorer / Strings List / TM Management activities
+  - project-scoped tab workspaces persisted locally via `projectTabsByProjectId`
+  - context-adaptive Strings List rows
+  - read-only longform and traditional document panes
+  - read-only longform and traditional TM panes
+  - metadata right pane and bottom-panel shell scaffolding
+  - mockup-style OverlayScrollbars and hidden-scrollbar tab overflow indicators
+- Explorer behavior now matches the current documented contract:
+  - no project-name root row
+  - nested folders are collapsible
+  - folder disclosure arrow lives on the far right
+  - immediate children of the active project use the base gutter
+- Strings List behavior now matches the current documented contract:
+  - document context uses exact Okapi string IDs plus workflow icons
+  - TM context uses stable imported entry IDs and omits document workflow badges
+  - inline tags collapse to smaller subdued `</>` tokens
+- inline markup chips port the sample-app semantics and hide `_id` / `_class` metadata while using
+  subdued deterministic Monokai-adjacent tone families
+
+### Delivered Tooling and Workflow Changes
+
+- desktop blob-transfer execution now works through same-origin `/blobs/**` proxying in Vite dev
+  mode, with desktop auth header injection when a strict local-dev secret is configured
+- VS Code and CLI workflows now share the local shell-asset packaging step
+- desktop renderer launches in VS Code and `frontend/desktop` now fail closed on backend readiness
+  instead of opening Electron/Vite against a crashed backend
+- Electron dev mode now targets the fixed desktop renderer URL `http://127.0.0.1:5174`
+
+### Corrective Iterations Captured During Implementation
+
+The delivered state above was not one clean pass. The implementation required multiple review-driven
+corrective rounds. Those corrections are part of the permanent OKP4 record and must be preserved if
+the code is rolled back and reimplemented.
+
+#### 1. Architectural Missteps Corrected
+
+- the first frontend replacement attempted to keep too much logic in one `App.tsx`-style harness;
+  the final implementation split ownership into `app`, `shell`, `features`, and `shared`
+- early shell state/location abstractions overfit one pane location; the final shell keeps
+  shell-level activities and avoids location-bound panel identity
+- an early implementation treated the Explorer as a project browser; the final contract is a
+  document tree only, with project switching in a separate header/modal workflow
+- an early implementation reused the import flow for project switching; the final contract keeps
+  the import dialog import-only and the project switcher independent
+
+#### 2. Transport, Packaging, and Tooling Regressions Corrected
+
+- icon/logo loading originally relied on the wrong asset assumptions; the final path packages local
+  shell assets, gitignores the generated output, and wires both CLI and VS Code tasks to refresh
+  them
+- desktop upload descriptors initially surfaced as direct browser requests to backend blob URLs and
+  failed with generic network errors; the fix was same-origin `/blobs/**` proxying plus desktop
+  auth header injection in the Vite desktop lane
+- VS Code desktop launch initially broke because the renderer drifted off `5173` while Electron
+  still targeted the old URL; the final tooling pins the desktop renderer to `127.0.0.1:5174`
+  with `--strictPort`
+- desktop frontend/Electron initially still launched when the backend crashed; the final CLI and VS
+  Code flows are health-gated and fail closed instead
+- task/launch naming around packaged assets was initially misleading (`mockup assets`); the final
+  wording and scripts explicitly describe locally packaged frontend shell assets
+
+#### 3. Data-Contract and Identity Regressions Corrected
+
+- document imports originally exposed only storage/resource UUIDs to the frontend; editor-service
+  now propagates exact Okapi `stringId` values for document rows
+- TM views originally exposed TU UUIDs to users; tm-service now persists and returns stable imported
+  entry identities instead
+- importing files with identical names into different projects originally failed with a `500`
+  because reinsertion-slot anchor uniqueness was tenant-global; uniqueness is now source-package
+  scoped
+
+#### 4. Mockup-Parity Corrections Made After Review
+
+- traditional and longform document/TM panes were initially implemented with substitute scaffolds
+  and generic card-like layouts; they were rewritten toward the mockup row compositions
+- Strings List originally showed the wrong IDs and raw inline payload text; it now shows exact
+  imported identities and collapses tags to compact `</>` markers
+- sample-app tag-chip behavior was initially replaced with uniform mockup-blue spans; the final
+  implementation restores sample-app semantics and adapts the palette into subdued Monokai tones
+- scrollbars initially diverged from the mockup contract and some pane wrappers still used native
+  scrolling; the final shell routes pane scrolling through the shared OverlayScrollbars path
+- tab-strip behavior initially showed width shifts, missing dividers, and visible scrollbar gutters;
+  the final strip keeps fixed tab geometry, always-visible close buttons, edge fades, and no
+  persistent horizontal scrollbar
+- file icons in Explorer and center tabs were briefly recolored by active highlight state; the
+  final contract preserves file-type tint as the source of icon color
+- sidebar/right-pane/bottom-panel header action clusters required repeated spacing and sizing
+  corrections before matching the mockup edge alignment
+- Explorer tree behavior required repeated corrections:
+  - no project-name root row
+  - no duplicate import CTA in the body
+  - immediate children use the base gutter
+  - nested folder disclosure lives on the far right
+  - folder arrow points left when closed and rotates counterclockwise to down when open
+
+#### 5. Documentation And Guardrail Outcomes
+
+These corrections are now preserved outside code review history through:
+
+- `AGENTS.md` standing guardrails
+- `proof-of-concept/README.md` current shell/runtime documentation
+- `proof-of-concept/BUILD_STEPS.md` and `proof-of-concept/VSCODE_DEBUGGING.md` tooling/runbook
+  updates
+- `proof-of-concept/INITIAL_FRONTEND.md` exhaustive frontend-spec corrections
+
+Any future OKP4+ implementation that reintroduces one of the corrected failure modes above should be
+considered a regression, even if the high-level feature checklist still appears satisfied.
+
+### Verification Completed During Implementation
+
+- `npm test`
+- `npm run lint`
+- `npm run build`
+- `npm run test:electron-main`
+- `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.DesktopDocumentImportIntegrationTest"`
+- `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeEventFlowIntegrationTest"`
+- `./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.RealtimeFanoutDurabilityIntegrationTest"`
+- `./gradlew :editor-service:test --tests "com.catnib.poc.editor.DocumentImportIntegrationTest"`
+- `./gradlew :editor-service:test --tests "com.catnib.poc.editor.DocumentEditorReadIntegrationTest"`
+- `./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.ListTranslationUnitsTest"`
+- `./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.TranslationUnitControllerIntegrationTest"`
+- `./gradlew :tm-service:test --tests "com.catnib.poc.tm.usecase.tu.CreateTranslationUnitsTransactionalPublishTest"`
+- `./gradlew :tm-service:test --tests "com.catnib.poc.tm.OpenApiIntegrationTest"`
+
+### Remaining Deferred Work
+
+- interactive document editing workflows beyond the OKP4 read-only shell
+- final TM feature/workflow parity beyond the current shell/read-path implementation
+- backend-owned per-user/per-project workspace persistence replacing the temporary local
+  `projectTabsByProjectId` seam
+- document realtime participation and later OKP runtime-parity work
 
 ## References
 
@@ -558,6 +825,48 @@ From this point forward, OKP4 is also non-compliant if it:
 - treats `read-only` as permission to avoid wiring real generated-client document flows
 - introduces bottom-only or otherwise location-prefixed panel-view abstractions that block later
   left/right/bottom movement
+
+## Addendum (2026-04-05, Review Corrections)
+
+Latest review feedback hardened several UI and workflow decisions that must now be treated as
+authoritative OKP4 requirements rather than implementation details:
+
+- packaged mockup logo/icon assets must be generated locally, gitignored at their output path, and
+  refreshed by both CLI and VS Code launch/task workflows
+- Explorer is a document tree for the active project and must not contain a project list
+- the Explorer does not render the active project name as a root tree row; the project name lives
+  in the shell header/project-switch workflow instead
+- the Explorer uses the folder glyph plus a far-right disclosure arrow for nested folders; do not
+  place the disclosure arrow on the left where it shifts the tree alignment
+- immediate children of the project root use the base left gutter; only deeper descendants add
+  indentation
+- the Explorer body must not duplicate the import CTA; document import belongs to the Explorer
+  header action
+- project switching belongs to a separate shell/header modal and must swap the full visible tab
+  workspace for that project
+- project-tab persistence must preserve a per-project workspace shape now, and backend-owned
+  per-user/per-project persistence remains the authoritative target beyond the temporary local seam
+- document import must support folder selection in addition to single-file selection
+- document-context Strings List rows must clamp to two lines and display exact Okapi string IDs
+- TM-context Strings List rows must omit document workflow status icons
+- user-facing TM entry identifiers must use stable imported entry IDs rather than TU UUIDs
+- longform and traditional document panes must match the mockup row composition exactly rather than
+  substituting shell-foundation copy blocks
+- longform and traditional TM panes must also match the mockup row composition exactly rather than
+  falling back to generic cards or shell-only scaffolds
+- sample-app inline tag-chip functionality is authoritative for read-only and editable panes;
+  flattening or replacing it with uniform mockup-blue spans is non-compliant, and any palette
+  adaptation must keep chips subdued, pair-consistent by semantic signature, and varied across
+  multiple muted Monokai tone families rather than collapsing toward one dominant color
+- scrollbars must follow the shared OverlayScrollbars contract from the mockups
+- center-pane shell wrappers must not keep native scrolling once pane-level OverlayScrollbars are
+  in place
+- editor-tab overflow indication must avoid a visible scrollbar gutter
+- Explorer and center-tab file icons must remain file-type tinted instead of becoming
+  highlight-state tinted
+- button-backed shell list rows must not show highlight seams caused by default button chrome
+- reinsertion-anchor uniqueness for imported documents must be source-package scoped so same-named
+  files from different projects remain importable
 
 Future implementations must therefore satisfy both halves of the contract simultaneously:
 

@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -79,6 +80,9 @@ public class TranslationUnit extends BaseEntity {
   @Column(name = "source_seg", nullable = false, columnDefinition = "TEXT")
   private String sourceSeg;
 
+  @Column(name = "string_id", nullable = false, length = 191)
+  private String stringId;
+
   @ElementCollection(fetch = FetchType.LAZY)
   @CollectionTable(
       name = "translation_unit_variants",
@@ -96,7 +100,22 @@ public class TranslationUnit extends BaseEntity {
       String sourceLang,
       String sourceSeg,
       Collection<TranslationUnitVariant> variants) {
-    this(UUID.randomUUID(), translationMemory, sourceLang, sourceSeg, variants);
+    this(
+        UUID.randomUUID(),
+        translationMemory,
+        fallbackStringId(sourceSeg),
+        sourceLang,
+        sourceSeg,
+        variants);
+  }
+
+  public TranslationUnit(
+      TranslationMemory translationMemory,
+      String stringId,
+      String sourceLang,
+      String sourceSeg,
+      Collection<TranslationUnitVariant> variants) {
+    this(UUID.randomUUID(), translationMemory, stringId, sourceLang, sourceSeg, variants);
   }
 
   public static TranslationUnit withId(
@@ -105,12 +124,24 @@ public class TranslationUnit extends BaseEntity {
       String sourceLang,
       String sourceSeg,
       Collection<TranslationUnitVariant> variants) {
-    return new TranslationUnit(id, translationMemory, sourceLang, sourceSeg, variants);
+    return new TranslationUnit(
+        id, translationMemory, fallbackStringId(sourceSeg), sourceLang, sourceSeg, variants);
+  }
+
+  public static TranslationUnit withId(
+      UUID id,
+      TranslationMemory translationMemory,
+      String stringId,
+      String sourceLang,
+      String sourceSeg,
+      Collection<TranslationUnitVariant> variants) {
+    return new TranslationUnit(id, translationMemory, stringId, sourceLang, sourceSeg, variants);
   }
 
   private TranslationUnit(
       UUID id,
       TranslationMemory translationMemory,
+      String stringId,
       String sourceLang,
       String sourceSeg,
       Collection<TranslationUnitVariant> variants) {
@@ -118,6 +149,7 @@ public class TranslationUnit extends BaseEntity {
     this.translationMemory =
         Objects.requireNonNull(translationMemory, "translationMemory must not be null");
     this.tmId = translationMemory.getId();
+    this.stringId = validateStringId(stringId);
     applyNormalized(normalizeContent(sourceLang, sourceSeg, variants));
   }
 
@@ -135,6 +167,10 @@ public class TranslationUnit extends BaseEntity {
 
   public String getSourceSeg() {
     return sourceSeg;
+  }
+
+  public String getStringId() {
+    return stringId;
   }
 
   public void setSourceSeg(String sourceSeg) {
@@ -205,6 +241,37 @@ public class TranslationUnit extends BaseEntity {
     }
     return sourceSeg;
   }
+
+  private static String validateStringId(String stringId) {
+    Objects.requireNonNull(stringId, "stringId must not be null");
+    String trimmed = stringId.trim();
+    if (trimmed.isEmpty()) {
+      throw new IllegalArgumentException("stringId must not be blank");
+    }
+    if (trimmed.length() > 191) {
+      throw new IllegalArgumentException("stringId must not exceed 191 characters");
+    }
+    return trimmed;
+  }
+
+  private static String fallbackStringId(String sourceSeg) {
+    String normalized = validateSourceSeg(sourceSeg).trim().toLowerCase(java.util.Locale.ROOT);
+    String slug =
+        NON_ALPHANUMERIC
+            .matcher(normalized)
+            .replaceAll("_")
+            .replaceAll("^_+", "")
+            .replaceAll("_+$", "");
+    if (slug.isEmpty()) {
+      slug = "entry";
+    }
+    if (slug.length() > 48) {
+      slug = slug.substring(0, 48);
+    }
+    return "manual_" + slug;
+  }
+
+  private static final Pattern NON_ALPHANUMERIC = Pattern.compile("[^a-z0-9]+");
 
   private record NormalizedContent(
       String sourceLang, String sourceSeg, LinkedHashSet<TranslationUnitVariant> variants) {}

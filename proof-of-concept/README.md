@@ -661,13 +661,17 @@ proof-of-concept/
 │   │   │   │   ├── index.ts          # Source-controlled default barrel
 │   │   │   │   ├── index-saas.ts     # Source-controlled SaaS namespace contract
 │   │   │   │   └── index-desktop.ts  # Generated desktop namespace contract
-│   │   │   ├── components/
-│   │   │   │   └── ErrorBoundary.tsx # React error boundary
-│   │   │   ├── App.tsx               # Main component using Orval hooks
-│   │   │   ├── App.css
-│   │   │   ├── main.tsx              # Entry with QueryClientProvider
-│   │   │   └── index.css
+│   │   │   ├── api/storage/          # Blob-transfer execution seam
+│   │   │   ├── app/                  # App composition + workbench controller
+│   │   │   ├── components/           # ErrorBoundary
+│   │   │   ├── features/             # Documents, Explorer, Strings List, TM views
+│   │   │   ├── shared/               # Icons, logo, modal, metadata, scroll wrappers, styles
+│   │   │   ├── shell/                # Workbench shell chrome + shell-state persistence
+│   │   │   ├── App.tsx               # Thin re-export to app/App.tsx
+│   │   │   ├── main.tsx              # Entry with QueryProvider + ErrorBoundary
+│   │   │   └── index.css             # Global imports + workbench stylesheet
 │   │   ├── orval.config.ts           # OpenAPI → TypeScript codegen
+│   │   ├── scripts/package-shell-assets.mjs # Packages local shell logo/font assets
 │   │   ├── vite.config.ts            # Vite + profile-aware API proxy + alias
 │   │   ├── package.json
 │   │   └── tsconfig.json
@@ -817,15 +821,15 @@ cd proof-of-concept/backend
 ./gradlew :desktop-bundle:classes
 
 # 2. Run the desktop bundle
-./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop'
+./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop --catnib.desktop.auth.mode=PERMISSIVE --catnib.desktop.secret-negotiation.enabled=false'
 
 # 3. In another terminal, run the frontend
 cd ../frontend/web-client
 npm install
 VITE_API_URL=http://localhost:8085 npm run generate:api
-VITE_API_URL=http://localhost:8085 npm run dev
+VITE_API_URL=http://localhost:8085 npm run dev:desktop
 
-# 4. Open http://localhost:5173 in your browser
+# 4. Open http://127.0.0.1:5174 in your browser
 ```
 
 Java 25 compatibility contract:
@@ -3316,7 +3320,9 @@ because of API client shape.
 
 | Script | Description |
 |--------|-------------|
+| `npm run package:shell-assets` | Package local shell assets (mockup logo + local Material Symbols font/CSS) into the gitignored generated asset directory |
 | `npm run dev` | Start Vite dev server with HMR |
+| `npm run dev:desktop` | Start the fixed desktop renderer dev server on `127.0.0.1:5174` |
 | `npm run build` | TypeScript check + production build |
 | `npm run preview` | Preview production build locally |
 | `npm run lint` | Run ESLint |
@@ -3344,6 +3350,52 @@ because of API client shape.
 >
 > - `src/api/generated/index.ts`
 > - `src/api/generated/index-saas.ts`
+
+#### Current Source Layout
+
+The current web client is organized around a shared workbench shell rather than a single-page
+demo harness. `src/app/App.tsx` composes the shell and `useWorkbenchController()`, while
+`src/app/useWorkbenchController.tsx` owns generated-client queries, shell orchestration,
+project-scoped tab workspaces, import-dialog state, and local shell persistence. The shell chrome
+itself lives in `src/shell/components/WorkbenchShell.tsx`, feature slices such as the Explorer, the
+shared Strings List, and the document/TM panes live under `src/features/*`, and shared primitives
+such as the local logo/icon/font packaging, OverlayScrollbars wrapper, file-visual contract,
+metadata/modal primitives, and shell styles live under `src/shared/*`.
+
+The behavioral contract is that Catnib now has one shared workbench shell, not separate per-feature
+pages. Explorer, Strings List, and TM Management are shell-level activities. Project switching is
+header/modal-driven, not an Explorer project list, and the active project name is shown in the
+workbench header rather than as a root tree row inside the Explorer. The Explorer itself is a
+document tree for the active project: nested folders use the folder glyph plus a far-right
+disclosure chevron, immediate children use the base gutter, deeper descendants add indentation,
+and document import is launched from the Explorer header action rather than from a duplicate button
+in the body.
+
+Strings List is one shared shell activity. In document context it shows exact Okapi `stringId`
+values together with workflow icons; in TM context it shows stable imported entry IDs and omits
+document workflow icons. Inline tags are collapsed to subdued `</>` markers in list rows instead
+of dumping raw inline payload text.
+
+The shell presentation contract is equally specific. File icons in Explorer rows and center tabs
+are tinted by file type, not by active highlight state. Tabs keep fixed geometry, close buttons
+remain visible on all tabs, and horizontal overflow is indicated by shell fades instead of a
+visible scrollbar gutter. Center/tab/pane scroll surfaces use the shared OverlayScrollbars path
+with the mockup `os-theme-custom` contract rather than wrapper-native scrolling.
+
+Two runtime/tooling details are also part of the current frontend contract. First, local logo/icon
+assets are packaged by `npm run package:shell-assets` into the gitignored
+`src/shared/assets/generated/` directory; do not reintroduce CDN/runtime icon loading. Second,
+desktop renderer development is a separate lane from browser/SaaS development: browser/SaaS Vite
+remains `http://localhost:5173`, while the desktop renderer is fixed at
+`http://127.0.0.1:5174`, and desktop Electron/VS Code launch flows fail closed on backend
+readiness instead of opening a frontend against a dead desktop backend.
+
+The read-only document/TM panes are also backed by real generated-client data rather than shell
+fixtures. Document rows use exact Okapi `stringId` values, TM rows use stable imported entry IDs
+rather than TU UUIDs, and sample-app inline tag-chip behavior remains authoritative: tags keep
+opening/self/closing semantics, `_id` / `_class` stay hidden from visible labels, and palette
+adaptation stays subdued within the Monokai shell rather than reverting to loud mockup-blue
+placeholders.
 
 #### Generated Client Surface Contract
 
@@ -3516,11 +3568,11 @@ The `ErrorBoundary` component catches React errors:
 // main.tsx
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
+    <QueryProvider>
       <ErrorBoundary>
         <App />
       </ErrorBoundary>
-    </QueryClientProvider>
+    </QueryProvider>
   </StrictMode>
 );
 ```
@@ -3538,9 +3590,12 @@ npm run dev
 ```
 
 This runs three processes concurrently:
-1. Backend (`desktop-bundle:bootRun`)
-2. Vite dev server (loads from web-client)
-3. Electron (connects to Vite at localhost:5173)
+1. Backend (`./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop --catnib.desktop.auth.mode=PERMISSIVE --catnib.desktop.secret-negotiation.enabled=false'`)
+2. Renderer gate (`wait-on --timeout 120000 http://localhost:8085/actuator/health`) then `npm run dev:desktop`
+3. Electron gate (`wait-on --timeout 120000 http://localhost:8085/actuator/health`) then Electron (connects to Vite at `http://127.0.0.1:5174`)
+
+If the backend crashes during startup or never becomes healthy, the desktop dev flow now fails
+closed instead of leaving a renderer/Electron session up against a dead backend.
 
 #### Electron Backend Lifecycle Knobs
 
@@ -4407,6 +4462,9 @@ Expected behavior:
 - Those flows intentionally set `catnib.desktop.auth.mode=PERMISSIVE` and
   `catnib.desktop.secret-negotiation.enabled=false`.
 - They are convenient for browser/Vite iteration, but they do **not** validate stdin negotiation.
+- They now still fail closed on backend readiness: if the desktop bundle never reaches
+  `http://localhost:8085/actuator/health`, the VS Code desktop renderer launch and
+  `npm run dev` abort instead of starting a frontend against a dead backend.
 
 **Lane 4: Strict local development without stdin negotiation**
 

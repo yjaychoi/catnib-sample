@@ -122,7 +122,8 @@ public class CreateTranslationUnits {
         input.variants().stream()
             .map(v -> new TranslationUnitVariant(v.targetLang(), v.targetSeg()))
             .toList();
-    return new TranslationUnit(tm, input.sourceLang(), input.sourceSeg(), variants);
+    return new TranslationUnit(
+        tm, input.stringId(), input.sourceLang(), input.sourceSeg(), variants);
   }
 
   private void publishCreatedEvents(UUID tmId, List<TranslationUnit> savedUnits) {

@@ -182,7 +182,7 @@ application with in-process gRPC:
 
 ```bash
 cd proof-of-concept/backend
-./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop'
+./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop --catnib.desktop.auth.mode=PERMISSIVE --catnib.desktop.secret-negotiation.enabled=false'
 ```
 
 Desktop gRPC executor tuning lives in:
@@ -555,10 +555,16 @@ proof-of-concept/frontend/
 │   ├── src/
 │   │   ├── api/desktop/      # Generated desktop service adapters derived from desktop-bundle.ts
 │   │   ├── api/generated/    # Generated clients + source-controlled frontend barrel contract
+│   │   ├── api/storage/      # Blob-transfer execution bridge
+│   │   ├── app/              # App composition + workbench controller
 │   │   ├── components/       # ErrorBoundary
-│   │   ├── App.tsx           # Main component
-│   │   └── main.tsx          # Entry point with QueryClientProvider
+│   │   ├── features/         # Documents, Explorer, Strings List, TM panes
+│   │   ├── shared/           # Icons, logo, modals, OverlayScrollbars wrapper, styles
+│   │   ├── shell/            # Workbench shell chrome + shell-state persistence
+│   │   ├── App.tsx           # Thin re-export to app/App.tsx
+│   │   └── main.tsx          # Entry point with QueryProvider + ErrorBoundary
 │   ├── orval.config.ts       # OpenAPI → TypeScript codegen config
+│   ├── scripts/package-shell-assets.mjs # Packages local shell assets (logo + Material Symbols)
 │   ├── scripts/generate-desktop-adapters.mjs # Derives desktop namespaces from desktop-bundle.ts
 │   ├── vite.config.ts        # Vite + API proxy config
 │   └── package.json
@@ -638,10 +644,24 @@ cd proof-of-concept/frontend/web-client
 npm run dev
 ```
 
-- **Dev Server:** http://localhost:5173
+- **SaaS/Web Dev Server:** http://localhost:5173
 - **Uses:** the shared generated client contract from `./api/generated` (for example
   `useGetProjects()`, `tmService.useGetTranslationMemories()`,
   `documentIoService.useIssueProjectDocumentImportUpload()`)
+
+For the desktop renderer lane used by Electron and the VS Code desktop tasks:
+
+```bash
+cd proof-of-concept/frontend/web-client
+VITE_API_URL=http://localhost:8085 npm run dev:desktop
+```
+
+- **Desktop Dev Server:** http://127.0.0.1:5174
+- `dev:desktop` uses `--strictPort` so Electron and VS Code always target one fixed renderer URL
+- `predev`, `predev:desktop`, `prebuild`, and `pretest` all run `npm run package:shell-assets`
+  first so the locally packaged shell assets stay present
+- desktop Electron/VS Code lanes are expected to sit behind a healthy desktop backend and now fail
+  closed on backend-health checks instead of opening a renderer against a crashed backend
 
 ### API Proxy and Alias Configuration
 
@@ -650,8 +670,9 @@ Vite is configured to handle the differences between SaaS and Desktop modes seam
 **Vite Proxy Logic (`vite.config.ts`):**
 ```typescript
 if (apiUrl) {
-  // Desktop mode: route /api and /ws to the single backend
+  // Desktop mode: route /api, /blobs, and /ws to the single backend
   proxyConfig["/api"] = { target: apiUrl, changeOrigin: true };
+  proxyConfig["/blobs"] = { target: apiUrl, changeOrigin: true };
   proxyConfig["/ws"] = { target: apiUrl, changeOrigin: true, ws: true };
 } else {
   // SaaS mode: route API requests through Traefik gateway
@@ -696,9 +717,16 @@ npm run dev
 ```
 
 This runs three processes concurrently (`concurrently` package):
-1. **Backend:** `./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop'`
-2. **Renderer:** Vite dev server (from web-client)
-3. **Electron:** Main process, waits for backend health check on port 8085
+1. **Backend:** `./gradlew :desktop-bundle:bootRun --args='--spring.profiles.active=desktop --catnib.desktop.auth.mode=PERMISSIVE --catnib.desktop.secret-negotiation.enabled=false'`
+2. **Renderer:** waits for `http://localhost:8085/actuator/health`, then starts the Vite dev server (from web-client)
+3. **Electron:** waits for `http://localhost:8085/actuator/health`, then starts the main process
+
+If the desktop bundle never becomes healthy within the wait timeout, `npm run dev` now fails
+closed instead of leaving the renderer running against a dead backend.
+
+The guarded desktop renderer uses `npm run dev:desktop`, which binds Vite to
+`http://127.0.0.1:5174`. Electron development mode now targets that fixed renderer URL rather than
+the generic `5173` web-client lane.
 
 **Electron packaged-mode backend lifecycle env knobs (`NODE_ENV != development`):**
 
@@ -1013,10 +1041,11 @@ open http://localhost:8090
 
 **WebSocket Connection Test (Frontend UI):**
 
-The `App.tsx` component includes an integration test UI.
-1. Subscribe to a TM in the list.
-2. Click "Create Test Translation Unit".
-3. Verify that the "Received Events" log shows the `TranslationUnitCreatedEvent`.
+The current frontend is a workbench shell, not an `App.tsx` integration-test harness. Use the
+shell itself to validate the realtime path:
+1. Open a TM tab in the left `TM Management` activity.
+2. Connect a STOMP/WebSocket client or trigger the relevant backend test/create flow.
+3. Verify the subscribed TM topic receives the expected `TranslationUnitCreatedEvent` fan-out.
 
 **WebSocket Connection Test (CLI):**
 
@@ -1108,8 +1137,9 @@ Use `.vscode/tasks.json` to run services without leaving the IDE:
 
 | Task | Description |
 |------|-------------|
+| `PoC: Package Frontend Shell Assets` | Copy the mockup logo plus local Material Symbols assets into the gitignored generated asset directory |
 | `PoC: Vite (web-client)` | Strict bounded SaaS readiness wait (services + Traefik, max 600s) → Generate API clients + desktop adapters when ready → Start Vite (fails if readiness/generation checks fail) |
-| `PoC: Vite (desktop-renderer)` | Bounded desktop readiness wait → Generate API clients + desktop adapters when ready → Start Vite renderer (fallback starts with existing generated clients) |
+| `PoC: Vite (desktop-renderer)` | Strict bounded desktop readiness wait (desktop bundle, max 120s) → Generate API clients + desktop adapters → Start Vite renderer (fails if readiness/generation checks fail) |
 | `PoC: Generate API Clients` | Manually regenerate TypeScript API clients and derived desktop adapters |
 | `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
 
@@ -1120,6 +1150,11 @@ Run with: `Cmd+Shift+P` → `Tasks: Run Task` → Select task
 > `PoC: Vite (web-client)` is intentionally strict: it aborts if SaaS readiness is incomplete after
 > 600 seconds or if `npm run generate:api` fails, to avoid starting Vite with stale/missing generated
 > clients.
+> `PoC: Vite (desktop-renderer)` and `PoC: Vite (desktop-renderer, Strict Local Dev)` are now also
+> intentionally strict: if the desktop bundle never becomes healthy or desktop API generation
+> fails, the renderer launch aborts instead of starting against a crashed/missing backend.
+> The desktop renderer tasks pin Vite to `http://127.0.0.1:5174`; `5173` remains the generic
+> browser/SaaS web-client lane.
 
 ---
 

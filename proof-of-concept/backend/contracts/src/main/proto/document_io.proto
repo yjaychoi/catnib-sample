@@ -67,6 +67,7 @@ message ReinsertionSlotSummary {
   string source_coded_text = 6;
   string source_fingerprint = 7;
   bool fmt_reinsertion_capable = 8;
+  string string_id = 9;
 }
 
 message DeleteSourcePackageRequest {

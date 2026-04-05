@@ -168,7 +168,10 @@ class RealtimeEventFlowIntegrationTest {
         new CreateTranslationUnitsCommand(
             List.of(
                 new TranslationUnitInput(
-                    "en", "Hello, world!", Set.of(new VariantInput("ja", "こんにちは、世界！")))));
+                    "tm_hello_world",
+                    "en",
+                    "Hello, world!",
+                    Set.of(new VariantInput("ja", "こんにちは、世界！")))));
 
     createTranslationUnits.execute(testTm.getId(), command);
 
@@ -228,7 +231,9 @@ class RealtimeEventFlowIntegrationTest {
     // Create TU
     CreateTranslationUnitsCommand command =
         new CreateTranslationUnitsCommand(
-            List.of(new TranslationUnitInput("en", "Test", Set.of(new VariantInput("ja", "テスト")))));
+            List.of(
+                new TranslationUnitInput(
+                    "tm_test", "en", "Test", Set.of(new VariantInput("ja", "テスト")))));
 
     createTranslationUnits.execute(testTm.getId(), command);
 

@@ -37,9 +37,10 @@ public interface DocumentRepository
   }
 
   /** Reinsertion-slot bootstrap input for one source row. */
-  record DocumentBootstrapSlot(UUID reinsertionSlotId, String sourcePlainText) {
+  record DocumentBootstrapSlot(UUID reinsertionSlotId, String sourcePlainText, String stringId) {
     public DocumentBootstrapSlot {
       sourcePlainText = sourcePlainText.trim();
+      stringId = stringId.trim();
     }
   }
 

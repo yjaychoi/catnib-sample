@@ -137,14 +137,22 @@ All tasks are defined in `.vscode/tasks.json`.
 
 | Task | Description |
 |------|-------------|
+| `PoC: Package Frontend Shell Assets` | Copy the local shell logo/font assets into the gitignored generated asset directory |
 | `PoC: Vite (web-client)` | Strict bounded readiness wait (SaaS + Traefik, max 600s) → Generate API clients + desktop adapters → Start Vite (fails prelaunch if not ready) |
-| `PoC: Vite (desktop-renderer)` | Bounded readiness wait (desktop bundle, max 120s) → Generate API clients + desktop adapters if ready → Start renderer (fallback starts with existing generated clients) |
+| `PoC: Vite (desktop-renderer)` | Strict bounded readiness wait (desktop bundle, max 120s) → Generate API clients + desktop adapters → Start renderer (fails prelaunch if backend readiness or generation fails) |
 | `PoC: Vite (desktop-renderer, Strict Local Dev)` | Desktop renderer task that also passes the shared strict local-dev secret into the Vite proxy so `/api` and `/ws` dev traffic stays authenticated |
 | `PoC: Generate API Clients` | Manually regenerate TypeScript API clients and derived desktop adapters from OpenAPI specs |
 | `PoC: Electron Dev` | Start Electron in dev mode (backend + renderer + electron) |
 
 > **Note:** Full Stack launches automatically regenerate API clients and derived desktop adapters
 > after backends are healthy.
+> Desktop renderer launches are intentionally fail-closed: if the desktop bundle crashes or never
+> reaches `http://localhost:8085/actuator/health`, VS Code aborts the renderer/Electron prelaunch
+> instead of opening a frontend against a dead backend.
+> The desktop renderer lane is pinned to `http://127.0.0.1:5174` with `--strictPort`, while the
+> browser/SaaS Vite lane remains `http://localhost:5173`.
+> Shell assets are packaged before dev/build/test paths so VS Code, CLI, and Electron all render
+> the same local logo/icon/font inputs.
 > If you modify API contracts while the frontend is running, run `PoC: Generate API Clients`
 > manually.
 > Vite's HMR will hot-reload the regenerated client files automatically.
@@ -191,10 +199,10 @@ desktop bundle imports it from `AutoConfiguration.imports`.
    - Or manually:
      ```bash
      cd proof-of-concept/frontend/web-client
-     VITE_API_URL=http://localhost:8085 npm run dev
+     VITE_API_URL=http://localhost:8085 npm run dev:desktop
      ```
 
-3. **Open browser:** http://localhost:5173
+3. **Open browser:** http://127.0.0.1:5174
 
 4. **Set breakpoints in:**
    - Java controllers (e.g., `CreateProjectController.java`, `CreateTranslationUnitsController.java`)
@@ -202,7 +210,7 @@ desktop bundle imports it from `AutoConfiguration.imports`.
    - Java gRPC server (e.g., `AuthorizationGrpcHandler.java` in tm-service)
    - WebSocket interceptors (e.g., `WebSocketHandshakeInterceptor.java`, `AuthorizationChannelInterceptor.java`)
    - Event subscribers/delivery helpers (e.g., `EventBusSubscriber.java`, `TranslationUnitFanoutDeliveryService.java`)
-   - React components (e.g., `App.tsx` via Chrome DevTools)
+   - React components (for example `src/app/App.tsx`, `src/app/useWorkbenchController.tsx`, or `src/shell/components/WorkbenchShell.tsx` via Chrome DevTools)
 
 **Debugging the authorization flow (WebSocket subscription):**
 ```
@@ -1034,7 +1042,7 @@ If you see startup errors about missing beans (e.g. `ObjectMapper` or `RedisCach
    - "In-process gRPC server started with name: tm-service-<uuid>"
    - "Editor in-process gRPC server started with name: editor-service-<uuid>"
 3. Task → PoC: Vite (desktop-renderer)
-4. Browser → http://localhost:5173
+4. Browser → http://127.0.0.1:5174
 ```
 
 ### Strict Local Development (Desktop)

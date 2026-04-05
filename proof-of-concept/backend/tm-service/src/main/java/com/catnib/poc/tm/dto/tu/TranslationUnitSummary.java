@@ -16,6 +16,12 @@ public record TranslationUnitSummary(
             example = "770e8400-e29b-41d4-a716-446655440002")
         UUID id,
     @Schema(description = "ID of the parent translation memory") UUID tmId,
+    @Schema(
+            description =
+                "Stable user-facing entry identifier carried from the imported string identity "
+                    + "when available",
+            example = "tm_legal_contact_support")
+        String stringId,
     @Schema(description = "Source language code (BCP 47 format)", example = "en-US")
         String sourceLang,
     @Schema(description = "Source segment text", example = "Hello, world!") String sourceSeg,
@@ -48,6 +54,7 @@ public record TranslationUnitSummary(
         new TranslationUnitListItem(
             entity.getId(),
             entity.getTranslationMemory().getId(),
+            entity.getStringId(),
             entity.getSourceLang(),
             entity.getSourceSeg(),
             entity.getVariants(),
@@ -61,6 +68,7 @@ public record TranslationUnitSummary(
     return new TranslationUnitSummary(
         item.id(),
         item.tmId(),
+        item.stringId(),
         item.sourceLang(),
         item.sourceSeg(),
         item.variants().stream().map(TranslationUnitVariantSummary::from).toList(),

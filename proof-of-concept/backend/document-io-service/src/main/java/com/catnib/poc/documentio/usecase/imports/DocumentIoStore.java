@@ -151,13 +151,14 @@ class DocumentIoStore {
       jdbcTemplate.update(
           """
           INSERT INTO reinsertion_slot_anchors(
-            tenant_id, reinsertion_slot_id, anchor_key, subdocument_name, tu_id,
+            tenant_id, reinsertion_slot_id, source_package_id, anchor_key, subdocument_name, tu_id,
             parent_resource_id, parent_resource_type, is_referent, reference_count,
             ordinal_in_subdocument, created_by_user_id, updated_by_user_id
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           """,
           jdbcSupport.uuidParam(tenantId),
           jdbcSupport.uuidParam(slotId),
+          jdbcSupport.uuidParam(sourcePackageId),
           anchorKey,
           textUnit.subdocumentName(),
           textUnit.tuId(),
@@ -250,11 +251,15 @@ class DocumentIoStore {
                    rs.source_plain_text,
                    rs.source_coded_text,
                    rs.source_fingerprint,
-                   rs.fmt_reinsertion_capable
+                   rs.fmt_reinsertion_capable,
+                   rsa.tu_id AS string_id
             FROM reinsertion_slots rs
             JOIN package_parts pp
               ON pp.tenant_id = rs.tenant_id
              AND pp.id = rs.package_part_id
+            JOIN reinsertion_slot_anchors rsa
+              ON rsa.tenant_id = rs.tenant_id
+             AND rsa.reinsertion_slot_id = rs.id
             WHERE rs.tenant_id = ? AND pp.source_package_id = ?
             ORDER BY pp.ordinal, rs.ordinal
             """,
@@ -367,6 +372,7 @@ class DocumentIoStore {
         .setSourceCodedText(String.valueOf(row.get("source_coded_text")))
         .setSourceFingerprint(String.valueOf(row.get("source_fingerprint")))
         .setFmtReinsertionCapable(Boolean.TRUE.equals(row.get("fmt_reinsertion_capable")))
+        .setStringId(String.valueOf(row.get("string_id")))
         .build();
   }
 

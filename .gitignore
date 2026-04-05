@@ -236,6 +236,7 @@ proof-of-concept/frontend/web-client/src/api/generated/document-io-service.ts
 proof-of-concept/frontend/web-client/src/api/generated/realtime-service.ts
 proof-of-concept/frontend/web-client/src/api/generated/index-desktop.ts
 proof-of-concept/frontend/web-client/src/api/desktop/
+proof-of-concept/frontend/web-client/src/shared/assets/generated/
 
 ### Build directories ###
 build/

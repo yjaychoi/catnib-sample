@@ -215,6 +215,23 @@ function resolveRequestBody(
   return providedBody;
 }
 
+function resolveRequestUrl(descriptor: BlobTransferDescriptor): string {
+  if (descriptor.authRequirement !== "DESKTOP_SESSION" || typeof window === "undefined") {
+    return descriptor.url;
+  }
+
+  if (window.location.protocol === "file:") {
+    return descriptor.url;
+  }
+
+  try {
+    const descriptorUrl = new URL(descriptor.url, window.location.href);
+    return `${descriptorUrl.pathname}${descriptorUrl.search}${descriptorUrl.hash}`;
+  } catch {
+    return descriptor.url;
+  }
+}
+
 export function createBlobTransferClient(httpClient: HttpClient = axios) {
   async function execute(
     descriptor: BlobTransferDescriptor,
@@ -230,7 +247,7 @@ export function createBlobTransferClient(httpClient: HttpClient = axios) {
       try {
         const response = await httpClient.request<unknown>({
           method: descriptor.method,
-          url: descriptor.url,
+          url: resolveRequestUrl(descriptor),
           headers: descriptor.headers,
           data: requestBody,
           signal: options.signal,

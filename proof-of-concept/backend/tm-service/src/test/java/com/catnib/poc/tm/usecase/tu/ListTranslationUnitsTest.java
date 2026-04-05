@@ -51,6 +51,7 @@ class ListTranslationUnitsTest {
         new TranslationUnitListItem(
             UUID.randomUUID(),
             tmId,
+            "tm_hello",
             "en-US",
             "Hello",
             Set.of(new TranslationUnitVariant("ko-KR", "안녕")),
@@ -70,6 +71,7 @@ class ListTranslationUnitsTest {
         .singleElement()
         .satisfies(
             summary -> {
+              assertThat(summary.stringId()).isEqualTo("tm_hello");
               assertThat(summary.sourceSeg()).isEqualTo("Hello");
               assertThat(summary.variants())
                   .extracting(variant -> variant.targetLang())

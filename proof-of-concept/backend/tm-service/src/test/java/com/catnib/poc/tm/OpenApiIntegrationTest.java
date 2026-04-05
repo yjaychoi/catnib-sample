@@ -129,11 +129,14 @@ class OpenApiIntegrationTest {
     JsonNode translationUnitSummary = schemas.path("TranslationUnitSummary");
     JsonNode variants =
         translationUnitSummary.path("properties").path("variants").path("items").path("$ref");
+    JsonNode stringId = translationUnitSummary.path("properties").path("stringId");
 
     assertThat(schemas.has("TranslationUnitVariantSummary")).isTrue();
     assertThat(schemas.has("TranslationUnitVariant")).isFalse();
     assertThat(variants.stringValue())
         .isEqualTo("#/components/schemas/TranslationUnitVariantSummary");
+    assertThat(stringId.path("description").asText())
+        .contains("Stable user-facing entry identifier");
 
     JsonNode root = JsonMapper.builder().build().readTree(body);
 

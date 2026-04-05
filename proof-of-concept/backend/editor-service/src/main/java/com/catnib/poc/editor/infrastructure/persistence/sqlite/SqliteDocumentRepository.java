@@ -123,15 +123,16 @@ public class SqliteDocumentRepository extends SimpleJpaRepository<Document, UUID
       jdbc.update(
           """
           INSERT INTO segments(
-            id, tenant_id, segmentation_id, ordinal, start_reinsertion_slot_id, start_token_offset,
+            id, tenant_id, segmentation_id, ordinal, string_id, start_reinsertion_slot_id, start_token_offset,
             end_reinsertion_slot_id, end_token_offset, status, source_text_cache,
             created_by_user_id, updated_by_user_id
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           """,
           uuidParam(UUID.randomUUID()),
           uuidParam(tenantId),
           uuidParam(segmentationId),
           ordinal++,
+          slot.stringId(),
           uuidParam(slot.reinsertionSlotId()),
           0,
           uuidParam(slot.reinsertionSlotId()),
@@ -200,7 +201,7 @@ public class SqliteDocumentRepository extends SimpleJpaRepository<Document, UUID
 
     String itemsSql =
         """
-        SELECT s.id, s.segmentation_id, s.ordinal, s.status, s.source_text_cache
+        SELECT s.id, s.segmentation_id, s.ordinal, s.status, s.source_text_cache, s.string_id
         FROM segments s
         JOIN segmentation_versions sv ON sv.tenant_id = s.tenant_id AND sv.id = s.segmentation_id
         JOIN text_branches tb ON tb.tenant_id = sv.tenant_id AND tb.id = sv.branch_id
@@ -425,7 +426,8 @@ public class SqliteDocumentRepository extends SimpleJpaRepository<Document, UUID
         RowValueExtractor.requireUuidFromBytes(row, "segmentation_id"),
         Objects.requireNonNull(jdbcInt(row.get("ordinal")), "ordinal must not be null"),
         RowValueExtractor.requireString(row, "status"),
-        RowValueExtractor.requireString(row, "source_text_cache"));
+        RowValueExtractor.requireString(row, "source_text_cache"),
+        RowValueExtractor.requireString(row, "string_id"));
   }
 
   private record SearchClause(String sql, List<Object> params) {

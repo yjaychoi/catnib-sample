@@ -28,3 +28,6 @@ src/api/generated/*
 !src/api/generated/index.ts
 !src/api/generated/index-desktop.ts
 !src/api/generated/index-saas.ts
+
+# Locally packaged frontend shell assets (regenerate with: npm run package:shell-assets)
+src/shared/assets/generated/*

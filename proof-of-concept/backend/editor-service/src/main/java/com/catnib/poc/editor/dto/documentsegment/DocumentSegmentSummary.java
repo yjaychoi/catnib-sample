@@ -10,10 +10,17 @@ public record DocumentSegmentSummary(
     @Schema(description = "Owning segmentation ID") UUID segmentationId,
     @Schema(description = "Deterministic row ordinal") int ordinal,
     @Schema(description = "Segment workflow status") String status,
-    @Schema(description = "Current source text for the row") String sourceText) {
+    @Schema(description = "Current source text for the row") String sourceText,
+    @Schema(description = "Exact string identifier propagated from Okapi import topology")
+        String stringId) {
 
   public static DocumentSegmentSummary fromQueryItem(DocumentSegmentListItem item) {
     return new DocumentSegmentSummary(
-        item.segmentId(), item.segmentationId(), item.ordinal(), item.status(), item.sourceText());
+        item.segmentId(),
+        item.segmentationId(),
+        item.ordinal(),
+        item.status(),
+        item.sourceText(),
+        item.stringId());
   }
 }

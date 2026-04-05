@@ -254,6 +254,7 @@ class DocumentImportIntegrationTest extends AbstractEditorPostgresTest {
         .setSourceCodedText(sourcePlainText)
         .setSourceFingerprint("fp-" + ordinal)
         .setFmtReinsertionCapable(false)
+        .setStringId("slot-" + ordinal)
         .build();
   }
 }

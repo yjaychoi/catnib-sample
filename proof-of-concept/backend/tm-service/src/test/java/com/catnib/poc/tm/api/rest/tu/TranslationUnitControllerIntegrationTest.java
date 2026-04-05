@@ -122,11 +122,13 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         {
           "units": [
             {
+              "stringId": "tm_hello",
               "sourceLang": "en-US",
               "sourceSeg": "Hello",
               "variants": [{"targetLang": "ko-KR", "targetSeg": "안녕"}]
             },
             {
+              "stringId": "tm_goodbye",
               "sourceLang": "en-US",
               "sourceSeg": "Goodbye",
               "variants": [{"targetLang": "ko-KR", "targetSeg": "안녕히"}]
@@ -156,6 +158,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         {
           "units": [
             {
+              "stringId": "tm_invalid_source",
               "sourceLang": "ko-KR",
               "sourceSeg": "안녕",
               "variants": [{"targetLang": "en-US", "targetSeg": "Hello"}]
@@ -185,6 +188,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     String json =
         """
         {
+          "stringId": "tm_hello_single",
           "sourceLang": "en-US",
           "sourceSeg": "Hello",
           "variants": [{"targetLang": "ko-KR", "targetSeg": "안녕"}]
@@ -203,6 +207,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     assertThat(response.getBody()).isNotNull();
     assertThat(Objects.requireNonNull(response.getBody()).sourceSeg()).isEqualTo("Hello");
+    assertThat(Objects.requireNonNull(response.getBody()).stringId()).isEqualTo("tm_hello_single");
   }
 
   @Test
@@ -469,6 +474,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         {
           "units": [
             {
+              "stringId": "tm_denied_create",
               "sourceLang": "en-US",
               "sourceSeg": "Denied create",
               "variants": [{"targetLang": "ko-KR", "targetSeg": "거부"}]
@@ -497,6 +503,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         {
           "units": [
             {
+              "stringId": "tm_bound_create",
               "sourceLang": "en-US",
               "sourceSeg": "Bound create",
               "variants": [{"targetLang": "ko-KR", "targetSeg": "허용"}]
@@ -625,6 +632,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
         {
           "units": [
             {
+              "stringId": "tm_missing_tm",
               "sourceLang": "en-US",
               "sourceSeg": "Hello",
               "variants": [{"targetLang": "ko-KR", "targetSeg": "안녕"}]
@@ -671,6 +679,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     String json =
         """
         {
+          "stringId": "tm_canonical_source",
           "sourceLang": "EN-us",
           "sourceSeg": "Canonical source",
           "variants": [
@@ -689,6 +698,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     TranslationUnitSummary summary = Objects.requireNonNull(response.getBody());
+    assertThat(summary.stringId()).isEqualTo("tm_canonical_source");
     assertThat(summary.sourceLang()).isEqualTo("en-US");
     assertThat(summary.variants())
         .extracting(TranslationUnitVariantSummary::targetLang)
@@ -776,6 +786,7 @@ class TranslationUnitControllerIntegrationTest extends com.catnib.poc.tm.Abstrac
     String json =
         """
         {
+          "stringId": "tm_duplicate_canonical",
           "sourceLang": "en-US",
           "sourceSeg": "Duplicate canonical",
           "variants": [

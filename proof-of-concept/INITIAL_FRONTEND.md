@@ -153,7 +153,7 @@ They are not the organizing principle for the whole frontend.
 
 The replacement scope is:
 
-- the temporary browser UI in `proof-of-concept/frontend/web-client`
+- the former temporary browser UI in `proof-of-concept/frontend/web-client`
 - the Electron renderer UI in `proof-of-concept/frontend/desktop`
 
 The replacement does not discard Catnib's frontend architecture.
@@ -383,11 +383,11 @@ That includes:
 
 ## 7. Persistence, IDs, Migrations, And Queries
 
-### 7.1 UUIDs Everywhere
+### 7.1 Resource UUIDs And Stable Imported String Identities
 
-Public and persisted IDs in the Catnib document-editor port use UUIDs.
+Resource/entity IDs in the Catnib document-editor port use UUIDs.
 
-Sample string identifiers such as:
+Sample resource identifiers such as:
 
 - `doc-*`
 - `branch-*`
@@ -395,7 +395,25 @@ Sample string identifiers such as:
 - `step-*`
 - `rs-*`
 
-must not survive into Catnib's public or persisted contracts.
+must not survive as Catnib resource IDs.
+
+However, document strings and TM entries also carry a separate stable imported string identity for
+user-facing editor surfaces.
+
+That means:
+
+- UUIDs remain valid persisted resource IDs for documents, branches, segment rows, translation
+  units, and related entities
+- document-facing UI must use the authoritative imported `stringId` rather than surfacing segment
+  UUIDs as the row identity
+- TM-facing UI must persist and use a stable imported entry identity separate from the TU UUID
+- when a confirmed document segment is saved into TM, that stable imported identity must carry
+  forward into the TM row and must not be recomputed from segmentation ordinals
+- bootstrap/manual TM rows must still use explicit stable non-UUID entry identities rather than
+  leaking TU UUIDs into the UI
+- import/topology uniqueness that underpins those user-facing identities must be scoped to the
+  imported `SourcePackage`, not globally to the tenant alone, so same-named files imported into
+  different projects cannot collide on reinsertion-anchor identity
 
 ### 7.2 Schema Translation Rule
 
@@ -413,8 +431,10 @@ Existing PoC databases may be dropped for this feature port.
 
 For modifications of existing tables during this port:
 
-- modify the initial table-creation migrations rather than layering new "alter" migrations for the
-  sole purpose of consolidating this feature-port structure
+- prefer modifying the initial table-creation migrations while the table is still effectively
+  pre-cutover and no ongoing local/runtime compatibility needs to be preserved
+- once a table change must remain compatible with already-created local/dev databases, add a
+  forward migration/backfill instead of silently relying on developers to rediscover a schema reset
 
 This is a special-case policy for this port only.
 
@@ -578,6 +598,39 @@ explicitly overrides it:
 Measurements, radii, padding blocks, highlight strips, and divider density must be taken from the
 mockup HTML/CSS source files rather than reconstructed from memory or approximated by eye.
 
+This also applies to shell implementation details that are easy to dismiss as polish but are
+actually part of the acceptance target:
+
+- OverlayScrollbars behavior and theming must match the mockup contract (`os-theme-custom`,
+  square thumbs, grey token-driven colors, overlay/no gutter, hover-only visibility)
+- center-pane scroll ownership must live on the pane scroll container itself; shell wrappers like
+  `center-canvas` must not keep a competing native scrollbar
+- sample-app inline tag-chip functionality is authoritative and must not be flattened into uniform
+  mockup-colored spans:
+  - opening, closing, and self-closing chips keep distinct paired shapes
+  - color swatches for color-valued semantics stay visible
+  - `_id` / `_class` metadata stay hidden from visible labels
+  - any Catnib palette adaptation must remain subdued within the Monokai shell and must provide
+    multiple muted tone families rather than collapsing toward one dominant accent color
+- button-backed shell list rows must not show selection/highlight seams caused by default button
+  chrome or row gaps
+- tab/icon spacing must follow the mockup shell chrome, but Explorer and center-tab file icons
+  still keep file-type-specific tints; active highlight state must not collapse distinct file-type
+  colors into one uniform tint
+- the header project-name control uses normal foreground text rather than a subdued title treatment
+- sidebar/right-pane/bottom-panel heading action clusters must keep the tight mockup spacing and
+  right-edge alignment; do not introduce extra trailing padding that makes those icons float away
+  from the edge
+- the editor tab strip must hide its scrollbar gutter and indicate horizontal overflow through shell
+  affordances such as edge fades instead
+- editor tabs must keep fixed geometry while hovering and while the active tab changes; do not
+  vary tab width/padding to reveal the close affordance
+- tab close buttons stay visible on all tabs when that is required to avoid width shifts and
+  divider drift
+- breadcrumb-toolbar, sidebar-header, right-pane-header, and bottom-panel-header icons on the far
+  right use the larger mockup-sized control glyphs; do not silently shrink them below the mockup
+  chrome weight
+
 Any `OKP4` through `OKP8` PR that changes frontend presentation must include side-by-side visual
 verification against the targeted mockup page or pages before sign-off.
 
@@ -702,10 +755,28 @@ The Strings List rules are mandatory:
 - there is one shell-level `Strings List` activity
 - it must change its row model and visible metadata based on the active center-pane/resource context
 - when a document is active, it shows document segment summaries and document-workflow status
-- when a TM is active, it shows TM entry summaries and omits document-only workflow status badges
+- when a TM is active, it shows TM entry summaries, omits document-only workflow status badges,
+  and uses the stable imported TM entry identity rather than the TU UUID as the visible ID
+- inline tags in Strings List summaries are collapsed to compact literal `</>` markers rather than
+  rendering raw inline payload text
+- those literal `</>` markers are rendered smaller and in subdued near-muted shell text so they
+  remain legible without competing with the string content
 - do not create a second `TM Strings` page or a duplicated TM-only strings sidebar
 - `Strings List` is a context-adaptive tab, not a context-gated or duplicated tab
 - `Explorer` and `TM Management` are global shell activities rather than document-owned tabs
+- the Explorer does not render the active project name as a root tree row; the project name lives
+  in the shell header/project-switch workflow instead
+- the Explorer uses the folder glyph plus a far-right disclosure arrow for nested folders; do not
+  place the disclosure arrow on the left where it shifts tree indentation
+- the far-right disclosure arrow points left when closed and rotates counterclockwise to point down
+  when the folder is open
+- immediate children of the project root use the base left gutter; only deeper descendants add
+  indentation
+- the Explorer body must not duplicate the import CTA; document import is exposed from the Explorer
+  header action only
+- the document-import modal is import-only and must not be reused as a project-switching surface
+- the active project name remains visible in the main header row to the left of `File` and uses
+  normal foreground text rather than subdued chrome text
 
 The shell-state architecture must still preserve these later constraints:
 
@@ -731,6 +802,9 @@ The right-pane host/tab primitives should still be shared-capable for later edit
 
 The shell architecture must also assume that right-pane tab availability depends on the active
 center-pane kind, even though phase 1 only enables the metadata path.
+
+Where metadata panes expose a row/entry identifier, they must use the imported document/TM
+identity rather than the storage UUID.
 
 Right-pane taxonomy rules:
 
@@ -895,6 +969,21 @@ The editor-side target-editing behavior must match the sample app exactly while 
 - no reflection in `editor-service`
 - code-point-safe editing
 - IME-safe editing
+
+For OKP4-style read-only document/TM panes before inline-tag editing lands:
+
+- sample-app inline tag-chip behavior is the required rendering contract and must be ported
+  without exception
+- preserve opening / self-closing / closing chip shapes, semantic label rendering, and color
+  swatch behavior from the sample app
+- visible chip text and hover text must continue to hide `_id` / `_class` metadata
+- do not flatten or replace sample-app tag chips with uniform mockup-blue inline spans or any
+  other simplified fallback treatment
+- if Catnib adapts the palette for shell cohesion, chip colors must remain subdued within the
+  Monokai workbench and the same semantic signature must map deterministically to the same tone
+  family across opening / closing / self-closing variants
+- subdued does not mean monochrome: keep multiple muted Monokai-adjacent tone families so different
+  semantic signatures remain visually distinguishable without becoming louder than surrounding text
 
 The normalized cross-service contract can be redesigned to fit the new service boundary, but the
 editing behavior must stay sample-app-equivalent.
@@ -1067,7 +1156,8 @@ Catnib-native coverage.
 ### OKP8
 
 Add document realtime participation, stale-row handling, smoke modal, runtime verification across
-desktop/SaaS modes, and final cutover away from the temporary harness.
+desktop/SaaS modes, and final workflow/runtime parity work on top of the shell that already
+replaced the temporary harness.
 
 ## 19. Remaining Implementation Freedom
 

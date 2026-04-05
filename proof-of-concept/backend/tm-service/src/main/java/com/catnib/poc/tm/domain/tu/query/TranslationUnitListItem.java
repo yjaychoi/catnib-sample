@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 public record TranslationUnitListItem(
     UUID id,
     UUID tmId,
+    String stringId,
     String sourceLang,
     String sourceSeg,
     Set<TranslationUnitVariant> variants,

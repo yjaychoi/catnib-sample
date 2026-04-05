@@ -16,6 +16,7 @@ const {
 const isDev = process.env.NODE_ENV === "development";
 const lifecycleConfig = readBackendLifecycleConfig(process.env);
 const STRICT_LOCAL_DEV_SECRET_PATTERN = /^[0-9a-f]{64}$/;
+const DEV_RENDERER_URL = process.env.CATNIB_DESKTOP_RENDERER_URL || "http://127.0.0.1:5174";
 
 let backendProcess = null;
 let sharedSecret = null;
@@ -274,7 +275,7 @@ function createWindow() {
   });
 
   if (isDev) {
-    win.loadURL("http://localhost:5173");
+    win.loadURL(DEV_RENDERER_URL);
     win.webContents.openDevTools({ mode: "detach" });
   } else {
     const indexPath = path.join(__dirname, "..", "dist", "index.html");
