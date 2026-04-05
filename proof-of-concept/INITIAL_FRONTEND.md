@@ -741,6 +741,27 @@ Forbidden modeling patterns:
 The point of the shell model is to allow a tab/view to move between left, right, and bottom panes
 later without a rename-driven rewrite of state, component boundaries, or persistence shape.
 
+### 10.2.4 OKP4.1 Hardening Prerequisite
+
+`OKP4` establishes the visible shell contract. `OKP4.1` hardens the implementation beneath that
+contract before substantial frontend execution begins in `OKP6`, `OKP7`, or `OKP8`.
+
+`OKP4.1` is not a redesign milestone. It preserves the current shell contract while changing the
+internal frontend architecture to meet Catnib's modernization goals.
+
+Required `OKP4.1` decisions:
+
+- client-owned shell state moves to Zustand
+- React Query remains the only server-state/query/mutation layer
+- active document/TM/list surfaces move to windowed and virtualized rendering
+- the shell-view taxonomy above remains explicit in the post-`OKP4.1` state model; do not flatten
+  context-adaptive, context-gated, and global views into one undifferentiated panel model
+- pane placement and panel-view identity remain separate concerns after the store refactor
+- persisted shell state must preserve the existing `catnib.shell.v1` contract; do not introduce a
+  new storage key or a reset-based shortcut just because the client state layer changes
+- `OKP6` through `OKP8` frontend execution must target the hardened `OKP4.1` architecture rather
+  than the pre-hardening oversized controller/shell baseline
+
 ### 10.3 Left Pane
 
 Phase 1 implements:
@@ -929,6 +950,17 @@ The authoritative behavior is:
 - query/render threshold is the visible rows plus top and bottom overscan
 - regular scrolling must not expose unloaded gaps
 
+`OKP4.1` is the milestone that hardens virtualization into the active shell implementation.
+
+That hardening must preserve:
+
+- filtered browsing
+- search-match jumping based on segment index
+- filtered-subset jump behavior
+- correct row identity and index mapping even when rows outside the current viewport are not mounted
+
+Virtualization is not allowed to reduce these behaviors to “best effort” DOM-local scrolling.
+
 ### 12.2 Required Document-Segment API Family
 
 The document/segment model in `editor-service` must support browsing APIs equivalent in shape to
@@ -1067,6 +1099,8 @@ The frontend must honor all Catnib desktop requirements:
 
 There are no planned browser/SaaS feature differences for this port.
 
+`OKP4.1` hardening and all later frontend milestones must verify these runtime lanes explicitly.
+
 ## 17. Testing, Smoke Coverage, And Rollout
 
 ### 17.1 Sample-App Regression Guarantees
@@ -1137,6 +1171,16 @@ Its mandatory behavioral floor is:
 - real project-scoped document browsing/bootstrap for the read-only document path
 - no runtime fixture projects/documents/workbench state in the primary application route
 - pane/tab modeling that keeps view identity independent from left/right/bottom placement
+
+### OKP4.1
+
+Harden the active shell implementation before major frontend feature execution continues:
+
+- move client-owned shell state to Zustand while keeping React Query as the server-state boundary
+- decompose the oversized shell/controller implementation into smaller ownership seams
+- introduce virtualized/windowed rendering for active document/TM/list surfaces
+- preserve `catnib.shell.v1` compatibility during the state-layer rewrite
+- add the regression harness needed so later workflow/realtime plans can safely build on the shell
 
 ### OKP5
 

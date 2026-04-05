@@ -28,6 +28,16 @@ What is still missing is the actual user-facing editor behavior. The sample app 
 
 HUMAN_REVIEW requires that these behaviors be ported, but rendered in the Catnib mockup design rather than in the sample app's one-off UI.
 
+Frontend execution assumption:
+
+- `OKP4` already made the shell the active Catnib frontend surface
+- `OKP4.1` is the prerequisite hardening milestone for major frontend execution in this plan
+- OKP6 must therefore target the post-`OKP4.1` frontend architecture:
+  - Zustand for client-owned shell state
+  - React Query for server-owned query/mutation state
+  - virtualized/windowed document/list surfaces
+  - preserved `catnib.shell.v1` compatibility
+
 ## Scope and Non-Goals
 
 In scope:
@@ -77,6 +87,9 @@ After this PR:
 - layout variant is global per user
 - source tokens and inline-tag behavior must remain sample-app-equivalent
 - all backend mutations must use Catnib-generated clients
+- all frontend execution in this plan assumes `OKP4.1` has landed or is delivered first in the
+  same broader implementation sequence; this plan must not be implemented against the current
+  pre-hardening monolithic shell/controller baseline
 - full step-lane/save/materialize/export parity is intentionally deferred to the dedicated follow-up PR
 - metadata-pane state must remain keyed to the loaded segment identity and must ignore stale async responses
 - no frontend directory/package path in this phase may use `workbench`
@@ -89,6 +102,15 @@ After this PR:
 - inherit the exact shell geometry guardrail from `proof-of-concept/INITIAL_FRONTEND.md` and OKP4
   (`45px` activity bar, `35px` header/tab bar, `224px` left pane, `256px` right pane,
   `192px` bottom panel, `1px` borders) unless a later explicit decision overrides it
+- preserve the shell-view taxonomy and location independence already codified in the shell model:
+  - context-adaptive
+  - context-gated
+  - global
+  - panel placement and view identity remain separate concerns
+- preserve the windowed/virtualized browse model delivered by `OKP4.1`; interaction work must not
+  regress filtered browsing, search-match jumping, or filtered-subset jumping just because editing
+  behavior is being added
+- preserve `catnib.shell.v1` persisted-shell compatibility while extending shell/editor behavior
 - where live data is missing for out-of-scope TM scaffolding only, use representative isolated
   fixtures that preserve the mockup composition and density rather than substitute cards,
   dashboards, or alternate layouts; this exception does not apply to in-scope document interactions
@@ -201,12 +223,15 @@ Accepted.
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/documentsegment/*`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/documentsegment/*`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/documentannotation/*`
-- `proof-of-concept/frontend/web-client/src/document-editor/*`
-- `proof-of-concept/frontend/web-client/src/shell/explorer/*`
-- `proof-of-concept/frontend/web-client/src/shell/modals/*`
-- `proof-of-concept/frontend/web-client/src/components/document/*`
-- `proof-of-concept/frontend/web-client/src/components/shell/*`
-- `proof-of-concept/frontend/web-client/src/App.tsx`
+- `proof-of-concept/frontend/web-client/src/app/*`
+- `proof-of-concept/frontend/web-client/src/shell/components/*`
+- `proof-of-concept/frontend/web-client/src/shell/state/*`
+- `proof-of-concept/frontend/web-client/src/features/documents/*`
+- `proof-of-concept/frontend/web-client/src/features/projects/*`
+- `proof-of-concept/frontend/web-client/src/features/strings-list/*`
+- `proof-of-concept/frontend/web-client/src/shared/components/*`
+- `proof-of-concept/frontend/web-client/src/shared/inline/*`
+- `proof-of-concept/frontend/web-client/src/shared/styles/*`
 - `proof-of-concept/frontend/web-client/src/index.css`
 - `proof-of-concept/frontend/web-client/src/api/generated/*`
 
@@ -221,6 +246,9 @@ Frontend tests:
 - import modal workflow
 - document open/import/interaction flows use real generated-client APIs rather than runtime fixture
   document or segment state
+- filtered browsing, search-match jumping, and filtered-subset jumping remain correct under the
+  windowed document model inherited from `OKP4.1`
+- persisted `catnib.shell.v1` state remains readable after the editor-interaction work lands
 
 Manual visual verification:
 
@@ -253,14 +281,23 @@ cd proof-of-concept/backend
 
 cd proof-of-concept/frontend/web-client
 npm test
+npm run lint
 npm run build
 ```
+
+Runtime verification:
+
+- browser SaaS
+- desktop permissive local dev
+- desktop strict local dev
+- packaged Electron
 
 ## Rollout Plan
 
 1. Land backend mutation APIs before turning on the editor interactions in the frontend.
-2. Enable document editor interactions in both layouts together.
-3. Keep bottom-pane content and TM panes deferred.
+2. Require `OKP4.1` to be green before enabling the new editor interactions in the frontend.
+3. Enable document editor interactions in both layouts together.
+4. Keep bottom-pane content and TM panes deferred.
 
 Safe stop point:
 
@@ -329,6 +366,7 @@ Resolved Decisions:
 ## Documentation Updates
 
 - `proof-of-concept/README.md`
+- `docs/journal/2026-04-05_okp4-1-frontend-production-hardening-and-scale-readiness-plan.md`
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
 - `AGENTS.md` to codify right-pane row-scoping/request-freshness guardrails for future document-editor plans

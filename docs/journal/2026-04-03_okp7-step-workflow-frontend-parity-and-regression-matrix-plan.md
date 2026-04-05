@@ -31,6 +31,17 @@ There is a second gap as well: no existing PR owned the Catnib-native rewrite of
 
 This PR exists so OKP8 can stay what it should be: realtime, runtime parity, smoke coverage, and final cutover. Final cutover must not double as workflow-parity recovery.
 
+Frontend execution assumption:
+
+- `OKP4` already made the shell the active Catnib frontend surface
+- `OKP4.1` is the prerequisite frontend hardening milestone for this plan
+- OKP7 must therefore target the hardened frontend architecture rather than the current pre-hardening
+  oversized controller/shell baseline:
+  - Zustand for client-owned shell state
+  - React Query for server-owned data
+  - virtualized/windowed document and list surfaces
+  - preserved `catnib.shell.v1` persisted-shell compatibility
+
 ## Scope and Non-Goals
 
 In scope:
@@ -82,6 +93,9 @@ After this PR:
 ## Constraints and Invariants
 
 - generated clients and React Query remain the only frontend API path
+- `OKP4.1` is a prerequisite for frontend execution in this plan; workflow-lane implementation must
+  target the hardened post-`OKP4.1` architecture rather than the current monolithic shell/controller
+  baseline
 - no Okapi runtime or reflection enters `editor-service` or the frontend
 - the public inline-tag contract remains sample-app-compatible:
   - placeholder `_id` / `_class`
@@ -96,11 +110,19 @@ After this PR:
   runtime fixture steps, translations, readiness cards, or export state are forbidden there
 - panel/view modeling for the workflow lane must remain pane-location-agnostic; no location-bound
   abstractions are allowed just because the current mockups place workflow affordances in one area
+- the shell-view taxonomy already codified in the shell state model remains mandatory:
+  - context-adaptive
+  - context-gated
+  - global
+  - pane placement and view identity remain separate concerns
 - the workflow lane must be integrated into the mockup-defined document layouts without relaxing
   the visual-fidelity guardrail established in `proof-of-concept/INITIAL_FRONTEND.md` and OKP4
 - exact shell geometry, divider treatment, spacing rhythm, and highlight treatment remain merge
   gates while adding step-bound workflow controls; feature parity is not a substitute for visual
   parity
+- workflow-lane work must preserve the windowed browse model delivered by `OKP4.1`, including
+  correct filtered browsing, search-match jumping, and filtered-subset jumping behavior
+- persisted `catnib.shell.v1` compatibility must be preserved while step-lane behavior is added
 
 ## Panel Tab Taxonomy
 
@@ -228,18 +250,16 @@ This PR must explicitly cover the sample app's guarantee categories, not just "a
 
 ## File-by-File Checklist
 
-- `proof-of-concept/frontend/web-client/src/document-editor/StepLane.tsx`
-- `proof-of-concept/frontend/web-client/src/document-editor/useStepLaneState.ts`
-- `proof-of-concept/frontend/web-client/src/document-editor/useTranslationDrafts.ts`
-- `proof-of-concept/frontend/web-client/src/document-editor/BoundStepDetailPane.tsx`
-- `proof-of-concept/frontend/web-client/src/shell/explorer/DocumentStepSelector.tsx`
-- `proof-of-concept/frontend/web-client/src/shell/modals/CreateStepModal.tsx`
-- `proof-of-concept/frontend/web-client/src/shell/modals/ExportDocumentModal.tsx`
-- `proof-of-concept/frontend/web-client/src/components/document/BoundTargetEditorRow.tsx`
-- `proof-of-concept/frontend/web-client/src/components/document/StepWorkflowActions.tsx`
-- `proof-of-concept/frontend/web-client/src/components/document/__tests__/*`
-- `proof-of-concept/frontend/web-client/src/document-editor/__tests__/*`
-- `proof-of-concept/frontend/web-client/src/App.tsx`
+- `proof-of-concept/frontend/web-client/src/app/*`
+- `proof-of-concept/frontend/web-client/src/shell/components/*`
+- `proof-of-concept/frontend/web-client/src/shell/state/*`
+- `proof-of-concept/frontend/web-client/src/features/documents/*`
+- `proof-of-concept/frontend/web-client/src/features/projects/*`
+- `proof-of-concept/frontend/web-client/src/features/strings-list/*`
+- `proof-of-concept/frontend/web-client/src/shared/components/*`
+- `proof-of-concept/frontend/web-client/src/shared/inline/*`
+- `proof-of-concept/frontend/web-client/src/shared/styles/*`
+- frontend workflow-lane tests under the post-`OKP4.1` feature/component structure
 - `proof-of-concept/frontend/web-client/src/api/generated/*`
 - `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts`
 - `proof-of-concept/backend/editor-service/src/test/java/com/catnib/poc/editor/*TranslationStep*Test.java`
@@ -259,6 +279,9 @@ Frontend tests:
 - export modal behavior and descriptor-driven download initiation
 - workflow lane hydration and updates use real generated-client API seams rather than runtime
   fixture state
+- filtered browsing, search-match jumping, and filtered-subset jumping remain correct while the
+  workflow lane is layered onto virtualized/windowed document surfaces
+- persisted `catnib.shell.v1` state remains compatible after workflow-lane additions
 
 Manual visual verification:
 
@@ -298,8 +321,16 @@ cd proof-of-concept/backend
 
 cd proof-of-concept/frontend/web-client
 npm test
+npm run lint
 npm run build
 ```
+
+Runtime verification:
+
+- browser SaaS
+- desktop permissive local dev
+- desktop strict local dev
+- packaged Electron
 
 Pass criteria:
 
@@ -308,12 +339,14 @@ Pass criteria:
 - export initiation uses Catnib blob-transfer execution only
 - every required sample-app completed-issue guarantee is covered by retained or rewritten Catnib-native tests
 - the PR includes explicit traceability to the reviewed sample-app and Catnib issue-register guarantees, not only to the spec summary
+- the workflow lane works across browser SaaS and all required desktop runtime lanes
 
 ## Rollout Plan
 
 1. Land the step-lane state model and read-only lane rendering first.
-2. Enable save/confirm/materialize/export controls only after backend parity tests are green.
-3. Finish the regression-matrix rewrite before handing off to the realtime/cutover PR.
+2. Require `OKP4.1` to be green before major workflow-lane frontend execution begins.
+3. Enable save/confirm/materialize/export controls only after backend parity tests are green.
+4. Finish the regression-matrix rewrite before handing off to the realtime/cutover PR.
 
 Safe stop point:
 
@@ -384,6 +417,7 @@ Resolved Decisions:
 ## Documentation Updates
 
 - `proof-of-concept/README.md`
+- `docs/journal/2026-04-05_okp4-1-frontend-production-hardening-and-scale-readiness-plan.md`
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
 - `AGENTS.md` to codify the issue-register-driven regression-preservation rule for future plan authors and implementers

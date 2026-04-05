@@ -56,6 +56,9 @@ Out of scope:
   - `fmtReinsertionCapable`
 - Catnib already has descriptor-driven blob transfer execution in the frontend:
   - `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts`
+- `OKP4` already made the mockup-faithful shell the active frontend surface, and `OKP4.1` now
+  defines the frontend hardening prerequisite for substantial later frontend execution in
+  `OKP6`-`OKP8`
 
 ## Target State
 
@@ -78,6 +81,10 @@ After this PR:
 - OKP5 contracts must be consumable directly by later generated-client frontend workflow work; this
   PR must not leave step/readiness/export state so underspecified that later plans need runtime
   fixture steps, fake readiness cards, or substitute workflow shells
+- later frontend consumers are expected to land on the hardened post-`OKP4.1` architecture:
+  - client-owned shell state via Zustand
+  - React Query as the server-state boundary
+  - virtualized/windowed editor/list surfaces rather than fixed `200`-row assumptions
 - workflow/readiness/export contracts must remain pane-location-agnostic; later left/right/bottom
   placement is a shell concern, not a contract-shaping concern
 - although this PR is backend/API-focused, its workflow/readiness/export contracts must preserve the
@@ -192,8 +199,8 @@ Accepted.
 - `proof-of-concept/backend/document-io-service/src/main/java/.../service/export/*`
 - `proof-of-concept/backend/document-io-service/src/main/java/.../api/rest/export/*`
 - `proof-of-concept/backend/document-io-service/src/main/java/.../api/grpc/export/*`
-- `proof-of-concept/backend/document-io-service/src/main/resources/db/migration/postgresql/document_io/*`
-- `proof-of-concept/backend/document-io-service/src/main/resources/db/migration/sqlite/document_io/*`
+- `proof-of-concept/backend/document-io-service/src/main/resources/db/migration/postgresql/documentio/*`
+- `proof-of-concept/backend/document-io-service/src/main/resources/db/migration/sqlite/documentio/*`
 - `proof-of-concept/backend/contracts/src/main/proto/document_io.proto`
 - `proof-of-concept/frontend/web-client/orval.config.ts`
 - `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts`
@@ -231,6 +238,8 @@ cd proof-of-concept/backend
 1. Land backend workflow APIs before wiring them into the interactive frontend.
 2. Verify export generation end-to-end with manual API calls before exposing export UI.
 3. Keep realtime and collaboration semantics out of this PR.
+4. Treat `OKP4.1` as the frontend prerequisite before major workflow-lane execution starts in later
+   plans.
 
 Safe stop point:
 
@@ -292,6 +301,7 @@ Resolved Decisions:
 ## Documentation Updates
 
 - `proof-of-concept/README.md`
+- `docs/journal/2026-04-05_okp4-1-frontend-production-hardening-and-scale-readiness-plan.md`
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
 

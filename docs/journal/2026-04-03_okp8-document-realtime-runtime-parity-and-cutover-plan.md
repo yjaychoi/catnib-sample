@@ -3,12 +3,12 @@
 **Date:** 2026-04-03
 **Type:** Implementation Plan
 **Status:** Draft
-**Scope:** Add document-editor realtime collaboration, preserve browser/Electron parity, add the smoke-test modal, harden runtime verification, and complete the replacement cutover from the temporary frontend.
+**Scope:** Add document-editor realtime collaboration, preserve browser/Electron parity, add the smoke-test modal, harden runtime verification, and complete final runtime/cutover cleanup on the already-active replacement frontend.
 **Target Issues:** N/A
 
 ## Executive Summary
 
-This PR finishes the port by wiring the document editor into Catnib's realtime and runtime-parity model. It adds document update events, viewer subscription behavior, stale-row handling on remote edits, smoke-test coverage surfaced from the new shell, and the final cutover away from the temporary frontend harness. The largest risks are anti-echo/event taxonomy mistakes, desktop runtime regressions, and landing the cutover without preserving Catnib's end-to-end smoke confidence.
+This PR finishes the port by wiring the document editor into Catnib's realtime and runtime-parity model. It adds document update events, viewer subscription behavior, stale-row handling on remote edits, smoke-test coverage surfaced from the new shell, and the final cleanup that makes the replacement frontend the only canonical runtime path without residual legacy fallback assumptions. The largest risks are anti-echo/event taxonomy mistakes, desktop runtime regressions, and landing the runtime/cutover cleanup without preserving Catnib's end-to-end smoke confidence.
 
 ## Context and Problem Statement
 
@@ -27,7 +27,7 @@ Catnib already has:
 - desktop strict/permissive dev behavior and packaged Electron transport
 
 What is missing is the document-editor event taxonomy and the final frontend/runtime cutover.
-By the time this PR starts, OKP7 must already have landed the bound step lane, workflow controls, and the Catnib-native rewrite of the sample app's non-regression matrix. Final cutover is not allowed to absorb that unfinished work.
+By the time this PR starts, `OKP7` must already have landed the bound step lane, workflow controls, and the Catnib-native rewrite of the sample app's non-regression matrix. `OKP4.1` must also already have landed the frontend hardening work (store decomposition, virtualization, accessibility semantics, and regression harness expansion). Final runtime/cutover cleanup is not allowed to absorb unfinished workflow parity or frontend-hardening work.
 
 ## Scope and Non-Goals
 
@@ -38,7 +38,8 @@ In scope:
 - frontend subscription handling and stale-row UX
 - smoke-test modal under the new shell
 - browser/Electron/desktop/SaaS runtime verification for the new frontend
-- removal or demotion of the temporary frontend harness
+- cleanup of any remaining legacy harness/debug assumptions so the replacement shell is the only
+  canonical frontend path
 
 Out of scope:
 
@@ -51,8 +52,15 @@ Out of scope:
 - realtime already routes `DOCUMENT` authz through `editor-service`:
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java`
-- the temporary frontend currently doubles as a smoke harness:
+- the replacement shell is already the active frontend surface:
   - `proof-of-concept/frontend/web-client/src/App.tsx`
+  - `proof-of-concept/frontend/web-client/src/app/App.tsx`
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchShell.tsx`
+- `OKP4.1` is now the explicit frontend hardening prerequisite for this plan:
+  - Zustand client-state seam
+  - React Query server-state seam
+  - virtualized/windowed shell surfaces
+  - preserved `catnib.shell.v1` compatibility
 - desktop and Electron transport parity already exist and must be preserved:
   - `proof-of-concept/frontend/desktop/electron/main.cjs`
   - `proof-of-concept/frontend/desktop/electron/backend-lifecycle.cjs`
@@ -67,12 +75,15 @@ After this PR:
 - the local editor marks rows stale/out-of-date when remote updates arrive during editing
 - the new shell exposes a smoke-test modal from Header > Run
 - browser SaaS, desktop strict local dev, desktop permissive dev, and packaged Electron all work on the replacement frontend
-- the temporary frontend harness is no longer needed as the primary UI
+- no runtime/docs/debug path still assumes a temporary harness or alternate smoke shell is the
+  canonical UI
 
 ## Constraints and Invariants
 
 - document topic granularity is sufficient for phase 1
 - realtime authz continues to use editor-owned `DOCUMENT` authorization
+- `OKP4.1` is a prerequisite for frontend execution in this plan; realtime/cutover work must target
+  the hardened frontend architecture rather than the current pre-hardening oversized controller/shell baseline
 - desktop strict-auth behavior must remain intact
 - smoke coverage must survive the frontend cutover
 - collaboration semantics remain first-commit-wins in this phase
@@ -82,11 +93,17 @@ After this PR:
 - smoke validation must exercise real generated-client/project/document/workflow/runtime paths, not
   fixture-backed success states
 - panel/view modeling and subscription handling must remain pane-location-agnostic through cutover
+- the shell-view taxonomy remains explicit through realtime and cutover:
+  - context-adaptive
+  - context-gated
+  - global
 - final cutover must preserve the visual-fidelity guardrail from `proof-of-concept/INITIAL_FRONTEND.md`
   and OKP4 through OKP7; runtime parity does not permit relaxing shell geometry or mockup
   composition
 - the replacement frontend must remain recognizably the same layout as the target mockup pages,
   including pane widths, border treatment, spacing rhythm, and highlight behavior
+- `catnib.shell.v1` compatibility established by `OKP4.1` must remain intact through realtime and
+  cutover work
 
 ## Panel Tab Taxonomy
 
@@ -141,7 +158,8 @@ Accepted.
 
 - Do not bypass Catnib realtime authz/routing for document updates.
 - Do not silently echo edits back to the sender without reviewing whether anti-echo is required.
-- Do not drop smoke coverage when removing the temporary frontend.
+- Do not regress the already-active replacement shell by reintroducing legacy harness assumptions in
+  launch, docs, or smoke paths.
 - Do not regress desktop strict-auth behavior during shell cutover.
 - Do not keep runtime fixture project/document/workflow state in the primary frontend route after
   cutover.
@@ -191,9 +209,14 @@ Accepted.
 
 ## Phase D: Final Cutover
 
-- remove or demote the temporary frontend harness from default launch paths
+- remove or demote any remaining legacy harness/debug assumptions from default launch and smoke paths
 - update docs, build steps, and debug instructions to use the new document-editor frontend as the canonical UI
 - ensure the canonical UI path no longer depends on runtime fixture workbench/workflow state
+- ensure runtime verification still passes across the four required lanes:
+  - browser SaaS
+  - desktop permissive local dev
+  - desktop strict local dev
+  - packaged Electron
 
 ## File-by-File Checklist
 
@@ -203,10 +226,14 @@ Accepted.
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
-- `proof-of-concept/frontend/web-client/src/document-editor/realtime/*`
-- `proof-of-concept/frontend/web-client/src/shell/modals/SmokeTestModal.tsx`
-- `proof-of-concept/frontend/web-client/src/App.tsx`
-- `proof-of-concept/frontend/web-client/src/components/shell/Header.tsx`
+- `proof-of-concept/frontend/web-client/src/app/*`
+- `proof-of-concept/frontend/web-client/src/shell/components/*`
+- `proof-of-concept/frontend/web-client/src/shell/state/*`
+- `proof-of-concept/frontend/web-client/src/features/documents/*`
+- `proof-of-concept/frontend/web-client/src/features/projects/*`
+- `proof-of-concept/frontend/web-client/src/features/strings-list/*`
+- `proof-of-concept/frontend/web-client/src/shared/components/*`
+- frontend realtime/smoke-test files under the post-`OKP4.1` feature/component structure
 - `proof-of-concept/frontend/desktop/electron/main.cjs`
 - `proof-of-concept/frontend/desktop/electron/backend-lifecycle.cjs`
 - `proof-of-concept/README.md`
@@ -241,6 +268,7 @@ cd proof-of-concept/backend
 
 cd proof-of-concept/frontend/web-client
 npm test
+npm run lint
 npm run build
 ```
 
@@ -262,18 +290,21 @@ Manual verification:
 
 ## Rollout Plan
 
-1. Land document realtime and smoke coverage before removing the temporary frontend harness.
-2. Require the dedicated step-workflow parity/regression PR to be green before final cutover.
-3. Validate all supported runtime modes:
+1. Land `OKP4.1` and require the hardened frontend architecture to be green before this work starts.
+2. Land document realtime and smoke coverage before removing any remaining legacy harness/debug assumptions from canonical runtime paths.
+3. Require the dedicated step-workflow parity/regression PR to be green before final cutover.
+4. Validate all supported runtime modes:
   - SaaS browser via Traefik
   - desktop permissive local dev
   - desktop strict local dev
   - packaged Electron
-4. Cut over the default frontend/debug paths only after those modes pass.
+5. Cut over the default frontend/debug paths only after those modes pass.
 
 Safe stop point:
 
-- the new frontend is production-direction and realtime-capable, but the old harness can still exist behind a non-default path until verification completes
+- the new frontend is production-direction and realtime-capable, but realtime subscription wiring,
+  smoke validation, or final runtime-path cleanup can still be held back until all required lanes
+  verify cleanly
 
 ## Rollback Plan
 
@@ -286,12 +317,13 @@ Rollback triggers:
 Procedure:
 
 1. Disable the new realtime subscription path and event publication.
-2. Restore the temporary frontend harness as the default launch target if needed.
+2. Keep the existing replacement shell as the active UI and revert only the new realtime/smoke/cutover cleanup if needed.
 3. Keep backend workflow/import/export APIs in place.
 
 Expected rollback state:
 
-- Catnib still has the new backend document-editor platform, but the frontend cutover is temporarily reversed
+- Catnib still has the new backend document-editor platform and active replacement shell, but the
+  new realtime/cutover additions are temporarily reversed
 
 ## Risks and Mitigations
 
@@ -313,11 +345,12 @@ Expected rollback state:
 - the primary replacement route and smoke modal both operate on real project/document/workflow
   state rather than runtime fixture shortcuts
 - the dedicated step-workflow parity/regression PR is already green, so cutover is not carrying unresolved workflow parity debt
-- the temporary frontend is no longer the primary UI path
+- no canonical runtime/docs/debug path still depends on a temporary harness or alternate smoke shell
 - cutover preserves explicit context-adaptive, context-gated, and global panel-tab behavior
 - panel/view identity remains independent from pane placement through realtime and cutover wiring
 - cutover preserves mockup-faithful shell geometry and presentation rather than shipping a merely
   functional but visually divergent replacement
+- cutover preserves `catnib.shell.v1` compatibility established by `OKP4.1`
 
 ## Open Questions and Decisions
 
@@ -334,6 +367,7 @@ Resolved Decisions:
 
 ## Documentation Updates
 
+- `docs/journal/2026-04-05_okp4-1-frontend-production-hardening-and-scale-readiness-plan.md`
 - `proof-of-concept/README.md`
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
