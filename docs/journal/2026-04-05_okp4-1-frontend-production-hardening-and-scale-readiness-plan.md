@@ -1,8 +1,8 @@
 # Implementation Plan: OKP4.1 Frontend Production Hardening, Scale Readiness, and Interaction Foundations
 
 **Date:** 2026-04-05
-**Type:** Implementation Plan
-**Status:** Draft
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Harden the React workbench shell for production-grade scale, state ownership, accessibility, and regression safety before step-workflow, realtime, and cutover phases continue.
 **Target Issues:** N/A
 
@@ -381,6 +381,21 @@ Requirements:
 
 Explorer virtualization is not a required `OKP4.1` deliverable unless profiling during implementation proves it is needed for realistic project sizes. The primary target is the dense editor/list surfaces called out in the roadmap.
 
+### 8.4.1 Scroll Host Initialization Guardrail
+
+The `OKP4.1` implementation surfaced a specific regression that must be treated as a standing non-regression constraint for future frontend work:
+
+- `OverlayScrollbarsComponent` with `defer` introduced delayed scroll-host initialization on center-pane editor/list surfaces
+- deferred initialization meant the real viewport element was not available immediately on tab activation
+- virtualized document/TM panes then bound late to the scroll host, which produced unacceptable tab-switch latency and unstable first paint behavior
+
+Required guardrails:
+
+- do not enable `defer` on `OverlayScrollbarsComponent` for any center-pane surface that drives virtualization, row measurement, or immediate tab activation
+- if OverlayScrollbars remains on a virtualized editor/list pane, initialize it synchronously and bind virtual-scroll logic only after the viewport element is definitely present
+- if those conditions cannot be guaranteed, prefer native scrolling for the editor/list surface over a deferred custom scroll host
+- treat tab-switch latency, delayed first paint, or empty-on-activation virtualized panes as release-blocking regressions rather than acceptable tradeoffs
+
 ### 8.5 Accessibility and Semantic Interaction Model
 
 Minimum required semantic corrections:
@@ -398,6 +413,7 @@ The refactor must preserve pointer behavior while hardening semantics.
 - do not move API data into Zustand
 - do not keep editor surfaces on naive `.map(...)` rendering once virtualization lands
 - do not treat `200` rows as production-scale pagination
+- do not combine virtualized center panes with deferred `OverlayScrollbarsComponent` initialization; `defer` delayed scroll-host readiness and caused slow tab activation / unstable first paint during `OKP4.1`
 - do not refactor shell internals by changing the visible `OKP4` contract
 - do not use the refactor as permission to restyle the shell
 - do not add stale pre-`OKP4` folder structures like `src/document-editor/*` or `src/components/shell/*`
@@ -515,6 +531,7 @@ Completion gate for Phase D:
 - no active editor/list surface depends on finite full rendering
 - the frontend remains responsive at the roadmap’s large-grid expectation
 - the visible shell contract remains unchanged after refactoring
+- tab activation on virtualized document/TM surfaces remains immediate and does not wait on deferred scroll-host initialization
 - shell asset packaging and desktop/SaaS renderer split continue to work as currently documented
 - the shell-view taxonomy remains explicit and correct:
   - context-adaptive views stay context-adaptive
@@ -677,6 +694,7 @@ Residual risk after mitigation:
 
 - `proof-of-concept/README.md`
 - `proof-of-concept/INITIAL_FRONTEND.md`
+- `AGENTS.md`
 - `docs/journal/2026-04-03_okp5-translation-step-materialization-and-export-plan.md`
 - `docs/journal/2026-04-03_okp6-document-editor-interactions-and-segmentation-ui-plan.md`
 - `docs/journal/2026-04-03_okp7-step-workflow-frontend-parity-and-regression-matrix-plan.md`
@@ -686,6 +704,147 @@ Follow-on documentation requirements:
 
 - `OKP6`, `OKP7`, and `OKP8` must be updated after `OKP4.1` so they target the hardened frontend structure and no longer reference stale pre-`OKP4` file ownership or pre-cutover assumptions
 - `OKP5` likely needs only light cleanup unless its scope expands into frontend ownership
+
+## What Was Implemented
+
+- added the client-owned shell store in
+  `proof-of-concept/frontend/web-client/src/shell/state/workbenchStore.ts` using Zustand while
+  preserving `catnib.shell.v1` through the existing persistence seam
+- decomposed the old controller into smaller ownership hooks under
+  `proof-of-concept/frontend/web-client/src/app/workbench/*`
+- split shell chrome rendering out of the old monolithic
+  `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchShell.tsx` into dedicated
+  shell-region components
+- added shared paging/windowing helpers:
+  - `proof-of-concept/frontend/web-client/src/shared/pagination/usePagedWindow.ts`
+  - `proof-of-concept/frontend/web-client/src/shared/components/VirtualizedList.tsx`
+- moved the document pane, TM pane, Strings List, and TM Management list off fixed `limit: 200`
+  assumptions and onto paged/windowed loading
+- updated `ScrollContainer` to expose the live scroll host and removed deferred
+  OverlayScrollbars initialization from the shared component so virtualized panes do not bind late
+- applied post-implementation shell layout corrections in
+  `proof-of-concept/frontend/web-client/src/shared/styles/workbench.css` so the actual
+  `center-shell-stack` wrapper owns the same flex/min-height contract as the styled center pane,
+  eliminating right-pane close whitespace, restoring bottom-pane resize reflow, and removing
+  tab-dependent center-column jumps
+- applied a follow-up traditional-grid viewport fix in
+  `proof-of-concept/frontend/web-client/src/shared/styles/workbench.css` so
+  `.editor-grid__viewport` expands to fill the available center-pane height instead of leaving dead
+  black space below the document grid when the bottom panel is hidden or resized
+- applied a follow-up tab-strip behavior fix in
+  `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchEditorTabs.tsx` so
+  editor-driven or programmatic activation scrolls the active tab into the readable tab-strip
+  viewport instead of leaving focus hidden off-screen
+- applied a follow-up tab-spacing correction in
+  `proof-of-concept/frontend/web-client/src/shared/styles/workbench.css` so the tab title keeps
+  more left breathing room and a stable gap before the always-visible close control without
+  reintroducing oversized trailing dead space
+- expanded the frontend regression surface with store, Explorer, tab-strip, Strings List, and
+  document-pane tests
+- refreshed stale backend tm-service tests that still assumed translation units could be created or
+  inserted without `string_id`
+
+## File Change Summary
+
+- frontend state/composition:
+  - `proof-of-concept/frontend/web-client/src/app/useWorkbenchController.tsx`
+  - `proof-of-concept/frontend/web-client/src/app/workbench/*`
+  - `proof-of-concept/frontend/web-client/src/shell/state/workbenchStore.ts`
+- shared shell components:
+  - `proof-of-concept/frontend/web-client/src/shell/components/ActivityBar.tsx`
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchHeader.tsx`
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchLeftPane.tsx`
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchEditorTabs.tsx`
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchCenterPane.tsx`
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchBottomPanel.tsx`
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchRightPane.tsx`
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchDialogs.tsx`
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchShell.tsx`
+- virtualized/data surfaces:
+  - `proof-of-concept/frontend/web-client/src/features/documents/components/DocumentPane.tsx`
+  - `proof-of-concept/frontend/web-client/src/features/tm/components/TmPane.tsx`
+  - `proof-of-concept/frontend/web-client/src/features/tm/components/TmManagementView.tsx`
+  - `proof-of-concept/frontend/web-client/src/features/strings-list/components/StringsListView.tsx`
+  - `proof-of-concept/frontend/web-client/src/shared/components/ScrollContainer.tsx`
+  - `proof-of-concept/frontend/web-client/src/shared/components/VirtualizedList.tsx`
+  - `proof-of-concept/frontend/web-client/src/shared/pagination/usePagedWindow.ts`
+  - `proof-of-concept/frontend/web-client/src/shared/styles/workbench.css`
+- test harness/config:
+  - `proof-of-concept/frontend/web-client/package.json`
+  - `proof-of-concept/frontend/web-client/vitest.config.ts`
+  - `proof-of-concept/frontend/web-client/vitest.setup.ts`
+  - new frontend component/store tests under `src/**/**/*.test.ts?(x)`
+- backend test fixes:
+  - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/TmServiceRlsTest.java`
+  - `proof-of-concept/backend/tm-service/src/test/java/com/catnib/poc/tm/api/rest/tu/BulkOperationBatchSizeLimitTest.java`
+
+## Implementation Deviations from Plan
+
+- Explorer and project-switcher project lists remain eager-paged rather than virtualized. The plan
+  allowed Explorer virtualization to remain optional unless profiling proved it necessary. The
+  implemented baseline removes fixed `200`-row assumptions and keeps the document-tree UX intact,
+  while reserving true tree virtualization for a later profiler-driven follow-up if realistic
+  project sizes demand it.
+- Search-match jumping and filtered-subset jumping were preserved as architectural constraints but
+  were not surfaced as new UI in this milestone. `OKP4.1` hardened the paged/windowed data path so
+  later `OKP6`/`OKP7` interaction work can bind those behaviors without redoing the shell/store
+  layer.
+
+## Verification Snapshot
+
+- frontend:
+  - `cd proof-of-concept/frontend/web-client && npm test`
+  - `cd proof-of-concept/frontend/web-client && npm run lint`
+  - `cd proof-of-concept/frontend/web-client && npm run build`
+- backend:
+  - `cd proof-of-concept/backend && ./gradlew :tm-service:test --tests "com.catnib.poc.tm.api.rest.tu.BulkOperationBatchSizeLimitTest"`
+  - `cd proof-of-concept/backend && ./gradlew :tm-service:test --tests "com.catnib.poc.tm.TmServiceRlsTest$CompositeForeignKeyTests"`
+  - `cd proof-of-concept/backend && ./gradlew test`
+
+Verification outcome:
+
+- frontend package checks passed
+- frontend package checks were rerun and still passed after the post-implementation shell layout
+  and tab-strip corrections in:
+  - `proof-of-concept/frontend/web-client/src/shared/styles/workbench.css`
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchEditorTabs.tsx`
+- focused tm-service regressions passed after the test refresh
+- full backend Gradle test suite passed
+
+## Operational Readiness Notes
+
+- `ScrollContainer` is now a shared scroll-host seam. Future virtualized center-pane work must not
+  reintroduce deferred OverlayScrollbars initialization.
+- the center workbench column now depends on the actual shell wrapper
+  (`center-shell-stack`) owning the same flex/min-height contract as the styled center pane; future
+  shell edits must not reintroduce an unstyled middle-column wrapper between `workbench-body` and
+  `WorkbenchCenterPane`
+- the traditional document grid now depends on `.editor-grid__viewport` being the flexing height
+  owner beneath the grid header; future document-pane changes must preserve that contract or the
+  center pane will regress back to dead space below the row viewport
+- the tab strip now depends on explicit active-tab visibility management in
+  `WorkbenchEditorTabs`; future tab-activation work must preserve auto-scroll-to-active behavior
+  for editor-driven/programmatic tab switches rather than assuming the focused tab is already
+  visible
+- tab spacing now depends on a balanced split between tab insets and label-to-close spacing; future
+  tab-strip changes must not solve close-button overlap by reintroducing oversized right padding or
+  by crowding the title against the close control
+- The persisted shell storage key remains `catnib.shell.v1`. Later frontend work must preserve
+  compatibility unless a new explicit migration decision lands.
+- tm-service test coverage now matches the current `string_id` requirement for translation units,
+  so future schema/API changes must keep those tests aligned rather than assuming the old payload
+  shape.
+
+## Known Gaps / Remaining Work
+
+- Explorer tree virtualization is still optional and was intentionally deferred pending profiler
+  evidence.
+- `OKP6` and `OKP7` still own the actual UI for split/join/resegment, search/jump controls, and
+  bound step workflow behavior; this milestone prepared the hardened shell/store/windowing
+  substrate for that work rather than delivering those workflows early.
+- manual browser/Electron visual verification of the post-implementation shell layout and tab-strip
+  fixes was not rerun as part of this report update; only the frontend package checks were rerun
+  after the component/CSS corrections
 
 ## References
 

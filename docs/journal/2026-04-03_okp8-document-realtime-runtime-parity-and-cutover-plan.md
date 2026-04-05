@@ -61,6 +61,11 @@ Out of scope:
   - React Query server-state seam
   - virtualized/windowed shell surfaces
   - preserved `catnib.shell.v1` compatibility
+  - concrete implementation seams now live in:
+    - `proof-of-concept/frontend/web-client/src/shell/state/workbenchStore.ts`
+    - `proof-of-concept/frontend/web-client/src/app/workbench/*`
+    - `proof-of-concept/frontend/web-client/src/shared/pagination/usePagedWindow.ts`
+    - `proof-of-concept/frontend/web-client/src/shared/components/VirtualizedList.tsx`
 - desktop and Electron transport parity already exist and must be preserved:
   - `proof-of-concept/frontend/desktop/electron/main.cjs`
   - `proof-of-concept/frontend/desktop/electron/backend-lifecycle.cjs`

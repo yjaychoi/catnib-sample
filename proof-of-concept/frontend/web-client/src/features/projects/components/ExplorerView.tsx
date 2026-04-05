@@ -33,6 +33,8 @@ export function ExplorerView({
   onOpenDocument: (documentSummary: Pick<DocumentSummary, "id" | "name">) => void;
   onOpenProjectDialog: () => void;
 }) {
+  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
+
   if (currentProject == null) {
     return (
       <div className="explorer-empty-state">
@@ -48,7 +50,6 @@ export function ExplorerView({
   }
 
   const tree = buildExplorerTree(documents);
-  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
 
   return (
     <div className="explorer-view">

@@ -489,11 +489,13 @@ textarea:focus {
   border-left: 1px solid var(--c-border);
 }
 
+.center-shell-stack,
 .center-shell {
   position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-height: 0;
   min-width: 0;
   background: var(--c-sidebar);
 }
@@ -736,7 +738,7 @@ textarea:focus {
 
 .editor-tab__close {
   position: absolute;
-  right: 8px;
+  right: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2182,6 +2184,11 @@ textarea:focus {
   flex-direction: column;
 }
 
+.editor-grid__viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .editor-grid__header,
 .editor-grid__row {
   display: grid;
@@ -2604,8 +2611,12 @@ textarea:focus {
 
 .editor-tab {
   gap: 8px;
-  padding-right: 32px;
-  padding-left: 6px;
+  padding-right: 28px;
+  padding-left: 12px;
+}
+
+.editor-tab__label {
+  padding-right: 6px;
 }
 
 .tab-divider {

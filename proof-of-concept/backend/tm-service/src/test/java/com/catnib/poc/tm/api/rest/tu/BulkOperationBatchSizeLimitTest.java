@@ -263,6 +263,7 @@ class BulkOperationBatchSizeLimitTest extends com.catnib.poc.tm.AbstractTmPostgr
     List<Map<String, Object>> units = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       Map<String, Object> unit = new HashMap<>();
+      unit.put("stringId", "batch-tu-" + i);
       unit.put("sourceLang", "en");
       unit.put("sourceSeg", "Source segment " + i);
 

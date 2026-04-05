@@ -1,15 +1,18 @@
 import { Icon } from "../../../shared/components/Icon";
-import { ScrollContainer } from "../../../shared/components/ScrollContainer";
+import { VirtualizedList } from "../../../shared/components/VirtualizedList";
+import type { PageWindowResult } from "../../../shared/pagination/usePagedWindow";
 import type { TranslationMemorySummary } from "../model/tmTypes";
 
 export function TmManagementView({
   currentTmId,
   onOpenTm,
   tms,
+  tmsWindow,
 }: {
   currentTmId: string | null;
   onOpenTm: (tm: TranslationMemorySummary) => void;
   tms: TranslationMemorySummary[];
+  tmsWindow: PageWindowResult<TranslationMemorySummary>;
 }) {
   if (tms.length === 0) {
     return (
@@ -20,48 +23,57 @@ export function TmManagementView({
   }
 
   return (
-    <ScrollContainer axis="y" className="tm-management-scroll">
-      <div className="resource-list">
-        {tms.map((tm) => (
+    <VirtualizedList
+      className="tm-management-scroll"
+      count={tmsWindow.total}
+      estimateSize={52}
+      getItemKey={(tm, index) => tm?.id ?? `tm-${index}`}
+      items={tmsWindow.items}
+      onRangeChange={tmsWindow.loadMoreForIndex}
+      renderItem={({ item, index }) =>
+        item ? (
           <button
             className={
-              tm.id === currentTmId
+              item.id === currentTmId
                 ? "tm-management-row-group tm-management-row-group--active"
                 : "tm-management-row"
             }
-            key={tm.id}
-            onClick={() => onOpenTm(tm)}
+            onClick={() => onOpenTm(item)}
             type="button"
           >
             <div
               className={
-                tm.id === currentTmId
+                item.id === currentTmId
                   ? "tm-management-row-group__title"
                   : "tm-management-row__title"
               }
             >
               <Icon
                 className={`icon-sm tm-management-row__icon ${
-                  tm.id === currentTmId
+                  item.id === currentTmId
                     ? "tm-management-row__icon--active"
                     : "tm-management-row__icon--inactive"
                 }`}
                 name="dataset"
               />
-              <span>{tm.name}</span>
+              <span>{item.name}</span>
             </div>
             <span
               className={
-                tm.id === currentTmId ? "tm-management-row-group__meta" : "tm-management-row__meta"
+                item.id === currentTmId
+                  ? "tm-management-row-group__meta"
+                  : "tm-management-row__meta"
               }
             >
-              {tm.sourceLang ?? "--"}
+              {item.sourceLang ?? "--"}
               {" -> "}
-              {tm.targetLangs?.join(", ") ?? "--"}
+              {item.targetLangs?.join(", ") ?? "--"}
             </span>
           </button>
-        ))}
-      </div>
-    </ScrollContainer>
+        ) : (
+          <div className="tm-management-row tm-management-row--placeholder" data-index={index} />
+        )
+      }
+    />
   );
 }

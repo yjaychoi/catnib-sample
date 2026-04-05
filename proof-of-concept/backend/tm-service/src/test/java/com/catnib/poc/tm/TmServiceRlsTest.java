@@ -345,12 +345,13 @@ class TmServiceRlsTest extends AbstractTmPostgresTest {
               () ->
                   jdbcTemplate.update(
                       "INSERT INTO catnib_tm.translation_units "
-                          + "(id, tenant_id, tm_id, source_lang, source_seg, created_at, "
+                          + "(id, tenant_id, tm_id, string_id, source_lang, source_seg, created_at, "
                           + "created_by_user_id, updated_at, updated_by_user_id, version) "
-                          + "VALUES (?, ?, ?, ?, ?, now(), ?::uuid, now(), ?::uuid, 0)",
+                          + "VALUES (?, ?, ?, ?, ?, ?, now(), ?::uuid, now(), ?::uuid, 0)",
                       tuId,
                       TENANT_A,
                       tmTenantB, // ❌ Cross-tenant reference
+                      "cross-tenant-tu",
                       "en",
                       "Cross-tenant TU",
                       UserIds.DEFAULT_USER,

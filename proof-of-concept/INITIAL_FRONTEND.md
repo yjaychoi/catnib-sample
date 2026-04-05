@@ -623,10 +623,16 @@ actually part of the acceptance target:
   from the edge
 - the editor tab strip must hide its scrollbar gutter and indicate horizontal overflow through shell
   affordances such as edge fades instead
+- when active tab selection changes through editor behavior or any other programmatic activation
+  path, the tab strip must scroll the active tab into the readable viewport rather than leaving the
+  focused tab hidden off-screen behind the overflow fades
 - editor tabs must keep fixed geometry while hovering and while the active tab changes; do not
   vary tab width/padding to reveal the close affordance
 - tab close buttons stay visible on all tabs when that is required to avoid width shifts and
   divider drift
+- tab insets must stay visually balanced around the icon, title, and close control: do not crowd
+  the title against the close button and do not introduce oversized trailing dead space just to
+  reserve room for an always-visible close affordance
 - breadcrumb-toolbar, sidebar-header, right-pane-header, and bottom-panel-header icons on the far
   right use the larger mockup-sized control glyphs; do not silently shrink them below the mockup
   chrome weight
@@ -761,6 +767,25 @@ Required `OKP4.1` decisions:
   new storage key or a reset-based shortcut just because the client state layer changes
 - `OKP6` through `OKP8` frontend execution must target the hardened `OKP4.1` architecture rather
   than the pre-hardening oversized controller/shell baseline
+
+Implemented `OKP4.1` baseline:
+
+- client-owned shell state now lives in `proof-of-concept/frontend/web-client/src/shell/state/workbenchStore.ts`
+- `useWorkbenchController.tsx` is now only a composition seam over smaller hooks in
+  `proof-of-concept/frontend/web-client/src/app/workbench/*`
+- shell chrome is split into dedicated region components under
+  `proof-of-concept/frontend/web-client/src/shell/components/*`
+- shared paging/windowing now lives in:
+  - `proof-of-concept/frontend/web-client/src/shared/pagination/usePagedWindow.ts`
+  - `proof-of-concept/frontend/web-client/src/shared/components/VirtualizedList.tsx`
+- `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchEditorTabs.tsx` now treats
+  off-screen tab activation as part of the shell contract: active tabs are scrolled into the
+  readable viewport and the tab strip keeps balanced spacing around the title and always-visible
+  close control without changing tab geometry
+- `proof-of-concept/frontend/web-client/src/shared/components/ScrollContainer.tsx` must not
+  reintroduce deferred OverlayScrollbars initialization on virtualized center-pane surfaces; if a
+  future surface cannot guarantee immediate viewport readiness, use a non-deferred scroll host or
+  a native fallback rather than repeating the empty-on-activation regression
 
 ### 10.3 Left Pane
 

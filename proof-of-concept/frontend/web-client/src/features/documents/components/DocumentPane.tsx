@@ -1,7 +1,8 @@
 import type { DocumentEditorBootstrap, DocumentSegmentSummary } from "../../../api/generated";
 import { Icon, type IconName } from "../../../shared/components/Icon";
 import { InlineMarkupChip } from "../../../shared/components/InlineMarkupChip";
-import { ScrollContainer } from "../../../shared/components/ScrollContainer";
+import { VirtualizedList } from "../../../shared/components/VirtualizedList";
+import type { PageWindowResult } from "../../../shared/pagination/usePagedWindow";
 import { tokenizeInlineMarkup } from "../../../shared/inline/inlineMarkup";
 
 type StatusTone = "muted" | "orange" | "primary" | "secondary" | "purple";
@@ -26,6 +27,7 @@ export function DocumentPane({
   isLoading,
   layoutVariant,
   onSelectRow,
+  rowsWindow,
   selectedRowId,
 }: {
   bootstrap: DocumentEditorBootstrap | null;
@@ -33,6 +35,7 @@ export function DocumentPane({
   isLoading: boolean;
   layoutVariant: "longform" | "traditional";
   onSelectRow: (row: DocumentSegmentSummary) => void;
+  rowsWindow: PageWindowResult<DocumentSegmentSummary>;
   selectedRowId: string | null;
 }) {
   if (isLoading) {
@@ -43,8 +46,7 @@ export function DocumentPane({
     return <div className="canvas-message canvas-message--error">{error}</div>;
   }
 
-  const rows = bootstrap?.segments?.items ?? [];
-  if (bootstrap == null || rows.length === 0) {
+  if (bootstrap == null || rowsWindow.total === 0) {
     return (
       <div className="canvas-message">
         No document rows available in the current bootstrap payload.
@@ -53,77 +55,66 @@ export function DocumentPane({
   }
 
   return layoutVariant === "longform" ? (
-    <DocumentLongformPane onSelectRow={onSelectRow} rows={rows} selectedRowId={selectedRowId} />
+    <DocumentLongformPane
+      onSelectRow={onSelectRow}
+      rowsWindow={rowsWindow}
+      selectedRowId={selectedRowId}
+    />
   ) : (
-    <DocumentTraditionalPane onSelectRow={onSelectRow} rows={rows} selectedRowId={selectedRowId} />
+    <DocumentTraditionalPane
+      onSelectRow={onSelectRow}
+      rowsWindow={rowsWindow}
+      selectedRowId={selectedRowId}
+    />
   );
 }
 
 function DocumentLongformPane({
-  rows,
   onSelectRow,
+  rowsWindow,
   selectedRowId,
 }: {
-  rows: DocumentSegmentSummary[];
   onSelectRow: (row: DocumentSegmentSummary) => void;
+  rowsWindow: PageWindowResult<DocumentSegmentSummary>;
   selectedRowId: string | null;
 }) {
   return (
-    <ScrollContainer axis="y" className="editor-longform">
-      <div className="editor-longform__inner">
-        {rows.map((row) => {
-          const active = row.segmentId === selectedRowId;
-          const visual = statusVisual(row.status);
-
-          return (
-            <div
-              className={`editor-longform__row ${active ? "editor-longform__row--active active-segment" : "row-faded"}`}
-              key={row.segmentId ?? `segment-${row.ordinal ?? "row"}`}
-              onClick={() => onSelectRow(row)}
-            >
-              {active ? (
-                <>
-                  <div className="segment-state-header">
-                    <span className="segment-id">{row.ordinal ?? "--"}</span>
-                    <span className="text-fg-dim">-</span>
-                    <span className={`segment-status ${visual.textClass}`}>{visual.label}</span>
-                    <span className="text-fg-dim">-</span>
-                    <span className="segment-string-id">{row.stringId ?? "No imported ID"}</span>
-                  </div>
-                  <div className="editor-longform__source">
-                    <InlineAwareText value={row.sourceText ?? ""} />
-                  </div>
-                  <div className="editor-longform__target">
-                    <DocumentTargetFrame ordinal={row.ordinal ?? 0} />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="editor-longform__index">{row.ordinal ?? "--"}</div>
-                  <div className="editor-longform__source">
-                    <InlineAwareText value={row.sourceText ?? ""} />
-                  </div>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </ScrollContainer>
+    <VirtualizedList
+      className="editor-longform"
+      count={rowsWindow.total}
+      estimateSize={118}
+      getItemKey={(row, index) => row?.segmentId ?? `document-row-${index}`}
+      items={rowsWindow.items}
+      onRangeChange={rowsWindow.loadMoreForIndex}
+      renderItem={({ item, index }) =>
+        item ? (
+          <DocumentLongformRow
+            active={item.segmentId === selectedRowId}
+            onSelectRow={onSelectRow}
+            row={item}
+          />
+        ) : (
+          <div
+            className="editor-longform__row editor-longform__row--placeholder"
+            data-index={index}
+          />
+        )
+      }
+    />
   );
 }
 
 function DocumentTraditionalPane({
-  rows,
   onSelectRow,
+  rowsWindow,
   selectedRowId,
 }: {
-  rows: DocumentSegmentSummary[];
   onSelectRow: (row: DocumentSegmentSummary) => void;
+  rowsWindow: PageWindowResult<DocumentSegmentSummary>;
   selectedRowId: string | null;
 }) {
   return (
-    <ScrollContainer axis="y" className="editor-grid editor-grid--document">
+    <div className="editor-grid editor-grid--document">
       <div className="editor-grid__header editor-grid__header--document">
         <div className="editor-grid__index-heading">ID</div>
         <div className="editor-grid__columns editor-grid__columns--two">
@@ -131,49 +122,124 @@ function DocumentTraditionalPane({
           <div className="editor-grid__heading">Target</div>
         </div>
       </div>
+      <VirtualizedList
+        className="editor-grid__viewport"
+        count={rowsWindow.total}
+        estimateSize={90}
+        getItemKey={(row, index) => row?.segmentId ?? `document-grid-row-${index}`}
+        items={rowsWindow.items}
+        onRangeChange={rowsWindow.loadMoreForIndex}
+        renderItem={({ item, index }) =>
+          item ? (
+            <DocumentTraditionalRow
+              active={item.segmentId === selectedRowId}
+              onSelectRow={onSelectRow}
+              row={item}
+            />
+          ) : (
+            <div className="editor-grid__row editor-grid__row--placeholder" data-index={index} />
+          )
+        }
+      />
+    </div>
+  );
+}
 
-      {rows.map((row) => {
-        const active = row.segmentId === selectedRowId;
-        const visual = statusVisual(row.status);
+function DocumentLongformRow({
+  active,
+  onSelectRow,
+  row,
+}: {
+  active: boolean;
+  onSelectRow: (row: DocumentSegmentSummary) => void;
+  row: DocumentSegmentSummary;
+}) {
+  const visual = statusVisual(row.status);
 
-        return (
-          <div
-            className={`editor-grid__row ${active ? "editor-grid__row--active active-segment" : "row-faded-grid"}`}
-            key={row.segmentId ?? `segment-${row.ordinal ?? "row"}`}
-            onClick={() => onSelectRow(row)}
-          >
-            <div className="editor-grid__index editor-grid__index--status">
-              <span
-                className={`editor-grid__ordinal ${active ? "editor-grid__ordinal--active" : ""}`}
-              >
-                {row.ordinal ?? "--"}
-              </span>
-              <Icon
-                className={`icon-xs editor-grid__status editor-grid__status--${visual.tone}`}
-                name={visual.icon}
-              />
-            </div>
-            <div className="editor-grid__body editor-grid__body--two">
-              <div className="editor-grid__cell editor-grid__cell--source">
-                <InlineAwareText value={row.sourceText ?? ""} />
-                {active ? (
-                  <span className="segment-string-id editor-grid__inline-id">
-                    {row.stringId ?? "No imported ID"}
-                  </span>
-                ) : null}
-              </div>
-              <div className="editor-grid__cell editor-grid__cell--target">
-                {active ? (
-                  <DocumentTargetFrame ordinal={row.ordinal ?? 0} compact />
-                ) : (
-                  <div className="editor-grid__placeholder">Empty target...</div>
-                )}
-              </div>
-            </div>
+  return (
+    <div
+      aria-pressed={active}
+      className={`editor-longform__row ${active ? "editor-longform__row--active active-segment" : "row-faded"}`}
+      onClick={() => onSelectRow(row)}
+      onKeyDown={(event) => handleRowKeyDown(event, () => onSelectRow(row))}
+      role="button"
+      tabIndex={0}
+    >
+      {active ? (
+        <>
+          <div className="segment-state-header">
+            <span className="segment-id">{row.ordinal ?? "--"}</span>
+            <span className="text-fg-dim">-</span>
+            <span className={`segment-status ${visual.textClass}`}>{visual.label}</span>
+            <span className="text-fg-dim">-</span>
+            <span className="segment-string-id">{row.stringId ?? "No imported ID"}</span>
           </div>
-        );
-      })}
-    </ScrollContainer>
+          <div className="editor-longform__source">
+            <InlineAwareText value={row.sourceText ?? ""} />
+          </div>
+          <div className="editor-longform__target">
+            <DocumentTargetFrame ordinal={row.ordinal ?? 0} />
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="editor-longform__index">{row.ordinal ?? "--"}</div>
+          <div className="editor-longform__source">
+            <InlineAwareText value={row.sourceText ?? ""} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function DocumentTraditionalRow({
+  active,
+  onSelectRow,
+  row,
+}: {
+  active: boolean;
+  onSelectRow: (row: DocumentSegmentSummary) => void;
+  row: DocumentSegmentSummary;
+}) {
+  const visual = statusVisual(row.status);
+
+  return (
+    <div
+      aria-pressed={active}
+      className={`editor-grid__row ${active ? "editor-grid__row--active active-segment" : "row-faded-grid"}`}
+      onClick={() => onSelectRow(row)}
+      onKeyDown={(event) => handleRowKeyDown(event, () => onSelectRow(row))}
+      role="button"
+      tabIndex={0}
+    >
+      <div className="editor-grid__index editor-grid__index--status">
+        <span className={`editor-grid__ordinal ${active ? "editor-grid__ordinal--active" : ""}`}>
+          {row.ordinal ?? "--"}
+        </span>
+        <Icon
+          className={`icon-xs editor-grid__status editor-grid__status--${visual.tone}`}
+          name={visual.icon}
+        />
+      </div>
+      <div className="editor-grid__body editor-grid__body--two">
+        <div className="editor-grid__cell editor-grid__cell--source">
+          <InlineAwareText value={row.sourceText ?? ""} />
+          {active ? (
+            <span className="segment-string-id editor-grid__inline-id">
+              {row.stringId ?? "No imported ID"}
+            </span>
+          ) : null}
+        </div>
+        <div className="editor-grid__cell editor-grid__cell--target">
+          {active ? (
+            <DocumentTargetFrame compact ordinal={row.ordinal ?? 0} />
+          ) : (
+            <div className="editor-grid__placeholder">Empty target...</div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -263,5 +329,12 @@ function statusVisual(status: string | undefined): StatusVisual {
       };
     default:
       return DEFAULT_STATUS_VISUAL;
+  }
+}
+
+function handleRowKeyDown(event: React.KeyboardEvent<HTMLElement>, onSelect: () => void) {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    onSelect();
   }
 }

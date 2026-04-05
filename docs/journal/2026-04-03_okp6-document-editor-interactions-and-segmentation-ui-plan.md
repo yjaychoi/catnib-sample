@@ -37,6 +37,11 @@ Frontend execution assumption:
   - React Query for server-owned query/mutation state
   - virtualized/windowed document/list surfaces
   - preserved `catnib.shell.v1` compatibility
+  - concrete implementation seams now live in:
+    - `proof-of-concept/frontend/web-client/src/shell/state/workbenchStore.ts`
+    - `proof-of-concept/frontend/web-client/src/app/workbench/*`
+    - `proof-of-concept/frontend/web-client/src/shared/pagination/usePagedWindow.ts`
+    - `proof-of-concept/frontend/web-client/src/shared/components/VirtualizedList.tsx`
 
 ## Scope and Non-Goals
 

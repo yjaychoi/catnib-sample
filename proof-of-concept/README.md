@@ -3354,13 +3354,37 @@ because of API client shape.
 #### Current Source Layout
 
 The current web client is organized around a shared workbench shell rather than a single-page
-demo harness. `src/app/App.tsx` composes the shell and `useWorkbenchController()`, while
-`src/app/useWorkbenchController.tsx` owns generated-client queries, shell orchestration,
-project-scoped tab workspaces, import-dialog state, and local shell persistence. The shell chrome
-itself lives in `src/shell/components/WorkbenchShell.tsx`, feature slices such as the Explorer, the
-shared Strings List, and the document/TM panes live under `src/features/*`, and shared primitives
-such as the local logo/icon/font packaging, OverlayScrollbars wrapper, file-visual contract,
-metadata/modal primitives, and shell styles live under `src/shared/*`.
+demo harness. `src/app/App.tsx` still composes the shell and `useWorkbenchController()`, but the
+controller is now only the composition seam over smaller hooks in `src/app/workbench/*`:
+
+- `useWorkbenchShellState.ts` owns Zustand-backed client shell state plus `catnib.shell.v1`
+  persistence/theme effects
+- `useProjectResources.ts` owns project/document/TM list loading
+- `useDocumentTabData.ts` owns active document bootstrap plus paged document-row loading
+- `useTmTabData.ts` owns active TM summary plus paged TM-entry loading
+- `useStringsListData.ts` owns the context-adaptive Strings List data path
+- `useImportWorkflow.ts` owns the descriptor-driven document import flow
+
+Client-owned shell state now lives in `src/shell/state/workbenchStore.ts` (Zustand), while
+server-owned query and mutation state remains in React Query. Persisted shell-state compatibility
+still uses `src/shell/state/shellPersistence.ts` and the existing `catnib.shell.v1` storage key.
+
+The shell chrome is now split across dedicated shell-region components instead of one monolithic
+render file:
+
+- `src/shell/components/ActivityBar.tsx`
+- `src/shell/components/WorkbenchHeader.tsx`
+- `src/shell/components/WorkbenchLeftPane.tsx`
+- `src/shell/components/WorkbenchEditorTabs.tsx`
+- `src/shell/components/WorkbenchCenterPane.tsx`
+- `src/shell/components/WorkbenchBottomPanel.tsx`
+- `src/shell/components/WorkbenchRightPane.tsx`
+- `src/shell/components/WorkbenchDialogs.tsx`
+
+Feature slices such as the Explorer, the shared Strings List, and the document/TM panes still live
+under `src/features/*`, while shared primitives such as the local logo/icon/font packaging,
+OverlayScrollbars wrapper, file-visual contract, pagination/windowing helpers, metadata/modal
+primitives, and shell styles live under `src/shared/*`.
 
 The behavioral contract is that Catnib now has one shared workbench shell, not separate per-feature
 pages. Explorer, Strings List, and TM Management are shell-level activities. Project switching is
@@ -3382,6 +3406,17 @@ remain visible on all tabs, and horizontal overflow is indicated by shell fades 
 visible scrollbar gutter. Center/tab/pane scroll surfaces use the shared OverlayScrollbars path
 with the mockup `os-theme-custom` contract rather than wrapper-native scrolling.
 
+`OKP4.1` hardening details that are now part of the active frontend contract:
+
+- client-owned shell state uses Zustand; do not mirror query-owned entities into the store
+- active document/TM/list surfaces use the shared paged/windowed path:
+  - `src/shared/pagination/usePagedWindow.ts`
+  - `src/shared/components/VirtualizedList.tsx`
+- high-volume surfaces must not reintroduce fixed `limit: 200` assumptions or naive full-array
+  `.map(...)` rendering
+- `src/shared/components/ScrollContainer.tsx` now exposes the live scroll host and must not
+  reintroduce deferred OverlayScrollbars initialization for virtualized center-pane surfaces
+
 Two runtime/tooling details are also part of the current frontend contract. First, local logo/icon
 assets are packaged by `npm run package:shell-assets` into the gitignored
 `src/shared/assets/generated/` directory; do not reintroduce CDN/runtime icon loading. Second,
@@ -3396,6 +3431,9 @@ rather than TU UUIDs, and sample-app inline tag-chip behavior remains authoritat
 opening/self/closing semantics, `_id` / `_class` stay hidden from visible labels, and palette
 adaptation stays subdued within the Monokai shell rather than reverting to loud mockup-blue
 placeholders.
+
+Frontend verification now uses Vitest + jsdom + React Testing Library for shell/component
+regression coverage, in addition to the existing storage-client and pure-model tests.
 
 #### Generated Client Surface Contract
 

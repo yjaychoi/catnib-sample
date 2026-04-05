@@ -1381,6 +1381,31 @@ Full rationale, file ownership, and generation flow live in `proof-of-concept/RE
 
 ---
 
+## Frontend State, Virtualization, And Shell Hardening Contract
+
+For the hardened Catnib workbench frontend (`OKP4.1` baseline):
+
+- client-owned shell/UI state lives in
+  `proof-of-concept/frontend/web-client/src/shell/state/workbenchStore.ts` and uses Zustand
+- React Query remains the only server-state/query/mutation layer; do **not** mirror API entities
+  into Zustand just to simplify selectors
+- `proof-of-concept/frontend/web-client/src/app/useWorkbenchController.tsx` is a composition seam
+  over smaller hooks in `proof-of-concept/frontend/web-client/src/app/workbench/*`; do **not**
+  re-grow it into a single ownership sink for all shell, query, import, and selection behavior
+- active document/TM/list surfaces must use the shared paged/windowed path:
+  - `proof-of-concept/frontend/web-client/src/shared/pagination/usePagedWindow.ts`
+  - `proof-of-concept/frontend/web-client/src/shared/components/VirtualizedList.tsx`
+- do **not** reintroduce fixed `limit: 200` assumptions or naive full-array `.map(...)` rendering
+  on high-volume editor/list surfaces
+- persisted shell state must preserve the existing `catnib.shell.v1` contract; do **not**
+  introduce a new storage key or reset-based migration shortcut without an explicit decision doc
+- `proof-of-concept/frontend/web-client/src/shared/components/ScrollContainer.tsx` must not
+  reintroduce deferred OverlayScrollbars initialization on virtualized center-pane surfaces; if a
+  future surface cannot guarantee immediate viewport readiness, prefer a non-deferred scroll host
+  or native fallback over repeating slow/empty tab activation behavior
+
+---
+
 ## Frontend Shell Fidelity And User-Facing Imported Identities
 
 For workbench-shell/editor-pane work that is driven by the repo mockups:

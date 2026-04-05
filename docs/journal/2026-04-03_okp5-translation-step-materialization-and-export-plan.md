@@ -85,6 +85,11 @@ After this PR:
   - client-owned shell state via Zustand
   - React Query as the server-state boundary
   - virtualized/windowed editor/list surfaces rather than fixed `200`-row assumptions
+  - concrete implementation seams now live in:
+    - `proof-of-concept/frontend/web-client/src/shell/state/workbenchStore.ts`
+    - `proof-of-concept/frontend/web-client/src/app/workbench/*`
+    - `proof-of-concept/frontend/web-client/src/shared/pagination/usePagedWindow.ts`
+    - `proof-of-concept/frontend/web-client/src/shared/components/VirtualizedList.tsx`
 - workflow/readiness/export contracts must remain pane-location-agnostic; later left/right/bottom
   placement is a shell concern, not a contract-shaping concern
 - although this PR is backend/API-focused, its workflow/readiness/export contracts must preserve the

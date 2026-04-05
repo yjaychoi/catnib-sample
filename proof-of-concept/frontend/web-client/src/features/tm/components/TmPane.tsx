@@ -1,21 +1,22 @@
 import type { TranslationMemorySummary, TranslationUnitSummary } from "../model/tmTypes";
 import { Icon } from "../../../shared/components/Icon";
 import { InlineMarkupChip } from "../../../shared/components/InlineMarkupChip";
-import { ScrollContainer } from "../../../shared/components/ScrollContainer";
+import { VirtualizedList } from "../../../shared/components/VirtualizedList";
+import type { PageWindowResult } from "../../../shared/pagination/usePagedWindow";
 import { tokenizeInlineMarkup } from "../../../shared/inline/inlineMarkup";
 
 export function TmPane({
   isLoading,
   layoutVariant,
   tm,
-  units,
+  unitsWindow,
   onSelectRow,
   selectedRowId,
 }: {
   isLoading: boolean;
   layoutVariant: "longform" | "traditional";
   tm: TranslationMemorySummary | null;
-  units: TranslationUnitSummary[];
+  unitsWindow: PageWindowResult<TranslationUnitSummary>;
   onSelectRow: (row: TranslationUnitSummary) => void;
   selectedRowId: string | null;
 }) {
@@ -27,92 +28,75 @@ export function TmPane({
     return <div className="canvas-message">Select a translation memory to open a TM tab.</div>;
   }
 
-  if (units.length === 0) {
+  if (unitsWindow.total === 0) {
     return <div className="canvas-message">No translation units in the current TM.</div>;
   }
 
   return layoutVariant === "longform" ? (
-    <TmLongformPane units={units} onSelectRow={onSelectRow} selectedRowId={selectedRowId} />
-  ) : (
-    <TmTraditionalPane
-      tm={tm}
-      units={units}
+    <TmLongformPane
       onSelectRow={onSelectRow}
       selectedRowId={selectedRowId}
+      unitsWindow={unitsWindow}
+    />
+  ) : (
+    <TmTraditionalPane
+      onSelectRow={onSelectRow}
+      selectedRowId={selectedRowId}
+      tm={tm}
+      unitsWindow={unitsWindow}
     />
   );
 }
 
 function TmLongformPane({
-  units,
   onSelectRow,
   selectedRowId,
+  unitsWindow,
 }: {
-  units: TranslationUnitSummary[];
   onSelectRow: (row: TranslationUnitSummary) => void;
   selectedRowId: string | null;
+  unitsWindow: PageWindowResult<TranslationUnitSummary>;
 }) {
   return (
-    <ScrollContainer axis="y" className="editor-longform">
-      <div className="editor-longform__inner">
-        {units.map((unit, index) => {
-          const active = unit.id === selectedRowId;
-          return (
-            <div
-              className={`editor-longform__row ${active ? "editor-longform__row--active active-segment" : "row-faded"}`}
-              key={unit.id ?? `tm-${index}`}
-              onClick={() => onSelectRow(unit)}
-            >
-              {active ? (
-                <>
-                  <div className="segment-state-header">
-                    <span className="segment-id">{displayOrdinal(unit, index)}</span>
-                    <span className="text-fg-dim">-</span>
-                    <span className="segment-string-id">{displayEntryId(unit, index)}</span>
-                  </div>
-                  <div className="editor-longform__source">
-                    <InlineAwareText value={unit.sourceSeg ?? ""} />
-                  </div>
-                  <div className="editor-longform__target">
-                    <TmTargetFrame
-                      liveHint="Live write"
-                      ordinal={displayOrdinal(unit, index)}
-                      value={unit.variants?.[0]?.targetSeg ?? ""}
-                    />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="editor-longform__index">{displayOrdinal(unit, index)}</div>
-                  <div className="editor-longform__source">
-                    <InlineAwareText value={unit.sourceSeg ?? ""} />
-                  </div>
-                  <div className="editor-longform__plain-target">
-                    <InlineAwareText value={unit.variants?.[0]?.targetSeg ?? ""} muted />
-                  </div>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </ScrollContainer>
+    <VirtualizedList
+      className="editor-longform"
+      count={unitsWindow.total}
+      estimateSize={110}
+      getItemKey={(unit, index) => unit?.id ?? `tm-row-${index}`}
+      items={unitsWindow.items}
+      onRangeChange={unitsWindow.loadMoreForIndex}
+      renderItem={({ item, index }) =>
+        item ? (
+          <TmLongformRow
+            active={item.id === selectedRowId}
+            index={index}
+            onSelectRow={onSelectRow}
+            unit={item}
+          />
+        ) : (
+          <div
+            className="editor-longform__row editor-longform__row--placeholder"
+            data-index={index}
+          />
+        )
+      }
+    />
   );
 }
 
 function TmTraditionalPane({
-  tm,
-  units,
   onSelectRow,
   selectedRowId,
+  tm,
+  unitsWindow,
 }: {
-  tm: TranslationMemorySummary;
-  units: TranslationUnitSummary[];
   onSelectRow: (row: TranslationUnitSummary) => void;
   selectedRowId: string | null;
+  tm: TranslationMemorySummary;
+  unitsWindow: PageWindowResult<TranslationUnitSummary>;
 }) {
   return (
-    <ScrollContainer axis="y" className="editor-grid editor-grid--tm">
+    <div className="editor-grid editor-grid--tm">
       <div className="editor-grid__header editor-grid__header--tm">
         <div className="editor-grid__index-heading">#</div>
         <div className="editor-grid__columns editor-grid__columns--two">
@@ -126,49 +110,131 @@ function TmTraditionalPane({
           </div>
         </div>
       </div>
+      <VirtualizedList
+        className="editor-grid__viewport"
+        count={unitsWindow.total}
+        estimateSize={86}
+        getItemKey={(unit, index) => unit?.id ?? `tm-grid-row-${index}`}
+        items={unitsWindow.items}
+        onRangeChange={unitsWindow.loadMoreForIndex}
+        renderItem={({ item, index }) =>
+          item ? (
+            <TmTraditionalRow
+              active={item.id === selectedRowId}
+              index={index}
+              onSelectRow={onSelectRow}
+              unit={item}
+            />
+          ) : (
+            <div className="editor-grid__row editor-grid__row--placeholder" data-index={index} />
+          )
+        }
+      />
+    </div>
+  );
+}
 
-      {units.map((unit, index) => {
-        const active = unit.id === selectedRowId;
-
-        return (
-          <div
-            className={`editor-grid__row ${active ? "editor-grid__row--active active-segment" : "row-faded-grid"}`}
-            key={unit.id ?? `tm-${index}`}
-            onClick={() => onSelectRow(unit)}
-          >
-            <div className="editor-grid__index">
-              <span
-                className={`editor-grid__ordinal ${active ? "editor-grid__ordinal--active" : ""}`}
-              >
-                {displayOrdinal(unit, index)}
-              </span>
-            </div>
-            <div className="editor-grid__body editor-grid__body--two">
-              <div className="editor-grid__cell editor-grid__cell--source">
-                <InlineAwareText value={unit.sourceSeg ?? ""} />
-                {active ? (
-                  <span className="segment-string-id editor-grid__inline-id">
-                    {displayEntryId(unit, index)}
-                  </span>
-                ) : null}
-              </div>
-              <div className="editor-grid__cell editor-grid__cell--target">
-                {active ? (
-                  <TmTargetFrame
-                    compact
-                    liveHint="Live write"
-                    ordinal={displayOrdinal(unit, index)}
-                    value={unit.variants?.[0]?.targetSeg ?? ""}
-                  />
-                ) : (
-                  <InlineAwareText value={unit.variants?.[0]?.targetSeg ?? ""} />
-                )}
-              </div>
-            </div>
+function TmLongformRow({
+  active,
+  index,
+  onSelectRow,
+  unit,
+}: {
+  active: boolean;
+  index: number;
+  onSelectRow: (row: TranslationUnitSummary) => void;
+  unit: TranslationUnitSummary;
+}) {
+  return (
+    <div
+      aria-pressed={active}
+      className={`editor-longform__row ${active ? "editor-longform__row--active active-segment" : "row-faded"}`}
+      onClick={() => onSelectRow(unit)}
+      onKeyDown={(event) => handleRowKeyDown(event, () => onSelectRow(unit))}
+      role="button"
+      tabIndex={0}
+    >
+      {active ? (
+        <>
+          <div className="segment-state-header">
+            <span className="segment-id">{displayOrdinal(unit, index)}</span>
+            <span className="text-fg-dim">-</span>
+            <span className="segment-string-id">{displayEntryId(unit, index)}</span>
           </div>
-        );
-      })}
-    </ScrollContainer>
+          <div className="editor-longform__source">
+            <InlineAwareText value={unit.sourceSeg ?? ""} />
+          </div>
+          <div className="editor-longform__target">
+            <TmTargetFrame
+              liveHint="Live write"
+              ordinal={displayOrdinal(unit, index)}
+              value={unit.variants?.[0]?.targetSeg ?? ""}
+            />
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="editor-longform__index">{displayOrdinal(unit, index)}</div>
+          <div className="editor-longform__source">
+            <InlineAwareText value={unit.sourceSeg ?? ""} />
+          </div>
+          <div className="editor-longform__plain-target">
+            <InlineAwareText muted value={unit.variants?.[0]?.targetSeg ?? ""} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function TmTraditionalRow({
+  active,
+  index,
+  onSelectRow,
+  unit,
+}: {
+  active: boolean;
+  index: number;
+  onSelectRow: (row: TranslationUnitSummary) => void;
+  unit: TranslationUnitSummary;
+}) {
+  return (
+    <div
+      aria-pressed={active}
+      className={`editor-grid__row ${active ? "editor-grid__row--active active-segment" : "row-faded-grid"}`}
+      onClick={() => onSelectRow(unit)}
+      onKeyDown={(event) => handleRowKeyDown(event, () => onSelectRow(unit))}
+      role="button"
+      tabIndex={0}
+    >
+      <div className="editor-grid__index">
+        <span className={`editor-grid__ordinal ${active ? "editor-grid__ordinal--active" : ""}`}>
+          {displayOrdinal(unit, index)}
+        </span>
+      </div>
+      <div className="editor-grid__body editor-grid__body--two">
+        <div className="editor-grid__cell editor-grid__cell--source">
+          <InlineAwareText value={unit.sourceSeg ?? ""} />
+          {active ? (
+            <span className="segment-string-id editor-grid__inline-id">
+              {displayEntryId(unit, index)}
+            </span>
+          ) : null}
+        </div>
+        <div className="editor-grid__cell editor-grid__cell--target">
+          {active ? (
+            <TmTargetFrame
+              compact
+              liveHint="Live write"
+              ordinal={displayOrdinal(unit, index)}
+              value={unit.variants?.[0]?.targetSeg ?? ""}
+            />
+          ) : (
+            <InlineAwareText value={unit.variants?.[0]?.targetSeg ?? ""} />
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -234,4 +300,11 @@ function displayEntryId(unit: TranslationUnitSummary, index: number): string {
 function displayOrdinal(unit: TranslationUnitSummary, index: number): string {
   const numeric = unit.stringId?.match(/(\d+)(?!.*\d)/)?.[1];
   return numeric ?? String(index + 1);
+}
+
+function handleRowKeyDown(event: React.KeyboardEvent<HTMLElement>, onSelect: () => void) {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    onSelect();
+  }
 }
