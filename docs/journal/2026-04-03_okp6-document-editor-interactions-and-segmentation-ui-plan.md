@@ -101,6 +101,8 @@ After this PR:
   - `New pivot translation`
   - `Export`
   without treating them as Explorer-only business actions
+- segmentation interactions preserve the later downstream-source reconciliation contract rather
+  than baking in a whole-step-stale-only assumption
 - source-side interaction primitives are in place for the later bound step lane
 
 ## Constraints and Invariants
@@ -132,6 +134,11 @@ After this PR:
   `Bcp47LanguageCode` / `Bcp47LanguageCodeValidator` seam
 - successful import auto-creates the initial `sourceLang > targetLang` step/root for the imported
   document
+- downstream workflow freshness is not modeled as whole-step stale alone:
+  - later workflow work must be able to mark affected downstream rows outdated/unconfirmed while
+    leaving unaffected rows intact
+  - segmentation responses and UI state in this PR must not assume that every upstream change
+    collapses to one undifferentiated step-level stale flag
 - the explorer's immediate children for stepped document workflow are language-pair roots in the
   exact `sourceLang > targetLang` form
 - every document appears once under each step-owned language-pair root that references it
@@ -242,6 +249,9 @@ Accepted.
   - resegment
   - segment annotation update
 - Ensure stale/materialized workflow effects are consistent with OKP5.
+- Ensure segmentation mutations surface enough downstream impact information for the later workflow
+  lane to reconcile affected downstream rows instead of only flipping a coarse step-level stale
+  flag.
 
 ## Phase B: Import Entry UX
 
@@ -321,6 +331,8 @@ Frontend tests:
 - import modal workflow
 - document open/import/interaction flows use real generated-client APIs rather than runtime fixture
   document or segment state
+- segmentation interaction flows preserve downstream-impact information from the backend so later
+  row-level outdated/remap UI can distinguish affected rows from unaffected rows
 - filtered browsing, search-match jumping, and filtered-subset jumping remain correct under the
   windowed document model inherited from `OKP4.1`
 - persisted `catnib.shell.v1` state remains readable after the editor-interaction work lands
@@ -345,6 +357,8 @@ Backend tests:
 - split/join/resegment mutation tests
 - annotation mutation tests
 - stale-step enforcement during segmentation changes
+- downstream-impact payload coverage for upstream split/merge operations so later workflow work can
+  remap affected downstream rows rather than only mark entire steps stale
 - metadata read/write integration proving row A responses cannot overwrite row B after selection changes
 
 Verification commands:

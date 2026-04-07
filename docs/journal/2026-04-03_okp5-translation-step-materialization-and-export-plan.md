@@ -60,6 +60,12 @@ Out of scope:
   - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/src/main/java/com/okapi/pivotcat/service/PivotCatService.java`
   - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/src/main/java/com/okapi/pivotcat/okapi/ApplyTargetStep.java`
   - `forks/okapi-experiments/sample-apps/pivot-segmentation-cat/backend/src/main/java/com/okapi/pivotcat/okapi/TargetInlineReinsertionCodec.java`
+- reviewed sample-app defect-history sources already establish downstream freshness guarantees that
+  this plan must preserve and extend:
+  - `ISSUE-053`: downstream steps must rebind to the new active source segmentation after upstream
+    rematerialization
+  - `ISSUE-096`: upstream translation edits must stale downstream work immediately rather than
+    waiting for a later rematerialization pass
 - sample frontend editing behavior expects:
   - exact raw-token counts
   - placeholder `_id` / `_class`
@@ -84,6 +90,13 @@ After this PR:
   internal implementation detail beneath `Confirm`
 - import requires `targetLang`, validates it through Catnib's existing BCP 47 validation seam, and
   auto-creates the initial `sourceLang > targetLang` translation step for the imported document
+- downstream pivot steps do not rely only on whole-step stale state; they retain row-level
+  source-binding state and can reconcile affected rows when upstream source text or segmentation
+  changes
+- when upstream source mapping remains 1:1, downstream rows patch in the new upstream source text
+  automatically while preserving downstream target text only as non-confirmed carry-forward content
+- when upstream source segmentation splits or merges, downstream rows are structurally remapped to
+  the new source segmentation and all affected rows become outdated/unconfirmed
 - inline-tag validation runs in `editor-service` against normalized IO metadata, not Okapi objects
 - `document-io-service` produces export artifacts from handed-off target text and returns Catnib
   blob descriptors for download
@@ -112,6 +125,25 @@ After this PR:
   - `New target language translation`
   - `New pivot translation`
   - `Export` after handoff
+- downstream workflow freshness must be modeled at row level, not only at whole-step level
+- every downstream translation row must retain:
+  - upstream source segment identity or source segment identity set
+  - source text snapshot or source fingerprint/revision identity
+  - enough mapping metadata to reconcile source edits versus source segmentation changes
+- deterministic 1:1 upstream source-text edits must:
+  - patch the downstream row's visible source text in place
+  - preserve downstream target text only as carry-forward editable content
+  - clear confirmed state back to unconfirmed
+  - mark the row outdated/source-changed
+  - mark the containing step/document summary as having source changes until reconfirmed
+- upstream split/merge changes must:
+  - reconcile the downstream row set to the new source segmentation
+  - rewrite affected row bindings/source text to the new upstream rows
+  - mark all affected downstream rows outdated and unconfirmed
+  - never leave previously confirmed downstream translations confirmed after the source
+    segmentation changes
+- if deterministic row-level remap cannot be completed safely, the step must escalate to an
+  explicit remap-required stale state and block confirm/handoff/export
 - explicit empty targets are allowed only per the exported contract; missing target coverage is fatal
 - exports are generated only from handed-off steps
 - export artifacts are IO-owned and publish-after-success only
@@ -198,6 +230,10 @@ Accepted.
   - `StepTranslation`
   - `StepTranslationSlice`
   - materialized slot state or equivalent editor-side projections needed before export handoff
+- Add row-level downstream source-binding persistence sufficient to reconcile upstream edits:
+  - upstream source segment id or source-segment-set binding
+  - source text snapshot or source fingerprint/revision identity
+  - row freshness/outdated state separate from confirmed/unconfirmed target state
 - Change the import contract so `targetLang` is required, validated through the existing
   `Bcp47LanguageCode` seam, and used to auto-create the initial `sourceLang > targetLang`
   translation step during successful import
@@ -210,6 +246,13 @@ Accepted.
   - load step detail
   - update translation
   - handoff step (implemented internally via materialization mechanics)
+- On upstream translation mutation and upstream handoff/rematerialization, reconcile downstream
+  rows instead of only marking whole steps stale:
+  - 1:1 source-text change -> patch downstream source text in place and mark the affected row
+    outdated/unconfirmed
+  - split/merge source change -> rewrite affected downstream row set to the new segmentation and
+    mark affected rows outdated/unconfirmed
+  - remap failure -> escalate to explicit remap-required stale state
 
 ## Phase B: Inline-Tag Validation Boundary
 
@@ -235,6 +278,10 @@ Accepted.
 - Surface export readiness and latest artifact metadata through editor step/detail APIs.
 - Surface them in a way that later shell tabs can consume as either context-adaptive or
   context-gated content without creating duplicated APIs per center-pane kind.
+- Surface row-level source-change/outdated state through step detail/readiness APIs, including:
+  - document/step summary has-source-changes indicator
+  - affected row outdated/source-changed indicator
+  - patched current upstream source text for deterministically remapped rows
 - Keep artifact byte execution in IO/blob infrastructure, not in editor-service.
 
 ## File-by-File Checklist
@@ -263,6 +310,9 @@ Unit tests:
 - inline-tag validation against normalized topology payloads
 - stale/materialized state transitions
 - slice coverage validation
+- downstream source-change diff/reconciliation for stable 1:1 mappings
+- downstream split/merge remap logic for affected row sets
+- remap-failure escalation to explicit remap-required stale state
 
 Integration tests:
 
@@ -272,6 +322,12 @@ Integration tests:
 - confirm translation with valid inline tags
 - reject translation with invalid inline tags
 - hand off step and produce export artifact
+- upstream source-text edit after downstream handoff patches the downstream row source in place,
+  preserves target text as carry-forward content, and marks only the affected row outdated/unconfirmed
+- upstream split of one source row rewrites the affected downstream row set to the new source
+  segmentation and marks the affected rows outdated/unconfirmed
+- upstream merge of adjacent source rows rewrites the downstream row set similarly and clears
+  affected confirmation state
 - artifact descriptor issuance through blob-transfer infrastructure
 - contract/readiness coverage proving later generated-client consumers can bind directly to real
   step/readiness/export state without duplicated payload families or fixture-only workflow shims
@@ -336,6 +392,13 @@ Expected rollback state:
   translator-facing term and `materialize` fixed as an internal-only implementation term
 - import requires `targetLang`, validates it through Catnib's existing BCP 47 classes, and
   auto-creates the initial language-pair step for the imported document
+- downstream pivot steps reconcile upstream source changes correctly:
+  - 1:1 upstream source-text edits patch the affected downstream row source in place and mark that
+    row outdated/unconfirmed
+  - upstream split/merge changes remap the affected downstream row set to the new source
+    segmentation
+  - step/document summaries surface source-changed state while affected rows remain outdated
+  - unsafe/non-deterministic remaps escalate to an explicit remap-required stale state
 - export artifacts are generated by `document-io-service` and downloaded through Catnib blob descriptors
 - the delivered contracts can drive later real step-lane UI directly from generated-client API
   responses, without runtime fixture step state or substitute workflow cards

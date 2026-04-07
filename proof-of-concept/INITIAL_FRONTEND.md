@@ -1134,6 +1134,57 @@ The user-facing translation-creation modals for `New target language translation
 
 The export modal must allow path and language selection and fit the design philosophy.
 
+### 14.1 Downstream Source Reconciliation Rules
+
+Whole-step stale state is not sufficient on its own for pivot workflows.
+
+Catnib must model downstream freshness at both:
+
+- document/step summary level
+- affected translation-row level
+
+Required downstream rules:
+
+- every downstream translation row must retain explicit source-binding state to the upstream
+  source segment or source-segment set it was translated from
+- every downstream translation row must retain enough source snapshot identity to detect when the
+  upstream source it depends on has changed
+  - canonical source text
+  - source text hash/fingerprint or equivalent revision identity
+  - upstream source segment identity set
+- if the upstream source changes while the downstream mapping remains 1:1:
+  - Catnib must diff the new upstream source against the source currently bound to the downstream
+    row
+  - patch the downstream row's visible source text in place to the new upstream value
+  - preserve the downstream target text as editable carry-forward content
+  - clear its confirmed state back to unconfirmed
+  - mark that row `outdated` / `source changed`
+  - mark the containing document/step as having source changes until all affected rows are
+    reconfirmed
+- if the upstream source segmentation changes through split or merge:
+  - Catnib must reconcile the downstream row set against the new upstream segmentation rather than
+    merely leaving the old downstream source rows in place
+  - split example: if upstream `B` becomes `B1` + `B2`, the downstream row set must be rewritten
+    to `B1` and `B2` with the new upstream English source text for each child row
+  - merge example: if upstream `B` + `C` becomes `BC`, the downstream row set must be rewritten to
+    the merged upstream English source row
+  - all affected downstream rows must be marked `outdated` and unconfirmed
+  - previously translated downstream target text may survive only as non-authoritative carry-forward
+    draft/review content; it must not remain confirmed after the source segmentation changes
+- if deterministic row-level remap is not possible, Catnib must escalate to an explicit
+  remap-required step/document state and block confirm/handoff/export until resolved
+
+This is the required behavior for the concrete pivot case:
+
+- `ko-KR -> en-US -> fr-FR`
+- document `X`
+- source rows `A`, `B`, `C`
+- after English handoff, a later English edit to `B` must patch the downstream French step's
+  source for `B`, preserve the French target text only as non-confirmed carry-forward content, and
+  mark `B` outdated/unconfirmed
+- the same requirement applies when upstream English changes the segmentation of `B`, including
+  `split(B)` and `merge(B,C)`
+
 ## 15. Realtime And Concurrency Rules
 
 ### 15.1 Realtime Participation Is Required
@@ -1146,6 +1197,10 @@ The required phase-1 behavior is:
 - document-scoped topic is sufficient for phase 1
 - phase-1 concurrency is first-commit-wins
 - if a segment currently being edited becomes out of date, the UI must show that state
+- if an upstream pivot-source row changes, the UI must show:
+  - document/step source-changed state
+  - affected downstream row-level outdated/unconfirmed state
+  - patched downstream source text when the upstream mapping remains deterministic
 
 ### 15.2 Topic Rule
 
@@ -1176,6 +1231,10 @@ The rule is:
 - first commit wins
 - later conflicting edit fails
 - if the currently edited segment becomes stale due to a remote update, the UI marks it out of date
+- if an upstream pivot-source row changes after downstream work exists:
+  - unaffected downstream rows remain usable
+  - affected downstream rows become outdated/unconfirmed until reviewed and reconfirmed
+  - handoff/export are blocked while any required affected row remains outdated
 
 ## 16. Desktop And SaaS Runtime Rules
 
@@ -1212,7 +1271,10 @@ The port requires Catnib-native coverage for:
 - blob-transfer-based import and export
 - DOCX/PPTX/XLSX import paths
 - split/join/resegment
-- step creation/save/materialize/export
+- step creation/confirm/handoff/export
+- downstream pivot source-change detection and row-level reconciliation
+- deterministic 1:1 downstream source patching after upstream source-text edits
+- downstream row-set remap after upstream split/merge of source segments
 - inline chip editing
 - IME-safe editing
 - artifact download

@@ -93,6 +93,12 @@ After this PR:
   target/pivot translations without leaving the document editor
 - users can edit target rows, confirm them, hand off the step, and initiate export from the new
   Catnib UI
+- downstream pivot lanes reconcile upstream source changes at row level rather than collapsing all
+  freshness state into one undifferentiated step-level stale flag
+- 1:1 upstream source-text edits patch the affected downstream row source text in place and mark
+  only that row outdated/unconfirmed
+- upstream split/merge changes rewrite the affected downstream row set to the new source
+  segmentation and mark the affected rows outdated/unconfirmed
 - longform and traditional document layouts share one workflow state model and one inline-tag behavior model
 - stale-step and export-readiness states are visible and prevent invalid workflow actions
 - every required sample-app completed-issue guarantee is covered by a named Catnib-native backend/frontend test
@@ -125,6 +131,17 @@ After this PR:
   - only handed-off document instances support `New pivot translation` and `Export`
   - those actions later also belong to header dropdowns and therefore must not be modeled as
     Explorer-exclusive business behavior
+- downstream freshness must be modeled at row level as well as step/document summary level:
+  - each downstream translation row retains upstream source binding and source snapshot identity
+  - 1:1 upstream source-text edits patch downstream source text in place
+  - affected rows become outdated/unconfirmed while unaffected rows remain intact
+  - export/handoff readiness is blocked until all required affected rows are reconfirmed
+- upstream split/merge changes must reconcile the downstream row set to the new upstream
+  segmentation rather than leaving stale source rows in place
+- previously translated downstream target text may survive split/merge only as non-authoritative
+  carry-forward draft/review content; it must not remain confirmed after the source mapping changes
+- if deterministic row-level remap is not possible, the lane escalates to explicit remap-required
+  stale state and blocks confirm/handoff/export
 - workflow lane state must work in browser SaaS, desktop permissive local dev, desktop strict local dev, and packaged Electron
 - OKP8 is the only PR that owns final cutover; this PR must finish parity before that handoff
 - every `Complete` issue in `SPECIFICATION.md` section 18.10 must be mapped to retained or rewritten Catnib-native coverage before this PR is considered done
@@ -226,6 +243,10 @@ Accepted.
   - source-only document view
   - bound active-step view
   - detached stale-step view
+- Add explicit document/step summary indicators for:
+  - source changed
+  - outdated row count
+  - remap required
 - Hydrate step summaries from the editor-bootstrap payload and full step detail from the step-detail API.
 - Do not synthesize fake step lists or fake step detail in shell state for the primary lane path.
 - Keep these workflow actions inside the global `Explorer` tab and later header dropdowns; do not
@@ -239,6 +260,11 @@ Accepted.
   `Save` control.
 - Preserve source-tag insertion, code-point-safe editing, and IME-safe behavior from the sample app.
 - Surface row/step invalid states from backend validation rather than silently accepting bad markup.
+- Render row-level downstream freshness explicitly:
+  - outdated/source-changed badge
+  - unconfirmed-after-source-change state
+  - current patched upstream source text for deterministic 1:1 rebases
+  - remap-required state when deterministic reconciliation is not possible
 - Bind lane state to real generated-client step/detail/update/materialize/export flows rather than
   fixture-backed workflow shims.
 
@@ -246,6 +272,7 @@ Accepted.
 
 - Add handoff controls and readiness state in the active step lane.
 - Surface downstream stale-state indicators from step detail responses.
+- Block handoff/export while any required affected downstream row remains outdated or remap-required.
 - Add export entry points from:
   - explorer context menu
   - header dropdowns
@@ -275,6 +302,11 @@ This PR must explicitly cover the sample app's guarantee categories, not just "a
   - retain or rewrite Catnib-native equivalents of `ImportCaptureStepSemanticsTest`, `ImportCaptureLongestSpanTest`, `RsLongestSpanIntegrationTest`, `SplitPlaceholderPolicyIntegrationTest`, and `TargetInlineMarkupIntegrationTest`
 - Workflow correctness, slice coverage, materialization, stale-state, and downstream rebinds:
   - retain or rewrite Catnib-native equivalents of `MaterializationIntegrationTest`, `TranslationPersistenceIntegrationTest`, `MinimalFlowIntegrationTest`, and `TranslationLoadingQueryShapeIntegrationTest`
+- downstream row-level source reconciliation:
+  - retain or rewrite Catnib-native equivalents of sample-app guarantees covered by
+    `ISSUE-053` and `ISSUE-096`, but extend them so the Catnib lane proves row-level outdated
+    state, deterministic source patching, and split/merge remap behavior instead of only coarse
+    step-level stale flags
 - Ownership, catalog/load behavior, startup guards, and platform parity:
   - retain or rewrite Catnib-native equivalents of `DocumentScopeIntegrationTest`, `DocumentCatalogIntegrationTest`, `PlatformParityIntegrationTest`, `StartupSchemaIntegrationTest`, and `OwnershipIntegrityGuardTest`
 - Frontend interaction parity:
@@ -308,6 +340,10 @@ Frontend tests:
 - target editing with source-tag insertion in both longform and traditional layouts
 - row-level confirm controls and any implicit draft persistence semantics
 - handoff controls and stale/export-readiness rendering
+- 1:1 upstream source-text edit updates only the affected downstream row source text and marks that
+  row outdated/unconfirmed
+- upstream split/merge rewrites only the affected downstream row set and shows remap/outdated state
+  without lying about unaffected rows
 - export modal behavior and descriptor-driven download initiation
 - workflow lane hydration and updates use real generated-client API seams rather than runtime
   fixture state
@@ -334,6 +370,10 @@ Backend/integration tests:
 - confirm translation with valid inline markup
 - reject translation with invalid inline markup
 - handoff step and propagate stale/downstream state correctly
+- upstream source-text edit after downstream handoff patches the downstream row source in place and
+  clears only the affected row confirmation state
+- upstream split/merge after downstream handoff rewrites the affected downstream row set to the new
+  source segmentation and preserves prior target text only as non-confirmed carry-forward content
 - export readiness and artifact descriptor issuance
 
 Regression-matrix verification:
@@ -369,6 +409,11 @@ Pass criteria:
 - both document layouts share one working bound step workflow
 - confirm/handoff/export controls work against real APIs
 - export initiation uses Catnib blob-transfer execution only
+- downstream lanes reconcile upstream source changes correctly:
+  - 1:1 source-text edits patch affected downstream row source text in place
+  - split/merge source changes rewrite the affected downstream row set
+  - affected rows become outdated/unconfirmed while unaffected rows remain usable
+  - handoff/export are blocked until required affected rows are reconfirmed
 - every required sample-app completed-issue guarantee is covered by retained or rewritten Catnib-native tests
 - the PR includes explicit traceability to the reviewed sample-app and Catnib issue-register guarantees, not only to the spec summary
 - the workflow lane works across browser SaaS and all required desktop runtime lanes

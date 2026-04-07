@@ -79,6 +79,10 @@ After this PR:
 - document viewers can subscribe to `/topic/document/{documentId}`
 - remote document/segment changes fan out to other viewers
 - the local editor marks rows stale/out-of-date when remote updates arrive during editing
+- remote updates preserve row-level downstream source reconciliation semantics:
+  - 1:1 upstream source-text edits patch affected downstream row source text in place
+  - split/merge updates rewrite the affected downstream row set
+  - affected rows become outdated/unconfirmed while unaffected rows remain intact
 - the new shell exposes a smoke-test modal from Header > Run
 - the replacement frontend preserves the language-pair explorer model:
   - `sourceLang > targetLang` roots
@@ -109,6 +113,13 @@ After this PR:
   - immediate workflow children are `sourceLang > targetLang` roots
   - importing a document creates the initial root automatically
   - only handed-off document instances expose pivot/export follow-up actions
+- realtime/cutover must preserve row-level downstream source-change semantics established earlier:
+  - whole-step stale is not sufficient on its own
+  - affected downstream rows must carry explicit outdated/source-changed state
+  - deterministic 1:1 source edits must patch downstream source text in place
+  - split/merge changes must rewrite the affected downstream row set to the new source
+    segmentation
+  - handoff/export remain blocked while required affected rows are outdated or remap-required
 - final cutover must not leave the primary frontend route dependent on runtime fixture projects,
   documents, steps, readiness state, or workbench payloads
 - smoke validation must exercise real generated-client/project/document/workflow/runtime paths, not
@@ -207,6 +218,12 @@ Accepted.
 - Add document-editor STOMP subscription management keyed by open document tabs.
 - Update visible rows when remote events arrive.
 - If the current row is being edited and becomes outdated, mark it visibly stale and block silent overwrite.
+- Apply remote updates with the same reconciliation rules as the local workflow path:
+  - upstream 1:1 source-text change -> patch affected downstream row source text in place and mark
+    that row outdated/unconfirmed
+  - upstream split/merge -> rewrite the affected downstream row set and preserve prior target text
+    only as non-confirmed carry-forward content
+  - remap failure -> show explicit remap-required state and block confirm/handoff/export
 - Preserve panel-tab category behavior while applying remote updates:
   - update context-adaptive tabs in place
   - update or hide context-gated tabs based on the active center-pane kind
@@ -277,6 +294,8 @@ Frontend tests:
 
 - remote update handling
 - stale-row marking while editing
+- row-level downstream source-change handling for 1:1 upstream edits
+- row-set rewrite handling for upstream split/merge changes
 - smoke-test modal behavior
 - cutover path uses real generated-client/project/document/workflow state rather than runtime
   fixtures
@@ -299,6 +318,13 @@ Manual verification:
 
 - open the same document in two browser sessions
 - edit in one session and verify the other receives the update
+- verify the downstream pivot example live:
+  - hand off `ko-KR -> en-US`
+  - create downstream `en-US -> fr-FR`
+  - change upstream English `B` and verify the downstream French row for `B` patches its English
+    source text in place and becomes outdated/unconfirmed
+  - split or merge the upstream English segmentation and verify the downstream French row set is
+    rewritten accordingly, with affected rows outdated/unconfirmed and unaffected rows unchanged
 - verify strict local desktop auth still works through Electron and Vite proxying
 - verify the smoke-test modal succeeds on the replacement frontend
 - verify the smoke-test modal is exercising real document/workflow/runtime state rather than
@@ -370,6 +396,10 @@ Expected rollback state:
 
 - document updates propagate through Catnib realtime to other viewers
 - the UI clearly marks stale rows on remote update during local editing
+- remote updates preserve the row-level downstream source reconciliation contract:
+  - 1:1 upstream source-text edits patch affected downstream row source text in place
+  - split/merge updates rewrite the affected downstream row set
+  - affected rows become outdated/unconfirmed while unaffected rows remain usable
 - the replacement frontend works in browser SaaS and all required desktop modes
 - the new shell exposes a smoke-test modal under Header > Run
 - the primary replacement route and smoke modal both operate on real project/document/workflow
