@@ -19,6 +19,7 @@ HUMAN_REVIEW requires:
 - first commit wins for concurrent edits in this phase
 - the UI must show when a segment being edited is out of date after a remote update
 - a smoke-test modal should be available under Header > Run
+- translator-facing cutover/runtime copy must use `Handoff`, not `Materialize`
 
 Catnib already has:
 
@@ -79,6 +80,10 @@ After this PR:
 - remote document/segment changes fan out to other viewers
 - the local editor marks rows stale/out-of-date when remote updates arrive during editing
 - the new shell exposes a smoke-test modal from Header > Run
+- the replacement frontend preserves the language-pair explorer model:
+  - `sourceLang > targetLang` roots
+  - document-instance duplication under each applicable language pair
+  - pivot/export availability only on handed-off document instances
 - browser SaaS, desktop strict local dev, desktop permissive dev, and packaged Electron all work on the replacement frontend
 - no runtime/docs/debug path still assumes a temporary harness or alternate smoke shell is the
   canonical UI
@@ -93,6 +98,17 @@ After this PR:
 - smoke coverage must survive the frontend cutover
 - collaboration semantics remain first-commit-wins in this phase
 - document realtime must extend Catnib's shared realtime envelope/resource-type contracts and publish after commit through existing event infrastructure rather than inventing parallel document-only transport shapes
+- translator-facing workflow terminology remains fixed through cutover:
+  - document-level user action name = `handoff`
+  - `materialize` / `materialization` may appear only as explicitly documented internal backend
+    terminology
+  - smoke modal and runtime verification copy must not expose `materialize` as user-facing CAT UX
+  - documentation and code comments touched in this PR must preserve the same internal
+    `materialize` -> user-facing `handoff` mapping
+- cutover must preserve the language-pair explorer model established by earlier plans:
+  - immediate workflow children are `sourceLang > targetLang` roots
+  - importing a document creates the initial root automatically
+  - only handed-off document instances expose pivot/export follow-up actions
 - final cutover must not leave the primary frontend route dependent on runtime fixture projects,
   documents, steps, readiness state, or workbench payloads
 - smoke validation must exercise real generated-client/project/document/workflow/runtime paths, not
@@ -204,6 +220,8 @@ Accepted.
   - step load
   - realtime connectivity
   - import/export wiring visibility
+  - required import target language and initial language-pair root creation
+  - handed-off step gating for pivot/export actions
   - desktop/SaaS environment indicators as appropriate
   - panel-tab taxonomy sanity checks:
     - context-adaptive tabs change with the active center pane
@@ -285,6 +303,13 @@ Manual verification:
 - verify the smoke-test modal succeeds on the replacement frontend
 - verify the smoke-test modal is exercising real document/workflow/runtime state rather than
   fixture-backed shell shortcuts
+- verify an end-to-end language-pair workflow example:
+  - import `some_doc.xlsx` with `sourceLang=ko-KR` and `targetLang=en-US`
+  - confirm the Explorer shows `ko-KR > en-US`
+  - create `New target language translation` to `zh-TW` and confirm `ko-KR > zh-TW`
+  - hand off the `ko-KR > en-US` document and confirm `New pivot translation` / `Export` become
+    available
+  - create pivot `fr-FR` and confirm `en-US > fr-FR`
 - compare the replacement frontend side-by-side with the targeted mockup pages and explicitly verify:
   - `mockups/pages/longform_document_editor.html`
   - `mockups/pages/traditional_document_editor.html`
@@ -349,6 +374,9 @@ Expected rollback state:
 - the new shell exposes a smoke-test modal under Header > Run
 - the primary replacement route and smoke modal both operate on real project/document/workflow
   state rather than runtime fixture shortcuts
+- cutover preserves the required language-pair explorer model and handed-off pivot/export gating
+- runtime and smoke copy expose `handoff` as the user-facing action and keep `materialize`
+  internal-only
 - the dedicated step-workflow parity/regression PR is already green, so cutover is not carrying unresolved workflow parity debt
 - no canonical runtime/docs/debug path still depends on a temporary harness or alternate smoke shell
 - cutover preserves explicit context-adaptive, context-gated, and global panel-tab behavior

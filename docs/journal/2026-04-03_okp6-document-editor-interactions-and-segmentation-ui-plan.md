@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-This PR turns the read-only shell into an interactive document canvas, but it stops short of the full step-workflow lane. It ports the sample app's source-side interaction behavior into the mockup-driven Catnib layouts: source token rendering, split/join/resegment controls, import entry points, and segment metadata editing. Full step-lane ownership, including save/confirm/materialize/export controls and step selection/creation UX, is split into OKP7 so this PR stays focused and appropriately sized. The main risk is coupling the port too tightly to the sample app's layout instead of adapting its behavior into Catnib's shell and variant system.
+This PR turns the read-only shell into an interactive document canvas, but it stops short of the full step-workflow lane. It ports the sample app's source-side interaction behavior into the mockup-driven Catnib layouts: source token rendering, split/join/resegment controls, import entry points, and segment metadata editing. Full step-lane ownership, including confirm/handoff/export controls and translation-creation UX, is split into OKP7 so this PR stays focused and appropriately sized. The main risk is coupling the port too tightly to the sample app's layout instead of adapting its behavior into Catnib's shell and variant system.
 
 This plan must also preserve the resolved right-pane and interaction correctness fixes already captured in the sample-app and Catnib issue registers, especially row-scoped metadata freshness and request-race safety.
 
@@ -51,14 +51,15 @@ In scope:
 - traditional document editor variant
 - split/join/resegment backend endpoints and frontend interactions
 - import modal entry from the left explorer
+- explorer restructuring around language-pair roots and document-instance duplication per step
 - right-pane metadata editing for `SegmentAnnotation`
 - source-side interaction primitives that the bound step lane will reuse later
 
 Out of scope:
 
-- step selection dropdown and step creation modal
-- row-level save/confirm/materialize/export workflow controls
-- export modal entry from the explorer context menu and Header > File
+- full target-language/pivot-translation workflow controls owned by OKP7
+- row-level confirm/handoff/export workflow controls
+- export modal execution UX beyond the explorer/header affordance scaffolding owned here
 - TM feature panes
 - TM match/terminology tabs
 - comments/problems/preview content
@@ -73,14 +74,33 @@ Out of scope:
 - the mockups define the required phase-1 visual structures in:
   - `mockups/pages/longform_document_editor.html`
   - `mockups/pages/traditional_document_editor.html`
+- current Catnib import UI/backend still treat the target language as optional:
+  - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchDialogs.tsx`
+  - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/dto/documentimport/CreateDocumentImportCommand.java`
+- current Catnib explorer tree is still built directly from document path names rather than from
+  language-pair roots:
+  - `proof-of-concept/frontend/web-client/src/features/projects/components/ExplorerView.tsx`
+- Catnib already has the required language validation seam for the import contract change:
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/validation/Bcp47LanguageCode.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/validation/Bcp47LanguageCodeValidator.java`
 
 ## Target State
 
 After this PR:
 
-- users can import a document from the explorer and open it in longform or traditional layout
+- users can import a document from the explorer with a required target language and open it in
+  longform or traditional layout
+- the explorer groups document instances under language-pair roots in the exact
+  `sourceLang > targetLang` form
+- importing a document automatically creates the initial `sourceLang > targetLang` step/root for
+  that document
 - users can split, join, and resegment through Catnib-native UI affordances
 - users can edit segment metadata in the right pane
+- the explorer models the later document workflow affordances for:
+  - `New target language translation`
+  - `New pivot translation`
+  - `Export`
+  without treating them as Explorer-only business actions
 - source-side interaction primitives are in place for the later bound step lane
 
 ## Constraints and Invariants
@@ -95,9 +115,33 @@ After this PR:
 - all frontend execution in this plan assumes `OKP4.1` has landed or is delivered first in the
   same broader implementation sequence; this plan must not be implemented against the current
   pre-hardening monolithic shell/controller baseline
-- full step-lane/save/materialize/export parity is intentionally deferred to the dedicated follow-up PR
+- full step-lane confirm/handoff/export parity is intentionally deferred to the dedicated follow-up PR
 - metadata-pane state must remain keyed to the loaded segment identity and must ignore stale async responses
-- no frontend directory/package path in this phase may use `workbench`
+- the post-`OKP4.1` `app/workbench/*` structure is authoritative and may be extended by this plan;
+  do not attempt to route around it with a parallel controller layer
+- translator-facing workflow terminology is fixed even in this pre-step-lane PR:
+  - document-level user action name = `handoff`
+  - row-level user action name = `confirm`
+  - `materialize` / `materialization` may appear only as explicitly documented internal backend
+    terminology
+  - `save` is not allowed as translator-facing CAT workflow copy
+  - documentation and code comments introduced in this PR must explicitly note that internal
+    `materialize` / `materialization` mechanics are the implementation behind user-facing
+    `handoff`
+- import target language is required and validated with the existing
+  `Bcp47LanguageCode` / `Bcp47LanguageCodeValidator` seam
+- successful import auto-creates the initial `sourceLang > targetLang` step/root for the imported
+  document
+- the explorer's immediate children for stepped document workflow are language-pair roots in the
+  exact `sourceLang > targetLang` form
+- every document appears once under each step-owned language-pair root that references it
+- relative folder trees remain nested beneath each language-pair root exactly as they were imported
+- explorer document context menus must be modeled for:
+  - `New target language translation` on any document instance
+  - `New pivot translation` on handed-off document instances
+  - `Export` on handed-off document instances
+- those actions will later also be exposed from header dropdowns and therefore must not be modeled
+  as Explorer-exclusive business behavior
 - the mockups are a literal visual acceptance target for this PR, not inspiration
 - in-scope document editor interactions must run against real project/document/segment APIs and
   persisted state; runtime fixture documents, segment rows, annotations, or editor bootstrap payloads
@@ -175,7 +219,7 @@ Accepted.
 
 - Do not add TM/terminology feature tabs in phase 1.
 - Do not wire split actions to manual numeric offset input as the primary UX.
-- Do not bypass step/materialize/export APIs with local-only state.
+- Do not bypass step/handoff/export APIs with local-only state.
 - Do not reintroduce sample-app manual fetch helpers.
 - Do not ship runtime fixture documents, segments, annotations, or editor bootstrap payloads in the
   primary document-editor route.
@@ -202,18 +246,39 @@ Accepted.
 ## Phase B: Import Entry UX
 
 - Add an import modal from the explorer.
-- Keep import entry consistent with the shell and design-token system rather than sample-app top-form assumptions.
+- Keep import entry consistent with the shell and design-token system rather than sample-app
+  top-form assumptions.
+- Change the import field from `Target language hint (optional)` to required `Target language`.
+- Validate the submitted target language through Catnib's existing `Bcp47LanguageCode` seam.
+- Successful import must auto-create the initial `sourceLang > targetLang` step/root and open the
+  corresponding document instance under that language-pair root.
+- The Explorer must render the imported document beneath that new language-pair root while
+  preserving any imported relative folder path.
 - The modal and explorer wiring must trigger the real descriptor-backed import flow and open the
   resulting real document; they must not synthesize a pretend imported document in shell state.
 
-## Phase C: Longform And Traditional Editor Integration
+## Phase C: Explorer Language-Pair Tree And Document Context Menus
+
+- Replace the flat document-at-root Explorer model with language-pair roots in the exact
+  `sourceLang > targetLang` form.
+- Keep the project root free of a fake project row; the language-pair roots become the immediate
+  workflow children under the active project.
+- Preserve imported relative folder trees beneath each language-pair root.
+- Model document-instance context menus for:
+  - `New target language translation`
+  - `New pivot translation` (only after handoff)
+  - `Export` (only after handoff)
+- Treat those actions as document workflow actions that later also belong to header dropdowns; do
+  not make their business meaning Explorer-exclusive.
+
+## Phase D: Longform And Traditional Editor Integration
 
 - Port `SourceTokenCell` behavior into both document layouts.
 - Port `TargetInlineEditor` behavior into both document layouts.
 - Keep all editing and selection logic code-point safe and IME-safe.
 - Bind both layouts to real editor-bootstrap and segment-query data rather than fixture-backed row models.
 
-## Phase D: Metadata Pane
+## Phase E: Metadata Pane
 
 - Bind the right pane to the selected segment's `SegmentAnnotation`.
 - Implement save/update flows through generated clients.
@@ -247,6 +312,11 @@ Frontend tests:
 - source-token click/split behavior
 - source-side tag interaction behavior needed for later step-lane reuse
 - variant rendering in longform and traditional layouts
+- import modal requires target language and rejects blank/invalid values before submission
+- explorer groups document instances under `sourceLang > targetLang` roots with preserved relative
+  folder trees
+- explorer document context menus expose the correct action families for untranslated versus
+  handed-off document instances
 - metadata-pane binding, stale-response suppression, and save gating for the selected row only
 - import modal workflow
 - document open/import/interaction flows use real generated-client APIs rather than runtime fixture
@@ -343,6 +413,12 @@ Expected rollback state:
 - import entry exists in the required shell location
 - import/open/edit flows in the primary document route use real project/document/segment APIs and
   not runtime fixture entities
+- import requires `targetLang`, validates it through Catnib's existing BCP 47 classes, and
+  auto-creates the initial `sourceLang > targetLang` step/root
+- the Explorer's immediate workflow children are `sourceLang > targetLang` roots, and documents are
+  duplicated beneath each applicable language-pair root with preserved relative paths
+- explorer context menus model `New target language translation`, `New pivot translation`, and
+  `Export` on the correct handed-off/state-gated document instances
 - metadata editing works in the right pane
 - both document editor variants remain recognizably the same layout as their target mockups rather
   than a structurally similar reinterpretation

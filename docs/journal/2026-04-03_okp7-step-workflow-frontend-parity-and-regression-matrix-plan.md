@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-This PR closes the two remaining gaps in the plan set that were blocking a credible claim of full sample-app absorption. First, it owns the bound step workflow end to end in the new Catnib UI: step selection, step creation, target editing, save/confirm, materialize, export initiation, and stale-state handling in both longform and traditional document layouts. Second, it owns the Catnib-native rewrite of the sample app's completed-issue non-regression matrix from `SPECIFICATION.md` section 18.10 and the Okapi integration guardrails called out in `OKAPI_INTEGRATION.md`. The main risk is trying to treat this as "just frontend wiring" when it is actually the parity-hardening PR that proves the port preserves sample-app workflow guarantees.
+This PR closes the two remaining gaps in the plan set that were blocking a credible claim of full sample-app absorption. First, it owns the bound step workflow end to end in the new Catnib UI: language-pair selection, new translation creation, target editing, confirm, handoff, export initiation, and stale-state handling in both longform and traditional document layouts. Second, it owns the Catnib-native rewrite of the sample app's completed-issue non-regression matrix from `SPECIFICATION.md` section 18.10 and the Okapi integration guardrails called out in `OKAPI_INTEGRATION.md`. The main risk is trying to treat this as "just frontend wiring" when it is actually the parity-hardening PR that proves the port preserves sample-app workflow guarantees.
 
 ## Context and Problem Statement
 
@@ -20,12 +20,12 @@ After OKP5 and OKP6, Catnib can have:
 
 What those plans still do not own is the full translator-facing workflow lane the sample app actually provides:
 
-- choosing the active step for an open document
-- creating a new step from the current document/branch context
+- choosing the active document language-pair context for an open document
+- creating a new target language translation or pivot translation from the current document context
 - editing bound target rows with sample-app inline-tag semantics
-- saving/confirming rows and reflecting workflow status in the lane
-- materializing a step and surfacing downstream stale state
-- initiating export from a concrete selected step/language
+- confirming rows and reflecting workflow status in the lane
+- handing off a document language pair and surfacing downstream stale state
+- initiating export from a concrete handed-off step/language
 
 There is a second gap as well: no existing PR owned the Catnib-native rewrite of the sample app's issue-backed regression guarantees. `SPECIFICATION.md` section 18.10 explicitly says the redesign is incomplete until every `Complete` issue is covered by retained or rewritten tests. `OKAPI_INTEGRATION.md` also identifies concrete guardrail tests and failure modes that must remain intact after the split. The plan also has to account for the resolved issue registers themselves: the sample app's `ISSUES.md` records many completed guarantees that are more specific than the spec summary, and Catnib's own `proof-of-concept/ISSUES.md` records platform/runtime fixes that the new workflow must not undo.
 
@@ -51,13 +51,13 @@ Frontend execution assumption:
 
 In scope:
 
-- left-explorer step selector for the open document
-- step creation modal and step-lane state ownership
+- left-explorer language-pair roots and document-instance workflow actions for the open document
+- translation-creation modals and step-lane state ownership
 - bound step-detail hydration and lane switching
 - target editing in both longform and traditional document layouts using sample-app-equivalent inline-tag behavior
-- row-level save and confirm controls
-- materialize controls, readiness states, and downstream stale indicators
-- export modal entry from explorer context and Header > File
+- row-level confirm controls and any implicit draft persistence needed behind them
+- handoff controls, readiness states, and downstream stale indicators
+- export modal entry from explorer context and header dropdowns
 - artifact download initiation through Catnib blob-transfer clients
 - Catnib-native rewrite of the sample app's completed-issue non-regression matrix
 - traceability from sample-app guarantees/tests to Catnib-native replacements
@@ -89,8 +89,10 @@ Out of scope:
 After this PR:
 
 - an open document has an explicit active-step lane in the shell
-- users can create/select steps from the explorer and switch bound workflow context without leaving the document editor
-- users can edit target rows, save/confirm them, materialize the step, and initiate export from the new Catnib UI
+- users can select the active document language pair from the explorer and create new
+  target/pivot translations without leaving the document editor
+- users can edit target rows, confirm them, hand off the step, and initiate export from the new
+  Catnib UI
 - longform and traditional document layouts share one workflow state model and one inline-tag behavior model
 - stale-step and export-readiness states are visible and prevent invalid workflow actions
 - every required sample-app completed-issue guarantee is covered by a named Catnib-native backend/frontend test
@@ -107,6 +109,22 @@ After this PR:
   - `fmt` descriptors
   - raw-token multiplicity windows
   - `fmtReinsertionCapable`
+- translator-facing workflow terminology is fixed:
+  - document-level user action name = `handoff`
+  - row-level user action name = `confirm`
+  - `materialize` / `materialization` may appear only as explicitly documented internal backend
+    terminology
+  - `save` is not allowed as translator-facing CAT workflow copy
+  - documentation and code comments introduced in this PR must explicitly note that internal
+    `materialize` / `materialization` mechanics are the implementation behind user-facing
+    `handoff`
+- the workflow lane must respect the language-pair explorer model established earlier:
+  - the Explorer's immediate workflow children are `sourceLang > targetLang` roots
+  - importing a document creates the initial `sourceLang > targetLang` step/root automatically
+  - any document instance supports `New target language translation`
+  - only handed-off document instances support `New pivot translation` and `Export`
+  - those actions later also belong to header dropdowns and therefore must not be modeled as
+    Explorer-exclusive business behavior
 - workflow lane state must work in browser SaaS, desktop permissive local dev, desktop strict local dev, and packaged Electron
 - OKP8 is the only PR that owns final cutover; this PR must finish parity before that handoff
 - every `Complete` issue in `SPECIFICATION.md` section 18.10 must be mapped to retained or rewritten Catnib-native coverage before this PR is considered done
@@ -148,8 +166,8 @@ OKP7-specific consequences:
 
 - the left `Strings List` remains one context-adaptive tab while the step lane changes document
   workflow state inside the center pane
-- the left `Explorer` remains a global shell tab even when it hosts step selectors and context
-  menus for the open document
+- the left `Explorer` remains a global shell tab even when it hosts language-pair roots and
+  document workflow context menus for the open document
 - right-pane metadata remains context-adaptive; workflow-specific document tabs remain
   context-gated instead of being promoted to global shell tabs
 - bottom-panel tabs must keep their category explicit when step-lane state begins affecting what is
@@ -178,7 +196,8 @@ Accepted.
 
 ## Anti-Patterns / Footguns to Avoid
 
-- Do not treat save/confirm/materialize/export as local-only shell state; all transitions must round-trip through real APIs.
+- Do not treat confirm/handoff/export as local-only shell state; all transitions must round-trip
+  through real APIs.
 - Do not add a second manual-fetch or ad hoc websocket layer for workflow state.
 - Do not ship the new workflow lane without the regression-matrix rewrite.
 - Do not let longform and traditional layouts diverge in workflow semantics.
@@ -197,37 +216,45 @@ Accepted.
 
 ## Phase A: Step Lane Ownership And Explorer Integration
 
-- Add a left-explorer step selector for the currently open document.
-- Add a step creation modal consistent with the mockup design system and Catnib design philosophy.
+- Add language-pair roots to the Explorer in the exact `sourceLang > targetLang` form and make the
+  active document workflow context come from the selected document instance beneath that root.
+- Add user-facing translation-creation modals consistent with the mockup design system and Catnib
+  design philosophy for:
+  - `New target language translation`
+  - `New pivot translation`
 - Model explicit document-editor shell states for:
   - source-only document view
   - bound active-step view
   - detached stale-step view
 - Hydrate step summaries from the editor-bootstrap payload and full step detail from the step-detail API.
 - Do not synthesize fake step lists or fake step detail in shell state for the primary lane path.
-- Keep the step selector inside the global `Explorer` tab; do not create a separate workflow-only
-  left-pane tab for document steps.
+- Keep these workflow actions inside the global `Explorer` tab and later header dropdowns; do not
+  create a separate workflow-only left-pane tab for document steps.
 
 ## Phase B: Bound Target Editing And Workflow Controls
 
 - Integrate the bound target editor in both document layouts using one shared workflow hook/state model.
-- Add row-level save and confirm controls with explicit status/rendering updates.
+- Add row-level confirm controls with explicit status/rendering updates.
+- If draft persistence is needed, keep it implicit/internal rather than exposing a user-facing
+  `Save` control.
 - Preserve source-tag insertion, code-point-safe editing, and IME-safe behavior from the sample app.
 - Surface row/step invalid states from backend validation rather than silently accepting bad markup.
 - Bind lane state to real generated-client step/detail/update/materialize/export flows rather than
   fixture-backed workflow shims.
 
-## Phase C: Materialize And Export Workflow
+## Phase C: Handoff And Export Workflow
 
-- Add materialize controls and readiness state in the active step lane.
+- Add handoff controls and readiness state in the active step lane.
 - Surface downstream stale-state indicators from step detail responses.
 - Add export entry points from:
   - explorer context menu
-  - Header > File
+  - header dropdowns
 - Implement export modal step/language selection and artifact download initiation through `blobTransferClient`.
+- Ensure `New pivot translation` and `Export` are gated on handed-off document instances rather
+  than being available on every active step by default.
 - Keep export affordances attached to the correct tab category:
   - explorer context menu inside a global left tab
-  - Header > File outside panel-tab ownership
+  - header dropdowns outside panel-tab ownership
   - do not invent a second panel tab just to host export actions
 
 ## Phase D: Regression Matrix Rewrite
@@ -251,7 +278,7 @@ This PR must explicitly cover the sample app's guarantee categories, not just "a
 - Ownership, catalog/load behavior, startup guards, and platform parity:
   - retain or rewrite Catnib-native equivalents of `DocumentScopeIntegrationTest`, `DocumentCatalogIntegrationTest`, `PlatformParityIntegrationTest`, `StartupSchemaIntegrationTest`, and `OwnershipIntegrityGuardTest`
 - Frontend interaction parity:
-  - retain or rewrite Catnib-native equivalents of `App.test.tsx`, `SourceTokenCell.test.tsx`, `targetInlineEditing.test.ts`, `TargetInlineEditor` coverage, and any lane-specific interaction tests required to prove save/confirm/materialize/export behavior
+  - retain or rewrite Catnib-native equivalents of `App.test.tsx`, `SourceTokenCell.test.tsx`, `targetInlineEditing.test.ts`, `TargetInlineEditor` coverage, and any lane-specific interaction tests required to prove confirm/handoff/export behavior
 
 ## File-by-File Checklist
 
@@ -276,11 +303,11 @@ This PR must explicitly cover the sample app's guarantee categories, not just "a
 
 Frontend tests:
 
-- step selector and active-step lane switching
-- create-step modal validation and submission
+- language-pair explorer-root selection and active-step lane switching
+- `New target language translation` / `New pivot translation` modal validation and submission
 - target editing with source-tag insertion in both longform and traditional layouts
-- row-level save and confirm controls
-- materialize controls and stale/export-readiness rendering
+- row-level confirm controls and any implicit draft persistence semantics
+- handoff controls and stale/export-readiness rendering
 - export modal behavior and descriptor-driven download initiation
 - workflow lane hydration and updates use real generated-client API seams rather than runtime
   fixture state
@@ -304,9 +331,9 @@ Manual visual verification:
 Backend/integration tests:
 
 - create step from imported document
-- save translation with valid inline markup
+- confirm translation with valid inline markup
 - reject translation with invalid inline markup
-- materialize step and propagate stale/downstream state correctly
+- handoff step and propagate stale/downstream state correctly
 - export readiness and artifact descriptor issuance
 
 Regression-matrix verification:
@@ -340,7 +367,7 @@ Runtime verification:
 Pass criteria:
 
 - both document layouts share one working bound step workflow
-- save/confirm/materialize/export controls work against real APIs
+- confirm/handoff/export controls work against real APIs
 - export initiation uses Catnib blob-transfer execution only
 - every required sample-app completed-issue guarantee is covered by retained or rewritten Catnib-native tests
 - the PR includes explicit traceability to the reviewed sample-app and Catnib issue-register guarantees, not only to the spec summary
@@ -350,7 +377,7 @@ Pass criteria:
 
 1. Land the step-lane state model and read-only lane rendering first.
 2. Require `OKP4.1` to be green before major workflow-lane frontend execution begins.
-3. Enable save/confirm/materialize/export controls only after backend parity tests are green.
+3. Enable confirm/handoff/export controls only after backend parity tests are green.
 4. Finish the regression-matrix rewrite before handing off to the realtime/cutover PR.
 
 Safe stop point:
@@ -390,12 +417,18 @@ Expected rollback state:
 
 ## Acceptance Criteria
 
-- users can select and create steps from the document explorer
-- users can edit bound target rows, save/confirm them, materialize the step, and initiate export in both document layouts
+- users can select the active document language pair from the explorer and create new
+  target/pivot translations from the same workflow surface
+- users can edit bound target rows, confirm them, hand off the step, and initiate export in both
+  document layouts
 - stale/export-readiness states are visible and enforce the expected workflow restrictions
 - the workflow lane uses Catnib-generated clients and descriptor-based export execution only
 - the workflow lane in the primary route is powered by real step/detail/update/materialize/export
   APIs rather than runtime fixture step state
+- the Explorer's immediate workflow children are `sourceLang > targetLang` roots, and the workflow
+  lane is selected from real document instances beneath those roots
+- the user-facing translation-creation actions are `New target language translation` and
+  `New pivot translation`, with pivot/export gated on handed-off document instances
 - every `Complete` issue from `SPECIFICATION.md` section 18.10 is mapped to retained or rewritten Catnib-native coverage
 - both document layouts preserve the target mockup presentation while hosting the full workflow
   lane; no substitute layout or visually divergent shell chrome is introduced

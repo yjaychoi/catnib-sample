@@ -25,6 +25,17 @@ HUMAN_REVIEW requires:
 - no Okapi import or reflection in `editor-service`
 - exports must be normal Catnib blob transfers
 - export UX must support selecting language/step from a modal
+- translator-facing workflow copy must use `Confirm` and `Handoff`, not `Save` and `Materialize`
+
+Validated Catnib constraint from the current codebase:
+
+- the frontend import dialog still exposes `Target language hint (optional)` in
+  `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchDialogs.tsx`
+- the backend import command still treats `targetLang` as optional in
+  `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/dto/documentimport/CreateDocumentImportCommand.java`
+- Catnib already has the required validation seam to make this required:
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/validation/Bcp47LanguageCode.java`
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/validation/Bcp47LanguageCodeValidator.java`
 
 ## Scope and Non-Goals
 
@@ -38,7 +49,7 @@ In scope:
 
 Out of scope:
 
-- frontend step-lane/editor interaction wiring, including save/confirm/materialize/export controls
+- frontend step-lane/editor interaction wiring, including confirm/handoff/export controls
 - split/join/resegment UI
 - realtime collaboration
 - TM feature work
@@ -65,9 +76,17 @@ Out of scope:
 After this PR:
 
 - `editor-service` exposes project/document-scoped translation-step APIs
-- translation save/confirm/materialize semantics are Catnib-native but behaviorally equivalent to the sample app
+- translation confirmation and handoff semantics are Catnib-native while remaining behaviorally
+  equivalent to the sample app's workflow guarantees
+- Catnib's internal `materialize` / `materialization` mechanics remain backend terminology only and
+  must be documented as the implementation behind user-facing `handoff`
+- row-level translator UX does not expose a `Save` command; if draft persistence exists, it is an
+  internal implementation detail beneath `Confirm`
+- import requires `targetLang`, validates it through Catnib's existing BCP 47 validation seam, and
+  auto-creates the initial `sourceLang > targetLang` translation step for the imported document
 - inline-tag validation runs in `editor-service` against normalized IO metadata, not Okapi objects
-- `document-io-service` produces export artifacts from materialized target text and returns Catnib blob descriptors for download
+- `document-io-service` produces export artifacts from handed-off target text and returns Catnib
+  blob descriptors for download
 - the backend intentionally stops at API/contract parity; the bound step lane and workflow controls are owned by the dedicated follow-up frontend parity PR
 
 ## Constraints and Invariants
@@ -75,8 +94,26 @@ After this PR:
 - workflow children inherit from `DOCUMENT` authorization rather than introducing separate first-class public authz resources in this phase
 - inline-tag contract must remain sample-app-compatible
 - `editor-service` must not depend on Okapi runtime or reflection
+- translator-facing workflow terminology is fixed:
+  - document-level action name = `handoff`
+  - row-level persistence action name = `confirm`
+  - `materialize` / `materialization` may appear only as explicitly documented internal backend
+    terminology
+  - `save` is not allowed as translator-facing CAT workflow copy
+  - documentation and code comments introduced in this PR must explicitly note that internal
+    `materialize` / `materialization` mechanics are the implementation behind user-facing
+    `handoff`
+- import `targetLang` is required and validated with the existing
+  `Bcp47LanguageCode` / `Bcp47LanguageCodeValidator` seam
+- successful import auto-creates the initial translation step for the imported document's
+  `sourceLang > targetLang` language pair
+- workflow/state contracts must carry explicit source/target language-pair identity so later
+  explorer grouping can show `sourceLang > targetLang` roots and later UI affordances can create:
+  - `New target language translation`
+  - `New pivot translation`
+  - `Export` after handoff
 - explicit empty targets are allowed only per the exported contract; missing target coverage is fatal
-- exports are generated only from materialized steps
+- exports are generated only from handed-off steps
 - export artifacts are IO-owned and publish-after-success only
 - OKP5 contracts must be consumable directly by later generated-client frontend workflow work; this
   PR must not leave step/readiness/export state so underspecified that later plans need runtime
@@ -145,7 +182,7 @@ Accepted.
 - Do not let export downloads bypass blob descriptors.
 - Do not validate inline tags against raw sample-app `PivotCatService` helpers inside `editor-service`.
 - Do not store workflow state only in frontend drafts.
-- Do not allow export from stale or non-materialized steps.
+- Do not allow export from stale or non-handed-off steps.
 - Do not leave workflow/readiness/export contracts so incomplete that later frontend plans need
   fixture-backed step summaries, fake artifact readiness, or substitute workflow cards.
 - Do not encode one permanent left/right/bottom host into workflow payload or view-model naming.
@@ -161,11 +198,18 @@ Accepted.
   - `StepTranslation`
   - `StepTranslationSlice`
   - materialized slot state or equivalent editor-side projections needed before export handoff
+- Change the import contract so `targetLang` is required, validated through the existing
+  `Bcp47LanguageCode` seam, and used to auto-create the initial `sourceLang > targetLang`
+  translation step during successful import
+- Persist enough source/target language-pair identity to drive later explorer grouping and
+  workflow affordances for:
+  - new target language translation from the original source language
+  - new pivot translation from a handed-off upstream language pair
 - Expose APIs for:
   - create step
   - load step detail
   - update translation
-  - materialize step
+  - handoff step (implemented internally via materialization mechanics)
 
 ## Phase B: Inline-Tag Validation Boundary
 
@@ -182,7 +226,7 @@ Accepted.
 - Add export gRPC/REST flows in `document-io-service`.
 - Reconstruct export output from:
   - persisted `SourcePackage`
-  - materialized target text keyed by `ReinsertionSlot`
+  - handed-off target text keyed by `ReinsertionSlot`
 - Persist `ExportArtifact`.
 - Expose a public descriptor-issuance endpoint for artifact download.
 
@@ -199,8 +243,10 @@ Accepted.
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/translationstep/*`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/api/rest/translationstep/*`
 - `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/dto/translationstep/*`
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/dto/documentimport/CreateDocumentImportCommand.java`
 - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/postgresql/editor/*`
 - `proof-of-concept/backend/editor-service/src/main/resources/db/migration/sqlite/editor/*`
+- `proof-of-concept/backend/editor-service/src/main/java/com/catnib/poc/editor/usecase/documentimport/CreateDocumentImport.java`
 - `proof-of-concept/backend/document-io-service/src/main/java/.../service/export/*`
 - `proof-of-concept/backend/document-io-service/src/main/java/.../api/rest/export/*`
 - `proof-of-concept/backend/document-io-service/src/main/java/.../api/grpc/export/*`
@@ -221,9 +267,11 @@ Unit tests:
 Integration tests:
 
 - create step from imported document
-- save translation with valid inline tags
+- reject import when `targetLang` is blank or invalid
+- auto-create the initial `sourceLang > targetLang` step on successful import
+- confirm translation with valid inline tags
 - reject translation with invalid inline tags
-- materialize step and produce export artifact
+- hand off step and produce export artifact
 - artifact descriptor issuance through blob-transfer infrastructure
 - contract/readiness coverage proving later generated-client consumers can bind directly to real
   step/readiness/export state without duplicated payload families or fixture-only workflow shims
@@ -284,7 +332,10 @@ Expected rollback state:
 
 - translation-step APIs exist and follow Catnib REST/OpenAPI conventions
 - inline-tag validation matches sample-app behavior while remaining editor-owned
-- materialization and stale/rebind rules work on imported documents
+- handoff/materialization rules work on imported documents, with `handoff` fixed as the
+  translator-facing term and `materialize` fixed as an internal-only implementation term
+- import requires `targetLang`, validates it through Catnib's existing BCP 47 classes, and
+  auto-creates the initial language-pair step for the imported document
 - export artifacts are generated by `document-io-service` and downloaded through Catnib blob descriptors
 - the delivered contracts can drive later real step-lane UI directly from generated-client API
   responses, without runtime fixture step state or substitute workflow cards

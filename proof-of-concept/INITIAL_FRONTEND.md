@@ -407,7 +407,7 @@ That means:
 - document-facing UI must use the authoritative imported `stringId` rather than surfacing segment
   UUIDs as the row identity
 - TM-facing UI must persist and use a stable imported entry identity separate from the TU UUID
-- when a confirmed document segment is saved into TM, that stable imported identity must carry
+- when a confirmed document segment is confirmed into TM, that stable imported identity must carry
   forward into the TM row and must not be recomputed from segmentation ordinals
 - bootstrap/manual TM rows must still use explicit stable non-UUID entry identities rather than
   leaking TU UUIDs into the UI
@@ -536,6 +536,35 @@ The authoritative model is:
 Import is atomic with parse success from the user's perspective.
 
 Failed imports clean up resources.
+
+### 9.2.1 Import-Time Target Language Requirement
+
+Catnib does not keep the current optional-hint import contract.
+
+For this port:
+
+- `targetLang` is required at document import
+- the frontend import field label is `Target language`, not `Target language hint (optional)`
+- validation uses the existing backend BCP 47 seam in `app-platform`:
+  - `com.catnib.poc.platform.validation.Bcp47LanguageCode`
+  - `com.catnib.poc.platform.validation.Bcp47LanguageCodeValidator`
+- the editor-side import command must require both `@NotBlank` and `@Bcp47LanguageCode` for
+  `targetLang`
+- blank or invalid `targetLang` is rejected before user-visible document creation
+
+Current Catnib code still treats the target language as optional in the import dialog and import
+command. `OKP5` and `OKP6` must remove that interim behavior.
+
+### 9.2.2 Initial Step Creation On Import
+
+Successful import automatically creates the initial translation step for the imported document.
+
+That initial step is:
+
+- source language = imported document `sourceLang`
+- target language = required import `targetLang`
+- the authoritative owner of the first language-pair explorer root for that document
+- the initial bound workflow context for that imported document
 
 ### 9.3 Export Rule
 
@@ -812,12 +841,24 @@ The Strings List rules are mandatory:
 - `Explorer` and `TM Management` are global shell activities rather than document-owned tabs
 - the Explorer does not render the active project name as a root tree row; the project name lives
   in the shell header/project-switch workflow instead
+- the Explorer's immediate children for stepped document workflow are language-pair roots in the
+  exact `sourceLang > targetLang` form
 - the Explorer uses the folder glyph plus a far-right disclosure arrow for nested folders; do not
   place the disclosure arrow on the left where it shifts tree indentation
 - the far-right disclosure arrow points left when closed and rotates counterclockwise to point down
   when the folder is open
-- immediate children of the project root use the base left gutter; only deeper descendants add
-  indentation
+- immediate children of the project root use the base left gutter; for stepped document workflow,
+  those immediate children are the language-pair roots and only deeper descendants add indentation
+- every imported document appears once under each step-owned language-pair root that references it
+- relative folder trees remain nested beneath the language-pair root exactly as they were imported
+- required example behavior:
+  - importing `some_doc.xlsx` with `sourceLang=ko-KR` and `targetLang=en-US` creates the root
+    `ko-KR > en-US`
+  - the document appears beneath that root using its imported relative path
+  - creating a new target language translation `zh-TW` adds `ko-KR > zh-TW` and a second instance
+    of the same document beneath that root
+  - handing off the `ko-KR > en-US` document then enables a new pivot translation `fr-FR`, which
+    adds `en-US > fr-FR` and a third instance of the same document beneath that root
 - the Explorer body must not duplicate the import CTA; document import is exposed from the Explorer
   header action only
 - the document-import modal is import-only and must not be reused as a project-switching surface
@@ -889,16 +930,25 @@ Bottom-pane taxonomy rules:
 The authoritative placement rules are:
 
 - import is owned by the left sidebar
-- saved-document loading happens when a document is clicked in the left sidebar
+- saved-document loading happens when a document instance inside a language-pair root is clicked in
+  the left sidebar
 - loaded document content appears in the center pane
 - the Strings List is owned by the left-sidebar shell activity and changes with the active
   center-pane/resource context rather than forking into separate document and TM pages
-- step creation is added as a dropdown in the left-pane document explorer when a project is open
-- the step dropdown selects existing steps and includes a "create new step" path
+- stepped document workflow in the Explorer is organized by language-pair roots rather than by one
+  document-only step dropdown
+- importing a document requires `targetLang` and automatically creates the initial
+  `sourceLang > targetLang` step/root for that document
+- right-clicking a document in the Explorer exposes `New target language translation`
+- right-clicking a document that has already been handed off also exposes:
+  - `New pivot translation`
+  - `Export`
+- these actions are document workflow actions, not Explorer-only actions; they will later also be
+  reachable from header dropdowns and must not be modeled as left-pane-exclusive behavior
 - segmentation operations are owned by the center pane
 - export is available from:
   - document right click in the left-pane explorer
-  - Header > File
+  - header dropdowns
 - metadata editing is owned by the right pane
 
 These placement rules are behavioral requirements, not optional visual suggestions.
@@ -1045,21 +1095,42 @@ For OKP4-style read-only document/TM panes before inline-tag editing lands:
 The normalized cross-service contract can be redesigned to fit the new service boundary, but the
 editing behavior must stay sample-app-equivalent.
 
+### 13.1 Workflow Terminology Guardrail
+
+Catnib may keep `materialize` / `materialization` as internal backend terminology, but it is not a
+translator-facing product term.
+
+Required terminology rules:
+
+- translator-facing document-level action name: `Handoff`
+- translator-facing row-level persistence action name: `Confirm`
+- translator-facing UI copy, docs, and comments must not expose `materialize`,
+  `materialization`, or `save` as CAT workflow terms
+- if an internal backend/API/class/comment still uses `materialize` /
+  `materialization`, it must explicitly note that this is the internal implementation mechanism
+  behind user-facing `handoff`
+- if Catnib persists intermediate draft text before confirmation, that is an internal
+  implementation detail and must not become a user-visible `Save` command
+- confirming a segment is the CAT action that persists the translation and contributes the
+  confirmed entry to TM; there is no separate translator-facing `Save` concept in this workflow
+
 ## 14. Translation Step Workflow Rules
 
 The sample-app workflow model is ported into Catnib under Catnib ownership.
 
 Required phase-1 workflow behavior:
 
-- choose active step for an open document
-- create a new step from the document context
+- choose the active document language-pair context for an open document
+- create a new target language translation from the document context
+- create a new pivot translation from a handed-off document language pair
 - edit bound target rows
-- save and confirm rows
-- materialize a step
-- export from a chosen step/language via modal
+- confirm rows
+- hand off a document for one target language
+- export from a chosen handed-off step/language via modal
 - surface stale/downstream state
 
-The create-step modal must be designed consistently with the design philosophy.
+The user-facing translation-creation modals for `New target language translation` and
+`New pivot translation` must be designed consistently with the design philosophy.
 
 The export modal must allow path and language selection and fit the design philosophy.
 
