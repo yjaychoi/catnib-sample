@@ -816,6 +816,19 @@ Implemented `OKP4.1` baseline:
   future surface cannot guarantee immediate viewport readiness, use a non-deferred scroll host or
   a native fallback rather than repeating the empty-on-activation regression
 
+Implemented `OKP6` baseline:
+
+- the Explorer import path now requires `targetLang`, uses the real descriptor-backed import flow,
+  and opens the imported real document instead of shell fixtures
+- document instances now group beneath exact `sourceLang > targetLang` workflow roots with
+  preserved relative folder paths and context-menu scaffolding for `New target language translation`,
+  `New pivot translation`, and `Export`
+- longform and traditional document panes now expose live source-token split/join/resegment
+  interactions against real project-scoped document APIs
+- the right metadata pane now reads/writes live `SegmentAnnotation` state and keeps draft freshness
+  keyed to `(segmentationId, segmentId)` so stale async responses cannot overwrite a newer
+  selection
+
 ### 10.3 Left Pane
 
 Phase 1 implements:

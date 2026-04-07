@@ -1,6 +1,7 @@
 package com.catnib.poc.editor.domain.document.query;
 
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** Row model returned by document-segment browse queries. */
 public record DocumentSegmentListItem(
@@ -9,4 +10,6 @@ public record DocumentSegmentListItem(
     int ordinal,
     String status,
     String sourceText,
-    String stringId) {}
+    String stringId,
+    boolean joinAllowedWithNext,
+    @Nullable String joinBlockedReason) {}

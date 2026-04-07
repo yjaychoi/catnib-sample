@@ -1,10 +1,14 @@
 # Implementation Plan: OKP6 Document Editor Interactions, Segmentation UI, and Metadata Editing
 
 **Date:** 2026-04-03
-**Type:** Implementation Plan
-**Status:** Draft
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Port the document-editor interaction layer that is independent of the step-workflow lane into Catnib's longform and traditional document panes, including split/join/resegment, source-side interaction primitives, import entry points, and right-pane metadata editing.
 **Target Issues:** N/A
+
+Sections from `Executive Summary` through `Documentation Updates` preserve the original
+2026-04-03 planning baseline. Verified implementation/reporting sections were added afterward so
+the document remains executable as a historical plan and accurate as the final delivery record.
 
 ## Executive Summary
 
@@ -468,10 +472,95 @@ Resolved Decisions:
 ## Documentation Updates
 
 - `proof-of-concept/README.md`
-- `docs/journal/2026-04-05_okp4-1-frontend-production-hardening-and-scale-readiness-plan.md`
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
-- `AGENTS.md` to codify right-pane row-scoping/request-freshness guardrails for future document-editor plans
+- `proof-of-concept/INITIAL_FRONTEND.md`
+- `AGENTS.md`
+- this document
+
+## What Was Implemented
+
+- Backend document-editor mutation APIs now expose project-scoped split, join-next, and resegment
+  operations under `editor-service`, together with downstream-impact summaries and OpenAPI
+  coverage.
+- The frontend now wires real explorer-driven document imports with required `targetLang`,
+  workflow-root grouping under exact `sourceLang > targetLang` labels, source-token split/join
+  controls in both document layouts, and selection-scoped right-pane metadata editing against live
+  generated-client APIs.
+- Reusable source/target inline-editing support code was ported into the frontend codebase
+  (`documentSourceTokens`, `targetInlineEditing`, `targetInlinePolicy`, Unicode offset helpers),
+  and the document panes now use the sample-app-equivalent source-token interaction path rather
+  than static inline text rendering.
+
+## File Change Summary
+
+- Backend:
+  `editor-service` gained segmentation-mutation controllers/use cases, repository mutation/query
+  contracts, workflow-root browse summaries, source-token codec support, and additional integration
+  / OpenAPI coverage.
+- Frontend:
+  the workbench controller, document panes, explorer tree, metadata pane, strings list tests,
+  inline-editing support modules, and workbench styling were updated to support OKP6 interactions
+  on real project/document state.
+- Documentation:
+  `README.md`, `BUILD_STEPS.md`, `VSCODE_DEBUGGING.md`, `INITIAL_FRONTEND.md`, and `AGENTS.md`
+  were updated to reflect the shipped OKP6 baseline and the new metadata freshness guardrail.
+
+## Implementation Deviations from Plan
+
+- Full visible `TargetInlineEditor` integration was not completed in this PR. The reusable
+  inline-editing support and policy code landed, but the document target frame remains scaffolded
+  until the step-lane work in OKP7 wires active-step selection and target-row mutation UX end to
+  end.
+- The required backend mutation coverage landed inside the existing
+  `DocumentEditorReadIntegrationTest` rather than as a separate dedicated mutation test class.
+  Coverage is present, but the class name still reflects the earlier OKP3 baseline.
+
+## Testing and Verification
+
+Verified command set:
+
+```bash
+cd proof-of-concept/backend
+./gradlew test
+
+cd ../frontend/web-client
+npm test
+npm run lint
+npm run build
+```
+
+Verification outcomes:
+
+- `./gradlew test` passed across backend modules after adding the new editor-service mutation
+  coverage and updating the OpenAPI no-DataSource harness for the new controllers.
+- `npm test` passed (`11` files / `30` tests).
+- `npm run lint` passed.
+- `npm run build` passed.
+
+## Verification Snapshot
+
+- Backend suite result: `BUILD SUCCESSFUL` for `proof-of-concept/backend ./gradlew test`.
+- Frontend suite result: Vitest green, ESLint green, and production Vite build green in
+  `proof-of-concept/frontend/web-client`.
+- Editor-service focused verification also passed independently during implementation:
+  `./gradlew :editor-service:test`.
+
+## Operational Readiness Notes
+
+- New document-editor mutation routes are project-scoped and now appear in the public OpenAPI
+  contract.
+- The explorer now treats language-pair workflow roots as the immediate document-workflow
+  children and models later OKP7 actions (`New target language translation`, `New pivot
+  translation`, `Export`) as explicit placeholders instead of hiding that workflow surface.
+- `AGENTS.md` now codifies the metadata-pane request-freshness rule so future document/TM metadata
+  editors must key draft state to the active row identity and ignore stale async responses.
+
+## Known Gaps / Remaining Work
+
+- Full target-inline editing / row confirmation UX remains owned by OKP7.
+- Explorer context-menu actions for translation-step creation and export are modeled, but still
+  intentionally non-executable OKP7 placeholders in this PR.
 
 ## References
 

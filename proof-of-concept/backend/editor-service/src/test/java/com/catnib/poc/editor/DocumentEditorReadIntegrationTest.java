@@ -11,6 +11,7 @@ import com.catnib.poc.contracts.documentio.ImportSourcePackageRequest;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageResponse;
 import com.catnib.poc.contracts.documentio.PackagePartSummary;
 import com.catnib.poc.contracts.documentio.ReinsertionSlotSummary;
+import com.catnib.poc.editor.domain.document.DocumentSourceTokenCodec;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.documentimport.DocumentImportSummary;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
@@ -22,6 +23,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -363,6 +365,178 @@ class DocumentEditorReadIntegrationTest extends AbstractEditorPostgresTest {
         .isNotFound();
   }
 
+  @Test
+  void splitAndJoinMutationsReplaceTheActiveSegmentation() {
+    ProjectSummary project = createProject("Split Join Project");
+    DocumentImportSummary document =
+        importDocument(
+            project.id(),
+            "split-join.docx",
+            "en-US",
+            List.of("Alpha budget is approved. Timeline changed yesterday."));
+
+    JsonNode initialPage =
+        getJson(
+            "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments",
+            project.id(),
+            document.documentId(),
+            document.activeSegmentationId());
+    JsonNode originalRow = initialPage.path("items").get(0);
+    String originalSourceText = originalRow.path("sourceText").asText();
+    String splitTokenId =
+        DocumentSourceTokenCodec.tokenize(originalSourceText).stream()
+            .filter(token -> token.value().contains("approved."))
+            .findFirst()
+            .orElseThrow()
+            .tokenId();
+
+    JsonNode split =
+        postJson(
+            "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/split",
+            """
+            {
+              "afterSourceTokenId": "%s",
+              "coordinateSpace": "UNICODE_CODE_POINT_END_EXCLUSIVE"
+            }
+            """
+                .formatted(splitTokenId),
+            project.id(),
+            document.documentId(),
+            document.activeSegmentationId(),
+            UUID.fromString(originalRow.path("segmentId").asText()));
+
+    UUID splitSegmentationId = UUID.fromString(split.path("segmentationId").asText());
+    UUID leftSegmentId = UUID.fromString(split.path("leftSegmentId").asText());
+    assertThat(split.path("coordinateSpace").asText())
+        .isEqualTo("UNICODE_CODE_POINT_END_EXCLUSIVE");
+    assertThat(split.path("staleTranslationCount").intValue()).isEqualTo(0);
+
+    JsonNode splitPage =
+        getJson(
+            "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments",
+            project.id(),
+            document.documentId(),
+            splitSegmentationId);
+    assertThat(splitPage.path("total").longValue()).isEqualTo(2);
+    assertThat(splitPage.path("items").get(0).path("sourceText").asText().trim())
+        .isEqualTo("Alpha budget is approved.");
+    assertThat(splitPage.path("items").get(1).path("sourceText").asText())
+        .isEqualTo("Timeline changed yesterday.");
+    assertThat(splitPage.path("items").get(0).path("joinAllowedWithNext").asBoolean()).isTrue();
+
+    JsonNode splitBootstrap =
+        getJson(
+            "/api/projects/{projectId}/documents/{documentId}/editor",
+            project.id(),
+            document.documentId());
+    assertThat(splitBootstrap.path("activeSegmentation").path("segmentationId").asText())
+        .isEqualTo(splitSegmentationId.toString());
+
+    JsonNode join =
+        postJson(
+            "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/join-next",
+            null,
+            project.id(),
+            document.documentId(),
+            splitSegmentationId,
+            leftSegmentId);
+
+    UUID joinedSegmentationId = UUID.fromString(join.path("segmentationId").asText());
+    assertThat(join.path("staleTranslationCount").intValue()).isEqualTo(0);
+
+    JsonNode joinedPage =
+        getJson(
+            "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments",
+            project.id(),
+            document.documentId(),
+            joinedSegmentationId);
+    assertThat(joinedPage.path("total").longValue()).isEqualTo(1);
+    assertThat(joinedPage.path("items").get(0).path("sourceText").asText())
+        .isEqualTo(originalSourceText);
+
+    JsonNode joinedBootstrap =
+        getJson(
+            "/api/projects/{projectId}/documents/{documentId}/editor",
+            project.id(),
+            document.documentId());
+    assertThat(joinedBootstrap.path("activeSegmentation").path("segmentationId").asText())
+        .isEqualTo(joinedSegmentationId.toString());
+  }
+
+  @Test
+  void resegmentRestoresSlotGeometryAfterManualSplit() {
+    ProjectSummary project = createProject("Resegment Project");
+    DocumentImportSummary document =
+        importDocument(
+            project.id(),
+            "resegment.docx",
+            "en-US",
+            List.of("Alpha budget is approved. Timeline changed yesterday."));
+
+    JsonNode initialPage =
+        getJson(
+            "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments",
+            project.id(),
+            document.documentId(),
+            document.activeSegmentationId());
+    JsonNode originalRow = initialPage.path("items").get(0);
+    String originalSourceText = originalRow.path("sourceText").asText();
+    String splitTokenId =
+        DocumentSourceTokenCodec.tokenize(originalSourceText).stream()
+            .filter(token -> token.value().contains("approved."))
+            .findFirst()
+            .orElseThrow()
+            .tokenId();
+
+    JsonNode split =
+        postJson(
+            "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/split",
+            """
+            {
+              "afterSourceTokenId": "%s"
+            }
+            """
+                .formatted(splitTokenId),
+            project.id(),
+            document.documentId(),
+            document.activeSegmentationId(),
+            UUID.fromString(originalRow.path("segmentId").asText()));
+
+    UUID splitSegmentationId = UUID.fromString(split.path("segmentationId").asText());
+
+    JsonNode resegmented =
+        postJson(
+            "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/resegment",
+            null,
+            project.id(),
+            document.documentId(),
+            splitSegmentationId);
+
+    UUID resegmentedSegmentationId = UUID.fromString(resegmented.path("segmentationId").asText());
+    assertThat(resegmented.path("staleTranslationCount").intValue()).isEqualTo(0);
+
+    JsonNode resegmentedPage =
+        getJson(
+            "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments",
+            project.id(),
+            document.documentId(),
+            resegmentedSegmentationId);
+    assertThat(resegmentedPage.path("total").longValue()).isEqualTo(1);
+    assertThat(resegmentedPage.path("items").get(0).path("sourceText").asText())
+        .isEqualTo(originalSourceText);
+    assertThat(resegmentedPage.path("items").get(0).path("stringId").asText()).isEqualTo("slot-1");
+    assertThat(resegmentedPage.path("items").get(0).path("joinAllowedWithNext").asBoolean())
+        .isFalse();
+
+    JsonNode resegmentedBootstrap =
+        getJson(
+            "/api/projects/{projectId}/documents/{documentId}/editor",
+            project.id(),
+            document.documentId());
+    assertThat(resegmentedBootstrap.path("activeSegmentation").path("segmentationId").asText())
+        .isEqualTo(resegmentedSegmentationId.toString());
+  }
+
   private ProjectSummary createProject(String name) {
     ProjectSummary body =
         webTestClient
@@ -497,6 +671,30 @@ class DocumentEditorReadIntegrationTest extends AbstractEditorPostgresTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody()));
+  }
+
+  private JsonNode postJson(String pathTemplate, @Nullable String body, Object... uriVariables) {
+    WebTestClient.RequestBodySpec request =
+        webTestClient
+            .post()
+            .uri(pathTemplate, uriVariables)
+            .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN));
+
+    WebTestClient.ResponseSpec response;
+    if (body == null) {
+      response = request.exchange();
+    } else {
+      response = request.contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange();
+    }
+
+    return parseJson(
+        Objects.requireNonNull(
+            response
                 .expectStatus()
                 .isOk()
                 .expectBody(String.class)

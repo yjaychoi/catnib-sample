@@ -16,10 +16,15 @@ public record DocumentSummary(
     @Schema(description = "Active source segmentation ID") UUID activeSegmentationId,
     @Schema(description = "Total segment count in the active source segmentation")
         long segmentCount,
+    @Schema(description = "Workflow roots that currently reference this document")
+        java.util.List<DocumentWorkflowRootSummary> workflowRoots,
     @Schema(description = "Document creation timestamp") Instant createdAt,
     @Schema(description = "Document last-updated timestamp") Instant updatedAt) {
 
-  public static DocumentSummary from(Document document, DocumentActiveState activeState) {
+  public static DocumentSummary from(
+      Document document,
+      DocumentActiveState activeState,
+      java.util.List<DocumentWorkflowRootSummary> workflowRoots) {
     return new DocumentSummary(
         document.getId(),
         document.getName(),
@@ -28,6 +33,7 @@ public record DocumentSummary(
         activeState.sourceBranchId(),
         activeState.activeSegmentationId(),
         activeState.segmentCount(),
+        java.util.List.copyOf(workflowRoots),
         document.getCreatedAt(),
         document.getUpdatedAt());
   }

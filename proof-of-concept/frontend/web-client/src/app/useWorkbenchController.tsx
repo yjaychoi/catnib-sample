@@ -1,11 +1,16 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  getGetProjectDocumentEditorQueryKey,
+  useJoinNextDocumentSegment,
   useCreateProject,
+  useResegmentProjectDocument,
+  useSplitDocumentSegment,
   type DocumentSegmentSummary,
   type DocumentSummary,
   type ProjectSummary,
 } from "../api/generated";
+import type { DocumentSourceToken } from "../features/documents/model/documentSourceTokens";
 import type { StringsListRow } from "../features/strings-list/model/stringsList";
 import type {
   TranslationMemorySummary,
@@ -33,6 +38,11 @@ import { useWorkbenchShellState } from "./workbench/useWorkbenchShellState";
 
 export interface WorkbenchController {
   activeDocumentBootstrap: ReturnType<typeof useDocumentTabData>["activeDocumentBootstrap"];
+  activeDocumentContext: {
+    documentId: string;
+    projectId: string;
+    segmentationId: string | null;
+  } | null;
   activeDocumentError: string | null;
   activeDocumentLoading: boolean;
   activeTab: ShellTab | null;
@@ -44,6 +54,9 @@ export interface WorkbenchController {
   createProjectPending: boolean;
   currentProject: ProjectSummary | null;
   dialogState: DialogState;
+  documentInteractionBusy: boolean;
+  documentInteractionError: string | null;
+  documentInteractionNotice: string | null;
   documentRowsWindow: ReturnType<typeof useDocumentTabData>["documentRowsWindow"];
   explorerFilter: string;
   importError: string | null;
@@ -73,8 +86,10 @@ export interface WorkbenchController {
     closeTab: (tabId: string) => void;
     handleCreateProjectSubmit: () => Promise<void>;
     handleImportSubmit: () => Promise<void>;
+    joinNextDocumentSegment: (segmentId: string) => Promise<void>;
     openDocumentTab: (documentSummary: Pick<DocumentSummary, "id" | "name">) => void;
     openTmTab: (tm: TranslationMemorySummary) => void;
+    resegmentDocument: () => Promise<void>;
     setBottomViewId: (viewId: PanelViewId) => void;
     setDialogState: (state: DialogState) => void;
     setActiveTabId: (tabId: string) => void;
@@ -87,6 +102,7 @@ export interface WorkbenchController {
     setSelection: (selection: RowSelection) => void;
     setSelectedProjectId: (projectId: string | null) => void;
     setStringsFilter: (value: string) => void;
+    splitDocumentSegment: (segmentId: string, token: DocumentSourceToken) => Promise<void>;
     toggleLeftActivity: (activity: ActivityId) => void;
     togglePane: (side: PaneSide) => void;
     toggleTheme: () => void;
@@ -98,8 +114,13 @@ export function useWorkbenchController(): WorkbenchController {
   const queryClient = useQueryClient();
   const shellState = useWorkbenchShellState();
   const createProjectMutation = useCreateProject();
+  const splitDocumentSegmentMutation = useSplitDocumentSegment();
+  const joinNextDocumentSegmentMutation = useJoinNextDocumentSegment();
+  const resegmentDocumentMutation = useResegmentProjectDocument();
   const storeActions = useWorkbenchStore((state) => state.actions);
   const isDesktopMode = Boolean(import.meta.env.VITE_API_URL);
+  const [documentInteractionError, setDocumentInteractionError] = useState<string | null>(null);
+  const [documentInteractionNotice, setDocumentInteractionNotice] = useState<string | null>(null);
 
   const projectResources = useProjectResources(
     shellState.shell.selectedProjectId,
@@ -153,10 +174,13 @@ export function useWorkbenchController(): WorkbenchController {
     }
 
     if (activeTab.kind === "document") {
+      const currentSelection =
+        shellState.selection?.kind === "document" ? shellState.selection : null;
       const next =
-        shellState.selection?.kind === "document" &&
-        documentData.loadedDocumentRows.some((row) => row.segmentId === shellState.selection?.id)
-          ? shellState.selection
+        currentSelection &&
+        (documentData.loadedDocumentRows.some((row) => row.segmentId === currentSelection.id) ||
+          documentData.activeDocumentLoading)
+          ? currentSelection
           : documentData.loadedDocumentRows[0]?.segmentId
             ? { id: documentData.loadedDocumentRows[0].segmentId, kind: "document" as const }
             : null;
@@ -172,7 +196,21 @@ export function useWorkbenchController(): WorkbenchController {
           ? { id: tmData.loadedTmUnits[0].id, kind: "tm" as const }
           : null;
     shellState.setSelection(next);
-  }, [activeTab, documentData.loadedDocumentRows, shellState, tmData.loadedTmUnits]);
+  }, [
+    activeTab,
+    documentData.activeDocumentLoading,
+    documentData.loadedDocumentRows,
+    shellState,
+    tmData.loadedTmUnits,
+  ]);
+
+  const activeDocumentContext = activeDocumentTab
+    ? {
+        documentId: activeDocumentTab.documentId,
+        projectId: activeDocumentTab.projectId,
+        segmentationId: documentData.activeSegmentationId,
+      }
+    : null;
 
   const importWorkflow = useImportWorkflow({
     importFiles: shellState.importFiles,
@@ -219,6 +257,116 @@ export function useWorkbenchController(): WorkbenchController {
     }
   }
 
+  async function refreshActiveDocumentQueries() {
+    if (!activeDocumentContext) {
+      return;
+    }
+
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: getGetProjectDocumentEditorQueryKey(
+          activeDocumentContext.projectId,
+          activeDocumentContext.documentId
+        ),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: [
+          "document-segments",
+          activeDocumentContext.projectId,
+          activeDocumentContext.documentId,
+        ],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: [
+          "strings-document-rows",
+          activeDocumentContext.projectId,
+          activeDocumentContext.documentId,
+        ],
+      }),
+    ]);
+  }
+
+  async function handleSplitDocumentSegment(segmentId: string, token: DocumentSourceToken) {
+    if (activeDocumentContext?.segmentationId == null) {
+      return;
+    }
+
+    setDocumentInteractionError(null);
+    setDocumentInteractionNotice(null);
+
+    try {
+      const response = await splitDocumentSegmentMutation.mutateAsync({
+        data: {
+          afterSourceTokenId: token.tokenId,
+          canonicalOffset: token.endOffset,
+          coordinateSpace: "UNICODE_CODE_POINT_END_EXCLUSIVE",
+        },
+        documentId: activeDocumentContext.documentId,
+        projectId: activeDocumentContext.projectId,
+        segmentationId: activeDocumentContext.segmentationId,
+        segmentId,
+      });
+
+      const nextSelectionId = response.data.rightSegmentId ?? response.data.leftSegmentId ?? null;
+      if (nextSelectionId) {
+        shellState.actions.setSelection({ id: nextSelectionId, kind: "document" });
+      }
+      await refreshActiveDocumentQueries();
+      setDocumentInteractionNotice(summariseDownstreamImpact(response.data));
+    } catch (error) {
+      setDocumentInteractionError(toErrorMessage(error));
+    }
+  }
+
+  async function handleJoinNextDocumentSegment(segmentId: string) {
+    if (activeDocumentContext?.segmentationId == null) {
+      return;
+    }
+
+    setDocumentInteractionError(null);
+    setDocumentInteractionNotice(null);
+
+    try {
+      const response = await joinNextDocumentSegmentMutation.mutateAsync({
+        documentId: activeDocumentContext.documentId,
+        projectId: activeDocumentContext.projectId,
+        segmentationId: activeDocumentContext.segmentationId,
+        segmentId,
+      });
+
+      if (response.data.mergedSegmentId) {
+        shellState.actions.setSelection({ id: response.data.mergedSegmentId, kind: "document" });
+      }
+      await refreshActiveDocumentQueries();
+      setDocumentInteractionNotice(summariseDownstreamImpact(response.data));
+    } catch (error) {
+      setDocumentInteractionError(toErrorMessage(error));
+    }
+  }
+
+  async function handleResegmentDocument() {
+    if (activeDocumentContext?.segmentationId == null) {
+      return;
+    }
+
+    setDocumentInteractionError(null);
+    setDocumentInteractionNotice(null);
+
+    try {
+      shellState.actions.setSelection(null);
+      const response = await resegmentDocumentMutation.mutateAsync({
+        documentId: activeDocumentContext.documentId,
+        projectId: activeDocumentContext.projectId,
+        segmentationId: activeDocumentContext.segmentationId,
+      });
+
+      await refreshActiveDocumentQueries();
+      setDocumentInteractionNotice(summariseDownstreamImpact(response.data));
+    } catch (error) {
+      setDocumentInteractionError(toErrorMessage(error));
+    }
+  }
+
   const selectedDocumentSegment =
     shellState.selection?.kind === "document"
       ? (documentData.loadedDocumentRows.find(
@@ -232,6 +380,7 @@ export function useWorkbenchController(): WorkbenchController {
 
   return {
     activeDocumentBootstrap: documentData.activeDocumentBootstrap,
+    activeDocumentContext,
     activeDocumentError: documentData.activeDocumentError,
     activeDocumentLoading: documentData.activeDocumentLoading,
     activeTab,
@@ -243,6 +392,12 @@ export function useWorkbenchController(): WorkbenchController {
     createProjectPending: createProjectMutation.isPending,
     currentProject: projectResources.currentProject,
     dialogState: shellState.dialogState,
+    documentInteractionBusy:
+      splitDocumentSegmentMutation.isPending ||
+      joinNextDocumentSegmentMutation.isPending ||
+      resegmentDocumentMutation.isPending,
+    documentInteractionError,
+    documentInteractionNotice,
     documentRowsWindow: documentData.documentRowsWindow,
     explorerFilter: shellState.explorerFilter,
     importError: shellState.importError,
@@ -272,6 +427,7 @@ export function useWorkbenchController(): WorkbenchController {
       closeTab: storeActions.closeTab,
       handleCreateProjectSubmit,
       handleImportSubmit: importWorkflow.handleImportSubmit,
+      joinNextDocumentSegment: handleJoinNextDocumentSegment,
       openDocumentTab: (documentSummary) => {
         if (!documentSummary.id || selectedProjectId == null) {
           return;
@@ -288,6 +444,7 @@ export function useWorkbenchController(): WorkbenchController {
         }
         storeActions.openTmTab(tm.id, tm.name ?? "Untitled TM");
       },
+      resegmentDocument: handleResegmentDocument,
       setActiveTabId: (tabId) => storeActions.setActiveTabId(tabId),
       setBottomViewId: storeActions.setBottomViewId,
       setDialogState: shellState.actions.setDialogState,
@@ -300,6 +457,7 @@ export function useWorkbenchController(): WorkbenchController {
       setSelectedProjectId: shellState.actions.setSelectedProjectId,
       setSelection: shellState.actions.setSelection,
       setStringsFilter: shellState.actions.setStringsFilter,
+      splitDocumentSegment: handleSplitDocumentSegment,
       toggleLeftActivity: shellState.actions.toggleLeftActivity,
       togglePane: shellState.actions.togglePane,
       toggleTheme: shellState.actions.toggleTheme,
@@ -310,4 +468,27 @@ export function useWorkbenchController(): WorkbenchController {
 
 function projectActiveTab(openTabs: ShellTab[], activeTabId: string | null): ShellTab | null {
   return openTabs.find((tab) => tab.id === activeTabId) ?? null;
+}
+
+function summariseDownstreamImpact(result: {
+  affectedStepIds?: string[];
+  staleTranslationCount?: number;
+}): string | null {
+  const staleTranslationCount = result.staleTranslationCount ?? 0;
+  const affectedStepCount = result.affectedStepIds?.length ?? 0;
+
+  if (staleTranslationCount > 0) {
+    return `${staleTranslationCount} downstream rows may require reconfirmation.`;
+  }
+  if (affectedStepCount > 0) {
+    return `${affectedStepCount} downstream steps were marked for refresh.`;
+  }
+  return null;
+}
+
+function toErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return "Document interaction failed";
 }

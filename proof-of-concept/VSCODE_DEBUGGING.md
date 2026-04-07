@@ -486,7 +486,7 @@ for direct REST authentication.
    - `GET .../translation-memories/11111111-1111-1111-1111-111111111111/translation-units/search-matches?search=test`
    - expected result is `404 NOT_FOUND` (same as list endpoint)
 
-**Document Editor Read Surface (OKP3):**
+**Document Editor Read Surface (OKP3 / OKP6 baseline reads):**
 1. Set breakpoints in:
    - `ListDocumentsController.list()`
    - `GetDocumentEditorController.get()`
@@ -507,6 +507,28 @@ for direct REST authentication.
    - `search` + `searchMode` can be narrowed by `filter` + `filterMode`
    - invalid/out-of-scope `{segmentationId}` paths fail with `404`
    - annotation reads start blank and round-trip updated metadata
+
+**Document Editor Interaction Surface (OKP6):**
+1. Set breakpoints in:
+   - `SplitDocumentSegmentController.split()`
+   - `JoinDocumentSegmentWithNextController.joinNext()`
+   - `ResegmentDocumentController.resegment()`
+   - `SplitDocumentSegment.execute()`
+   - `JoinDocumentSegmentWithNext.execute()`
+   - `ResegmentDocument.execute()`
+   - `DocumentSegmentationInteractionSupport.resolveSplitOffset()`
+   - the frontend metadata editor component (`MetadataPane` / selection-scoped editor child) when debugging right-pane freshness
+2. Exercise these routes:
+   - `POST /api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/split`
+   - `POST /api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/join-next`
+   - `POST /api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/resegment`
+3. Verify:
+   - split requests validate a real `afterSourceTokenId` boundary and reject mismatched `canonicalOffset`
+   - split/join/resegment replace the document's active segmentation rather than mutating rows in place
+   - split/join responses surface downstream-impact summaries (`affectedStepIds`, `staleTranslationCount`)
+   - join-next is allowed only for same-slot adjacent rows
+   - resegment rebuilds from persisted branch-slot content without reopening the source package
+   - right-pane metadata drafts stay keyed to the selected `(segmentationId, segmentId)` and stale row-A responses cannot overwrite row-B state after a fast selection change
 
 **Cache Regions (SaaS - Redis):**
 1. Set breakpoints in `RedisCacheRegionFactory.createRegion(...)`, region `put(...)`, or `getIfPresent()`
@@ -809,7 +831,7 @@ You can run and debug specific tests directly from VS Code.
 | **Editor** | `GrpcPropertiesTest` | Unit | Verifies gRPC client/server properties binding and defaults |
 | **Editor** | `TmGrpcHealthIndicatorTest` | Unit | Tests gRPC health indicator for TM service connectivity |
 | **Editor** | `JwtMissingClaimsHttpTest` | Integration | Verifies fail-closed JWT claim validation behavior |
-| **Editor** | `DocumentEditorReadIntegrationTest` | Integration | Verifies project-scoped document listing, editor bootstrap, paged segment queries, filtered match indices, and annotation round-trip behavior |
+| **Editor** | `DocumentEditorReadIntegrationTest` | Integration | Verifies project-scoped document listing, editor bootstrap, paged segment queries, filtered match indices, annotation round-trip behavior, and OKP6 split/join/resegment active-segmentation replacement |
 | **Editor** | `OpenApiIntegrationTest` | Integration | Verifies OpenAPI spec generation in no-DB context (`catnib.grpc.server-port=0` bind guard) |
 | **Editor** | `PostgresFlywayIntegrationTest` | Integration | Verifies strict separation of Flyway and JPA |
 | **Editor** | `PostgresJpaAuditTest` | Integration | Verifies JPA auditing fields with PostgreSQL (Testcontainers) |

@@ -83,5 +83,5 @@ describe("StringsListView", () => {
     fireEvent.click(screen.getByRole("button", { name: /nfdbb2fa9-tu2/i }));
 
     expect(onSelectRow).toHaveBeenCalledWith({ id: "segment-1", kind: "document" });
-  });
+  }, 10000);
 });

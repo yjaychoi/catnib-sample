@@ -1484,6 +1484,9 @@ User-facing imported identities follow a separate rule:
   collapse inline tags to literal `</>` markers instead
 - those `</>` markers in Strings List summaries should render as smaller, colored inline tokens
   rather than at full body-text weight
+- selection-scoped metadata editors must key local draft/query state by stable selection identity
+  (for example `(segmentationId, segmentId)`) and ignore stale async responses; changing the
+  selected row must never allow row A's response to overwrite row B's draft or save state
 
 ---
 

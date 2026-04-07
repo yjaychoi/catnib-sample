@@ -7,6 +7,7 @@ import com.catnib.poc.editor.domain.document.query.DocumentSegmentListCriteria;
 import com.catnib.poc.editor.domain.document.query.DocumentSegmentSortField;
 import com.catnib.poc.editor.domain.translationstep.TranslationStepRepository;
 import com.catnib.poc.editor.dto.document.DocumentSummary;
+import com.catnib.poc.editor.dto.document.DocumentWorkflowRootSummary;
 import com.catnib.poc.editor.dto.documenteditor.DocumentEditorBootstrap;
 import com.catnib.poc.editor.dto.documenteditor.DocumentReferenceDataSummary;
 import com.catnib.poc.editor.dto.documenteditor.DocumentSegmentationSummary;
@@ -69,7 +70,19 @@ public class GetDocumentEditor {
                 .toList());
 
     return new DocumentEditorBootstrap(
-        DocumentSummary.from(document, activeState),
+        DocumentSummary.from(
+            document,
+            activeState,
+            translationStepRepository.listSteps(document.getId()).stream()
+                .map(
+                    step ->
+                        new DocumentWorkflowRootSummary(
+                            step.stepId(),
+                            step.sourceLang(),
+                            step.targetLang(),
+                            step.status(),
+                            "MATERIALIZED".equalsIgnoreCase(step.status())))
+                .toList()),
         DocumentReferenceDataSummary.empty(),
         new DocumentSourceBranchSummary(
             activeState.sourceBranchId(),

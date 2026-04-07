@@ -54,6 +54,43 @@ public interface DocumentRepository
   /** Context used to validate path-scoped segment requests. */
   record DocumentSegmentContext(UUID documentId, UUID segmentationId, UUID segmentId) {}
 
+  /** Immutable workflow-root summary used by project-scoped document browse surfaces. */
+  record DocumentWorkflowRoot(
+      UUID stepId, String sourceLang, String targetLang, String status, boolean handoffComplete) {}
+
+  /** Geometry and cached text for one editable segment row. */
+  record DocumentSegmentGeometry(
+      UUID segmentId,
+      UUID segmentationId,
+      UUID branchId,
+      String language,
+      String ruleProfileId,
+      int ordinal,
+      String stringId,
+      String status,
+      String sourceText,
+      UUID startReinsertionSlotId,
+      int startTokenOffset,
+      UUID endReinsertionSlotId,
+      int endTokenOffset) {}
+
+  /** Mutation result for split/join/resegment operations that replace the active segmentation. */
+  record DocumentSegmentationMutationResult(UUID branchId, UUID segmentationId) {}
+
+  /** Split-specific result describing the new sibling rows. */
+  record SplitDocumentSegmentResult(
+      UUID branchId,
+      UUID segmentationId,
+      UUID replacedSegmentId,
+      UUID leftSegmentId,
+      UUID rightSegmentId,
+      int leftEndOffset,
+      int rightStartOffset) {}
+
+  /** Join-specific result describing the merged row identity. */
+  record JoinDocumentSegmentResult(
+      UUID branchId, UUID segmentationId, UUID removedSegmentId, UUID mergedSegmentId) {}
+
   /** Returns active source-branch state for a document when present. */
   Optional<DocumentActiveState> findActiveState(UUID documentId);
 
@@ -74,4 +111,38 @@ public interface DocumentRepository
 
   /** Returns true when the requested segmentation belongs to the given document. */
   boolean segmentationBelongsToDocument(UUID documentId, UUID segmentationId);
+
+  /** Returns workflow-root summaries for the provided documents keyed by document ID. */
+  Map<UUID, List<DocumentWorkflowRoot>> findWorkflowRootsByDocumentIds(
+      Collection<UUID> documentIds);
+
+  /** Loads one editable segment row and its geometry for mutation validation. */
+  Optional<DocumentSegmentGeometry> findSegmentGeometry(
+      UUID documentId, UUID segmentationId, UUID segmentId);
+
+  /** Creates a new active segmentation version by splitting the requested segment at one offset. */
+  SplitDocumentSegmentResult splitSegment(
+      UUID tenantId,
+      UUID userId,
+      UUID documentId,
+      UUID segmentationId,
+      UUID segmentId,
+      int splitOffset,
+      String leftStringId,
+      String rightStringId);
+
+  /** Creates a new active segmentation version by joining one segment with its next sibling. */
+  JoinDocumentSegmentResult joinSegmentWithNext(
+      UUID tenantId,
+      UUID userId,
+      UUID documentId,
+      UUID segmentationId,
+      UUID segmentId,
+      String mergedStringId);
+
+  /**
+   * Rebuilds the active source segmentation for one document from persisted branch content only.
+   */
+  DocumentSegmentationMutationResult resegmentDocument(
+      UUID tenantId, UUID userId, UUID documentId, UUID segmentationId);
 }

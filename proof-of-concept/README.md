@@ -3439,6 +3439,12 @@ opening/self/closing semantics, `_id` / `_class` stay hidden from visible labels
 adaptation stays subdued within the Monokai shell rather than reverting to loud mockup-blue
 placeholders.
 
+The active OKP6 document-editor baseline now layers real interaction behavior on top of that
+shell: explorer-driven imports require a target language, documents are grouped under exact
+`sourceLang > targetLang` workflow roots, source rows support split/join/resegment interactions,
+and the right metadata pane reads/writes live `SegmentAnnotation` state keyed to the current row
+selection rather than shell fixtures.
+
 Frontend verification now uses Vitest + jsdom + React Testing Library for shell/component
 regression coverage, in addition to the existing storage-client and pure-model tests.
 
@@ -3791,6 +3797,9 @@ Document import flow semantics:
 | `GET` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/search-matches` | Get matching document-segment indices for jump-to-match, optionally within a filtered subset |
 | `GET` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation` | Get the current segment annotation |
 | `PUT` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation` | Create or update the segment annotation |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/split` | Split one segment at a validated source-token boundary |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/join-next` | Join one segment with its immediate next sibling when the boundary is joinable |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/resegment` | Rebuild the active source segmentation from persisted branch content |
 
 Document editor read semantics:
 - all document routes stay project-scoped; there is no global saved-document browse surface
@@ -3802,6 +3811,11 @@ Document editor read semantics:
   `SUBSTRING`, and `REGEX` through `filterMode`
 - document-segment search-matches requires `search`, supports `searchMode`, and can scope match
   indices to a filtered subset through `filter` + `filterMode`
+- split requests use a deterministic `afterSourceTokenId` plus optional corroborating
+  `canonicalOffset`; successful split/join/resegment mutations replace the active segmentation and
+  return downstream-impact summaries (`affectedStepIds`, `staleTranslationCount`)
+- join-next is allowed only for same-slot adjacent rows; resegment rebuilds one active source
+  segmentation from persisted branch-slot content without reopening the source package skeleton
 - invalid or out-of-scope `{segmentationId}` / `{segmentId}` paths fail with `404`
 
 ### Translation Step Endpoints

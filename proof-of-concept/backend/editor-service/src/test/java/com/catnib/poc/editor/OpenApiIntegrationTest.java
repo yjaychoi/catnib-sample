@@ -15,8 +15,11 @@ import com.catnib.poc.editor.usecase.documentannotation.GetDocumentSegmentAnnota
 import com.catnib.poc.editor.usecase.documentannotation.UpdateDocumentSegmentAnnotation;
 import com.catnib.poc.editor.usecase.documenteditor.GetDocumentEditor;
 import com.catnib.poc.editor.usecase.documentimport.CreateDocumentImport;
+import com.catnib.poc.editor.usecase.documentsegment.JoinDocumentSegmentWithNext;
 import com.catnib.poc.editor.usecase.documentsegment.ListDocumentSegments;
+import com.catnib.poc.editor.usecase.documentsegment.ResegmentDocument;
 import com.catnib.poc.editor.usecase.documentsegment.SearchMatchingDocumentSegmentIndices;
+import com.catnib.poc.editor.usecase.documentsegment.SplitDocumentSegment;
 import com.catnib.poc.editor.usecase.project.CreateProject;
 import com.catnib.poc.editor.usecase.project.GetProject;
 import com.catnib.poc.editor.usecase.project.ListProjects;
@@ -139,6 +142,18 @@ class OpenApiIntegrationTest {
 
   @SuppressWarnings("UnusedVariable")
   @MockitoBean
+  private SplitDocumentSegment splitDocumentSegment;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private JoinDocumentSegmentWithNext joinDocumentSegmentWithNext;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private ResegmentDocument resegmentDocument;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
   private CreateTranslationStep createTranslationStep;
 
   @SuppressWarnings("UnusedVariable")
@@ -256,8 +271,20 @@ class OpenApiIntegrationTest {
               assertThat(body)
                   .contains(
                       "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation");
+              assertThat(body)
+                  .contains(
+                      "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/split");
+              assertThat(body)
+                  .contains(
+                      "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/join-next");
+              assertThat(body)
+                  .contains(
+                      "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/resegment");
               assertThat(body).contains("DocumentEditorBootstrap");
               assertThat(body).contains("DocumentSegmentAnnotationSummary");
+              assertThat(body).contains("SplitDocumentSegmentSummary");
+              assertThat(body).contains("JoinDocumentSegmentSummary");
+              assertThat(body).contains("ResegmentDocumentSummary");
             });
   }
 

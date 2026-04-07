@@ -1,9 +1,14 @@
+import { useMemo } from "react";
 import type { DocumentEditorBootstrap, DocumentSegmentSummary } from "../../../api/generated";
 import { Icon, type IconName } from "../../../shared/components/Icon";
 import { InlineMarkupChip } from "../../../shared/components/InlineMarkupChip";
+import { splitModifierLabel } from "../../../shared/platform";
 import { VirtualizedList } from "../../../shared/components/VirtualizedList";
 import type { PageWindowResult } from "../../../shared/pagination/usePagedWindow";
 import { tokenizeInlineMarkup } from "../../../shared/inline/inlineMarkup";
+import type { DocumentSourceToken } from "../model/documentSourceTokens";
+import { tokenizeDocumentSourceText } from "../model/documentSourceTokens";
+import { SourceTokenCell } from "./SourceTokenCell";
 
 type StatusTone = "muted" | "orange" | "primary" | "secondary" | "purple";
 
@@ -23,18 +28,24 @@ const DEFAULT_STATUS_VISUAL: StatusVisual = {
 
 export function DocumentPane({
   bootstrap,
+  documentInteractionBusy,
   error,
   isLoading,
   layoutVariant,
+  onJoinNextRow,
   onSelectRow,
+  onSplitRowToken,
   rowsWindow,
   selectedRowId,
 }: {
   bootstrap: DocumentEditorBootstrap | null;
+  documentInteractionBusy: boolean;
   error: string | null;
   isLoading: boolean;
   layoutVariant: "longform" | "traditional";
+  onJoinNextRow: (row: DocumentSegmentSummary) => Promise<void>;
   onSelectRow: (row: DocumentSegmentSummary) => void;
+  onSplitRowToken: (row: DocumentSegmentSummary, token: DocumentSourceToken) => Promise<void>;
   rowsWindow: PageWindowResult<DocumentSegmentSummary>;
   selectedRowId: string | null;
 }) {
@@ -56,13 +67,19 @@ export function DocumentPane({
 
   return layoutVariant === "longform" ? (
     <DocumentLongformPane
+      busy={documentInteractionBusy}
+      onJoinNextRow={onJoinNextRow}
       onSelectRow={onSelectRow}
+      onSplitRowToken={onSplitRowToken}
       rowsWindow={rowsWindow}
       selectedRowId={selectedRowId}
     />
   ) : (
     <DocumentTraditionalPane
+      busy={documentInteractionBusy}
+      onJoinNextRow={onJoinNextRow}
       onSelectRow={onSelectRow}
+      onSplitRowToken={onSplitRowToken}
       rowsWindow={rowsWindow}
       selectedRowId={selectedRowId}
     />
@@ -70,11 +87,17 @@ export function DocumentPane({
 }
 
 function DocumentLongformPane({
+  busy,
+  onJoinNextRow,
   onSelectRow,
+  onSplitRowToken,
   rowsWindow,
   selectedRowId,
 }: {
+  busy: boolean;
+  onJoinNextRow: (row: DocumentSegmentSummary) => Promise<void>;
   onSelectRow: (row: DocumentSegmentSummary) => void;
+  onSplitRowToken: (row: DocumentSegmentSummary, token: DocumentSourceToken) => Promise<void>;
   rowsWindow: PageWindowResult<DocumentSegmentSummary>;
   selectedRowId: string | null;
 }) {
@@ -91,7 +114,10 @@ function DocumentLongformPane({
           <div className="editor-longform__item">
             <DocumentLongformRow
               active={item.segmentId === selectedRowId}
+              busy={busy}
+              onJoinNextRow={onJoinNextRow}
               onSelectRow={onSelectRow}
+              onSplitRowToken={onSplitRowToken}
               row={item}
             />
           </div>
@@ -109,11 +135,17 @@ function DocumentLongformPane({
 }
 
 function DocumentTraditionalPane({
+  busy,
+  onJoinNextRow,
   onSelectRow,
+  onSplitRowToken,
   rowsWindow,
   selectedRowId,
 }: {
+  busy: boolean;
+  onJoinNextRow: (row: DocumentSegmentSummary) => Promise<void>;
   onSelectRow: (row: DocumentSegmentSummary) => void;
+  onSplitRowToken: (row: DocumentSegmentSummary, token: DocumentSourceToken) => Promise<void>;
   rowsWindow: PageWindowResult<DocumentSegmentSummary>;
   selectedRowId: string | null;
 }) {
@@ -137,7 +169,10 @@ function DocumentTraditionalPane({
           item ? (
             <DocumentTraditionalRow
               active={item.segmentId === selectedRowId}
+              busy={busy}
+              onJoinNextRow={onJoinNextRow}
               onSelectRow={onSelectRow}
+              onSplitRowToken={onSplitRowToken}
               row={item}
             />
           ) : (
@@ -151,14 +186,24 @@ function DocumentTraditionalPane({
 
 function DocumentLongformRow({
   active,
+  busy,
+  onJoinNextRow,
   onSelectRow,
+  onSplitRowToken,
   row,
 }: {
   active: boolean;
+  busy: boolean;
+  onJoinNextRow: (row: DocumentSegmentSummary) => Promise<void>;
   onSelectRow: (row: DocumentSegmentSummary) => void;
+  onSplitRowToken: (row: DocumentSegmentSummary, token: DocumentSourceToken) => Promise<void>;
   row: DocumentSegmentSummary;
 }) {
   const visual = statusVisual(row.status);
+  const sourceTokens = useMemo(
+    () => tokenizeDocumentSourceText(row.sourceText ?? ""),
+    [row.sourceText]
+  );
 
   return (
     <div
@@ -179,8 +224,20 @@ function DocumentLongformRow({
             <span className="segment-string-id">{row.stringId ?? "No imported ID"}</span>
           </div>
           <div className="editor-longform__source">
-            <InlineAwareText value={row.sourceText ?? ""} />
+            <SourceTokenCell
+              busy={busy}
+              onSelectRow={() => onSelectRow(row)}
+              onSplit={(_, token) => void onSplitRowToken(row, token)}
+              segmentId={row.segmentId ?? ""}
+              sourceTokens={sourceTokens}
+            />
           </div>
+          <DocumentRowInteractionBar
+            busy={busy}
+            joinAllowedWithNext={row.joinAllowedWithNext ?? false}
+            joinBlockedReason={row.joinBlockedReason ?? null}
+            onJoinNext={() => void onJoinNextRow(row)}
+          />
           <div className="editor-longform__target">
             <DocumentTargetFrame ordinal={row.ordinal ?? 0} />
           </div>
@@ -199,14 +256,24 @@ function DocumentLongformRow({
 
 function DocumentTraditionalRow({
   active,
+  busy,
+  onJoinNextRow,
   onSelectRow,
+  onSplitRowToken,
   row,
 }: {
   active: boolean;
+  busy: boolean;
+  onJoinNextRow: (row: DocumentSegmentSummary) => Promise<void>;
   onSelectRow: (row: DocumentSegmentSummary) => void;
+  onSplitRowToken: (row: DocumentSegmentSummary, token: DocumentSourceToken) => Promise<void>;
   row: DocumentSegmentSummary;
 }) {
   const visual = statusVisual(row.status);
+  const sourceTokens = useMemo(
+    () => tokenizeDocumentSourceText(row.sourceText ?? ""),
+    [row.sourceText]
+  );
 
   return (
     <div
@@ -228,11 +295,30 @@ function DocumentTraditionalRow({
       </div>
       <div className="editor-grid__body editor-grid__body--two">
         <div className="editor-grid__cell editor-grid__cell--source">
-          <InlineAwareText value={row.sourceText ?? ""} />
           {active ? (
-            <span className="segment-string-id editor-grid__inline-id">
-              {row.stringId ?? "No imported ID"}
-            </span>
+            <SourceTokenCell
+              busy={busy}
+              onSelectRow={() => onSelectRow(row)}
+              onSplit={(_, token) => void onSplitRowToken(row, token)}
+              segmentId={row.segmentId ?? ""}
+              sourceTokens={sourceTokens}
+            />
+          ) : (
+            <InlineAwareText value={row.sourceText ?? ""} />
+          )}
+          {active ? (
+            <>
+              <span className="segment-string-id editor-grid__inline-id">
+                {row.stringId ?? "No imported ID"}
+              </span>
+              <DocumentRowInteractionBar
+                busy={busy}
+                compact
+                joinAllowedWithNext={row.joinAllowedWithNext ?? false}
+                joinBlockedReason={row.joinBlockedReason ?? null}
+                onJoinNext={() => void onJoinNextRow(row)}
+              />
+            </>
           ) : null}
         </div>
         <div className="editor-grid__cell editor-grid__cell--target">
@@ -272,6 +358,42 @@ function DocumentTargetFrame({ compact = false, ordinal }: { compact?: boolean; 
           <Icon className="icon-sm" name="check_circle" />
         </button>
       </div>
+    </div>
+  );
+}
+
+function DocumentRowInteractionBar({
+  busy,
+  compact = false,
+  joinAllowedWithNext,
+  joinBlockedReason,
+  onJoinNext,
+}: {
+  busy: boolean;
+  compact?: boolean;
+  joinAllowedWithNext: boolean;
+  joinBlockedReason: string | null;
+  onJoinNext: () => void;
+}) {
+  const splitHint = `${splitModifierLabel()}-click source tokens to split`;
+
+  return (
+    <div className={`document-row-actions ${compact ? "document-row-actions--compact" : ""}`}>
+      <span className="document-row-actions__hint">{splitHint}</span>
+      {joinAllowedWithNext ? (
+        <button
+          className="document-row-actions__button"
+          disabled={busy}
+          onClick={onJoinNext}
+          type="button"
+        >
+          {busy ? "Joining…" : "Join next"}
+        </button>
+      ) : joinBlockedReason ? (
+        <span className="document-row-actions__badge" title={joinBlockedReason}>
+          {joinBlockedReason}
+        </span>
+      ) : null}
     </div>
   );
 }

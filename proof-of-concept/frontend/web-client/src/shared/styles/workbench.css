@@ -1042,6 +1042,62 @@ textarea:focus {
   color: var(--c-text-secondary);
 }
 
+.metadata-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.metadata-editor__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--c-text-secondary);
+  font-size: 0.72rem;
+}
+
+.metadata-editor__field span {
+  color: var(--c-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
+.metadata-editor__field input,
+.metadata-editor__field select {
+  padding: 8px 10px;
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  background: var(--c-input);
+  color: var(--c-text);
+  font-size: 0.76rem;
+}
+
+.metadata-editor__field input:focus,
+.metadata-editor__field select:focus {
+  outline: none;
+  border-color: var(--c-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c-primary) 60%, transparent);
+}
+
+.metadata-editor__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.metadata-editor__message {
+  margin: 0;
+  color: var(--c-text-secondary);
+  font-size: 0.72rem;
+}
+
+.metadata-editor__message--error {
+  color: var(--c-pink);
+}
+
 .status-bar {
   display: flex;
   height: 24px;
@@ -1244,6 +1300,11 @@ textarea:focus {
   color: var(--c-text);
 }
 
+.toolbar-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .icon-group-tight {
   display: inline-flex;
   align-items: center;
@@ -1352,6 +1413,73 @@ textarea:focus {
 
 .explorer-tree-row__trailing--expanded {
   transform: rotate(90deg);
+}
+
+.explorer-context-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 240px;
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  background: var(--c-card);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.24);
+  overflow: hidden;
+}
+
+.explorer-context-menu__header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.explorer-context-menu__title {
+  color: var(--c-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.explorer-context-menu__meta {
+  color: var(--c-text-secondary);
+  font-size: 0.68rem;
+}
+
+.explorer-context-menu__actions {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+}
+
+.explorer-context-menu__action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--c-text);
+  font-size: 0.74rem;
+  text-align: left;
+}
+
+.explorer-context-menu__action:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.dark .explorer-context-menu__action:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.explorer-context-menu__badge {
+  color: var(--c-primary);
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .explorer-empty-state {
@@ -2411,6 +2539,59 @@ textarea:focus {
   color: var(--c-text-muted);
   font-size: 9px;
   opacity: 0.6;
+}
+
+.document-toolbar-feedback {
+  padding: 6px 16px 0;
+  color: var(--c-text-secondary);
+  font-size: 0.72rem;
+}
+
+.document-toolbar-feedback--error {
+  color: var(--c-pink);
+}
+
+.document-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--c-text-secondary);
+  font-size: 0.7rem;
+}
+
+.document-row-actions--compact {
+  margin-top: 6px;
+}
+
+.document-row-actions__hint {
+  color: var(--c-text-muted);
+}
+
+.document-row-actions__button {
+  padding: 4px 8px;
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c-text-muted) 8%, var(--c-card));
+  color: var(--c-text);
+  font-size: 0.68rem;
+}
+
+.document-row-actions__button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.document-row-actions__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-orange) 16%, var(--c-card));
+  color: var(--c-orange);
+  font-size: 0.66rem;
+  line-height: 1.2;
 }
 
 .inline-aware-text {

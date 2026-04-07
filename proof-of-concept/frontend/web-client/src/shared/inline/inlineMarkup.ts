@@ -109,6 +109,29 @@ export function tokenizeInlineMarkup(value: string): InlineMarkupPart[] {
   return parts;
 }
 
+export function serializeInlineMarkup(
+  parsed: ParsedInlineMarkup,
+  shape: ParsedInlineMarkup["shape"] = parsed.shape
+): string {
+  const payload = parsed.semantics.map(serializeField).join(";");
+  const prefix = shape === "closing" ? "</" : "<";
+  const suffix = shape === "self-closing" ? "/>" : ">";
+  return `${prefix}${parsed.kind}:${payload}${suffix}`;
+}
+
+export function buildInlineMarkupPair(
+  parsed: ParsedInlineMarkup
+): { closing: string; opening: string } | null {
+  if (parsed.shape === "self-closing") {
+    return null;
+  }
+
+  return {
+    closing: serializeInlineMarkup(parsed, "closing"),
+    opening: serializeInlineMarkup(parsed, "opening"),
+  };
+}
+
 function toKind(prefix: string): ParsedInlineMarkup["kind"] | null {
   if (prefix === "fmt" || prefix === "ph" || prefix === "code") {
     return prefix;
@@ -147,6 +170,20 @@ function parsePayload(payload: string): ParsedInlineField[] {
   }
 
   return fields;
+}
+
+function serializeField(field: ParsedInlineField): string {
+  if (field.value === null) {
+    return field.key;
+  }
+  return `${field.key}=${serializeValue(field.value)}`;
+}
+
+function serializeValue(value: string): string {
+  if (requiresQuotedValue(value)) {
+    return `"${escapeQuotedValue(value)}"`;
+  }
+  return value;
 }
 
 function splitOnSemicolons(payload: string): string[] {
@@ -222,6 +259,23 @@ function parseValue(rawValue: string): string {
     return unescapeQuotedValue(rawValue.slice(1, -1));
   }
   return rawValue.replaceAll("\\;", ";").replaceAll("\\=", "=");
+}
+
+function requiresQuotedValue(value: string): boolean {
+  return (
+    value.length === 0 ||
+    /\s/u.test(value) ||
+    value.includes(";") ||
+    value.includes("=") ||
+    value.includes('"') ||
+    value.includes("\\") ||
+    value.includes("<") ||
+    value.includes(">")
+  );
+}
+
+function escapeQuotedValue(value: string): string {
+  return value.replace(/([\\";=])/g, "\\$1");
 }
 
 function unescapeQuotedValue(value: string): string {

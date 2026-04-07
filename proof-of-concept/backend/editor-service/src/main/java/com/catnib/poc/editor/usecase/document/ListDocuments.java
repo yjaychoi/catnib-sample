@@ -5,6 +5,7 @@ import com.catnib.poc.editor.domain.document.DocumentRepository;
 import com.catnib.poc.editor.domain.document.DocumentRepository.DocumentActiveState;
 import com.catnib.poc.editor.domain.document.DocumentSpecifications;
 import com.catnib.poc.editor.dto.document.DocumentSummary;
+import com.catnib.poc.editor.dto.document.DocumentWorkflowRootSummary;
 import com.catnib.poc.editor.dto.document.ListDocumentsQuery;
 import com.catnib.poc.platform.authz.ResourceAction;
 import com.catnib.poc.platform.pagination.PageOf;
@@ -52,6 +53,18 @@ public class ListDocuments {
     Map<UUID, DocumentActiveState> activeStates =
         documentRepository.findActiveStatesByDocumentIds(
             documents.stream().map(Document::getId).toList());
+    Map<UUID, java.util.List<DocumentWorkflowRootSummary>> workflowRoots =
+        documentRepository
+            .findWorkflowRootsByDocumentIds(documents.stream().map(Document::getId).toList())
+            .entrySet()
+            .stream()
+            .collect(
+                java.util.stream.Collectors.toMap(
+                    Map.Entry::getKey,
+                    entry ->
+                        entry.getValue().stream()
+                            .map(DocumentWorkflowRootSummary::fromRoot)
+                            .toList()));
 
     var items =
         documents.stream()
@@ -62,7 +75,10 @@ public class ListDocuments {
                     throw new IllegalStateException(
                         "Document " + document.getId() + " is missing active source branch state");
                   }
-                  return DocumentSummary.from(document, activeState);
+                  return DocumentSummary.from(
+                      document,
+                      activeState,
+                      workflowRoots.getOrDefault(document.getId(), java.util.List.of()));
                 })
             .toList();
 

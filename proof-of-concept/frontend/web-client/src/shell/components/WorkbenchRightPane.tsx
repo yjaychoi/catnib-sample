@@ -27,6 +27,14 @@ export function WorkbenchRightPane({ controller }: { controller: WorkbenchContro
       </div>
       <MetadataPane
         documentBootstrap={activeDocumentBootstrap}
+        documentContext={
+          activeTab?.kind === "document"
+            ? {
+                documentId: activeTab.documentId,
+                projectId: activeTab.projectId,
+              }
+            : null
+        }
         selectedDocumentSegment={selectedDocumentSegment}
         selectedTmUnit={selectedTmUnit}
         tm={activeTmSummary}

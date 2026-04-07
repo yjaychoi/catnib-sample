@@ -1,10 +1,34 @@
-import type { ReactNode } from "react";
-import type { DocumentEditorBootstrap, DocumentSegmentSummary } from "../../api/generated";
+import { useMemo, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  getGetDocumentSegmentAnnotationQueryKey,
+  useGetDocumentSegmentAnnotation,
+  useUpdateDocumentSegmentAnnotation,
+  type DocumentEditorBootstrap,
+  type DocumentReferenceDataSummary,
+  type DocumentSegmentAnnotationSummary,
+  type DocumentSegmentSummary,
+  type UpdateDocumentSegmentAnnotationCommand,
+} from "../../api/generated";
 import type {
   TranslationMemorySummary,
   TranslationUnitSummary,
 } from "../../features/tm/model/tmTypes";
 import { ScrollContainer } from "./ScrollContainer";
+
+type DocumentContext = {
+  documentId: string;
+  projectId: string;
+};
+
+type AnnotationDraft = {
+  labelsText: string;
+  listener: string;
+  period: string;
+  politeness: string;
+  scene: string;
+  speaker: string;
+};
 
 function MetadataSection({ children, label }: { children: ReactNode; label: string }) {
   return (
@@ -26,11 +50,13 @@ function MetadataRow({ label, value }: { label: string; value: string }) {
 
 export function MetadataPane({
   documentBootstrap,
+  documentContext,
   selectedDocumentSegment,
   selectedTmUnit,
   tm,
 }: {
   documentBootstrap: DocumentEditorBootstrap | null;
+  documentContext: DocumentContext | null;
   selectedDocumentSegment: DocumentSegmentSummary | null;
   selectedTmUnit: TranslationUnitSummary | null;
   tm: TranslationMemorySummary | null;
@@ -52,31 +78,34 @@ export function MetadataPane({
                 value={String(documentBootstrap.activeSegmentation?.segmentCount ?? 0)}
               />
             </MetadataSection>
-            <MetadataSection label="Selection">
-              <MetadataRow
-                label="Row"
-                value={selectedDocumentSegment ? String(selectedDocumentSegment.ordinal) : "--"}
+
+            {documentContext &&
+            selectedDocumentSegment?.segmentId &&
+            selectedDocumentSegment.segmentationId ? (
+              <DocumentMetadataEditor
+                documentContext={documentContext}
+                key={`${selectedDocumentSegment.segmentationId}:${selectedDocumentSegment.segmentId}`}
+                referenceData={documentBootstrap.referenceData}
+                selectedDocumentSegment={selectedDocumentSegment}
               />
-              <MetadataRow
-                label="Status"
-                value={selectedDocumentSegment?.status ?? "Read-only in OKP4"}
-              />
-              <MetadataRow label="String ID" value={selectedDocumentSegment?.stringId ?? "--"} />
-            </MetadataSection>
-            <MetadataSection label="Reference Data">
-              <MetadataRow
-                label="Scenes"
-                value={String(documentBootstrap.referenceData?.scenes?.length ?? 0)}
-              />
-              <MetadataRow
-                label="Characters"
-                value={String(documentBootstrap.referenceData?.characters?.length ?? 0)}
-              />
-              <MetadataRow
-                label="Relationships"
-                value={String(documentBootstrap.referenceData?.relationships?.length ?? 0)}
-              />
-            </MetadataSection>
+            ) : (
+              <MetadataSection label="Selection">
+                <MetadataRow
+                  label="Row"
+                  value={selectedDocumentSegment ? String(selectedDocumentSegment.ordinal) : "--"}
+                />
+                <MetadataRow label="Status" value={selectedDocumentSegment?.status ?? "--"} />
+                <MetadataRow label="String ID" value={selectedDocumentSegment?.stringId ?? "--"} />
+                <MetadataRow
+                  label="Join"
+                  value={
+                    selectedDocumentSegment?.joinAllowedWithNext
+                      ? "Join next available"
+                      : (selectedDocumentSegment?.joinBlockedReason ?? "Select a row")
+                  }
+                />
+              </MetadataSection>
+            )}
           </>
         ) : tm ? (
           <>
@@ -97,10 +126,329 @@ export function MetadataPane({
           </>
         ) : (
           <div className="scaffold-message">
-            Right-pane metadata is active in OKP4. Open a document or TM tab to populate it.
+            Right-pane metadata is active in OKP6. Open a document or TM tab to populate it.
           </div>
         )}
       </div>
     </ScrollContainer>
   );
+}
+
+function DocumentMetadataEditor({
+  documentContext,
+  referenceData,
+  selectedDocumentSegment,
+}: {
+  documentContext: DocumentContext;
+  referenceData: DocumentReferenceDataSummary | undefined;
+  selectedDocumentSegment: DocumentSegmentSummary;
+}) {
+  const queryClient = useQueryClient();
+  const annotationQuery = useGetDocumentSegmentAnnotation(
+    documentContext.projectId,
+    documentContext.documentId,
+    selectedDocumentSegment.segmentationId ?? "",
+    selectedDocumentSegment.segmentId ?? "",
+    {
+      query: {
+        enabled:
+          Boolean(selectedDocumentSegment.segmentationId) &&
+          Boolean(selectedDocumentSegment.segmentId),
+        staleTime: 30_000,
+      },
+    }
+  );
+  const updateAnnotationMutation = useUpdateDocumentSegmentAnnotation();
+
+  return (
+    <>
+      <MetadataSection label="Selection">
+        <MetadataRow label="Row" value={String(selectedDocumentSegment.ordinal ?? "--")} />
+        <MetadataRow label="Status" value={selectedDocumentSegment.status ?? "--"} />
+        <MetadataRow label="String ID" value={selectedDocumentSegment.stringId ?? "--"} />
+        <MetadataRow
+          label="Join"
+          value={
+            selectedDocumentSegment.joinAllowedWithNext
+              ? "Join next available"
+              : (selectedDocumentSegment.joinBlockedReason ?? "Join unavailable")
+          }
+        />
+      </MetadataSection>
+
+      <MetadataSection label="Segment Metadata">
+        {annotationQuery.isLoading ? (
+          <p className="metadata-editor__message">Loading metadata…</p>
+        ) : null}
+        {annotationQuery.error instanceof Error ? (
+          <p className="metadata-editor__message metadata-editor__message--error">
+            {annotationQuery.error.message}
+          </p>
+        ) : null}
+        {updateAnnotationMutation.error instanceof Error ? (
+          <p className="metadata-editor__message metadata-editor__message--error">
+            {updateAnnotationMutation.error.message}
+          </p>
+        ) : null}
+        {annotationQuery.data?.data ? (
+          <LoadedDocumentMetadataEditor
+            annotation={annotationQuery.data.data}
+            documentContext={documentContext}
+            queryClient={queryClient}
+            referenceData={referenceData}
+            selectedDocumentSegment={selectedDocumentSegment}
+            updateAnnotationMutation={updateAnnotationMutation}
+          />
+        ) : null}
+      </MetadataSection>
+    </>
+  );
+}
+
+function LoadedDocumentMetadataEditor({
+  annotation,
+  documentContext,
+  queryClient,
+  referenceData,
+  selectedDocumentSegment,
+  updateAnnotationMutation,
+}: {
+  annotation: DocumentSegmentAnnotationSummary;
+  documentContext: DocumentContext;
+  queryClient: ReturnType<typeof useQueryClient>;
+  referenceData: DocumentReferenceDataSummary | undefined;
+  selectedDocumentSegment: DocumentSegmentSummary;
+  updateAnnotationMutation: ReturnType<typeof useUpdateDocumentSegmentAnnotation>;
+}) {
+  const [draft, setDraft] = useState<AnnotationDraft>(() => annotationToDraft(annotation));
+  const [savedDraft, setSavedDraft] = useState<AnnotationDraft>(() =>
+    annotationToDraft(annotation)
+  );
+
+  const sceneOptions = useMemo(
+    () =>
+      mergeCurrentOption(
+        referenceData?.scenes?.map((scene) => scene.name).filter(isNonEmptyString) ?? [],
+        draft.scene
+      ),
+    [draft.scene, referenceData?.scenes]
+  );
+  const characterOptions = useMemo(
+    () =>
+      mergeCurrentOption(
+        referenceData?.characters?.map((character) => character.name).filter(isNonEmptyString) ??
+          [],
+        draft.speaker,
+        draft.listener
+      ),
+    [draft.listener, draft.speaker, referenceData?.characters]
+  );
+
+  const saveDisabled =
+    updateAnnotationMutation.isPending || !annotationDraftChanged(draft, savedDraft);
+
+  async function handleSave() {
+    if (saveDisabled) {
+      return;
+    }
+
+    const response = await updateAnnotationMutation.mutateAsync({
+      data: draftToCommand(draft),
+      documentId: documentContext.documentId,
+      projectId: documentContext.projectId,
+      segmentationId: selectedDocumentSegment.segmentationId ?? "",
+      segmentId: selectedDocumentSegment.segmentId ?? "",
+    });
+
+    const nextDraft = annotationToDraft(response.data);
+    setDraft(nextDraft);
+    setSavedDraft(nextDraft);
+    await queryClient.invalidateQueries({
+      queryKey: getGetDocumentSegmentAnnotationQueryKey(
+        documentContext.projectId,
+        documentContext.documentId,
+        selectedDocumentSegment.segmentationId ?? "",
+        selectedDocumentSegment.segmentId ?? ""
+      ),
+    });
+  }
+
+  return (
+    <div className="metadata-editor">
+      <MetadataSelectField
+        label="Scene"
+        onChange={(value) => setDraft((current) => ({ ...current, scene: value }))}
+        options={sceneOptions}
+        value={draft.scene}
+      />
+      <MetadataSelectField
+        label="Speaker"
+        onChange={(value) => setDraft((current) => ({ ...current, speaker: value }))}
+        options={characterOptions}
+        value={draft.speaker}
+      />
+      <MetadataSelectField
+        label="Listener"
+        onChange={(value) => setDraft((current) => ({ ...current, listener: value }))}
+        options={characterOptions}
+        value={draft.listener}
+      />
+      <MetadataInputField
+        label="Politeness"
+        onChange={(value) => setDraft((current) => ({ ...current, politeness: value }))}
+        placeholder="formal"
+        value={draft.politeness}
+      />
+      <MetadataInputField
+        label="Period"
+        onChange={(value) => setDraft((current) => ({ ...current, period: value }))}
+        placeholder="contemporary"
+        value={draft.period}
+      />
+      <MetadataInputField
+        label="Labels"
+        onChange={(value) => setDraft((current) => ({ ...current, labelsText: value }))}
+        placeholder="critical, finance"
+        value={draft.labelsText}
+      />
+      <div className="metadata-editor__actions">
+        <button
+          className="dialog-button dialog-button--ghost"
+          disabled={saveDisabled}
+          onClick={() => setDraft(savedDraft)}
+          type="button"
+        >
+          Reset
+        </button>
+        <button
+          className="dialog-button dialog-button--primary"
+          disabled={saveDisabled}
+          onClick={() => void handleSave()}
+          type="button"
+        >
+          {updateAnnotationMutation.isPending ? "Saving…" : "Save metadata"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MetadataInputField({
+  label,
+  onChange,
+  placeholder,
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  value: string;
+}) {
+  return (
+    <label className="metadata-editor__field">
+      <span>{label}</span>
+      <input
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        value={value}
+      />
+    </label>
+  );
+}
+
+function MetadataSelectField({
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  options: string[];
+  value: string;
+}) {
+  return (
+    <label className="metadata-editor__field">
+      <span>{label}</span>
+      <select onChange={(event) => onChange(event.target.value)} value={value}>
+        <option value="">--</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function annotationToDraft(annotation: DocumentSegmentAnnotationSummary): AnnotationDraft {
+  return {
+    labelsText: (annotation.labels ?? []).join(", "),
+    listener: annotation.listener ?? "",
+    period: annotation.period ?? "",
+    politeness: annotation.politeness ?? "",
+    scene: annotation.scene ?? "",
+    speaker: annotation.speaker ?? "",
+  };
+}
+
+function draftToCommand(draft: AnnotationDraft): UpdateDocumentSegmentAnnotationCommand {
+  const labels = draft.labelsText
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+  return {
+    labels,
+    listener: emptyToUndefined(draft.listener),
+    period: emptyToUndefined(draft.period),
+    politeness: emptyToUndefined(draft.politeness),
+    scene: emptyToUndefined(draft.scene),
+    speaker: emptyToUndefined(draft.speaker),
+  };
+}
+
+function annotationDraftChanged(next: AnnotationDraft, current: AnnotationDraft): boolean {
+  return JSON.stringify(normalizeDraft(next)) !== JSON.stringify(normalizeDraft(current));
+}
+
+function normalizeDraft(draft: AnnotationDraft): AnnotationDraft {
+  return {
+    labelsText: normalizeLabelsText(draft.labelsText),
+    listener: draft.listener.trim(),
+    period: draft.period.trim(),
+    politeness: draft.politeness.trim(),
+    scene: draft.scene.trim(),
+    speaker: draft.speaker.trim(),
+  };
+}
+
+function normalizeLabelsText(value: string): string {
+  return value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(", ");
+}
+
+function emptyToUndefined(value: string): string | undefined {
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function mergeCurrentOption(options: string[], ...currentValues: string[]): string[] {
+  const merged = new Set(options);
+  for (const value of currentValues) {
+    if (value.trim().length > 0) {
+      merged.add(value.trim());
+    }
+  }
+  return Array.from(merged).sort((left, right) =>
+    left.localeCompare(right, undefined, { sensitivity: "base" })
+  );
+}
+
+function isNonEmptyString(value: string | undefined): value is string {
+  return Boolean(value && value.trim().length > 0);
 }

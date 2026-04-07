@@ -836,6 +836,18 @@ curl -X PUT "http://localhost:8085/api/projects/{projectId}/documents/{documentI
   -H "Content-Type: application/json" \
   -d '{"scene":"budget-review","speaker":"Team Lead","listener":"Finance","politeness":"formal","period":"contemporary","labels":["critical","finance"]}'
 
+# Document segmentation mutations (source-token split / same-slot join / slot reset)
+curl -X POST "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/split" \
+  -H "Content-Type: application/json" \
+  -d '{"afterSourceTokenId":"tok:16:26","coordinateSpace":"UNICODE_CODE_POINT_END_EXCLUSIVE"}'
+# → {"segmentationId":"...","leftSegmentId":"...","rightSegmentId":"...","affectedStepIds":[],"staleTranslationCount":0}
+
+curl -X POST "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/join-next"
+# → {"segmentationId":"...","mergedSegmentId":"...","affectedStepIds":[],"staleTranslationCount":0}
+
+curl -X POST "http://localhost:8085/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/resegment"
+# → {"segmentationId":"...","affectedStepIds":[],"staleTranslationCount":0}
+
 # Project name search treats %, _, and \ literally
 curl "http://localhost:8085/api/projects?search=literal_100%25%5C%5Cpath"
 
