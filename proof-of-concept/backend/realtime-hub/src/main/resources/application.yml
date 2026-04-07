@@ -37,6 +37,8 @@ springdoc:
     enabled: true
 
 catnib:
+  datasource:
+    enabled: false
   jpa:
     enabled: false
   security:

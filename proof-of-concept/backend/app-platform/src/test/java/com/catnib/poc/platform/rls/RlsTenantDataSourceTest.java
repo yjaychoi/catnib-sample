@@ -1,10 +1,12 @@
 package com.catnib.poc.platform.rls;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.catnib.poc.platform.jpa.SecurityTenantResolver;
+import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -21,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class RlsTenantDataSourceTest {
 
   @Mock private DataSource delegateDataSource;
+  @Mock private HikariDataSource hikariDataSource;
   @Mock private Connection connection;
   @Mock private PreparedStatement preparedStatement;
 
@@ -104,5 +107,14 @@ class RlsTenantDataSourceTest {
     } finally {
       SecurityTenantResolver.exitEmfBuild("testEmf");
     }
+  }
+
+  @Test
+  void unwrapDelegatesToUnderlyingDatasource() throws SQLException {
+    when(delegateDataSource.unwrap(HikariDataSource.class)).thenReturn(hikariDataSource);
+
+    HikariDataSource unwrapped = rlsDataSource.unwrap(HikariDataSource.class);
+
+    assertThat(unwrapped).isSameAs(hikariDataSource);
   }
 }

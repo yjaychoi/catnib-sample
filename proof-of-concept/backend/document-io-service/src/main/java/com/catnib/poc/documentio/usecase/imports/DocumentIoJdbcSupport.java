@@ -1,6 +1,7 @@
 package com.catnib.poc.documentio.usecase.imports;
 
 import com.catnib.poc.platform.jdbc.RowValueExtractor;
+import com.zaxxer.hikari.HikariDataSource;
 import java.nio.ByteBuffer;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -39,6 +40,15 @@ final class DocumentIoJdbcSupport {
     var dataSource = jdbcTemplate.getDataSource();
     if (dataSource == null) {
       throw new IllegalStateException("documentIoJdbcTemplate has no DataSource");
+    }
+    try {
+      HikariDataSource hikariDataSource = dataSource.unwrap(HikariDataSource.class);
+      String url = hikariDataSource.getJdbcUrl();
+      if (url != null) {
+        return url.startsWith("jdbc:sqlite:");
+      }
+    } catch (SQLException ignored) {
+      // Fall back to metadata lookup when the datasource does not support Hikari unwrap.
     }
     try (Connection connection = dataSource.getConnection()) {
       String url = connection.getMetaData().getURL();

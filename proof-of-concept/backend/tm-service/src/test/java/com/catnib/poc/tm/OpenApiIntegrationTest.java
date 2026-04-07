@@ -35,6 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
     webEnvironment = WebEnvironment.RANDOM_PORT,
     properties = {
       "catnib.grpc.server-port=0",
+      "catnib.datasource.enabled=false",
       "catnib.jpa.enabled=false",
       "catnib.storage.enabled=false",
       "spring.main.lazy-initialization=true",

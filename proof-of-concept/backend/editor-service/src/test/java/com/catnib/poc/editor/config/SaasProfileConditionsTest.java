@@ -21,6 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     webEnvironment = WebEnvironment.NONE,
     properties = {
       "catnib.grpc.server-port=0",
+      "catnib.datasource.enabled=false",
       "catnib.jpa.enabled=false",
       "catnib.storage.enabled=false",
       "catnib.ratelimit.redis.enabled=false",

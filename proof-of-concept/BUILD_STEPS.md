@@ -1438,7 +1438,10 @@ canonical-equivalent duplicates in a single request with deterministic `400 VALI
 
 ### "Realtime Hub startup fails" (JPA/Hibernate errors)
 
-Realtime Hub is stateless and does not use a database. Ensure `catnib.jpa.enabled: false` and `catnib.storage.enabled: false` are set in `application.yml` to disable JPA autoconfiguration, auditing, and S3 bean initialization.
+Realtime Hub is stateless and does not use a database. Ensure `catnib.datasource.enabled: false`,
+`catnib.jpa.enabled: false`, and `catnib.storage.enabled: false` are set in `application.yml` to
+disable shared SaaS datasource/RLS wiring, JPA autoconfiguration/auditing, and S3 bean
+initialization.
 
 ### "Orval generation failed"
 

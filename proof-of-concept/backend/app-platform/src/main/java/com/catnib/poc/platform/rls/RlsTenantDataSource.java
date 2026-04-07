@@ -6,9 +6,10 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.util.UUID;
+import java.util.logging.Logger;
 import javax.sql.DataSource;
-import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.datasource.AbstractDataSource;
 
@@ -39,7 +40,7 @@ import org.springframework.jdbc.datasource.AbstractDataSource;
  * @see TenantContext
  */
 public class RlsTenantDataSource extends AbstractDataSource {
-  private static final Logger log = LoggerFactory.getLogger(RlsTenantDataSource.class);
+  private static final org.slf4j.Logger log = LoggerFactory.getLogger(RlsTenantDataSource.class);
 
   private final DataSource delegate;
   private final RlsTenantContextGuard guard;
@@ -98,6 +99,29 @@ public class RlsTenantDataSource extends AbstractDataSource {
     }
   }
 
+  @Override
+  public <T> T unwrap(Class<T> iface) throws SQLException {
+    if (iface.isInstance(this)) {
+      return iface.cast(this);
+    }
+    return delegate.unwrap(iface);
+  }
+
+  @Override
+  public boolean isWrapperFor(Class<?> iface) throws SQLException {
+    return iface.isInstance(this) || delegate.isWrapperFor(iface);
+  }
+
+  @Override
+  public Logger getParentLogger() {
+    try {
+      return delegate.getParentLogger();
+    } catch (SQLFeatureNotSupportedException e) {
+      throw new UnsupportedOperationException(
+          "Delegate DataSource does not expose parent logger", e);
+    }
+  }
+
   private void setTenant(Connection conn, UUID tenantId) throws SQLException {
     try (PreparedStatement ps =
         conn.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
@@ -116,7 +140,8 @@ public class RlsTenantDataSource extends AbstractDataSource {
   }
 
   private static class ConnectionInvocationHandler implements InvocationHandler {
-    private static final Logger log = LoggerFactory.getLogger(ConnectionInvocationHandler.class);
+    private static final org.slf4j.Logger log =
+        LoggerFactory.getLogger(ConnectionInvocationHandler.class);
     private final Connection delegate;
 
     ConnectionInvocationHandler(Connection delegate) {

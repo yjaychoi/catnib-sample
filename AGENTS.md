@@ -2197,7 +2197,8 @@ Canonical authority mapping is centralized in `AuthorityMappings`:
 
 ### SaaS DataSource Wiring for RLS (MUST USE)
 
-All SaaS services use the shared config:
+All SaaS services that need database access use the shared config when
+`catnib.datasource.enabled=true`:
 
 - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceConfig.java`
 
@@ -2205,6 +2206,15 @@ All SaaS services use the shared config:
 - Wraps the HikariCP pool with `RlsTenantDataSource` (sets `app.tenant_id` on checkout, resets on close)
 - Provides a dedicated `@FlywayDataSource` that connects as `app_owner`
 - Preserves `spring.datasource.hikari.connection-init-sql` so the schema `search_path` is correct
+
+**Property semantics:**
+- `catnib.datasource.enabled` controls shared SaaS datasource/RLS wiring and defaults to `true`
+- `catnib.jpa.enabled` controls JPA/auditing/repository wiring only
+- JDBC-only SaaS services such as `document-io-service` keep `catnib.datasource.enabled=true`
+  while setting `catnib.jpa.enabled=false`
+- Stateless SaaS runtimes or no-datasource SaaS tests (for example `realtime-hub` and OpenAPI
+  smoke tests) must set `catnib.datasource.enabled=false` explicitly instead of relying on
+  `catnib.jpa.enabled=false` as an implicit datasource off-switch
 
 **Do NOT** reintroduce per-service `DataSourceConfig` classes. Centralize SaaS DataSource wiring in
 `RlsDataSourceConfig` only.
@@ -2917,6 +2927,8 @@ The `realtime-hub` is a stateless service that does not require a database or bl
 **application.yml:**
 ```yaml
 catnib:
+  datasource:
+    enabled: false     # Disables shared SaaS datasource/RLS wiring
   jpa:
     enabled: false      # Disables JpaConfig and JPA repositories
   storage:
@@ -2924,13 +2936,18 @@ catnib:
 ```
 
 **Conditional Configuration:**
- Infrastructure components use `@ConditionalOnProperty` to respect these flags.
+ Infrastructure components use `@ConditionalOnProperty` to respect these flags. `catnib.jpa.enabled`
+ no longer implies datasource disablement.
 
 ```java
 @Configuration
 @ConditionalOnProperty(name = "catnib.jpa.enabled", havingValue = "true", matchIfMissing = true)
 @EnableJpaAuditing
 class JpaConfig { ... }
+
+@Configuration
+@ConditionalOnProperty(name = "catnib.datasource.enabled", havingValue = "true", matchIfMissing = true)
+class RlsDataSourceConfig { ... }
 ```
 
 ---

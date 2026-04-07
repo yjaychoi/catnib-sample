@@ -25,7 +25,10 @@ import org.springframework.util.StringUtils;
  */
 @Configuration
 @Profile(ProfileNames.SAAS)
-@ConditionalOnProperty(name = "catnib.jpa.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(
+    name = "catnib.datasource.enabled",
+    havingValue = "true",
+    matchIfMissing = true)
 @EnableConfigurationProperties(DataSourceProperties.class)
 public class RlsDataSourceConfig {
 

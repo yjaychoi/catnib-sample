@@ -1629,6 +1629,11 @@ spring:
 - exposes a dedicated `@FlywayDataSource` using `app_owner` credentials
 - preserves `connection-init-sql` so the schema search path stays correct
 
+`catnib.datasource.enabled` governs this shared SaaS datasource/RLS wiring and defaults to `true`.
+`catnib.jpa.enabled` is a separate toggle for JPA/auditing/repository wiring only. This split is
+required because `document-io-service` is JDBC-only in SaaS mode: it keeps
+`catnib.datasource.enabled=true` while setting `catnib.jpa.enabled=false`.
+
 For implementation details and operational runbook, see
 [`docs/journal/2026-01-29_postgres-rls-implementation.md`](../docs/journal/2026-01-29_postgres-rls-implementation.md).
 
@@ -1764,7 +1769,10 @@ class JpaConfig {
 ```
 
 - **Services with persistence** (editor-service, tm-service, desktop-bundle): JPA auditing enabled by default (`matchIfMissing = true`)
-- **Realtime-hub** (no JPA): Explicitly disables auditing via `catnib.jpa.enabled: false` in application.yml
+- **Document-io-service** (JDBC-only SaaS persistence): sets `catnib.jpa.enabled: false` but keeps
+  `catnib.datasource.enabled: true`
+- **Realtime-hub** (no database): explicitly disables both `catnib.jpa.enabled: false` and
+  `catnib.datasource.enabled: false` in `application.yml`
 
 > **Note**: When real authentication is integrated (authentication proxy + OAuth2/OIDC provider), only the JWT `issuer-uri` configuration needs to change. The auditing infrastructure is already complete.
 
@@ -2722,7 +2730,11 @@ active-session ownership uses `ConnectionLeaseStore`, and distributed rate limit
 `DistributedRateLimiter` (Redis in SaaS, in-memory fallback in desktop/tests).
 
 **Stateless Configuration**:
-Since `realtime-hub` has no JPA entities, JPA auditing is explicitly disabled in `application.yml` (`catnib.jpa.enabled: false`) to prevent startup failures. Storage is also disabled (`catnib.storage.enabled: false`) to avoid initializing S3 beans. The `JpaConfig` uses `@ConditionalOnProperty` to skip configuration in this service.
+Since `realtime-hub` has no database-backed persistence, shared SaaS datasource/RLS wiring is
+explicitly disabled in `application.yml` (`catnib.datasource.enabled: false`). JPA auditing is also
+disabled (`catnib.jpa.enabled: false`) and storage remains disabled (`catnib.storage.enabled:
+false`). `JpaConfig` uses `@ConditionalOnProperty` to skip JPA configuration in this service, while
+`RlsDataSourceConfig` now uses the separate datasource flag.
 
 ### Desktop Bundle (`desktop-bundle`)
 

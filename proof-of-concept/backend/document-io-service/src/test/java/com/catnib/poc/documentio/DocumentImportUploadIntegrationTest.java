@@ -35,6 +35,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
     webEnvironment = WebEnvironment.RANDOM_PORT,
     properties = {
       "catnib.grpc.server-port=0",
+      "catnib.datasource.enabled=false",
       "catnib.jpa.enabled=false",
       "catnib.storage.enabled=true",
       "spring.main.lazy-initialization=true",
