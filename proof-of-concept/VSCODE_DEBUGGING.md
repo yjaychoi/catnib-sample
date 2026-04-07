@@ -262,12 +262,15 @@ For testing the distributed microservices architecture.
    - Press `F5` → Select **`PoC: Document IO Service (SaaS)`**
    - Wait for "Started DocumentIoServiceApplication"
    - Exposes project-scoped upload descriptors on http://localhost:8084 and source-package gRPC on `50056`
-   - Active OKP2 behavior:
+   - Active OKP5 behavior:
      - `POST /api/projects/{projectId}/document-imports/upload`
      - `ImportSourcePackage`
      - `GetSourcePackageTopology`
      - `DeleteSourcePackage`
-   - Export RPCs remain reserved for later OKPs and still return `UNIMPLEMENTED`
+     - `GenerateExportArtifact`
+     - `GetExportArtifact`
+   - Public export-artifact download descriptors are issued from
+     `POST /api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports/{exportArtifactId}/download`
 
 4. **Start Realtime Hub:**
    - Press `F5` → Select **`PoC: Realtime Hub (SaaS)`**

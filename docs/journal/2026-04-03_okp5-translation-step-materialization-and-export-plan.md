@@ -1,14 +1,14 @@
 # Implementation Plan: OKP5 Translation Step Workflow, Materialization, and Export APIs
 
 **Date:** 2026-04-03
-**Type:** Implementation Plan
-**Status:** Draft
+**Type:** Hybrid Plan+Report
+**Status:** Implemented (Verified)
 **Scope:** Port the sample-app translation-step workflow into Catnib-native editor/IO services, including step APIs, inline-tag validation, materialization, and export artifact generation through Catnib blob transfers.
 **Target Issues:** N/A
 
 ## Executive Summary
 
-This PR ports the sample app's core document-translation workflow into Catnib's split architecture. `editor-service` owns translation steps, translations, slices, stale/materialized state, and user-facing workflow APIs. `document-io-service` owns export artifact production and descriptor issuance. The highest-risk areas are preserving the sample app's exact inline-tag contract without importing Okapi into `editor-service`, and preserving publish-after-success export semantics through Catnib blob-transfer infrastructure.
+This work is implemented and verified. `editor-service` now owns translation steps, per-row translation state, handoff/materialization orchestration, and user-facing workflow APIs, while `document-io-service` owns export artifact generation, storage publication, and project-scoped download descriptor issuance. The highest-risk areas during implementation were preserving the sample app's inline-tag contract without importing Okapi into `editor-service`, keeping desktop and SaaS persistence behavior aligned, and preserving publish-after-success export semantics through Catnib blob-transfer infrastructure. Those paths are now covered by focused regression tests, the full backend suite, and the web-client test suite.
 
 ## Context and Problem Statement
 
@@ -303,7 +303,7 @@ Accepted.
 - `proof-of-concept/frontend/web-client/orval.config.ts`
 - `proof-of-concept/frontend/web-client/src/api/storage/blobTransferClient.ts`
 
-## Testing and Verification Plan
+## Testing and Verification
 
 Unit tests:
 
@@ -341,6 +341,13 @@ cd proof-of-concept/backend
 ./gradlew :document-io-service:test --tests "*Export*"
 ./gradlew :editor-service:test --tests "OpenApiIntegrationTest"
 ```
+
+Verified outcomes:
+
+- Focused editor/document-io workflow tests pass after implementation and bug fixes.
+- Desktop import regression coverage passes with the new translation-step bootstrap in place.
+- The full backend Gradle suite passes.
+- The frontend web-client Vitest suite passes.
 
 ## Rollout Plan
 
@@ -405,11 +412,105 @@ Expected rollback state:
 - the delivered contracts expose enough workflow/readiness/export state for later mockup-faithful
   explorer, step-lane, and export UI without duplicated payload families or substitute UI shims
 
+## What Was Implemented
+
+- Added the editor-owned translation-step aggregate in `editor-service`, including migrations, JDBC-backed repositories, DTOs, use cases, and REST controllers for:
+  - step creation
+  - step detail/readiness
+  - per-row confirm/update
+  - translator-facing `handoff`
+  - export kickoff
+- Added required import-time `targetLang` validation and auto-created the initial
+  `sourceLang > targetLang` translation step during successful document import.
+- Extended document editor bootstrap so the initial workbench payload now includes
+  document-owned translation-step summaries.
+- Added the `document-io-service` export pipeline using the sample-app Okapi writer path:
+  - `GenerateExportArtifact`
+  - `GetExportArtifact`
+  - project-scoped export-artifact download descriptor issuance
+- Reused Catnib blob storage/descriptor infrastructure for export publication and download instead of
+  introducing any separate filesystem-only user flow.
+- Updated the web-client import flow so `targetLang` is required in the dialog and sent on every
+  import request.
+
+## File Change Summary
+
+- `proof-of-concept/backend/editor-service/.../translationstep/*`
+  Added the new workflow aggregate, DTOs, repository implementations, and REST/use-case surface.
+- `proof-of-concept/backend/editor-service/.../documentimport/*`
+  Required `targetLang`, returned the initial step id, and created the initial translation step.
+- `proof-of-concept/backend/document-io-service/.../usecase/exports/*`
+  Added export generation, lookup, and download-descriptor issuance.
+- `proof-of-concept/backend/document-io-service/.../api/rest/exports/*`
+  Added the public project/document/step-scoped export-artifact download descriptor route.
+- `proof-of-concept/backend/contracts/src/main/proto/document_io.proto`
+  Extended the gRPC contract for materialized-slot export generation and artifact lookup.
+- `proof-of-concept/frontend/web-client/src/app/workbench/useImportWorkflow.ts`
+  Required `targetLang` before import submission.
+- `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchDialogs.tsx`
+  Updated the import dialog label/validation to require `Target language`.
+
+## Implementation Deviations from Plan
+
+- The document began as a Type A plan and is now completed as a hybrid plan/report in the same
+  file.
+- Downstream reconciliation landed as a conservative deterministic remap strategy in the
+  translation-step repository:
+  - same-segmentation source-text changes patch the stored source snapshot/fingerprint in place and
+    mark affected rows outdated/unconfirmed
+  - source-segmentation changes rebuild the step rows against the new segmentation and preserve
+    carry-forward target text only when the mapping remains unambiguous by imported `stringId`
+  - ambiguous remaps escalate to `remap_required`
+- Two implementation-time regressions were discovered only under full verification and fixed in the
+  same change set:
+  - PostgreSQL export-artifact metadata writes required explicit JDBC timestamp binding
+  - desktop SQLite queries needed aliased tenant filters in the new translation-step JDBC support
+
+## Verification Snapshot
+
+Verified on 2026-04-07:
+
+```bash
+cd proof-of-concept/backend
+./gradlew :editor-service:test --tests "com.catnib.poc.editor.DocumentImportIntegrationTest" --tests "com.catnib.poc.editor.OpenApiIntegrationTest" :document-io-service:test --tests "com.catnib.poc.documentio.api.grpc.documentio.DocumentIoGrpcHandlerTest"
+./gradlew :desktop-bundle:test --tests "com.catnib.poc.desktop.integration.DesktopDocumentImportIntegrationTest"
+./gradlew :document-io-service:test --tests "com.catnib.poc.documentio.config.SaasProfileConditionsTest"
+./gradlew test
+```
+
+All commands above passed after the implementation-time fixes described in this report.
+
+```bash
+cd proof-of-concept/frontend/web-client
+npm test
+```
+
+Frontend verification passed:
+
+- `8` test files passed
+- `19` tests passed
+
+## Operational Readiness Notes
+
+- `document-io-service` now owns both export-artifact generation and the project/document/step-scoped
+  download descriptor route, preserving the existing Catnib blob-transfer ownership model.
+- Export publication is publish-after-success only: the IO service writes the blob first, records
+  metadata second, and performs best-effort blob cleanup on metadata publication failure.
+- Desktop and SaaS paths both use the same editor-owned workflow surface and the same IO-owned
+  export contract; runtime-specific differences remain inside blob storage and gRPC transport.
+
+## Known Gaps / Remaining Work
+
+- The backend/API surface for OKP5 is complete, but the interactive step lane, split/join UI,
+  right-pane metadata editing, and realtime collaboration work remain owned by the later OKP6-OKP8
+  plans.
+- TM editor parity remains out of scope for OKP5 and is still handled by later work.
+
 ## Open Questions and Decisions
 
 Open Questions:
 
-- None for PR scope. Frontend interaction design for the bound step lane is handled by OKP7.
+- None for implemented OKP5 scope. Frontend interaction design for the bound step lane is handled by OKP7.
 
 Resolved Decisions:
 
@@ -419,8 +520,9 @@ Resolved Decisions:
 
 ## Documentation Updates
 
+- `AGENTS.md`
+- `proof-of-concept/INITIAL_FRONTEND.md`
 - `proof-of-concept/README.md`
-- `docs/journal/2026-04-05_okp4-1-frontend-production-hardening-and-scale-readiness-plan.md`
 - `proof-of-concept/BUILD_STEPS.md`
 - `proof-of-concept/VSCODE_DEBUGGING.md`
 

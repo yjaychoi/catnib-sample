@@ -552,8 +552,8 @@ For this port:
   `targetLang`
 - blank or invalid `targetLang` is rejected before user-visible document creation
 
-Current Catnib code still treats the target language as optional in the import dialog and import
-command. `OKP5` and `OKP6` must remove that interim behavior.
+The active Catnib baseline now requires target language in both the import dialog and the backend
+import command. Later frontend workflow work must preserve that required-language contract.
 
 ### 9.2.2 Initial Step Creation On Import
 

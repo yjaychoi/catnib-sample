@@ -35,7 +35,7 @@ export function useImportWorkflow({
   const createDocumentImportMutation = useCreateProjectDocumentImport();
 
   async function handleImportSubmit() {
-    if (projectId == null || importFiles.length === 0) {
+    if (projectId == null || importFiles.length === 0 || importTargetLang.trim().length === 0) {
       return;
     }
 
@@ -70,7 +70,7 @@ export function useImportWorkflow({
             blobPath,
             documentName,
             sourceLang: importSourceLang.trim(),
-            targetLang: importTargetLang.trim() || undefined,
+            targetLang: importTargetLang.trim(),
           },
           projectId,
         });

@@ -9,16 +9,19 @@ import com.catnib.poc.contracts.documentio.DeleteSourcePackageRequest;
 import com.catnib.poc.contracts.documentio.DeleteSourcePackageResponse;
 import com.catnib.poc.contracts.documentio.GenerateExportArtifactRequest;
 import com.catnib.poc.contracts.documentio.GenerateExportArtifactResponse;
+import com.catnib.poc.contracts.documentio.GetExportArtifactRequest;
+import com.catnib.poc.contracts.documentio.GetExportArtifactResponse;
 import com.catnib.poc.contracts.documentio.GetSourcePackageTopologyRequest;
 import com.catnib.poc.contracts.documentio.GetSourcePackageTopologyResponse;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageRequest;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageResponse;
+import com.catnib.poc.documentio.usecase.exports.GenerateExportArtifact;
+import com.catnib.poc.documentio.usecase.exports.GetExportArtifact;
 import com.catnib.poc.documentio.usecase.imports.DeleteSourcePackage;
 import com.catnib.poc.documentio.usecase.imports.GetSourcePackageTopology;
 import com.catnib.poc.documentio.usecase.imports.ImportSourcePackage;
 import com.catnib.poc.platform.TenantIds;
 import com.catnib.poc.platform.UserIds;
-import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 import java.util.concurrent.atomic.AtomicReference;
@@ -30,8 +33,15 @@ class DocumentIoGrpcHandlerTest {
   private final GetSourcePackageTopology getSourcePackageTopology =
       mock(GetSourcePackageTopology.class);
   private final DeleteSourcePackage deleteSourcePackage = mock(DeleteSourcePackage.class);
+  private final GenerateExportArtifact generateExportArtifact = mock(GenerateExportArtifact.class);
+  private final GetExportArtifact getExportArtifact = mock(GetExportArtifact.class);
   private final DocumentIoGrpcHandler handler =
-      new DocumentIoGrpcHandler(importSourcePackage, getSourcePackageTopology, deleteSourcePackage);
+      new DocumentIoGrpcHandler(
+          importSourcePackage,
+          getSourcePackageTopology,
+          deleteSourcePackage,
+          generateExportArtifact,
+          getExportArtifact);
 
   @Test
   void importSourcePackageDelegatesToUseCase() {
@@ -106,16 +116,60 @@ class DocumentIoGrpcHandlerTest {
   }
 
   @Test
-  void exportMethodsRemainFoundationOnly() {
+  void generateExportArtifactDelegatesToUseCase() {
+    GenerateExportArtifactRequest request =
+        GenerateExportArtifactRequest.newBuilder()
+            .setTenantId(TenantIds.DEFAULT_TENANT.toString())
+            .setUserId(UserIds.DEFAULT_USER.toString())
+            .setDocumentId("55555555-5555-5555-5555-555555555555")
+            .setSourcePackageId("66666666-6666-6666-6666-666666666666")
+            .setTranslationStepId("77777777-7777-7777-7777-777777777777")
+            .setTargetLang("en-US")
+            .setSuggestedFileName("proof-en-US.docx")
+            .build();
+    GenerateExportArtifactResponse expected =
+        GenerateExportArtifactResponse.newBuilder()
+            .setExportArtifactId("88888888-8888-8888-8888-888888888888")
+            .setBlobKey("tenants/x/source-packages/y/exports/z/proof-en-US.docx")
+            .setArtifactChecksum("abc123")
+            .setArtifactSizeBytes(42)
+            .setFileName("proof-en-US.docx")
+            .build();
+    when(generateExportArtifact.execute(request)).thenReturn(expected);
     TestStreamObserver<GenerateExportArtifactResponse> observer = new TestStreamObserver<>();
 
-    handler.generateExportArtifact(GenerateExportArtifactRequest.newBuilder().build(), observer);
+    handler.generateExportArtifact(request, observer);
 
-    StatusRuntimeException error = observer.error.get();
-    assertThat(error).isNotNull();
-    assertThat(error.getStatus().getCode()).isEqualTo(Status.UNIMPLEMENTED.getCode());
-    assertThat(error.getStatus().getDescription())
-        .isEqualTo(DocumentIoGrpcHandler.FOUNDATION_ONLY_DESCRIPTION);
+    verify(generateExportArtifact).execute(request);
+    assertThat(observer.response.get()).isEqualTo(expected);
+    assertThat(observer.error.get()).isNull();
+  }
+
+  @Test
+  void getExportArtifactDelegatesToUseCase() {
+    GetExportArtifactRequest request =
+        GetExportArtifactRequest.newBuilder()
+            .setTenantId(TenantIds.DEFAULT_TENANT.toString())
+            .setUserId(UserIds.DEFAULT_USER.toString())
+            .setExportArtifactId("99999999-9999-9999-9999-999999999999")
+            .build();
+    GetExportArtifactResponse expected =
+        GetExportArtifactResponse.newBuilder()
+            .setExportArtifactId(request.getExportArtifactId())
+            .setTargetLang("en-US")
+            .setFileName("proof-en-US.docx")
+            .setBlobKey("tenants/x/source-packages/y/exports/z/proof-en-US.docx")
+            .setArtifactChecksum("abc123")
+            .setArtifactSizeBytes(42)
+            .build();
+    when(getExportArtifact.execute(request)).thenReturn(expected);
+    TestStreamObserver<GetExportArtifactResponse> observer = new TestStreamObserver<>();
+
+    handler.getExportArtifact(request, observer);
+
+    verify(getExportArtifact).execute(request);
+    assertThat(observer.response.get()).isEqualTo(expected);
+    assertThat(observer.error.get()).isNull();
   }
 
   private static final class TestStreamObserver<T> implements StreamObserver<T> {

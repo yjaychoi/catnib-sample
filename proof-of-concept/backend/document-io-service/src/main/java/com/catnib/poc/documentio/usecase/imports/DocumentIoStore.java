@@ -14,7 +14,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** JDBC persistence for IO-owned source-package topology. */
 @Service
-class DocumentIoStore {
+public class DocumentIoStore {
 
   private static final String PUBLIC_EVENT = "PUBLIC_EVENT";
   private static final String IMPORT_ENHANCER = "IMPORT_ENHANCER";
@@ -43,6 +45,29 @@ class DocumentIoStore {
     this.objectMapper = objectMapper;
     this.jdbcSupport = jdbcSupport;
   }
+
+  public record SourcePackageRecord(
+      UUID sourcePackageId,
+      UUID projectId,
+      String documentName,
+      String sourceLang,
+      @org.jspecify.annotations.Nullable String targetLang,
+      String formatKind,
+      String sourceBlobKey) {}
+
+  public record RequestedMaterializedSlot(UUID reinsertionSlotId, String targetText) {}
+
+  public record ExportArtifactRecord(
+      UUID exportArtifactId,
+      @org.jspecify.annotations.Nullable UUID documentId,
+      @org.jspecify.annotations.Nullable UUID translationStepId,
+      UUID projectId,
+      UUID sourcePackageId,
+      String targetLang,
+      String fileName,
+      String blobKey,
+      String artifactChecksum,
+      long artifactSizeBytes) {}
 
   @Transactional
   public void persistImportedSourcePackage(
@@ -318,6 +343,256 @@ class DocumentIoStore {
     return sourceBlobKey;
   }
 
+  @Transactional(readOnly = true)
+  public SourcePackageRecord requireSourcePackage(UUID tenantId, UUID sourcePackageId) {
+    List<Map<String, @Nullable Object>> rows =
+        jdbcTemplate.queryForList(
+            """
+            SELECT id, project_id, name, source_lang, target_lang, format_kind, source_blob_key
+            FROM source_packages
+            WHERE tenant_id = ? AND id = ?
+            """,
+            jdbcSupport.uuidParam(tenantId),
+            jdbcSupport.uuidParam(sourcePackageId));
+    if (rows.isEmpty()) {
+      throw new ResourceNotFoundException("Source package not found");
+    }
+    Map<String, @Nullable Object> row = rows.getFirst();
+    return new SourcePackageRecord(
+        jdbcSupport.requireUuid(row, "id"),
+        jdbcSupport.requireUuid(row, "project_id"),
+        requireText(row, "name"),
+        requireText(row, "source_lang"),
+        nullableText(row, "target_lang"),
+        requireText(row, "format_kind"),
+        requireText(row, "source_blob_key"));
+  }
+
+  @Transactional(readOnly = true)
+  public int countReinsertionSlots(UUID tenantId, UUID sourcePackageId) {
+    Integer count =
+        jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(*)
+            FROM reinsertion_slots rs
+            JOIN package_parts pp
+              ON pp.tenant_id = rs.tenant_id
+             AND pp.id = rs.package_part_id
+            WHERE rs.tenant_id = ? AND pp.source_package_id = ?
+            """,
+            Integer.class,
+            jdbcSupport.uuidParam(tenantId),
+            jdbcSupport.uuidParam(sourcePackageId));
+    return count == null ? 0 : count;
+  }
+
+  @Transactional(readOnly = true)
+  public Map<String, com.catnib.poc.documentio.okapi.ApplyTargetStep.ReinsertionBinding>
+      loadExportBindings(
+          UUID tenantId,
+          UUID sourcePackageId,
+          List<RequestedMaterializedSlot> requestedMaterializedSlots) {
+    if (requestedMaterializedSlots.isEmpty()) {
+      return Map.of();
+    }
+
+    List<Object> params = new ArrayList<>();
+    params.add(jdbcSupport.uuidParam(tenantId));
+    params.add(jdbcSupport.uuidParam(sourcePackageId));
+    requestedMaterializedSlots.stream()
+        .map(RequestedMaterializedSlot::reinsertionSlotId)
+        .map(jdbcSupport::uuidParam)
+        .forEach(params::add);
+
+    String sql =
+        """
+        SELECT rs.id AS reinsertion_slot_id,
+               rs.source_fingerprint,
+               rs.fmt_reinsertion_capable,
+               rsa.anchor_key,
+               rib.binding_ordinal,
+               rib.raw_token,
+               rib.kind,
+               rib.shape,
+               rib.semantic_key,
+               rib.semantic_value,
+               rib.source_code_id
+        FROM reinsertion_slots rs
+        JOIN package_parts pp
+          ON pp.tenant_id = rs.tenant_id
+         AND pp.id = rs.package_part_id
+        JOIN reinsertion_slot_anchors rsa
+          ON rsa.tenant_id = rs.tenant_id
+         AND rsa.reinsertion_slot_id = rs.id
+        LEFT JOIN reinsertion_slot_inline_bindings rib
+          ON rib.tenant_id = rs.tenant_id
+         AND rib.reinsertion_slot_id = rs.id
+        WHERE rs.tenant_id = ?
+          AND pp.source_package_id = ?
+          AND rs.id IN (%s)
+        ORDER BY rs.id, rib.binding_ordinal
+        """
+            .formatted(inClausePlaceholders(requestedMaterializedSlots.size()));
+
+    List<Map<String, @Nullable Object>> rows = jdbcTemplate.queryForList(sql, params.toArray());
+    Map<UUID, RequestedMaterializedSlot> requestedBySlotId = new LinkedHashMap<>();
+    for (RequestedMaterializedSlot slot : requestedMaterializedSlots) {
+      requestedBySlotId.put(slot.reinsertionSlotId(), slot);
+    }
+
+    LinkedHashMap<UUID, ExportBindingAccumulator> accumulators = new LinkedHashMap<>();
+    for (Map<String, @Nullable Object> row : rows) {
+      UUID slotId = jdbcSupport.requireUuid(row, "reinsertion_slot_id");
+      RequestedMaterializedSlot requested = requestedBySlotId.get(slotId);
+      if (requested == null) {
+        continue;
+      }
+      ExportBindingAccumulator accumulator =
+          accumulators.computeIfAbsent(
+              slotId,
+              ignored ->
+                  new ExportBindingAccumulator(
+                      requireText(row, "anchor_key"),
+                      requireText(row, "source_fingerprint"),
+                      requireBoolean(row, "fmt_reinsertion_capable"),
+                      new ArrayList<>(),
+                      requested.targetText()));
+
+      if (row.get("binding_ordinal") instanceof Number) {
+        accumulator
+            .sourceInlineTagBindings()
+            .add(
+                new com.catnib.poc.documentio.okapi.SourceInlineTagBinding(
+                    requireText(row, "raw_token"),
+                    com.catnib.poc.documentio.okapi.SourceInlineTagBinding.Kind.valueOf(
+                        requireText(row, "kind")),
+                    com.catnib.poc.documentio.okapi.SourceInlineTagBinding.Shape.valueOf(
+                        requireText(row, "shape")),
+                    nullableText(row, "semantic_key"),
+                    nullableText(row, "semantic_value"),
+                    requireInt(row, "source_code_id")));
+      }
+    }
+
+    Map<String, com.catnib.poc.documentio.okapi.ApplyTargetStep.ReinsertionBinding> bindings =
+        new LinkedHashMap<>();
+    for (Map.Entry<UUID, RequestedMaterializedSlot> entry : requestedBySlotId.entrySet()) {
+      ExportBindingAccumulator accumulator = accumulators.get(entry.getKey());
+      if (accumulator == null) {
+        throw new ResourceNotFoundException(
+            "Reinsertion slot "
+                + entry.getKey()
+                + " is out of scope for source package "
+                + sourcePackageId);
+      }
+      bindings.put(
+          accumulator.anchorKey(),
+          new com.catnib.poc.documentio.okapi.ApplyTargetStep.ReinsertionBinding(
+              accumulator.targetText(),
+              accumulator.sourceFingerprint(),
+              List.copyOf(accumulator.sourceInlineTagBindings())));
+    }
+    return bindings;
+  }
+
+  @Transactional
+  public void insertExportArtifact(
+      UUID exportArtifactId,
+      UUID tenantId,
+      UUID projectId,
+      UUID documentId,
+      UUID translationStepId,
+      UUID sourcePackageId,
+      String targetLang,
+      String fileName,
+      String blobKey,
+      String artifactChecksum,
+      long artifactSizeBytes,
+      UUID userId) {
+    jdbcTemplate.update(
+        """
+        INSERT INTO export_artifacts(
+          id, tenant_id, document_id, translation_step_id, source_package_id, target_lang,
+          file_name, blob_key, artifact_checksum, artifact_size_bytes, created_by_user_id,
+          updated_by_user_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        jdbcSupport.uuidParam(exportArtifactId),
+        jdbcSupport.uuidParam(tenantId),
+        jdbcSupport.uuidParam(documentId),
+        jdbcSupport.uuidParam(translationStepId),
+        jdbcSupport.uuidParam(sourcePackageId),
+        targetLang,
+        fileName,
+        blobKey,
+        artifactChecksum,
+        artifactSizeBytes,
+        jdbcSupport.uuidParam(userId),
+        jdbcSupport.uuidParam(userId));
+  }
+
+  @Transactional(readOnly = true)
+  public ExportArtifactRecord requireExportArtifact(UUID tenantId, UUID exportArtifactId) {
+    return queryExportArtifact(
+            """
+            SELECT ea.id,
+                   ea.document_id,
+                   ea.translation_step_id,
+                   sp.project_id,
+                   ea.source_package_id,
+                   ea.target_lang,
+                   ea.file_name,
+                   ea.blob_key,
+                   ea.artifact_checksum,
+                   ea.artifact_size_bytes
+            FROM export_artifacts ea
+            JOIN source_packages sp
+              ON sp.tenant_id = ea.tenant_id
+             AND sp.id = ea.source_package_id
+            WHERE ea.tenant_id = ? AND ea.id = ?
+            """,
+            jdbcSupport.uuidParam(tenantId),
+            jdbcSupport.uuidParam(exportArtifactId))
+        .orElseThrow(() -> new ResourceNotFoundException("Export artifact not found"));
+  }
+
+  @Transactional(readOnly = true)
+  public ExportArtifactRecord requireScopedExportArtifact(
+      UUID tenantId,
+      UUID projectId,
+      UUID documentId,
+      UUID translationStepId,
+      UUID exportArtifactId) {
+    return queryExportArtifact(
+            """
+            SELECT ea.id,
+                   ea.document_id,
+                   ea.translation_step_id,
+                   sp.project_id,
+                   ea.source_package_id,
+                   ea.target_lang,
+                   ea.file_name,
+                   ea.blob_key,
+                   ea.artifact_checksum,
+                   ea.artifact_size_bytes
+            FROM export_artifacts ea
+            JOIN source_packages sp
+              ON sp.tenant_id = ea.tenant_id
+             AND sp.id = ea.source_package_id
+            WHERE ea.tenant_id = ?
+              AND ea.id = ?
+              AND sp.project_id = ?
+              AND ea.document_id = ?
+              AND ea.translation_step_id = ?
+            """,
+            jdbcSupport.uuidParam(tenantId),
+            jdbcSupport.uuidParam(exportArtifactId),
+            jdbcSupport.uuidParam(projectId),
+            jdbcSupport.uuidParam(documentId),
+            jdbcSupport.uuidParam(translationStepId))
+        .orElseThrow(() -> new ResourceNotFoundException("Export artifact not found"));
+  }
+
   private void insertSourcePackage(
       UUID sourcePackageId,
       UUID tenantId,
@@ -450,4 +725,88 @@ class DocumentIoStore {
 
   private record BoundarySignalState(
       String signalName, String resolvedValue, String provenance, String availability) {}
+
+  private record ExportBindingAccumulator(
+      String anchorKey,
+      String sourceFingerprint,
+      boolean fmtReinsertionCapable,
+      List<com.catnib.poc.documentio.okapi.SourceInlineTagBinding> sourceInlineTagBindings,
+      String targetText) {}
+
+  private Optional<ExportArtifactRecord> queryExportArtifact(String sql, Object... params) {
+    List<Map<String, @Nullable Object>> rows = jdbcTemplate.queryForList(sql, params);
+    if (rows.isEmpty()) {
+      return Optional.empty();
+    }
+    Map<String, @Nullable Object> row = rows.getFirst();
+    return Optional.of(
+        new ExportArtifactRecord(
+            jdbcSupport.requireUuid(row, "id"),
+            nullableUuid(row, "document_id"),
+            nullableUuid(row, "translation_step_id"),
+            jdbcSupport.requireUuid(row, "project_id"),
+            jdbcSupport.requireUuid(row, "source_package_id"),
+            requireText(row, "target_lang"),
+            requireText(row, "file_name"),
+            requireText(row, "blob_key"),
+            requireText(row, "artifact_checksum"),
+            requireLong(row, "artifact_size_bytes")));
+  }
+
+  private @org.jspecify.annotations.Nullable UUID nullableUuid(
+      Map<String, @Nullable Object> row, String column) {
+    Object value = row.get(column);
+    if (value == null) {
+      return null;
+    }
+    if (jdbcSupport.isSqlite()) {
+      return com.catnib.poc.platform.jdbc.RowValueExtractor.requireUuidFromBytes(row, column);
+    }
+    return com.catnib.poc.platform.jdbc.RowValueExtractor.requireUuid(row, column);
+  }
+
+  private String requireText(Map<String, @Nullable Object> row, String column) {
+    Object value = row.get(column);
+    if (!(value instanceof String text)) {
+      throw new IllegalStateException(column + " must not be null");
+    }
+    return text;
+  }
+
+  private @org.jspecify.annotations.Nullable String nullableText(
+      Map<String, @Nullable Object> row, String column) {
+    Object value = row.get(column);
+    return value instanceof String text ? text : null;
+  }
+
+  private boolean requireBoolean(Map<String, @Nullable Object> row, String column) {
+    Object value = row.get(column);
+    if (value instanceof Boolean bool) {
+      return bool;
+    }
+    if (value instanceof Number number) {
+      return number.intValue() != 0;
+    }
+    throw new IllegalStateException(column + " must not be null");
+  }
+
+  private int requireInt(Map<String, @Nullable Object> row, String column) {
+    Object value = row.get(column);
+    if (value instanceof Number number) {
+      return number.intValue();
+    }
+    throw new IllegalStateException(column + " must not be null");
+  }
+
+  private long requireLong(Map<String, @Nullable Object> row, String column) {
+    Object value = row.get(column);
+    if (value instanceof Number number) {
+      return number.longValue();
+    }
+    throw new IllegalStateException(column + " must not be null");
+  }
+
+  private String inClausePlaceholders(int count) {
+    return String.join(",", java.util.Collections.nCopies(count, "?"));
+  }
 }

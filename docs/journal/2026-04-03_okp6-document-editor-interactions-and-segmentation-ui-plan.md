@@ -141,6 +141,9 @@ After this PR:
     collapses to one undifferentiated step-level stale flag
 - the explorer's immediate children for stepped document workflow are language-pair roots in the
   exact `sourceLang > targetLang` form
+- language-pair roots use the Material `translate` icon rather than folder glyphs
+- folded and open language-pair roots use the same `translate` icon; open/closed state is
+  distinguished by color and disclosure state, not by swapping between different folder icons
 - every document appears once under each step-owned language-pair root that references it
 - relative folder trees remain nested beneath each language-pair root exactly as they were imported
 - explorer document context menus must be modeled for:
@@ -273,6 +276,8 @@ Accepted.
   `sourceLang > targetLang` form.
 - Keep the project root free of a fake project row; the language-pair roots become the immediate
   workflow children under the active project.
+- Render those language-pair roots with the Material `translate` icon in both folded and open
+  states, using color to distinguish state instead of swapping icon glyphs.
 - Preserve imported relative folder trees beneath each language-pair root.
 - Model document-instance context menus for:
   - `New target language translation`
@@ -431,6 +436,8 @@ Expected rollback state:
   auto-creates the initial `sourceLang > targetLang` step/root
 - the Explorer's immediate workflow children are `sourceLang > targetLang` roots, and documents are
   duplicated beneath each applicable language-pair root with preserved relative paths
+- those language-pair roots use the Material `translate` icon in both folded and open states, with
+  state differentiation handled by color rather than by switching icon shapes
 - explorer context menus model `New target language translation`, `New pivot translation`, and
   `Export` on the correct handed-off/state-gated document instances
 - metadata editing works in the right pane

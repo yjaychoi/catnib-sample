@@ -767,8 +767,19 @@ service boundaries.
   `/api/projects/{projectId}/document-imports/upload`.
 - `editor-service` owns project-scoped document import kickoff at
   `/api/projects/{projectId}/document-imports`.
-- Export-artifact descriptor issuance and artifact-download ownership remain reserved to
-  `document-io-service`; do not add new editor-owned stopgap endpoints for those later OKPs.
+- `editor-service` owns document-scoped translation-step export kickoff at
+  `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports`.
+- `document-io-service` owns export-artifact download descriptor issuance at
+  `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports/{exportArtifactId}/download`.
+
+### Workflow Rules
+
+- Document import requires a validated BCP 47 `targetLang`; do **not** keep optional-hint target
+  language contracts in backend or frontend import flows.
+- Successful document import auto-creates the initial translation step named
+  `sourceLang > targetLang`.
+- Public workflow copy uses translator-facing `handoff`; `materialize` / `materialization` remain
+  internal implementation terms only.
 
 ### Transport Rules
 
@@ -781,9 +792,9 @@ service boundaries.
   - `ImportSourcePackage`
   - `GetSourcePackageTopology`
   - `DeleteSourcePackage`
-- Export-artifact RPCs that remain reserved for later OKPs must still fail closed with explicit
-  `UNIMPLEMENTED`; do not silently accept requests that bypass context validation just because
-  later OKPs own the real behavior.
+- OKP5 activates export-artifact gRPC behavior:
+  - `GenerateExportArtifact`
+  - `GetExportArtifact`
 
 ### Desktop Aggregation Rule
 

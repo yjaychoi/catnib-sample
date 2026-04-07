@@ -20,6 +20,11 @@ import com.catnib.poc.editor.usecase.documentsegment.SearchMatchingDocumentSegme
 import com.catnib.poc.editor.usecase.project.CreateProject;
 import com.catnib.poc.editor.usecase.project.GetProject;
 import com.catnib.poc.editor.usecase.project.ListProjects;
+import com.catnib.poc.editor.usecase.translationstep.ConfirmTranslationStepRow;
+import com.catnib.poc.editor.usecase.translationstep.CreateTranslationStep;
+import com.catnib.poc.editor.usecase.translationstep.CreateTranslationStepExport;
+import com.catnib.poc.editor.usecase.translationstep.GetTranslationStep;
+import com.catnib.poc.editor.usecase.translationstep.HandoffTranslationStep;
 import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.platform.test.OpenApiProbeTestConfiguration;
 import com.catnib.poc.platform.test.OpenApiPublicContractAssertions;
@@ -131,6 +136,26 @@ class OpenApiIntegrationTest {
   @SuppressWarnings("UnusedVariable")
   @MockitoBean
   private UpdateDocumentSegmentAnnotation updateDocumentSegmentAnnotation;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private CreateTranslationStep createTranslationStep;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private GetTranslationStep getTranslationStep;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private ConfirmTranslationStepRow confirmTranslationStepRow;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private HandoffTranslationStep handoffTranslationStep;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private CreateTranslationStepExport createTranslationStepExport;
 
   @Autowired private ApplicationContext applicationContext;
   @Autowired private OpenApiRequestContextProbe openApiRequestContextProbe;

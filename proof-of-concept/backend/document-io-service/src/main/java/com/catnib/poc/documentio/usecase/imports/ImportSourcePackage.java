@@ -61,7 +61,7 @@ public class ImportSourcePackage {
     UUID projectId = parseUuid(request.getProjectId(), "project_id");
     String documentName = requireNonBlank(request.getDocumentName(), "document_name");
     String sourceLang = canonicalizeRequiredLanguage("sourceLang", request.getSourceLang());
-    String targetLang = canonicalizeOptionalLanguage("targetLang", request.getTargetLang());
+    String targetLang = canonicalizeRequiredLanguage("targetLang", request.getTargetLang());
     String sourceBlobKey = requireNonBlank(request.getSourceBlobKey(), "source_blob_key");
     String formatKind = detectFormat(documentName);
 
@@ -163,13 +163,6 @@ public class ImportSourcePackage {
       throw new InvalidLanguageCodeException(field, value, "not a valid BCP 47 tag");
     }
     return canonical;
-  }
-
-  private String canonicalizeOptionalLanguage(String field, String value) {
-    if (value == null || value.isBlank()) {
-      return null;
-    }
-    return canonicalizeRequiredLanguage(field, value);
   }
 
   private UUID parseUuid(String value, String field) {

@@ -874,14 +874,17 @@ npm run dev
 #    OR access via Traefik gateway: http://localhost:8888/api/projects
 ```
 
-Current OKP2 note:
+Current OKP5 note:
 - `document-io-service` now exposes the project-scoped upload descriptor route
   `POST /api/projects/{projectId}/document-imports/upload`.
 - The active `catnib.documentio.v1` gRPC surface now implements:
   - `ImportSourcePackage`
   - `GetSourcePackageTopology`
   - `DeleteSourcePackage`
-- Export RPCs remain reserved for later OKPs and still fail closed with `UNIMPLEMENTED`.
+  - `GenerateExportArtifact`
+  - `GetExportArtifact`
+- project-scoped export-artifact download descriptors are issued by `document-io-service` at
+  `POST /api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports/{exportArtifactId}/download`
 
 ### Quick Start (Electron Desktop)
 
@@ -2207,14 +2210,18 @@ Desktop executor behavior:
 | Document IO service server (`DocumentIoGrpcHandler`) | In-process runner (`InProcessGrpcServerRunner`) | Network server (`GrpcServerRunner`, default `catnib.grpc.server-port=50056`) |
 | Editor -> Document IO client (`DocumentIoGrpcClient`) | In-process channel (`InProcessServerNameProvider`) | Network gRPC via Traefik ingress `:50055` |
 
-Current OKP2 behavior:
+Current OKP5 behavior:
 
 - `DocumentIoRequestValidationInterceptor` validates `tenant_id` / `user_id` request fields
   against propagated caller metadata and rejects malformed or mismatched context.
 - `DocumentIoGrpcHandler` implements source-package import/read/delete behavior for editor-side
   document bootstrap and rollback cleanup.
-- Export RPCs (`GenerateExportArtifact`, `GetExportArtifact`) remain reserved for later OKPs and
-  still return `UNIMPLEMENTED`.
+- `DocumentIoGrpcHandler` also implements export-artifact generation/read behavior:
+  - `GenerateExportArtifact`
+  - `GetExportArtifact`
+- public export-artifact downloads are issued as Catnib blob descriptors from the project-scoped
+  route
+  `POST /api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports/{exportArtifactId}/download`
 
 #### gRPC Health Indicators
 
@@ -3767,8 +3774,11 @@ Project list search semantics:
 Document import flow semantics:
 - the upload descriptor route is publicly exposed by `document-io-service`
 - the import kickoff route is publicly exposed by `editor-service`
+- import requires a validated BCP 47 `targetLang`
 - the kickoff call imports the staged source package, persists source-package topology in
   `document-io-service`, and creates the editor-side `Document`
+- successful import also auto-creates the initial translation step for the imported language pair
+  (`sourceLang > targetLang`) and returns its id in the import summary
 - failures clean up partial editor bootstrap state and call back into document-io cleanup paths
 
 ### Document Editor Endpoints
@@ -3785,13 +3795,31 @@ Document import flow semantics:
 Document editor read semantics:
 - all document routes stay project-scoped; there is no global saved-document browse surface
 - the editor bootstrap payload includes document header state, reference-data catalogs, source-branch
-  state, active segmentation summary, and the first segment page for immediate shell hydration
+  state, active segmentation summary, document-owned translation-step summaries, and the first
+  segment page for immediate shell hydration
 - document list `search` is a literal case-insensitive substring filter on the document name
 - document-segment list `filter` operates on segment source text and supports `SUBSTRING_IC`,
   `SUBSTRING`, and `REGEX` through `filterMode`
 - document-segment search-matches requires `search`, supports `searchMode`, and can scope match
   indices to a filtered subset through `filter` + `filterMode`
 - invalid or out-of-scope `{segmentationId}` / `{segmentId}` paths fail with `404`
+
+### Translation Step Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/translation-steps` | Create a document-owned translation step |
+| `GET` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}` | Get translation-step detail, row state, and readiness |
+| `PUT` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/translations/{segmentId}` | Confirm/update one translation row |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/handoff` | Handoff a fully confirmed step and materialize its target branch |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports` | Generate an export artifact for a handed-off step |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports/{exportArtifactId}/download` | Issue a blob-transfer download descriptor for an export artifact |
+
+Translation-step workflow semantics:
+- import creates the initial translation step automatically for the requested `targetLang`
+- `handoff` is the translator-facing workflow action; internal materialization mechanics stay backend terminology only
+- export is allowed only for handed-off (`MATERIALIZED`) steps
+- export artifacts are generated by `document-io-service` and downloaded through the descriptor route above
 
 ### TM Service Endpoints
 

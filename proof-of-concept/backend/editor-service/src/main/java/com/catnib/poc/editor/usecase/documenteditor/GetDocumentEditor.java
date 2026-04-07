@@ -5,12 +5,14 @@ import com.catnib.poc.editor.domain.document.DocumentRepository;
 import com.catnib.poc.editor.domain.document.DocumentRepository.DocumentActiveState;
 import com.catnib.poc.editor.domain.document.query.DocumentSegmentListCriteria;
 import com.catnib.poc.editor.domain.document.query.DocumentSegmentSortField;
+import com.catnib.poc.editor.domain.translationstep.TranslationStepRepository;
 import com.catnib.poc.editor.dto.document.DocumentSummary;
 import com.catnib.poc.editor.dto.documenteditor.DocumentEditorBootstrap;
 import com.catnib.poc.editor.dto.documenteditor.DocumentReferenceDataSummary;
 import com.catnib.poc.editor.dto.documenteditor.DocumentSegmentationSummary;
 import com.catnib.poc.editor.dto.documenteditor.DocumentSourceBranchSummary;
 import com.catnib.poc.editor.dto.documentsegment.DocumentSegmentSummary;
+import com.catnib.poc.editor.dto.translationstep.TranslationStepSummary;
 import com.catnib.poc.editor.usecase.document.DocumentAccessSupport;
 import com.catnib.poc.platform.authz.ResourceAction;
 import com.catnib.poc.platform.pagination.PageOf;
@@ -29,11 +31,15 @@ public class GetDocumentEditor {
 
   private final DocumentAccessSupport documentAccessSupport;
   private final DocumentRepository documentRepository;
+  private final TranslationStepRepository translationStepRepository;
 
   public GetDocumentEditor(
-      DocumentAccessSupport documentAccessSupport, DocumentRepository documentRepository) {
+      DocumentAccessSupport documentAccessSupport,
+      DocumentRepository documentRepository,
+      TranslationStepRepository translationStepRepository) {
     this.documentAccessSupport = documentAccessSupport;
     this.documentRepository = documentRepository;
+    this.translationStepRepository = translationStepRepository;
   }
 
   public DocumentEditorBootstrap execute(UUID projectId, UUID documentId) {
@@ -77,6 +83,9 @@ public class GetDocumentEditor {
             document.getSourceLang(),
             "import:slot-bootstrap",
             activeState.segmentCount()),
+        translationStepRepository.listSteps(document.getId()).stream()
+            .map(TranslationStepSummary::fromSnapshot)
+            .toList(),
         initialPage);
   }
 }

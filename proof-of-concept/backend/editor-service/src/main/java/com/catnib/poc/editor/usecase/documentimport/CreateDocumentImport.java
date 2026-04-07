@@ -13,6 +13,7 @@ import com.catnib.poc.editor.domain.document.DocumentRepository.DocumentBootstra
 import com.catnib.poc.editor.domain.document.DocumentRepository.DocumentBootstrapSlot;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
+import com.catnib.poc.editor.domain.translationstep.TranslationStepRepository;
 import com.catnib.poc.editor.dto.documentimport.CreateDocumentImportCommand;
 import com.catnib.poc.editor.dto.documentimport.DocumentImportSummary;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
@@ -48,6 +49,7 @@ public class CreateDocumentImport {
   private final CheckResourceAccess checkResourceAccess;
   private final PrincipalContext principalContext;
   private final EditorRoleBindingStore roleBindingStore;
+  private final TranslationStepRepository translationStepRepository;
   private final TransactionalEventPublisher transactionalEventPublisher;
   private final Function<ImportSourcePackageRequest, ImportSourcePackageResponse>
       importSourcePackage;
@@ -61,6 +63,7 @@ public class CreateDocumentImport {
       CheckResourceAccess checkResourceAccess,
       PrincipalContext principalContext,
       EditorRoleBindingStore roleBindingStore,
+      TranslationStepRepository translationStepRepository,
       TransactionalEventPublisher transactionalEventPublisher,
       @Qualifier("importSourcePackage")
           Function<ImportSourcePackageRequest, ImportSourcePackageResponse> importSourcePackage,
@@ -74,6 +77,7 @@ public class CreateDocumentImport {
     this.checkResourceAccess = checkResourceAccess;
     this.principalContext = principalContext;
     this.roleBindingStore = roleBindingStore;
+    this.translationStepRepository = translationStepRepository;
     this.transactionalEventPublisher = transactionalEventPublisher;
     this.importSourcePackage = importSourcePackage;
     this.getSourcePackageTopology = getSourcePackageTopology;
@@ -98,7 +102,7 @@ public class CreateDocumentImport {
                 .setProjectId(project.getId().toString())
                 .setDocumentName(requireNonBlank(command.documentName(), "documentName"))
                 .setSourceLang(requireNonBlank(command.sourceLang(), "sourceLang"))
-                .setTargetLang(blankToEmpty(command.targetLang()))
+                .setTargetLang(requireNonBlank(command.targetLang(), "targetLang"))
                 .setSourceBlobKey(
                     importBlobKey(project, requireNonBlank(command.blobPath(), "blobPath")))
                 .build());
@@ -125,6 +129,20 @@ public class CreateDocumentImport {
       DocumentBootstrapResult bootstrap =
           documentRepository.bootstrapImportedDocument(
               tenantId, userId, document, bootstrapData(topology));
+      var initialStep =
+          translationStepRepository.createStep(
+              tenantId,
+              userId,
+              new TranslationStepRepository.CreateStepRequest(
+                  document.getId(),
+                  document.getSourceLang()
+                      + " > "
+                      + requireNonBlank(command.targetLang(), "targetLang"),
+                  document.getSourceLang(),
+                  requireNonBlank(command.targetLang(), "targetLang"),
+                  bootstrap.sourceBranchId(),
+                  bootstrap.activeSegmentationId(),
+                  translationStepRepository.listSourceSegments(bootstrap.activeSegmentationId())));
 
       roleBindingStore.upsert(
           new RoleBindingMutation(
@@ -143,6 +161,7 @@ public class CreateDocumentImport {
           sourcePackageId,
           bootstrap.sourceBranchId(),
           bootstrap.activeSegmentationId(),
+          initialStep.stepId(),
           topology.getSourceLang(),
           topology.getFormatKind());
     } catch (RuntimeException e) {
@@ -190,10 +209,6 @@ public class CreateDocumentImport {
     } catch (IllegalArgumentException e) {
       throw new IllegalStateException("Document-io returned invalid " + fieldName, e);
     }
-  }
-
-  private static String blankToEmpty(@Nullable String value) {
-    return value == null || value.isBlank() ? "" : value.trim();
   }
 
   private static DocumentBootstrapData bootstrapData(GetSourcePackageTopologyResponse topology) {

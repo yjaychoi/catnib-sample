@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.catnib.poc.contracts.documentio.DeleteSourcePackageRequest;
+import com.catnib.poc.contracts.documentio.GenerateExportArtifactRequest;
+import com.catnib.poc.contracts.documentio.GenerateExportArtifactResponse;
 import com.catnib.poc.contracts.documentio.GetSourcePackageTopologyRequest;
 import com.catnib.poc.contracts.documentio.GetSourcePackageTopologyResponse;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageRequest;
@@ -16,6 +18,9 @@ import com.catnib.poc.contracts.documentio.ReinsertionSlotSummary;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.documentimport.DocumentImportSummary;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
+import com.catnib.poc.editor.dto.translationstep.TranslationStepDetail;
+import com.catnib.poc.editor.dto.translationstep.TranslationStepExportSummary;
+import com.catnib.poc.editor.dto.translationstep.TranslationStepHandoffSummary;
 import com.catnib.poc.editor.usecase.authz.EditorRoleBindingStore;
 import com.catnib.poc.platform.authz.ResourceType;
 import com.catnib.poc.platform.authz.RoleBindingQuery;
@@ -92,6 +97,10 @@ class DocumentImportIntegrationTest extends AbstractEditorPostgresTest {
 
   @MockitoBean private Function<DeleteSourcePackageRequest, ?> deleteSourcePackage;
 
+  @MockitoBean
+  private Function<GenerateExportArtifactRequest, GenerateExportArtifactResponse>
+      generateExportArtifact;
+
   private WebTestClient webTestClient;
   private JdbcTemplate jdbcTemplate;
 
@@ -104,6 +113,10 @@ class DocumentImportIntegrationTest extends AbstractEditorPostgresTest {
             .build();
     this.jdbcTemplate = new JdbcTemplate(dataSource);
 
+    jdbcTemplate.update("DELETE FROM step_materialized_slots");
+    jdbcTemplate.update("DELETE FROM step_translation_slices");
+    jdbcTemplate.update("DELETE FROM step_translations");
+    jdbcTemplate.update("DELETE FROM translation_steps");
     jdbcTemplate.update("DELETE FROM segments");
     jdbcTemplate.update("DELETE FROM segmentation_versions");
     jdbcTemplate.update("DELETE FROM branch_slot_content");
@@ -224,6 +237,164 @@ class DocumentImportIntegrationTest extends AbstractEditorPostgresTest {
                 .getFirst(),
             "source_package_id");
     assertThat(persistedSourcePackageId).isEqualTo(sourcePackageId);
+    assertThat(body.initialTranslationStepId()).isNotNull();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM translation_steps WHERE id = ?",
+                Integer.class,
+                body.initialTranslationStepId()))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void importedDocumentSupportsConfirmHandoffAndExportKickoff() {
+    UUID sourcePackageId = UUID.randomUUID();
+    UUID exportArtifactId = UUID.randomUUID();
+    ProjectSummary project = createProject("Workflow Project");
+    when(importSourcePackage.apply(any()))
+        .thenReturn(
+            ImportSourcePackageResponse.newBuilder()
+                .setSourcePackageId(sourcePackageId.toString())
+                .setFormatKind("docx")
+                .setSkeletonChecksum("abc123")
+                .build());
+    when(getSourcePackageTopology.apply(any()))
+        .thenReturn(
+            GetSourcePackageTopologyResponse.newBuilder()
+                .setSourcePackageId(sourcePackageId.toString())
+                .setSourceLang("ko-KR")
+                .setFormatKind("docx")
+                .addPackageParts(
+                    PackagePartSummary.newBuilder()
+                        .setPackagePartId(UUID.randomUUID().toString())
+                        .setName("word/document.xml")
+                        .setOrdinal(1)
+                        .setReinsertionSlotCount(2)
+                        .addReinsertionSlots(slotSummary(1, "첫 번째 문장입니다."))
+                        .addReinsertionSlots(slotSummary(2, "두 번째 문장입니다."))
+                        .build())
+                .build());
+    when(generateExportArtifact.apply(any()))
+        .thenReturn(
+            GenerateExportArtifactResponse.newBuilder()
+                .setExportArtifactId(exportArtifactId.toString())
+                .setBlobKey("tenants/x/source-packages/y/exports/z/proof-en-US.docx")
+                .setArtifactChecksum("checksum-1")
+                .setArtifactSizeBytes(128)
+                .setFileName("proof-en-US.docx")
+                .build());
+
+    DocumentImportSummary importSummary =
+        Objects.requireNonNull(
+            webTestClient
+                .post()
+                .uri("/api/projects/{projectId}/document-imports", project.id())
+                .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(
+                    """
+                    {
+                      "blobPath": "incoming/proof.docx",
+                      "documentName": "proof.docx",
+                      "sourceLang": "ko-KR",
+                      "targetLang": "en-US"
+                    }
+                    """)
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(DocumentImportSummary.class)
+                .returnResult()
+                .getResponseBody());
+
+    TranslationStepDetail initialStep =
+        Objects.requireNonNull(
+            webTestClient
+                .get()
+                .uri(
+                    "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}",
+                    project.id(),
+                    importSummary.documentId(),
+                    importSummary.initialTranslationStepId())
+                .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(TranslationStepDetail.class)
+                .returnResult()
+                .getResponseBody());
+    assertThat(initialStep.rows()).hasSize(2);
+
+    webTestClient
+        .put()
+        .uri(
+            "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/translations/{segmentId}",
+            project.id(),
+            importSummary.documentId(),
+            importSummary.initialTranslationStepId(),
+            initialStep.rows().get(0).sourceSegmentId())
+        .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue("{\"targetText\":\"The first sentence.\"}")
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    webTestClient
+        .put()
+        .uri(
+            "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/translations/{segmentId}",
+            project.id(),
+            importSummary.documentId(),
+            importSummary.initialTranslationStepId(),
+            initialStep.rows().get(1).sourceSegmentId())
+        .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue("{\"targetText\":\"The second sentence.\"}")
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    TranslationStepHandoffSummary handoffSummary =
+        Objects.requireNonNull(
+            webTestClient
+                .post()
+                .uri(
+                    "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/handoff",
+                    project.id(),
+                    importSummary.documentId(),
+                    importSummary.initialTranslationStepId())
+                .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(TranslationStepHandoffSummary.class)
+                .returnResult()
+                .getResponseBody());
+    assertThat(handoffSummary.status()).isEqualTo("MATERIALIZED");
+
+    TranslationStepExportSummary exportSummary =
+        Objects.requireNonNull(
+            webTestClient
+                .post()
+                .uri(
+                    "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports",
+                    project.id(),
+                    importSummary.documentId(),
+                    importSummary.initialTranslationStepId())
+                .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"fileName\":\"proof-en-US.docx\"}")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(TranslationStepExportSummary.class)
+                .returnResult()
+                .getResponseBody());
+
+    assertThat(exportSummary.exportArtifactId()).isEqualTo(exportArtifactId);
+    assertThat(exportSummary.fileName()).isEqualTo("proof-en-US.docx");
+    verify(generateExportArtifact).apply(any(GenerateExportArtifactRequest.class));
   }
 
   private ProjectSummary createProject(String name) {

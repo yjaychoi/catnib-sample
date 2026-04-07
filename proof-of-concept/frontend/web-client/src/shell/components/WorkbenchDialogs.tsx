@@ -164,6 +164,7 @@ function ImportDocumentDialog({
               selectedProjectId == null ||
               importFiles.length === 0 ||
               importSourceLang.trim().length === 0 ||
+              importTargetLang.trim().length === 0 ||
               importPending
             }
             onClick={() => void actions.handleImportSubmit()}
@@ -189,7 +190,7 @@ function ImportDocumentDialog({
         />
       </label>
       <label className="dialog-field">
-        <span>Target language hint (optional)</span>
+        <span>Target language</span>
         <input
           onChange={(event) => actions.setImportTargetLang(event.target.value)}
           placeholder="en-US"

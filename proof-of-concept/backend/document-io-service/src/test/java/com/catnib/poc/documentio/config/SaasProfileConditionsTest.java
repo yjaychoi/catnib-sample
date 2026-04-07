@@ -3,6 +3,8 @@ package com.catnib.poc.documentio.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.documentio.DocumentIoServiceApplication;
+import com.catnib.poc.documentio.usecase.exports.GenerateExportArtifact;
+import com.catnib.poc.documentio.usecase.exports.GetExportArtifact;
 import com.catnib.poc.documentio.usecase.imports.DeleteSourcePackage;
 import com.catnib.poc.documentio.usecase.imports.GetSourcePackageTopology;
 import com.catnib.poc.documentio.usecase.imports.ImportSourcePackage;
@@ -41,6 +43,14 @@ class SaasProfileConditionsTest {
   @MockitoBean
   @SuppressWarnings("UnusedVariable")
   private DeleteSourcePackage deleteSourcePackage;
+
+  @MockitoBean
+  @SuppressWarnings("UnusedVariable")
+  private GenerateExportArtifact generateExportArtifact;
+
+  @MockitoBean
+  @SuppressWarnings("UnusedVariable")
+  private GetExportArtifact getExportArtifact;
 
   @Autowired private EventBus eventBus;
 

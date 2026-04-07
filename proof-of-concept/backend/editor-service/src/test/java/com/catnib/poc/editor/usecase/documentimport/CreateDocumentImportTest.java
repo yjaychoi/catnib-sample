@@ -16,6 +16,7 @@ import com.catnib.poc.editor.domain.document.Document;
 import com.catnib.poc.editor.domain.document.DocumentRepository;
 import com.catnib.poc.editor.domain.project.Project;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
+import com.catnib.poc.editor.domain.translationstep.TranslationStepRepository;
 import com.catnib.poc.editor.dto.documentimport.CreateDocumentImportCommand;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
 import com.catnib.poc.editor.usecase.authz.EditorRoleBindingStore;
@@ -36,6 +37,8 @@ class CreateDocumentImportTest {
   private final CheckResourceAccess checkResourceAccess = mock(CheckResourceAccess.class);
   private final PrincipalContext principalContext = mock(PrincipalContext.class);
   private final EditorRoleBindingStore roleBindingStore = mock(EditorRoleBindingStore.class);
+  private final TranslationStepRepository translationStepRepository =
+      mock(TranslationStepRepository.class);
   private final TransactionalEventPublisher transactionalEventPublisher =
       mock(TransactionalEventPublisher.class);
 
@@ -58,6 +61,7 @@ class CreateDocumentImportTest {
           checkResourceAccess,
           principalContext,
           roleBindingStore,
+          translationStepRepository,
           transactionalEventPublisher,
           importSourcePackage,
           getSourcePackageTopology,

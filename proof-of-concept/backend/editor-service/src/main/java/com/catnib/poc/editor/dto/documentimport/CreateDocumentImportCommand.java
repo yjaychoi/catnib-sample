@@ -19,7 +19,8 @@ public record CreateDocumentImportCommand(
         @Bcp47LanguageCode
         String sourceLang,
     @Schema(
-            description = "Optional target language hint for import-time capture.",
+            description = "Required initial target language for the imported document workflow.",
             example = "en-US")
+        @NotBlank
         @Bcp47LanguageCode
         String targetLang) {}

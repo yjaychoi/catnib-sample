@@ -290,10 +290,14 @@ cd proof-of-concept/backend
 | TM Service | 8081 | 50051 | — | `catnib_tm` |
 | Realtime Hub | 8082 | — | /ws | None (stateless) |
 
-Current OKP2 note:
+Current OKP5 note:
 - `document-io-service` now exposes `POST /api/projects/{projectId}/document-imports/upload`.
 - Its gRPC contract and runtime wiring now implement source-package import/topology/delete flows.
-- Export RPCs remain reserved for later OKPs and still return `UNIMPLEMENTED`.
+- The same gRPC surface now implements export-artifact generation/read flows:
+  - `GenerateExportArtifact`
+  - `GetExportArtifact`
+- import requires `targetLang` and auto-creates the initial `sourceLang > targetLang`
+  translation step for the imported document.
 
 SaaS gRPC routing in local dev:
 - `localhost:50052` (Traefik `grpc-tm`) -> TM authz upstream `localhost:50051`

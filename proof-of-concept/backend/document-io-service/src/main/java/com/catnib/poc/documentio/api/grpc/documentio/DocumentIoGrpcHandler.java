@@ -11,10 +11,11 @@ import com.catnib.poc.contracts.documentio.GetSourcePackageTopologyRequest;
 import com.catnib.poc.contracts.documentio.GetSourcePackageTopologyResponse;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageRequest;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageResponse;
+import com.catnib.poc.documentio.usecase.exports.GenerateExportArtifact;
+import com.catnib.poc.documentio.usecase.exports.GetExportArtifact;
 import com.catnib.poc.documentio.usecase.imports.DeleteSourcePackage;
 import com.catnib.poc.documentio.usecase.imports.GetSourcePackageTopology;
 import com.catnib.poc.documentio.usecase.imports.ImportSourcePackage;
-import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,28 +24,31 @@ import org.springframework.stereotype.Component;
 /**
  * gRPC adapter for document-io import/export orchestration.
  *
- * <p>OKP2 activates source-package import/read/delete behavior while leaving export RPCs reserved
- * for later OKPs.
+ * <p>Import, source-package topology, and export-artifact flows are all implemented on this
+ * boundary. Public editor routes still own workflow readiness and step-level handoff orchestration.
  */
 @Component
 public class DocumentIoGrpcHandler extends DocumentIoServiceGrpc.DocumentIoServiceImplBase {
-
-  static final String FOUNDATION_ONLY_DESCRIPTION =
-      "Document IO foundation contract only; import/export behavior is implemented in later OKPs.";
 
   private static final Logger log = LoggerFactory.getLogger(DocumentIoGrpcHandler.class);
 
   private final ImportSourcePackage importSourcePackage;
   private final GetSourcePackageTopology getSourcePackageTopology;
   private final DeleteSourcePackage deleteSourcePackage;
+  private final GenerateExportArtifact generateExportArtifact;
+  private final GetExportArtifact getExportArtifact;
 
   public DocumentIoGrpcHandler(
       ImportSourcePackage importSourcePackage,
       GetSourcePackageTopology getSourcePackageTopology,
-      DeleteSourcePackage deleteSourcePackage) {
+      DeleteSourcePackage deleteSourcePackage,
+      GenerateExportArtifact generateExportArtifact,
+      GetExportArtifact getExportArtifact) {
     this.importSourcePackage = importSourcePackage;
     this.getSourcePackageTopology = getSourcePackageTopology;
     this.deleteSourcePackage = deleteSourcePackage;
+    this.generateExportArtifact = generateExportArtifact;
+    this.getExportArtifact = getExportArtifact;
   }
 
   @Override
@@ -72,16 +76,14 @@ public class DocumentIoGrpcHandler extends DocumentIoServiceGrpc.DocumentIoServi
   public void generateExportArtifact(
       GenerateExportArtifactRequest request,
       StreamObserver<GenerateExportArtifactResponse> responseObserver) {
-    rejectAsFoundationOnly(
-        "GenerateExportArtifact", request.getTenantId(), request.getUserId(), responseObserver);
+    handle(responseObserver, () -> generateExportArtifact.execute(request));
   }
 
   @Override
   public void getExportArtifact(
       GetExportArtifactRequest request,
       StreamObserver<GetExportArtifactResponse> responseObserver) {
-    rejectAsFoundationOnly(
-        "GetExportArtifact", request.getTenantId(), request.getUserId(), responseObserver);
+    handle(responseObserver, () -> getExportArtifact.execute(request));
   }
 
   private <T> void handle(
@@ -93,19 +95,5 @@ public class DocumentIoGrpcHandler extends DocumentIoServiceGrpc.DocumentIoServi
       log.warn("Document IO gRPC request failed", e);
       responseObserver.onError(e);
     }
-  }
-
-  private void rejectAsFoundationOnly(
-      String operation,
-      String requestTenantId,
-      String requestUserId,
-      StreamObserver<?> responseObserver) {
-    log.info(
-        "Document IO foundation-only handler invoked for {} (request tenant={} user={})",
-        operation,
-        requestTenantId,
-        requestUserId);
-    responseObserver.onError(
-        Status.UNIMPLEMENTED.withDescription(FOUNDATION_ONLY_DESCRIPTION).asRuntimeException());
   }
 }

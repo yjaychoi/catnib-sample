@@ -7,9 +7,9 @@ option java_package = "com.catnib.poc.contracts.documentio";
 
 // Internal editor-to-document-io contract for import/export orchestration.
 //
-// Foundation note:
-// OKP1 reserves the stable wire surface and fail-closed caller-context model only. The service
-// methods intentionally return UNIMPLEMENTED until the import/export behaviors land in later OKPs.
+// Active contract note:
+// Import, source-package topology, export-artifact generation, and export-artifact lookup are all
+// implemented on this fail-closed caller-context boundary.
 service DocumentIoService {
   rpc ImportSourcePackage(ImportSourcePackageRequest) returns (ImportSourcePackageResponse);
   rpc GetSourcePackageTopology(GetSourcePackageTopologyRequest)
@@ -88,6 +88,7 @@ message GenerateExportArtifactRequest {
   string translation_step_id = 5;
   string target_lang = 6;
   string suggested_file_name = 7;
+  repeated ExportMaterializedSlot materialized_slots = 8;
 }
 
 message GenerateExportArtifactResponse {
@@ -95,6 +96,7 @@ message GenerateExportArtifactResponse {
   string blob_key = 2;
   string artifact_checksum = 3;
   int64 artifact_size_bytes = 4;
+  string file_name = 5;
 }
 
 message GetExportArtifactRequest {
@@ -110,4 +112,9 @@ message GetExportArtifactResponse {
   string blob_key = 4;
   string artifact_checksum = 5;
   int64 artifact_size_bytes = 6;
+}
+
+message ExportMaterializedSlot {
+  string reinsertion_slot_id = 1;
+  string target_text = 2;
 }
