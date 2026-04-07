@@ -5,7 +5,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
 import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.regions.Region;
@@ -28,10 +31,10 @@ public class S3ClientConfig {
     var builder =
         S3Client.builder()
             .region(Region.of(properties.region()))
-            .credentialsProvider(DefaultCredentialsProvider.builder().build());
+            .credentialsProvider(credentialsProvider(properties));
 
     // LocalStack support: use path-style access and custom endpoint
-    if (properties.endpoint() != null) {
+    if (hasEndpointOverride(properties)) {
       builder
           .endpointOverride(URI.create(properties.endpoint()))
           .forcePathStyle(true)
@@ -47,15 +50,37 @@ public class S3ClientConfig {
     var builder =
         S3Presigner.builder()
             .region(Region.of(properties.region()))
-            .credentialsProvider(DefaultCredentialsProvider.builder().build());
+            .credentialsProvider(credentialsProvider(properties));
 
     // LocalStack support: use path-style access and custom endpoint
-    if (properties.endpoint() != null) {
+    if (hasEndpointOverride(properties)) {
       builder
           .endpointOverride(URI.create(properties.endpoint()))
           .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build());
     }
 
     return builder.build();
+  }
+
+  private AwsCredentialsProvider credentialsProvider(S3StorageProperties properties) {
+    boolean accessKeyConfigured =
+        properties.accessKey() != null && !properties.accessKey().isBlank();
+    boolean secretKeyConfigured =
+        properties.secretKey() != null && !properties.secretKey().isBlank();
+
+    if (accessKeyConfigured != secretKeyConfigured) {
+      throw new IllegalStateException(
+          "catnib.storage.s3.access-key and secret-key must either both be configured or both be omitted");
+    }
+
+    if (accessKeyConfigured) {
+      return StaticCredentialsProvider.create(
+          AwsBasicCredentials.create(properties.accessKey(), properties.secretKey()));
+    }
+    return DefaultCredentialsProvider.builder().build();
+  }
+
+  private boolean hasEndpointOverride(S3StorageProperties properties) {
+    return properties.endpoint() != null && !properties.endpoint().isBlank();
   }
 }

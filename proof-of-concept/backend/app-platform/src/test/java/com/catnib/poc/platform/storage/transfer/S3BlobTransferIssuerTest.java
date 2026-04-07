@@ -7,32 +7,20 @@ import com.catnib.poc.platform.storage.model.PartETag;
 import com.catnib.poc.platform.storage.s3.S3ClientConfig;
 import com.catnib.poc.platform.storage.s3.S3StorageProperties;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class S3BlobTransferIssuerTest {
-
-  private static final String ACCESS_KEY_PROPERTY = "aws.accessKeyId";
-  private static final String SECRET_KEY_PROPERTY = "aws.secretAccessKey";
-
-  @BeforeEach
-  void setUpCredentials() {
-    System.setProperty(ACCESS_KEY_PROPERTY, "test-access-key");
-    System.setProperty(SECRET_KEY_PROPERTY, "test-secret-key");
-  }
-
-  @AfterEach
-  void clearCredentials() {
-    System.clearProperty(ACCESS_KEY_PROPERTY);
-    System.clearProperty(SECRET_KEY_PROPERTY);
-  }
 
   @Test
   void descriptorIssuanceCapturesHeadersPayloadsAndCapabilities() {
     S3ClientConfig config = new S3ClientConfig();
     S3StorageProperties storageProperties =
-        new S3StorageProperties("catnib-blobs", "http://localhost:4566", "us-east-1");
+        new S3StorageProperties(
+            "catnib-blobs",
+            "http://localhost:4566",
+            "us-east-1",
+            "test-access-key",
+            "test-secret-key");
     BlobTransferProperties transferProperties = new BlobTransferProperties(null, null);
 
     try (var presigner = config.s3Presigner(storageProperties)) {

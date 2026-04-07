@@ -3110,11 +3110,16 @@ catnib:
       bucket-name: catnib-blobs
       endpoint: http://localhost:4566
       region: us-east-1
+      access-key: test-access-key
+      secret-key: test-secret-key
 ```
 
 **Local dev bootstrap:**
 - `docker-compose.yml` now seeds LocalStack through `localstack-init/01-create-bucket-and-cors.sh`
 - The script creates `catnib-blobs` and applies CORS required for browser-style `GET`/`PUT`/`POST`/`DELETE`/`HEAD`
+- The repo's local SaaS service configs also supply dummy `catnib.storage.s3.access-key` /
+  `secret-key` values for that LocalStack endpoint, so local descriptor issuance does not require
+  manual AWS credential export.
 
 **Control-plane example:**
 ```java

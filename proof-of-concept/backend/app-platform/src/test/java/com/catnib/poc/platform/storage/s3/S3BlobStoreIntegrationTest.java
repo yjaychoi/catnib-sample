@@ -76,7 +76,11 @@ class S3BlobStoreIntegrationTest extends BlobStoreContractTest {
   protected BlobStore createBlobStore() {
     var properties =
         new S3StorageProperties(
-            BUCKET_NAME, localstack.getEndpoint().toString(), localstack.getRegion());
+            BUCKET_NAME,
+            localstack.getEndpoint().toString(),
+            localstack.getRegion(),
+            localstack.getAccessKey(),
+            localstack.getSecretKey());
     return new S3BlobStore(s3Client, properties);
   }
 
@@ -104,7 +108,11 @@ class S3BlobStoreIntegrationTest extends BlobStoreContractTest {
         new S3BlobStore(
             s3Client,
             new S3StorageProperties(
-                "missing-bucket", localstack.getEndpoint().toString(), localstack.getRegion()));
+                "missing-bucket",
+                localstack.getEndpoint().toString(),
+                localstack.getRegion(),
+                localstack.getAccessKey(),
+                localstack.getSecretKey()));
 
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.list("", 10, null))
         .isInstanceOf(StorageException.class)

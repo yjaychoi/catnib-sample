@@ -566,7 +566,11 @@ for direct REST authentication.
 1. Set breakpoints in `S3BlobTransferIssuer` or `S3BlobStore`
 2. Check LocalStack logs: `PoC: Docker Logs (LocalStack)` task
 3. Verify LocalStack/browser parity through `S3ClientConfig` when debugging S3 request-signing behavior
-4. For conditional writes, debug `putIfAbsent()` and `putIfMatch()` for precondition logic
+4. Local SaaS descriptor issuance should not require manually exported AWS credentials when
+   `catnib.storage.s3.endpoint` points at the repo's LocalStack endpoint; the local SaaS service
+   configs now provide dummy `catnib.storage.s3.access-key` / `secret-key` values for the
+   client/presigner path
+5. For conditional writes, debug `putIfAbsent()` and `putIfMatch()` for precondition logic
 
 **Blob Store (Desktop - FileSystem):**
 1. Set breakpoints in `DesktopBlobTransferIssuer`, `FileSystemBlobStore.put()`, `writeMetadataSidecar()`, `getRange()`, `BlobController.getBlob()`, or `BlobController.getRangeResponse()`

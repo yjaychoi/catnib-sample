@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.util.Locale;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
@@ -14,26 +12,16 @@ import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignReque
 
 class S3ClientConfigTest {
 
-  private static final String ACCESS_KEY_PROPERTY = "aws.accessKeyId";
-  private static final String SECRET_KEY_PROPERTY = "aws.secretAccessKey";
-
-  @BeforeEach
-  void setUpCredentials() {
-    System.setProperty(ACCESS_KEY_PROPERTY, "test-access-key");
-    System.setProperty(SECRET_KEY_PROPERTY, "test-secret-key");
-  }
-
-  @AfterEach
-  void clearCredentials() {
-    System.clearProperty(ACCESS_KEY_PROPERTY);
-    System.clearProperty(SECRET_KEY_PROPERTY);
-  }
-
   @Test
   void localstackPresignerUsesPathStyleWithoutChecksumHeaders() {
     S3ClientConfig config = new S3ClientConfig();
     S3StorageProperties properties =
-        new S3StorageProperties("catnib-blobs", "http://localhost:4566", "us-east-1");
+        new S3StorageProperties(
+            "catnib-blobs",
+            "http://localhost:4566",
+            "us-east-1",
+            "test-access-key",
+            "test-secret-key");
 
     try (var presigner = config.s3Presigner(properties)) {
       var presignedGet =

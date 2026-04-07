@@ -448,6 +448,11 @@ docker compose -f proof-of-concept/docker-compose.yml up -d    # Fresh PostgreSQ
 
 **S3 Endpoint:** `http://localhost:4566` (LocalStack provides S3-compatible API)
 
+**Local SaaS credential note:** the repo's local SaaS service configs pair
+`catnib.storage.s3.endpoint=http://localhost:4566` with dummy
+`catnib.storage.s3.access-key` / `secret-key` values for LocalStack. You do not need to export AWS
+credentials manually for local descriptor issuance.
+
 **Redis Connection:** `localhost:6379` (no password by default)
 
 **Docker Images:**

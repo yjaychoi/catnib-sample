@@ -83,3 +83,5 @@ catnib:
       bucket-name: catnib-blobs
       endpoint: http://localhost:4566
       region: us-east-1
+      access-key: test-access-key
+      secret-key: test-secret-key
