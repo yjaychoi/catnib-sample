@@ -88,16 +88,20 @@ function DocumentLongformPane({
       onRangeChange={rowsWindow.loadMoreForIndex}
       renderItem={({ item, index }) =>
         item ? (
-          <DocumentLongformRow
-            active={item.segmentId === selectedRowId}
-            onSelectRow={onSelectRow}
-            row={item}
-          />
+          <div className="editor-longform__item">
+            <DocumentLongformRow
+              active={item.segmentId === selectedRowId}
+              onSelectRow={onSelectRow}
+              row={item}
+            />
+          </div>
         ) : (
-          <div
-            className="editor-longform__row editor-longform__row--placeholder"
-            data-index={index}
-          />
+          <div className="editor-longform__item">
+            <div
+              className="editor-longform__row editor-longform__row--placeholder"
+              data-index={index}
+            />
+          </div>
         )
       }
     />

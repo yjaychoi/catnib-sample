@@ -44,6 +44,38 @@ const rowsWindow = {
 };
 
 describe("DocumentPane", () => {
+  it("wraps longform rows in the constrained longform item shell", () => {
+    const onSelectRow = vi.fn();
+
+    render(
+      <DocumentPane
+        bootstrap={{
+          activeSegmentation: {
+            branchId: "branch-1",
+            language: "ko-KR",
+            ruleProfileId: "default",
+            segmentCount: 2,
+            segmentationId: "seg-1",
+          },
+          document: {
+            id: "document-1",
+            name: "manual.xliff",
+            sourceLang: "ko-KR",
+          },
+        }}
+        error={null}
+        isLoading={false}
+        layoutVariant="longform"
+        onSelectRow={onSelectRow}
+        rowsWindow={rowsWindow}
+        selectedRowId="segment-1"
+      />
+    );
+
+    const row = screen.getByRole("button", { name: /welcome back to catnib/i });
+    expect(row.closest(".editor-longform__item")).not.toBeNull();
+  });
+
   it("supports keyboard selection on document rows in the traditional layout", async () => {
     const onSelectRow = vi.fn();
 

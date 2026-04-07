@@ -2329,6 +2329,14 @@ textarea:focus {
   padding: 16px;
 }
 
+.editor-longform__item {
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+
 .editor-longform__row {
   padding: 4px 12px 10px;
   margin-bottom: 8px;

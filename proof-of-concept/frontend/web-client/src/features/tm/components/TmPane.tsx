@@ -67,17 +67,21 @@ function TmLongformPane({
       onRangeChange={unitsWindow.loadMoreForIndex}
       renderItem={({ item, index }) =>
         item ? (
-          <TmLongformRow
-            active={item.id === selectedRowId}
-            index={index}
-            onSelectRow={onSelectRow}
-            unit={item}
-          />
+          <div className="editor-longform__item">
+            <TmLongformRow
+              active={item.id === selectedRowId}
+              index={index}
+              onSelectRow={onSelectRow}
+              unit={item}
+            />
+          </div>
         ) : (
-          <div
-            className="editor-longform__row editor-longform__row--placeholder"
-            data-index={index}
-          />
+          <div className="editor-longform__item">
+            <div
+              className="editor-longform__row editor-longform__row--placeholder"
+              data-index={index}
+            />
+          </div>
         )
       }
     />

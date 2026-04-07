@@ -50,7 +50,8 @@ export function VirtualizedList<TItem>({
       height: 640,
       width: 0,
     },
-    measureElement: (element) => element?.getBoundingClientRect().height ?? estimateSize,
+    measureElement: (element) =>
+      Math.round(element?.getBoundingClientRect().height ?? estimateSize),
     overscan,
   });
 
@@ -63,7 +64,7 @@ export function VirtualizedList<TItem>({
     }
   }, [onRangeChange, virtualItems]);
 
-  const totalSize = useMemo(() => virtualizer.getTotalSize(), [virtualizer]);
+  const totalSize = useMemo(() => Math.ceil(virtualizer.getTotalSize()), [virtualizer]);
 
   return (
     <ScrollContainer axis="y" className={className} ref={scrollRef}>
@@ -78,7 +79,7 @@ export function VirtualizedList<TItem>({
               left: 0,
               position: "absolute",
               top: 0,
-              transform: `translateY(${virtualItem.start}px)`,
+              transform: `translateY(${Math.round(virtualItem.start)}px)`,
               width: "100%",
             }}
           >
