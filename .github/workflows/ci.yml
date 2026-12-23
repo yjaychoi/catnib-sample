@@ -11,8 +11,7 @@ permissions:
 jobs:
   backend:
     # Testcontainers needs Docker, which is available on the Ubuntu runners.
-    # :desktop-bundle:test is left out: the bundled SQLite extension has no Linux build,
-    # and one of its tests needs a sample document that is not in this repository.
+    # :desktop-bundle:test is left out because the bundled SQLite extension has no Linux build.
     runs-on: ubuntu-latest
     defaults:
       run:
