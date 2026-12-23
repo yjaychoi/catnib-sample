@@ -16,6 +16,10 @@ import com.catnib.poc.documentio.usecase.exports.GetExportArtifact;
 import com.catnib.poc.documentio.usecase.imports.DeleteSourcePackage;
 import com.catnib.poc.documentio.usecase.imports.GetSourcePackageTopology;
 import com.catnib.poc.documentio.usecase.imports.ImportSourcePackage;
+import com.catnib.poc.platform.exception.InvalidLanguageCodeException;
+import com.catnib.poc.platform.exception.PublicBadRequestException;
+import com.catnib.poc.platform.exception.ResourceNotFoundException;
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,9 +95,18 @@ public class DocumentIoGrpcHandler extends DocumentIoServiceGrpc.DocumentIoServi
     try {
       responseObserver.onNext(action.get());
       responseObserver.onCompleted();
+    } catch (PublicBadRequestException | InvalidLanguageCodeException e) {
+      log.info("Document IO gRPC request rejected: {}", e.getMessage());
+      responseObserver.onError(
+          Status.INVALID_ARGUMENT.withDescription(e.getMessage()).asRuntimeException());
+    } catch (ResourceNotFoundException e) {
+      responseObserver.onError(
+          Status.NOT_FOUND.withDescription(e.getMessage()).asRuntimeException());
     } catch (RuntimeException e) {
+      // The detail stays in this service's log. Callers only learn that the request failed.
       log.warn("Document IO gRPC request failed", e);
-      responseObserver.onError(e);
+      responseObserver.onError(
+          Status.INTERNAL.withDescription("Document processing failed").asRuntimeException());
     }
   }
 }

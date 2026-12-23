@@ -13,17 +13,22 @@ import com.catnib.poc.contracts.documentio.GetSourcePackageTopologyResponse;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageRequest;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageResponse;
 import com.catnib.poc.platform.ProfileNames;
+import com.catnib.poc.platform.exception.PublicBadRequestException;
+import com.catnib.poc.platform.exception.ResourceNotFoundException;
 import com.catnib.poc.platform.grpc.GrpcIngressChannelFactory;
 import com.catnib.poc.platform.grpc.GrpcProperties;
 import com.catnib.poc.platform.grpc.GrpcUpstreamRegistryProperties;
 import com.catnib.poc.platform.grpc.InProcessServerNameProvider;
 import com.catnib.poc.platform.grpc.TenantPropagatingClientInterceptor;
 import io.grpc.ManagedChannel;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -95,8 +100,11 @@ public class DocumentIoGrpcClient {
   public Function<ImportSourcePackageRequest, ImportSourcePackageResponse> importSourcePackage() {
     DocumentIoServiceBlockingStub stub = DocumentIoServiceGrpc.newBlockingStub(channel);
     return request ->
-        stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
-            .importSourcePackage(request);
+        translatingErrors(
+            () ->
+                stub.withDeadlineAfter(
+                        properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+                    .importSourcePackage(request));
   }
 
   @Bean
@@ -104,16 +112,22 @@ public class DocumentIoGrpcClient {
       getSourcePackageTopology() {
     DocumentIoServiceBlockingStub stub = DocumentIoServiceGrpc.newBlockingStub(channel);
     return request ->
-        stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
-            .getSourcePackageTopology(request);
+        translatingErrors(
+            () ->
+                stub.withDeadlineAfter(
+                        properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+                    .getSourcePackageTopology(request));
   }
 
   @Bean
   public Function<DeleteSourcePackageRequest, DeleteSourcePackageResponse> deleteSourcePackage() {
     DocumentIoServiceBlockingStub stub = DocumentIoServiceGrpc.newBlockingStub(channel);
     return request ->
-        stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
-            .deleteSourcePackage(request);
+        translatingErrors(
+            () ->
+                stub.withDeadlineAfter(
+                        properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+                    .deleteSourcePackage(request));
   }
 
   @Bean
@@ -121,16 +135,40 @@ public class DocumentIoGrpcClient {
       generateExportArtifact() {
     DocumentIoServiceBlockingStub stub = DocumentIoServiceGrpc.newBlockingStub(channel);
     return request ->
-        stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
-            .generateExportArtifact(request);
+        translatingErrors(
+            () ->
+                stub.withDeadlineAfter(
+                        properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+                    .generateExportArtifact(request));
   }
 
   @Bean
   public Function<GetExportArtifactRequest, GetExportArtifactResponse> getExportArtifact() {
     DocumentIoServiceBlockingStub stub = DocumentIoServiceGrpc.newBlockingStub(channel);
     return request ->
-        stub.withDeadlineAfter(properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
-            .getExportArtifact(request);
+        translatingErrors(
+            () ->
+                stub.withDeadlineAfter(
+                        properties.getDeadlineDefault().toMillis(), TimeUnit.MILLISECONDS)
+                    .getExportArtifact(request));
+  }
+
+  /** Restores the public exceptions that document-io reports as gRPC statuses. */
+  static <T> T translatingErrors(Supplier<T> call) {
+    try {
+      return call.get();
+    } catch (StatusRuntimeException e) {
+      String description = e.getStatus().getDescription();
+      if (description != null) {
+        if (e.getStatus().getCode() == Status.Code.INVALID_ARGUMENT) {
+          throw new PublicBadRequestException(description, e);
+        }
+        if (e.getStatus().getCode() == Status.Code.NOT_FOUND) {
+          throw new ResourceNotFoundException(description);
+        }
+      }
+      throw e;
+    }
   }
 
   @PreDestroy

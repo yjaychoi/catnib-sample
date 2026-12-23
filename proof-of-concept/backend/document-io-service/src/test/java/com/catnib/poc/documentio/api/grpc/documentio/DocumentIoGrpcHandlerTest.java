@@ -22,6 +22,8 @@ import com.catnib.poc.documentio.usecase.imports.GetSourcePackageTopology;
 import com.catnib.poc.documentio.usecase.imports.ImportSourcePackage;
 import com.catnib.poc.platform.TenantIds;
 import com.catnib.poc.platform.UserIds;
+import com.catnib.poc.platform.exception.PublicBadRequestException;
+import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 import java.util.concurrent.atomic.AtomicReference;
@@ -170,6 +172,25 @@ class DocumentIoGrpcHandlerTest {
     verify(getExportArtifact).execute(request);
     assertThat(observer.response.get()).isEqualTo(expected);
     assertThat(observer.error.get()).isNull();
+  }
+
+  @Test
+  void rejectedImportsKeepTheirReasonButUnexpectedFailuresDoNot() {
+    ImportSourcePackageRequest request = ImportSourcePackageRequest.getDefaultInstance();
+    when(importSourcePackage.execute(request))
+        .thenThrow(new PublicBadRequestException("Invalid or unreadable DOCX upload"))
+        .thenThrow(new IllegalStateException("/internal/path/detail"));
+
+    TestStreamObserver<ImportSourcePackageResponse> rejected = new TestStreamObserver<>();
+    handler.importSourcePackage(request, rejected);
+    assertThat(rejected.error.get().getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT);
+    assertThat(rejected.error.get().getStatus().getDescription())
+        .isEqualTo("Invalid or unreadable DOCX upload");
+
+    TestStreamObserver<ImportSourcePackageResponse> failed = new TestStreamObserver<>();
+    handler.importSourcePackage(request, failed);
+    assertThat(failed.error.get().getStatus().getCode()).isEqualTo(Status.Code.INTERNAL);
+    assertThat(failed.error.get().getStatus().getDescription()).doesNotContain("/internal");
   }
 
   private static final class TestStreamObserver<T> implements StreamObserver<T> {
