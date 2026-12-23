@@ -8,11 +8,11 @@ import com.catnib.poc.editor.dto.document.DocumentSummary;
 import com.catnib.poc.editor.dto.document.DocumentWorkflowRootSummary;
 import com.catnib.poc.editor.dto.document.ListDocumentsQuery;
 import com.catnib.poc.platform.authz.ResourceAction;
+import com.catnib.poc.platform.pagination.OffsetPageRequest;
 import com.catnib.poc.platform.pagination.PageOf;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -43,12 +43,9 @@ public class ListDocuments {
     Sort sort = buildSort(query.effectiveSort(), query.effectiveDir());
     int offset = query.effectiveOffset();
     int limit = query.effectiveLimit();
-    int pageNumber = offset / limit;
-    int remainder = offset % limit;
-
-    Pageable pageable = PageRequest.of(pageNumber, limit + remainder, sort);
+    Pageable pageable = OffsetPageRequest.startingAt(offset, limit, sort);
     Page<Document> page = documentRepository.findAll(spec, pageable);
-    var documents = page.getContent().stream().skip(remainder).limit(limit).toList();
+    var documents = page.getContent();
 
     Map<UUID, DocumentActiveState> activeStates =
         documentRepository.findActiveStatesByDocumentIds(

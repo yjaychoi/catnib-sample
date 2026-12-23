@@ -1,5 +1,6 @@
 package com.catnib.poc.tm.usecase.tm;
 
+import com.catnib.poc.platform.pagination.OffsetPageRequest;
 import com.catnib.poc.platform.pagination.PageOf;
 import com.catnib.poc.platform.pagination.SortDirection;
 import com.catnib.poc.tm.domain.tm.TranslationMemory;
@@ -11,7 +12,6 @@ import com.catnib.poc.tm.dto.tm.TranslationMemorySummary;
 import com.catnib.poc.tm.usecase.authz.CheckResourceAccess;
 import java.util.Set;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -51,13 +51,9 @@ public class ListTranslationMemories {
     // Build sort with id tiebreaker for stable ordering
     Sort sort = buildSort(query.effectiveSort(), query.effectiveDir());
 
-    // Derive an over-fetch window that can be sliced to the exact requested offset.
     int offset = query.effectiveOffset();
     int limit = query.effectiveLimit();
-    int pageNumber = offset / limit;
-    int remainder = offset % limit;
-
-    Pageable pageable = PageRequest.of(pageNumber, limit + remainder, sort);
+    Pageable pageable = OffsetPageRequest.startingAt(offset, limit, sort);
 
     // Execute query
     Page<TranslationMemory> page = repository.findAll(spec, pageable);
@@ -68,8 +64,6 @@ public class ListTranslationMemories {
             : repository.findTargetLangsByTmIds(pageIds);
     var items =
         page.getContent().stream()
-            .skip(remainder)
-            .limit(limit)
             .map(
                 tm ->
                     TranslationMemorySummary.from(

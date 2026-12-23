@@ -7,9 +7,9 @@ import com.catnib.poc.editor.dto.project.ListProjectsQuery;
 import com.catnib.poc.editor.dto.project.ListProjectsQuery.ProjectSortField;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.usecase.authz.CheckResourceAccess;
+import com.catnib.poc.platform.pagination.OffsetPageRequest;
 import com.catnib.poc.platform.pagination.PageOf;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -44,18 +44,13 @@ public class ListProjects {
     // Build sort with id tiebreaker for stable ordering
     Sort sort = buildSort(query.effectiveSort(), query.effectiveDir());
 
-    // Derive an over-fetch window that can be sliced to the exact requested offset.
     int offset = query.effectiveOffset();
     int limit = query.effectiveLimit();
-    int pageNumber = offset / limit;
-    int remainder = offset % limit;
-
-    Pageable pageable = PageRequest.of(pageNumber, limit + remainder, sort);
+    Pageable pageable = OffsetPageRequest.startingAt(offset, limit, sort);
 
     // Execute query
     Page<Project> page = repository.findAll(spec, pageable);
-    var items =
-        page.getContent().stream().skip(remainder).limit(limit).map(ProjectSummary::from).toList();
+    var items = page.getContent().stream().map(ProjectSummary::from).toList();
 
     return PageOf.from(offset, limit, page.getTotalElements(), items);
   }
