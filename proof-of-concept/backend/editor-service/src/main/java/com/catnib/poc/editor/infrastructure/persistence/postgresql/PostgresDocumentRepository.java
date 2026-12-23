@@ -627,11 +627,9 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
           geometry.endTokenOffset());
     }
 
-    copyUnchangedAnnotations(tenantId, userId, newSegmentationId, annotations, unchangedSegmentIds);
-    duplicateAnnotation(
-        tenantId, userId, newSegmentationId, annotations.get(current.segmentId()), leftSegmentId);
-    duplicateAnnotation(
-        tenantId, userId, newSegmentationId, annotations.get(current.segmentId()), rightSegmentId);
+    copyUnchangedAnnotations(tenantId, userId, annotations, unchangedSegmentIds);
+    duplicateAnnotation(tenantId, userId, annotations.get(current.segmentId()), leftSegmentId);
+    duplicateAnnotation(tenantId, userId, annotations.get(current.segmentId()), rightSegmentId);
     updateActiveSegmentation(current.branchId(), newSegmentationId, userId);
 
     return new SplitDocumentSegmentResult(
@@ -738,11 +736,9 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
           geometry.endTokenOffset());
     }
 
-    copyUnchangedAnnotations(tenantId, userId, newSegmentationId, annotations, unchangedSegmentIds);
-    duplicateAnnotation(
-        tenantId, userId, newSegmentationId, annotations.get(current.segmentId()), leftSegmentId);
-    duplicateAnnotation(
-        tenantId, userId, newSegmentationId, annotations.get(current.segmentId()), rightSegmentId);
+    copyUnchangedAnnotations(tenantId, userId, annotations, unchangedSegmentIds);
+    duplicateAnnotation(tenantId, userId, annotations.get(current.segmentId()), leftSegmentId);
+    duplicateAnnotation(tenantId, userId, annotations.get(current.segmentId()), rightSegmentId);
 
     return new SplitDocumentSegmentResult(
         current.branchId(),
@@ -837,11 +833,10 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
           geometry.endTokenOffset());
     }
 
-    copyUnchangedAnnotations(tenantId, userId, newSegmentationId, annotations, unchangedSegmentIds);
+    copyUnchangedAnnotations(tenantId, userId, annotations, unchangedSegmentIds);
     mergeAnnotation(
         tenantId,
         userId,
-        newSegmentationId,
         annotations.get(current.segmentId()),
         annotations.get(next.segmentId()),
         mergedSegmentId);
@@ -935,11 +930,10 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
           geometry.endTokenOffset());
     }
 
-    copyUnchangedAnnotations(tenantId, userId, newSegmentationId, annotations, unchangedSegmentIds);
+    copyUnchangedAnnotations(tenantId, userId, annotations, unchangedSegmentIds);
     mergeAnnotation(
         tenantId,
         userId,
-        newSegmentationId,
         annotations.get(current.segmentId()),
         annotations.get(next.segmentId()),
         mergedSegmentId);
@@ -1015,11 +1009,7 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
           .ifPresent(
               geometry ->
                   duplicateAnnotation(
-                      tenantId,
-                      userId,
-                      newSegmentationId,
-                      annotations.get(geometry.segmentId()),
-                      newSegmentId));
+                      tenantId, userId, annotations.get(geometry.segmentId()), newSegmentId));
     }
 
     updateActiveSegmentation(branchId, newSegmentationId, userId);
@@ -1093,11 +1083,7 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
           .ifPresent(
               geometry ->
                   duplicateAnnotation(
-                      tenantId,
-                      userId,
-                      newSegmentationId,
-                      annotations.get(geometry.segmentId()),
-                      newSegmentId));
+                      tenantId, userId, annotations.get(geometry.segmentId()), newSegmentId));
     }
 
     return new DocumentSegmentationMutationResult(branchId, newSegmentationId);
@@ -1274,19 +1260,16 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
   private void copyUnchangedAnnotations(
       UUID tenantId,
       UUID userId,
-      UUID segmentationId,
       Map<UUID, SegmentAnnotationSnapshot> annotations,
       Map<UUID, UUID> oldToNewSegmentIds) {
     oldToNewSegmentIds.forEach(
         (oldSegmentId, newSegmentId) ->
-            duplicateAnnotation(
-                tenantId, userId, segmentationId, annotations.get(oldSegmentId), newSegmentId));
+            duplicateAnnotation(tenantId, userId, annotations.get(oldSegmentId), newSegmentId));
   }
 
   private void duplicateAnnotation(
       UUID tenantId,
       UUID userId,
-      UUID segmentationId,
       @Nullable SegmentAnnotationSnapshot annotation,
       UUID newSegmentId) {
     if (annotation == null) {
@@ -1295,14 +1278,13 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
     jdbc.update(
         """
         INSERT INTO segment_annotations(
-          id, tenant_id, segment_id, segmentation_id, scene, speaker, listener, politeness,
+          id, tenant_id, segment_id, scene, speaker, listener, politeness,
           period, labels_json, created_by_user_id, updated_by_user_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
         """,
         UUID.randomUUID(),
         tenantId,
         newSegmentId,
-        segmentationId,
         annotation.scene(),
         annotation.speaker(),
         annotation.listener(),
@@ -1316,7 +1298,6 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
   private void mergeAnnotation(
       UUID tenantId,
       UUID userId,
-      UUID segmentationId,
       @Nullable SegmentAnnotationSnapshot current,
       @Nullable SegmentAnnotationSnapshot next,
       UUID newSegmentId) {
@@ -1339,7 +1320,7 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
             mergeLabelsJson(
                 current != null ? current.labelsJson() : "[]",
                 next != null ? next.labelsJson() : "[]"));
-    duplicateAnnotation(tenantId, userId, segmentationId, merged, newSegmentId);
+    duplicateAnnotation(tenantId, userId, merged, newSegmentId);
   }
 
   private Map<UUID, BranchSlotContentSnapshot> loadBranchSlotContent(UUID branchId) {

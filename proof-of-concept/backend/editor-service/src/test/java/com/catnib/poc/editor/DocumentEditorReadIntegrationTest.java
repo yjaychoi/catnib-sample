@@ -5162,6 +5162,55 @@ class DocumentEditorReadIntegrationTest extends AbstractEditorPostgresTest {
   }
 
   @Test
+  void splittingCopiesSegmentMetadataToBothHalves() {
+    ProjectSummary project = createProject("Split Metadata Project");
+    DocumentImportSummary document =
+        importDocument(
+            project.id(), "split-metadata.docx", "en-US", List.of("The cat sat down. It rained."));
+    String segments =
+        "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments";
+    UUID segmentId =
+        UUID.fromString(
+            getJson(segments, project.id(), document.documentId(), document.activeSegmentationId())
+                .path("items")
+                .get(0)
+                .path("segmentId")
+                .asText());
+    var unused =
+        putJson(
+            segments + "/{segmentId}/annotation",
+            """
+            { "speaker": "Narrator" }
+            """,
+            project.id(),
+            document.documentId(),
+            document.activeSegmentationId(),
+            segmentId);
+
+    JsonNode split =
+        postJson(
+            segments + "/{segmentId}/split",
+            """
+            { "afterSourceTokenId": "tok:12:17" }
+            """,
+            project.id(),
+            document.documentId(),
+            document.activeSegmentationId(),
+            segmentId);
+
+    for (String side : List.of("leftSegmentId", "rightSegmentId")) {
+      JsonNode annotation =
+          getJson(
+              segments + "/{segmentId}/annotation",
+              project.id(),
+              document.documentId(),
+              UUID.fromString(split.path("segmentationId").asText()),
+              UUID.fromString(split.path(side).asText()));
+      assertThat(annotation.path("speaker").asText()).isEqualTo("Narrator");
+    }
+  }
+
+  @Test
   void resegmentRestoresSlotGeometryAfterManualSplit() {
     ProjectSummary project = createProject("Resegment Project");
     DocumentImportSummary document =
