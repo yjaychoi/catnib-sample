@@ -1,0 +1,163 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // All PoC Java launch configs below temporarily include
+      // `--enable-native-access=ALL-UNNAMED`. Remove that flag once sqlite-jdbc and Netty no
+      // longer require explicit native access on supported Java 25 launch paths.
+      // Editor-service owns project-scoped blob transfer descriptor issuance in SaaS mode.
+      "type": "java",
+      "name": "PoC: Editor Service (SaaS)",
+      "request": "launch",
+      "mainClass": "com.catnib.poc.editor.EditorServiceApplication",
+      "cwd": "${workspaceFolder}/proof-of-concept/backend/editor-service",
+      "vmArgs": "--enable-native-access=ALL-UNNAMED -Dspring.profiles.active=saas -Dcatnib.grpc.upstreams.tm.host=localhost -Dcatnib.grpc.upstreams.tm.port=50052 -Dcatnib.grpc.upstreams.tm.transport-mode=PLAINTEXT -Dcatnib.grpc.server-port=50054 -Dcom.sun.management.jmxremote.port=45559 -Dcom.sun.management.jmxremote.rmi.port=45559 -Dcom.sun.management.jmxremote.authenticate=false -Dcom.sun.management.jmxremote.ssl=false",
+      "console": "integratedTerminal",
+      "preLaunchTask": "PoC: Prep Editor Service (saas)"
+    },
+    {
+      "type": "java",
+      "name": "PoC: TM Service (SaaS)",
+      "request": "launch",
+      "mainClass": "com.catnib.poc.tm.TmServiceApplication",
+      "cwd": "${workspaceFolder}/proof-of-concept/backend/tm-service",
+      "vmArgs": "--enable-native-access=ALL-UNNAMED -Dspring.profiles.active=saas -Dcatnib.grpc.server-port=50051 -Dcom.sun.management.jmxremote.port=45558 -Dcom.sun.management.jmxremote.rmi.port=45558 -Dcom.sun.management.jmxremote.authenticate=false -Dcom.sun.management.jmxremote.ssl=false",
+      "console": "integratedTerminal",
+      "preLaunchTask": "PoC: Prep TM Service (saas)"
+    },
+    {
+      "type": "java",
+      "name": "PoC: Realtime Hub (SaaS)",
+      "request": "launch",
+      "mainClass": "com.catnib.poc.realtime.RealtimeHubApplication",
+      "cwd": "${workspaceFolder}/proof-of-concept/backend/realtime-hub",
+      "vmArgs": "--enable-native-access=ALL-UNNAMED -Dspring.profiles.active=saas -Dcatnib.grpc.upstreams.tm.host=localhost -Dcatnib.grpc.upstreams.tm.port=50052 -Dcatnib.grpc.upstreams.tm.transport-mode=PLAINTEXT -Dcatnib.grpc.upstreams.editor.host=localhost -Dcatnib.grpc.upstreams.editor.port=50053 -Dcatnib.grpc.upstreams.editor.transport-mode=PLAINTEXT -Dcom.sun.management.jmxremote.port=45557 -Dcom.sun.management.jmxremote.rmi.port=45557 -Dcom.sun.management.jmxremote.authenticate=false -Dcom.sun.management.jmxremote.ssl=false",
+      "console": "integratedTerminal",
+      "preLaunchTask": "PoC: Prep Realtime Hub (saas)"
+    },
+    {
+      "type": "java",
+      "name": "PoC: Document IO Service (SaaS)",
+      "request": "launch",
+      "mainClass": "com.catnib.poc.documentio.DocumentIoServiceApplication",
+      "cwd": "${workspaceFolder}/proof-of-concept/backend/document-io-service",
+      "vmArgs": "--enable-native-access=ALL-UNNAMED -Dspring.profiles.active=saas -Dcatnib.grpc.upstreams.editor.host=localhost -Dcatnib.grpc.upstreams.editor.port=50053 -Dcatnib.grpc.upstreams.editor.transport-mode=PLAINTEXT -Dcatnib.grpc.server-port=50056 -Dcom.sun.management.jmxremote.port=45556 -Dcom.sun.management.jmxremote.rmi.port=45556 -Dcom.sun.management.jmxremote.authenticate=false -Dcom.sun.management.jmxremote.ssl=false",
+      "console": "integratedTerminal",
+      "preLaunchTask": "PoC: Prep Document IO Service (saas)"
+    },
+    {
+      "type": "chrome",
+      "request": "launch",
+      "name": "PoC: Web Client (Vite)",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/proof-of-concept/frontend/web-client/src",
+      // Prelaunch packages local frontend shell assets, regenerates Orval outputs, and refreshes the
+      // derived desktop adapter barrels so the frontend import surface stays identical across
+      // SaaS and desktop.
+      "preLaunchTask": "PoC: Vite (web-client)",
+      "postDebugTask": "PoC: Terminate Vite (web-client)"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "PoC: Electron Main",
+      "runtimeExecutable": "${config:poc.node.home}/bin/node",
+      "runtimeArgs": [
+        "${workspaceFolder}/proof-of-concept/frontend/desktop/node_modules/electron/cli.js",
+        "${workspaceFolder}/proof-of-concept/frontend/desktop/electron/main.cjs"
+      ],
+      "cwd": "${workspaceFolder}/proof-of-concept/frontend/desktop",
+      "env": {
+        "NODE_ENV": "development",
+        "PATH": "${config:poc.node.home}/bin:${env:PATH}"
+      },
+      "console": "integratedTerminal",
+      // Prelaunch packages local frontend shell assets, regenerates Orval outputs, and refreshes desktop
+      // namespace adapters against the bundled API surface.
+      "preLaunchTask": "PoC: Vite (desktop-renderer)",
+      "postDebugTask": "PoC: Terminate Vite (desktop-renderer)"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "PoC: Electron Main (Strict Local Dev)",
+      "runtimeExecutable": "${config:poc.node.home}/bin/node",
+      "runtimeArgs": [
+        "${workspaceFolder}/proof-of-concept/frontend/desktop/node_modules/electron/cli.js",
+        "${workspaceFolder}/proof-of-concept/frontend/desktop/electron/main.cjs"
+      ],
+      "cwd": "${workspaceFolder}/proof-of-concept/frontend/desktop",
+      "env": {
+        "NODE_ENV": "development",
+        "PATH": "${config:poc.node.home}/bin:${env:PATH}",
+        "CATNIB_DESKTOP_SHARED_SECRET": "${config:poc.desktop.strictLocalSecret}"
+      },
+      "console": "integratedTerminal",
+      // Prelaunch packages local frontend shell assets, regenerates Orval outputs, and refreshes desktop
+      // namespace adapters against the bundled API surface.
+      "preLaunchTask": "PoC: Vite (desktop-renderer, Strict Local Dev)",
+      "postDebugTask": "PoC: Terminate Vite (desktop-renderer)"
+    },
+    {
+      "type": "java",
+      "name": "PoC: Backend Desktop Bundle (Permissive Dev)",
+      "request": "launch",
+      "mainClass": "com.catnib.poc.desktop.DesktopBundleApplication",
+      "cwd": "${workspaceFolder}/proof-of-concept/backend/desktop-bundle",
+      "vmArgs": "--enable-native-access=ALL-UNNAMED -Dspring.profiles.active=desktop -Dcatnib.desktop.auth.mode=PERMISSIVE -Dcatnib.desktop.secret-negotiation.enabled=false",
+      "console": "integratedTerminal",
+      "preLaunchTask": "PoC: Build Desktop Bundle"
+    },
+    {
+      "type": "java",
+      "name": "PoC: Backend Desktop Bundle (Strict Local Dev)",
+      "request": "launch",
+      "mainClass": "com.catnib.poc.desktop.DesktopBundleApplication",
+      "cwd": "${workspaceFolder}/proof-of-concept/backend/desktop-bundle",
+      "vmArgs": "--enable-native-access=ALL-UNNAMED -Dspring.profiles.active=desktop -Dcatnib.desktop.auth.mode=STRICT -Dcatnib.desktop.secret-negotiation.enabled=false -Dcatnib.desktop.auth.expected-secret=${config:poc.desktop.strictLocalSecret}",
+      "console": "integratedTerminal",
+      "preLaunchTask": "PoC: Build Desktop Bundle"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "PoC: Full Stack (Desktop, Permissive Dev)",
+      "configurations": [
+        "PoC: Backend Desktop Bundle (Permissive Dev)",
+        "PoC: Electron Main"
+      ],
+      "stopAll": true,
+      "presentation": {
+        "group": "PoC",
+        "order": 1
+      }
+    },
+    {
+      "name": "PoC: Full Stack (Desktop, Strict Local Dev)",
+      "configurations": [
+        "PoC: Backend Desktop Bundle (Strict Local Dev)",
+        "PoC: Electron Main (Strict Local Dev)"
+      ],
+      "stopAll": true,
+      "presentation": {
+        "group": "PoC",
+        "order": 2
+      }
+    },
+    {
+      "name": "PoC: Full Stack (SaaS)",
+      "configurations": [
+        "PoC: TM Service (SaaS)",
+        "PoC: Document IO Service (SaaS)",
+        "PoC: Realtime Hub (SaaS)",
+        "PoC: Editor Service (SaaS)",
+        "PoC: Web Client (Vite)"
+      ],
+      "stopAll": true,
+      "presentation": {
+        "group": "PoC",
+        "order": 3
+      }
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  // Java configuration
+  "java.jdt.ls.java.home": "/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home",
+  "java.configuration.runtimes": [
+    {
+      "name": "JavaSE-25",
+      "path": "/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home",
+      "default": true
+    }
+  ],
+
+  // Electron requires Node 22 (referenced via ${config:poc.node.home})
+  "poc.node.home": "/opt/homebrew/opt/node@22",
+
+  // Shared fixed secret for strict desktop local-dev launches (must stay 64 lowercase hex chars).
+  "poc.desktop.strictLocalSecret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+
+  // Keep language server out of build artifacts
+  "java.import.exclusions": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.gradle/**"
+  ],
+
+  // Gradle should use Java 25 (prototype)
+  "java.import.gradle.java.home": "/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home",
+
+  // Enable Gradle extension to discover the PoC backend project only
+  "gradle.nestedProjects": ["proof-of-concept/backend"],
+
+  // Frontend blob transfer clients are generated from OpenAPI and stay descriptor-driven.
+  // Use the PoC tasks/scripts to refresh generated clients after transfer-contract changes.
+
+  // Terminal settings - add npm to PATH for tasks
+  "terminal.integrated.env.osx": {
+    "PATH": "/opt/homebrew/opt/node@22/bin:${env:PATH}"
+  },
+
+  "java.debug.settings.onBuildFailureProceed": true,
+  "java.debug.settings.forceBuildBeforeLaunch": false,
+  "java.configuration.updateBuildConfiguration": "automatic",
+
+  // Stabilize test runner
+  "java.test.defaultConfig": "PoC Backend Tests",
+  "java.test.config": [
+    {
+      "name": "PoC Backend Tests",
+      "workingDirectory": "${workspaceFolder}/proof-of-concept/backend"
+    }
+  ],
+
+  // Formatting defaults
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  "files.insertFinalNewline": true,
+  // Java formatting disabled in VS Code - handled by Spotless pre-commit hook
+  "[java]": {
+    "editor.formatOnSave": false
+  },
+  "[sql]": {
+    "editor.defaultFormatter": "mtxr.sqltools"
+  },
+  "[markdown]": {
+    "editor.formatOnSave": false
+  },
+  // Disable markdownlint for this workspace; the repo does not enforce it.
+  "markdownlint.config": {
+    "default": false
+  },
+  "java.compile.nullAnalysis.mode": "automatic"
+}

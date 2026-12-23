@@ -1,0 +1,430 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Configure Git Hooks",
+      "type": "shell",
+      "command": "git config core.hooksPath .githooks",
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared"
+      },
+      "problemMatcher": [],
+      "runOptions": {
+        "runOn": "folderOpen"
+      }
+    },
+    {
+      "label": "PoC: Start Infrastructure",
+      "type": "shell",
+      "command": "docker compose -f proof-of-concept/docker-compose.yml up -d",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      }
+    },
+    {
+      "label": "PoC: Verify Traefik gRPC Ports",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-lc",
+        "for i in {1..30}; do (echo > /dev/tcp/localhost/50052) >/dev/null 2>&1 && (echo > /dev/tcp/localhost/50053) >/dev/null 2>&1 && (echo > /dev/tcp/localhost/50055) >/dev/null 2>&1 && exit 0; sleep 1; done; echo 'ERROR: Traefik gRPC ports 50052/50053/50055 not reachable'; exit 1"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      }
+    },
+    {
+      "label": "PoC: Docker Logs (Postgres)",
+      "type": "shell",
+      "command": "docker compose -f proof-of-concept/docker-compose.yml logs -f postgres",
+      "isBackground": false,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "servers"
+      }
+    },
+    {
+      "label": "PoC: Docker Logs (Kafka)",
+      "type": "shell",
+      "command": "docker compose -f proof-of-concept/docker-compose.yml logs -f kafka",
+      "isBackground": false,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "servers"
+      }
+    },
+    {
+      "label": "PoC: Docker Logs (LocalStack)",
+      "type": "shell",
+      "command": "docker compose -f proof-of-concept/docker-compose.yml logs -f localstack",
+      "isBackground": false,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "servers"
+      }
+    },
+    {
+      "label": "PoC: Docker Logs (Redis)",
+      "type": "shell",
+      "command": "docker compose -f proof-of-concept/docker-compose.yml logs -f redis",
+      "isBackground": false,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "servers"
+      }
+    },
+    {
+      "label": "PoC: Docker Logs (Traefik)",
+      "type": "shell",
+      "command": "docker compose -f proof-of-concept/docker-compose.yml logs -f traefik",
+      "isBackground": false,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "servers"
+      }
+    },
+    {
+      "label": "PoC: Build Editor Service",
+      "type": "shell",
+      "command": "./gradlew",
+      "args": [":editor-service:classes"],
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/backend"
+      },
+      "isBackground": false,
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      },
+      "problemMatcher": [
+        {
+          "owner": "java",
+          "fileLocation": "absolute",
+          "pattern": {
+            "regexp": ".*"
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": ".",
+            "endsPattern": "Started \\w+Application in"
+          }
+        }
+      ]
+    },
+    {
+      "label": "PoC: Build TM Service",
+      "type": "shell",
+      "command": "./gradlew",
+      "args": [":tm-service:classes"],
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/backend"
+      },
+      "isBackground": false,
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      },
+      "problemMatcher": [
+        {
+          "owner": "java",
+          "fileLocation": "absolute",
+          "pattern": {
+            "regexp": ".*"
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": ".",
+            "endsPattern": "Started \\w+Application in"
+          }
+        }
+      ]
+    },
+    {
+      "label": "PoC: Build Realtime Hub",
+      "type": "shell",
+      "command": "./gradlew",
+      "args": [":realtime-hub:classes"],
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/backend"
+      },
+      "isBackground": false,
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      },
+      "problemMatcher": [
+        {
+          "owner": "java",
+          "fileLocation": "absolute",
+          "pattern": {
+            "regexp": ".*"
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": ".",
+            "endsPattern": "Started \\w+Application in"
+          }
+        }
+      ]
+    },
+    {
+      "label": "PoC: Build Document IO Service",
+      "type": "shell",
+      "command": "./gradlew",
+      "args": [":document-io-service:classes"],
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/backend"
+      },
+      "isBackground": false,
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      },
+      "problemMatcher": [
+        {
+          "owner": "java",
+          "fileLocation": "absolute",
+          "pattern": {
+            "regexp": ".*"
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": ".",
+            "endsPattern": "Started \\w+Application in"
+          }
+        }
+      ]
+    },
+    {
+      "label": "PoC: Prep Editor Service (saas)",
+      "dependsOrder": "parallel",
+      "dependsOn": ["PoC: Start Infrastructure", "PoC: Build Editor Service"],
+      "problemMatcher": []
+    },
+    {
+      "label": "PoC: Prep TM Service (saas)",
+      "dependsOrder": "parallel",
+      "dependsOn": ["PoC: Start Infrastructure", "PoC: Build TM Service"],
+      "problemMatcher": []
+    },
+    {
+      "label": "PoC: Prep Realtime Hub (saas)",
+      "dependsOrder": "parallel",
+      "dependsOn": ["PoC: Start Infrastructure", "PoC: Build Realtime Hub"],
+      "problemMatcher": []
+    },
+    {
+      "label": "PoC: Prep Document IO Service (saas)",
+      "dependsOrder": "parallel",
+      "dependsOn": ["PoC: Start Infrastructure", "PoC: Build Document IO Service"],
+      "problemMatcher": []
+    },
+    {
+      "label": "PoC: Package Frontend Shell Assets",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "package:shell-assets"],
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/frontend/web-client"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      // Generates Orval clients plus the derived desktop namespace adapters so the shared
+      // frontend import surface stays runtime-agnostic while desktop still generates only one
+      // monolithic client.
+      "label": "PoC: Vite (web-client)",
+      "type": "shell",
+      "command": "npm run package:shell-assets && echo 'Waiting for SaaS services + Traefik (max 600s total)...' && deadline=$((SECONDS+600)) && tm=0 && hub=0 && editor=0 && documentio=0 && traefik_editor=0 && traefik_tm=0 && traefik_realtime=0 && traefik_documentio=0 && while [ $SECONDS -lt $deadline ]; do [ $tm -eq 0 ] && curl -sf http://localhost:8081/actuator/health >/dev/null 2>&1 && tm=1 && echo 'TM Service (8081) ready'; [ $hub -eq 0 ] && curl -sf http://localhost:8082/actuator/health >/dev/null 2>&1 && hub=1 && echo 'Realtime Hub (8082) ready'; [ $editor -eq 0 ] && curl -sf http://localhost:8083/actuator/health >/dev/null 2>&1 && editor=1 && echo 'Editor Service (8083) ready'; [ $documentio -eq 0 ] && curl -sf http://localhost:8084/actuator/health >/dev/null 2>&1 && documentio=1 && echo 'Document IO Service (8084) ready'; [ $traefik_editor -eq 0 ] && curl -sf http://localhost:8888/editor/v3/api-docs >/dev/null 2>&1 && traefik_editor=1 && echo 'Traefik editor OpenAPI ready'; [ $traefik_tm -eq 0 ] && curl -sf http://localhost:8888/tm/v3/api-docs >/dev/null 2>&1 && traefik_tm=1 && echo 'Traefik TM OpenAPI ready'; [ $traefik_realtime -eq 0 ] && curl -sf http://localhost:8888/realtime/v3/api-docs >/dev/null 2>&1 && traefik_realtime=1 && echo 'Traefik realtime OpenAPI ready'; [ $traefik_documentio -eq 0 ] && curl -sf http://localhost:8888/document-io/v3/api-docs >/dev/null 2>&1 && traefik_documentio=1 && echo 'Traefik document-io OpenAPI ready'; [ $tm -eq 1 ] && [ $hub -eq 1 ] && [ $editor -eq 1 ] && [ $documentio -eq 1 ] && [ $traefik_editor -eq 1 ] && [ $traefik_tm -eq 1 ] && [ $traefik_realtime -eq 1 ] && [ $traefik_documentio -eq 1 ] && break; sleep 1; done && if [ $tm -eq 1 ] && [ $hub -eq 1 ] && [ $editor -eq 1 ] && [ $documentio -eq 1 ] && [ $traefik_editor -eq 1 ] && [ $traefik_tm -eq 1 ] && [ $traefik_realtime -eq 1 ] && [ $traefik_documentio -eq 1 ]; then echo 'All services ready! Generating API clients + desktop adapters...'; npm run generate:api || { echo 'ERROR: API client generation failed; aborting Vite startup.'; exit 1; }; else echo 'ERROR: Timed out waiting for SaaS readiness (services + Traefik OpenAPI). Aborting Vite startup.'; exit 1; fi && npm run dev",
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/frontend/web-client"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      },
+      "problemMatcher": {
+        "owner": "custom",
+        "pattern": { "regexp": "^(?!.*)$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "Local:.*http://localhost:5173"
+        }
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "PoC: Generate API Clients",
+      "type": "shell",
+      "command": "npm run package:shell-assets && npm run generate:api",
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/frontend/web-client"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "PoC: Vite (desktop-renderer)",
+      "type": "shell",
+      "command": "cd ../web-client && npm run package:shell-assets && cd ../desktop && echo 'Waiting for Desktop Bundle (8085, max 120s total)...' && deadline=$((SECONDS+120)) && ready=0 && while [ $SECONDS -lt $deadline ]; do curl -sf http://localhost:8085/actuator/health >/dev/null 2>&1 && ready=1 && break; sleep 1; done && if [ $ready -eq 1 ]; then echo 'Desktop backend ready! Generating API clients + desktop adapters...'; cd ../web-client && VITE_API_URL=http://localhost:8085 npm run generate:api || { echo 'ERROR: API client generation failed; aborting desktop renderer startup.'; exit 1; }; cd ../desktop; else echo 'ERROR: Timed out waiting for Desktop Bundle readiness. Aborting desktop renderer startup.'; exit 1; fi && VITE_API_URL=http://localhost:8085 CATNIB_DESKTOP_RENDERER_URL=http://127.0.0.1:5174 npm run renderer",
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/frontend/desktop"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      },
+      "problemMatcher": {
+        "owner": "custom",
+        "pattern": { "regexp": "^(?!.*)$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "Local:.*http://127\\.0\\.0\\.1:5174"
+        }
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "PoC: Vite (desktop-renderer, Strict Local Dev)",
+      "type": "shell",
+      "command": "cd ../web-client && npm run package:shell-assets && cd ../desktop && echo 'Waiting for Desktop Bundle (8085, max 120s total)...' && deadline=$((SECONDS+120)) && ready=0 && while [ $SECONDS -lt $deadline ]; do curl -sf http://localhost:8085/actuator/health >/dev/null 2>&1 && ready=1 && break; sleep 1; done && if [ $ready -eq 1 ]; then echo 'Desktop backend ready! Generating API clients + desktop adapters...'; cd ../web-client && VITE_API_URL=http://localhost:8085 npm run generate:api || { echo 'ERROR: API client generation failed; aborting desktop renderer startup.'; exit 1; }; cd ../desktop; else echo 'ERROR: Timed out waiting for Desktop Bundle readiness. Aborting desktop renderer startup.'; exit 1; fi && VITE_API_URL=http://localhost:8085 CATNIB_DESKTOP_RENDERER_URL=http://127.0.0.1:5174 npm run renderer",
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/frontend/desktop",
+        "env": {
+          "CATNIB_DESKTOP_SHARED_SECRET": "${config:poc.desktop.strictLocalSecret}"
+        }
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      },
+      "problemMatcher": {
+        "owner": "custom",
+        "pattern": { "regexp": "^(?!.*)$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "Local:.*http://127\\.0\\.0\\.1:5174"
+        }
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "PoC: Electron Dev",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "dev"],
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/frontend/desktop"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      },
+      "problemMatcher": {
+        "owner": "custom",
+        "pattern": {
+          "regexp": "^(?!.*)$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "Compiled successfully"
+        }
+      }
+    },
+    {
+      "label": "PoC: Build Desktop Bundle",
+      "type": "shell",
+      "command": "./gradlew",
+      "args": [":desktop-bundle:classes"],
+      "options": {
+        "cwd": "${workspaceFolder}/proof-of-concept/backend"
+      },
+      "isBackground": false,
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "group": "servers"
+      },
+      "problemMatcher": [
+        {
+          "owner": "java",
+          "fileLocation": "absolute",
+          "pattern": {
+            "regexp": ".*"
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": ".",
+            "endsPattern": "Started \\w+Application in"
+          }
+        }
+      ]
+    },
+    {
+      "label": "PoC: Terminate Vite (web-client)",
+      "type": "shell",
+      "command": "pkill -f 'Waiting for SaaS services + Traefik' 2>/dev/null; pkill -f 'npm run dev.*web-client' 2>/dev/null; pkill -f 'npm run generate:api' 2>/dev/null; pkill -f 'vite.*web-client' 2>/dev/null; pid=$(lsof -ti :5173) && [ -n \"$pid\" ] && kill -9 $pid; exit 0",
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PoC: Terminate Vite (desktop-renderer)",
+      "type": "shell",
+      "command": "pkill -f 'Waiting for Desktop Bundle (8085' 2>/dev/null; pkill -f 'npm run renderer' 2>/dev/null; pkill -f 'npm run dev:desktop' 2>/dev/null; pkill -f 'npm run generate:api' 2>/dev/null; pkill -f 'vite --host 127.0.0.1 --port 5174 --strictPort' 2>/dev/null; pid=$(lsof -ti :5174) && [ -n \"$pid\" ] && kill -9 $pid; exit 0",
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    }
+  ]
+}
