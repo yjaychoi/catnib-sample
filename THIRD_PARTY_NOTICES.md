@@ -6,7 +6,7 @@ Dependencies that Gradle and npm download at build time are not redistributed he
 
 ## sqlean (`regexp` extension)
 
-Prebuilt binaries from <https://github.com/nalgeon/sqlean>, in `proof-of-concept/backend/desktop-bundle/src/main/resources/native/sqlean/`.
+Prebuilt binaries from <https://github.com/nalgeon/sqlean>, in `proof-of-concept/backend/desktop-bundle/src/main/resources/native/sqlean/`. The macOS ARM64 and Windows x64 binaries report version 0.28.0, the macOS x64 binary reports 0.27.4.
 
 ```text
 MIT License
