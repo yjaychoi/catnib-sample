@@ -687,7 +687,6 @@ proof-of-concept/
 ├── traefik/
 │   └── local-dev.yml                 # Traefik routing, OpenAPI paths, and JWT injection
 ├── BUILD_STEPS.md                    # Build instructions
-├── ISSUES.md                         # Known issues
 ├── VSCODE_DEBUGGING.md               # VS Code debugging guide
 └── README.md                         # This file
 ```
@@ -1635,7 +1634,7 @@ required because `document-io-service` is JDBC-only in SaaS mode: it keeps
 `catnib.datasource.enabled=true` while setting `catnib.jpa.enabled=false`.
 
 For implementation details and operational runbook, see
-[`docs/journal/2026-01-29_postgres-rls-implementation.md`](../docs/journal/2026-01-29_postgres-rls-implementation.md).
+[`docs/archive/journal/2026-01-29_postgres-rls-implementation.md`](../docs/archive/journal/2026-01-29_postgres-rls-implementation.md).
 
 **RLS Operational Verification (SaaS)**
 

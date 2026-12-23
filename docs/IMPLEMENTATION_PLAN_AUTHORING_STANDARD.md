@@ -2,7 +2,7 @@
 
 **Status:** Active
 **Last Updated:** 2026-04-03
-**Applies To:** All new implementation plans/reports in `docs/journal/` and plan documents in `docs/`
+**Applies To:** All new implementation plans/reports in `docs/archive/journal/` and plan documents in `docs/`
 **Audience:** Engineers and AI agents authoring design and implementation guidance
 
 ---
@@ -443,10 +443,10 @@ or make the equivalent content explicit inside `Validated Current State` and `Te
 
 The following documents contain strong patterns worth emulating:
 
-- `docs/journal/2026-02-06_rate-limit-and-websocket-connection-hardening-plan.md`
-- `docs/journal/2026-02-06_traefik-grpc-routing-dev-debug-plan.md`
-- `docs/journal/2026-01-29_postgres-rls-implementation.md`
-- `docs/journal/2025-12-10_phase0-issue-fixes-plan.md`
-- `docs/journal/2026-01-03_cache-abstraction.md`
+- `docs/archive/journal/2026-02-06_rate-limit-and-websocket-connection-hardening-plan.md`
+- `docs/archive/journal/2026-02-06_traefik-grpc-routing-dev-debug-plan.md`
+- `docs/archive/journal/2026-01-29_postgres-rls-implementation.md`
+- `docs/archive/journal/2025-12-10_phase0-issue-fixes-plan.md`
+- `docs/archive/journal/2026-01-03_cache-abstraction.md`
 
 Use exemplars for style and structure. `AGENTS.md` remains the authoritative technical convention source when conflicts exist.

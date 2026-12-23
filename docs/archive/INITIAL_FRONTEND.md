@@ -22,14 +22,14 @@ verbatim below.
 
 This document is based on:
 
-- the full content of `docs/journal/2026-04-03_okp1-document-io-service-split-and-contract-foundation-plan.md`
-- the full content of `docs/journal/2026-04-03_okp2-source-package-import-and-project-document-creation-plan.md`
-- the full content of `docs/journal/2026-04-03_okp3-document-editor-read-surface-and-segment-query-plan.md`
-- the full content of `docs/journal/2026-04-03_okp4-editor-shell-design-system-and-frontend-replacement-foundation-plan.md`
-- the full content of `docs/journal/2026-04-03_okp5-translation-step-materialization-and-export-plan.md`
-- the full content of `docs/journal/2026-04-03_okp6-document-editor-interactions-and-segmentation-ui-plan.md`
-- the full content of `docs/journal/2026-04-03_okp7-step-workflow-frontend-parity-and-regression-matrix-plan.md`
-- the full content of `docs/journal/2026-04-03_okp8-document-realtime-runtime-parity-and-cutover-plan.md`
+- the full content of `docs/archive/journal/2026-04-03_okp1-document-io-service-split-and-contract-foundation-plan.md`
+- the full content of `docs/archive/journal/2026-04-03_okp2-source-package-import-and-project-document-creation-plan.md`
+- the full content of `docs/archive/journal/2026-04-03_okp3-document-editor-read-surface-and-segment-query-plan.md`
+- the full content of `docs/archive/journal/2026-04-03_okp4-editor-shell-design-system-and-frontend-replacement-foundation-plan.md`
+- the full content of `docs/archive/journal/2026-04-03_okp5-translation-step-materialization-and-export-plan.md`
+- the full content of `docs/archive/journal/2026-04-03_okp6-document-editor-interactions-and-segmentation-ui-plan.md`
+- the full content of `docs/archive/journal/2026-04-03_okp7-step-workflow-frontend-parity-and-regression-matrix-plan.md`
+- the full content of `docs/archive/journal/2026-04-03_okp8-document-realtime-runtime-parity-and-cutover-plan.md`
 - the original `HUMAN_REVIEW` comments that were previously embedded in this file
 
 The older comments should no longer be consulted separately.

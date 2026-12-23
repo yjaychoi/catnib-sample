@@ -56,7 +56,7 @@ All new implementation plans must follow:
 
 This standard defines the mandatory plan structure, status lifecycle, anti-pattern bans, testing depth, rollout/rollback requirements, and publish checklist for execution-ready plans.
 
-When writing or updating plans in `docs/journal/` (or any plan doc under `docs/`), treat this standard as required guidance alongside the technical conventions in this file.
+When writing or updating plans in `docs/archive/journal/` (or any plan doc under `docs/`), treat this standard as required guidance alongside the technical conventions in this file.
 
 Additional mandatory rule for major replacement or re-platforming plans:
 
@@ -2422,7 +2422,7 @@ include:
    `RlsPolicyAssertions.assertExtensionSchema(...)`
 
 **Runbook**: RLS operational steps and verification SQL live in
-`docs/journal/2026-01-29_postgres-rls-implementation.md`. Do not reintroduce
+`docs/archive/journal/2026-01-29_postgres-rls-implementation.md`. Do not reintroduce
 `postgres-rls-plan.md` or `postgres-rls-fix-plan.md`.
 
 ### RLS Audit Verification Mode (Non-Dev)
