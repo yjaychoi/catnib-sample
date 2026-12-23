@@ -15,6 +15,9 @@ public final class DocumentSourceTokenCodec {
   private static final Pattern INLINE_MARKUP_PATTERN =
       Pattern.compile("^<\\s*/?\\s*(fmt|ph|code)\\s*:.*?/?>$");
 
+  private static final Pattern INLINE_MARKUP_PREFIX_PATTERN =
+      Pattern.compile("<\\s*/?\\s*(fmt|ph|code)\\s*:");
+
   private static final Pattern TOKEN_ID_PATTERN = Pattern.compile("^tok:(\\d+):(\\d+)$");
 
   private static final TypeReference<List<DocumentSourceToken>> TOKEN_LIST_TYPE =
@@ -42,12 +45,11 @@ public final class DocumentSourceTokenCodec {
         continue;
       }
 
-      int nextMarkupStart = value.indexOf('<', cursor);
-      String plainSlice =
-          nextMarkupStart < 0 ? value.substring(cursor) : value.substring(cursor, nextMarkupStart);
+      // The text at the cursor is plain, even when it is a literal '<', so always move past it.
+      int plainEnd = nextInlineMarkupStart(value, cursor + 1);
       int plainSliceBase = value.codePointCount(0, cursor);
-      tokens.addAll(tokenizePlainSlice(plainSlice, plainSliceBase));
-      cursor = nextMarkupStart < 0 ? value.length() : nextMarkupStart;
+      tokens.addAll(tokenizePlainSlice(value.substring(cursor, plainEnd), plainSliceBase));
+      cursor = plainEnd;
     }
 
     return tokens;
@@ -184,8 +186,23 @@ public final class DocumentSourceTokenCodec {
         || isExplicitLinebreakPlaceholderToken(tokenValue);
   }
 
+  private static int nextInlineMarkupStart(String value, int fromIndex) {
+    int candidate = value.indexOf('<', fromIndex);
+    while (candidate >= 0) {
+      if (findInlineMarkupEnd(value, candidate) > candidate) {
+        return candidate;
+      }
+      candidate = value.indexOf('<', candidate + 1);
+    }
+    return value.length();
+  }
+
   private static int findInlineMarkupEnd(String value, int startIndex) {
     if (startIndex >= value.length() || value.charAt(startIndex) != '<') {
+      return -1;
+    }
+    Matcher prefix = INLINE_MARKUP_PREFIX_PATTERN.matcher(value);
+    if (!prefix.region(startIndex, value.length()).lookingAt()) {
       return -1;
     }
 
