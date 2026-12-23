@@ -255,7 +255,6 @@ function ImportFilePicker({
           actions.setImportFiles(Array.from(event.target.files ?? []));
           actions.setImportError(null);
         }}
-        // @ts-expect-error webkitdirectory is required for folder-tree selection in Chromium/Electron.
         webkitdirectory=""
         type="file"
       />

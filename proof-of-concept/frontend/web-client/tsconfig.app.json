@@ -24,5 +24,7 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Imports src/api/desktop/*, which only exists after generating the desktop client.
+  "exclude": ["src/api/generated/index-desktop.ts"]
 }

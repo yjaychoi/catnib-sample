@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,7 +130,12 @@ function renderDesktopAdapter({ generatedFile, missingDesktopMessage }, serviceE
 }
 
 async function main() {
-  const desktopBundleSource = await readFile(path.join(generatedDir, "desktop-bundle.ts"), "utf8");
+  const desktopBundlePath = path.join(generatedDir, "desktop-bundle.ts");
+  if (!existsSync(desktopBundlePath)) {
+    console.log("No desktop client has been generated, so there are no desktop adapters to update.");
+    return;
+  }
+  const desktopBundleSource = await readFile(desktopBundlePath, "utf8");
   const desktopBundleExports = parseExports(desktopBundleSource);
 
   await mkdir(desktopDir, { recursive: true });

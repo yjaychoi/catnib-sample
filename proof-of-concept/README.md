@@ -3578,6 +3578,10 @@ Desktop adapter generation details:
 
 - the repo-owned script `scripts/generate-desktop-adapters.mjs` runs immediately after Orval
 - it reads the current generated SaaS service surfaces plus the generated `desktop-bundle.ts`
+- in desktop mode, `orval.config.ts` derives any missing SaaS service client from the desktop spec,
+  split by the path each service owns, so desktop generation does not need a running SaaS stack
+- derived clients carry a marker comment and are refreshed on each desktop run; clients generated
+  from the real SaaS services are never overwritten in desktop mode
 - it emits:
   - `src/api/desktop/editor-service.ts`
   - `src/api/desktop/tm-service.ts`
