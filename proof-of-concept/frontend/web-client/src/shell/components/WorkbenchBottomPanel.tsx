@@ -46,8 +46,7 @@ export function WorkbenchBottomPanel({ controller }: { controller: WorkbenchCont
       </div>
       <ScrollContainer axis="y" className="bottom-panel__content">
         <div className="scaffold-message">
-          Bottom panel scaffolding is live in OKP4. Comments, preview, and problems land in later
-          OKPs.
+          Preview, comments and problems are not implemented yet.
         </div>
       </ScrollContainer>
       <div

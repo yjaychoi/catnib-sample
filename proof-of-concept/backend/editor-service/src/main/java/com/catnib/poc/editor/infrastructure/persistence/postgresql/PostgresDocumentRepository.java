@@ -236,7 +236,7 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
                  WHEN next_start_reinsertion_slot_id IS NULL THEN 'No next segment'
                  WHEN end_reinsertion_slot_id = next_start_reinsertion_slot_id
                       AND end_token_offset = next_start_token_offset THEN NULL
-                 ELSE 'Cross-slot joins are not allowed'
+                 ELSE 'Cannot join across paragraphs'
                END AS join_blocked_reason
         FROM ordered
         ORDER BY %s %s, id %s
@@ -1443,7 +1443,7 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
       joinBlockedReason =
           endSlotId.equals(nextStartSlotId)
               ? "Boundary content cannot be joined"
-              : "Cross-slot joins are not allowed";
+              : "Cannot join across paragraphs";
     }
 
     return new DocumentSegmentListItem(

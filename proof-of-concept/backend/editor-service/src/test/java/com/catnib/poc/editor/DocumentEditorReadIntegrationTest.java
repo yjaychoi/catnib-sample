@@ -549,7 +549,7 @@ class DocumentEditorReadIntegrationTest extends AbstractEditorPostgresTest {
     assertThat(pivotPage.path("items")).hasSize(2);
     assertThat(pivotPage.path("items").get(0).path("joinAllowedWithNext").asBoolean()).isFalse();
     assertThat(pivotPage.path("items").get(0).path("joinBlockedReason").asText())
-        .isEqualTo("Cross-slot joins are not allowed");
+        .isEqualTo("Cannot join across paragraphs");
   }
 
   @Test

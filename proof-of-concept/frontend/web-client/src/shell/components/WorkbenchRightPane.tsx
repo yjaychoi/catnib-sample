@@ -1,4 +1,5 @@
 import type { WorkbenchController } from "../../app/useWorkbenchController";
+import { statusVisual } from "../../features/documents/model/documentRowStatus";
 import { MetadataPane } from "../../shared/components/MetadataPane";
 import { Icon } from "../../shared/components/Icon";
 
@@ -7,8 +8,10 @@ export function WorkbenchRightPane({ controller }: { controller: WorkbenchContro
     activeDocumentBootstrap,
     activeTab,
     activeTmSummary,
+    documentRowsWindow,
     selectedDocumentSegment,
     selectedTmUnit,
+    stepRowsBySegmentId,
     shell,
     actions,
   } = controller;
@@ -16,6 +19,11 @@ export function WorkbenchRightPane({ controller }: { controller: WorkbenchContro
   if (!shell.right.visible) {
     return null;
   }
+
+  const selectedStepRow = stepRowsBySegmentId.get(selectedDocumentSegment?.segmentId ?? "");
+  const selectedRowStatus = selectedDocumentSegment
+    ? statusVisual(selectedStepRow ?? selectedDocumentSegment).label
+    : null;
 
   return (
     <aside className="right-pane" style={{ width: shell.right.size }}>
@@ -35,7 +43,9 @@ export function WorkbenchRightPane({ controller }: { controller: WorkbenchContro
               }
             : null
         }
+        segmentCount={documentRowsWindow.total}
         selectedDocumentSegment={selectedDocumentSegment}
+        selectedRowStatus={selectedRowStatus}
         selectedTmUnit={selectedTmUnit}
         tm={activeTmSummary}
       />

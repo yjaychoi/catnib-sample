@@ -13,7 +13,7 @@ import type {
   TranslationStepDetail,
   TranslationStepRowSummary,
 } from "../../../api/generated";
-import { Icon, type IconName } from "../../../shared/components/Icon";
+import { Icon } from "../../../shared/components/Icon";
 import { InlineMarkupChip } from "../../../shared/components/InlineMarkupChip";
 import {
   TargetInlineEditor,
@@ -33,23 +33,12 @@ import {
   applySourceTagInsertion,
   type RawSelectionRange,
 } from "../../../shared/inline/targetInlineEditing";
-import {
-  tokenizeInlineMarkup,
-  type ParsedInlineMarkup,
-} from "../../../shared/inline/inlineMarkup";
+import { tokenizeInlineMarkup, type ParsedInlineMarkup } from "../../../shared/inline/inlineMarkup";
 import { codePointLength } from "../../../shared/inline/unicodeOffsets";
 import type { DocumentSourceToken } from "../model/documentSourceTokens";
+import { statusVisual } from "../model/documentRowStatus";
 import { tokenizeDocumentSourceText } from "../model/documentSourceTokens";
 import { SourceTokenCell } from "./SourceTokenCell";
-
-type StatusTone = "muted" | "orange" | "primary" | "secondary" | "purple";
-
-type StatusVisual = {
-  icon: IconName;
-  label: string;
-  textClass: string;
-  tone: StatusTone;
-};
 
 type DocumentWorkflowRow = {
   fmtReinsertionCapable: boolean;
@@ -68,13 +57,6 @@ type DocumentWorkflowRow = {
 
 type DocumentTargetFrameHandle = {
   insertSourceTag: (token: DocumentSourceToken, parsed: ParsedInlineMarkup) => void;
-};
-
-const DEFAULT_STATUS_VISUAL: StatusVisual = {
-  icon: "circle",
-  label: "Not Started",
-  textClass: "status-not-started",
-  tone: "muted",
 };
 
 export function DocumentPane({
@@ -160,7 +142,7 @@ export function DocumentPane({
     );
 
   if (isLoading) {
-    return <div className="canvas-message">Loading document bootstrap...</div>;
+    return <div className="canvas-message">Loading document...</div>;
   }
 
   if (error) {
@@ -176,11 +158,7 @@ export function DocumentPane({
   }
 
   if (bootstrap == null || rowsWindow.total === 0) {
-    return (
-      <div className="canvas-message">
-        No document rows available in the current bootstrap payload.
-      </div>
-    );
+    return <div className="canvas-message">This document has no segments.</div>;
   }
 
   return layoutVariant === "longform" ? (
@@ -821,6 +799,8 @@ const DocumentTargetFrame = forwardRef(function DocumentTargetFrame(
       <div className="editor-target-frame__actions">
         <span className="editor-target-frame__hint">{confirmShortcutLabel}</span>
         <button
+          aria-label="Copy source to target"
+          title="Copy source to target"
           className="action-btn-minimal"
           disabled={!editingEnabled}
           onClick={() => {
@@ -834,13 +814,27 @@ const DocumentTargetFrame = forwardRef(function DocumentTargetFrame(
         >
           <Icon className="icon-sm" name="content_copy" />
         </button>
-        <button className="action-btn-minimal" disabled type="button">
+        <button
+          aria-label="Search translation memory"
+          title="Search translation memory"
+          className="action-btn-minimal"
+          disabled
+          type="button"
+        >
           <Icon className="icon-sm" name="library_books" />
         </button>
-        <button className="action-btn-minimal" disabled type="button">
+        <button
+          aria-label="Go to next segment"
+          title="Go to next segment"
+          className="action-btn-minimal"
+          disabled
+          type="button"
+        >
           <Icon className="icon-sm" name="skip_next" />
         </button>
         <button
+          aria-label="Confirm translation"
+          title="Confirm translation"
           className="action-btn-minimal action-primary"
           disabled={!editingEnabled}
           onClick={() => void handleConfirm()}
@@ -982,53 +976,6 @@ function nextDocumentRowId(
     return null;
   }
   return items.slice(currentIndex + 1).find((row) => row?.segmentId)?.segmentId ?? null;
-}
-
-function statusVisual(
-  row: Pick<DocumentWorkflowRow, "sourceChanged" | "status">
-): StatusVisual {
-  if (row.sourceChanged) {
-    return {
-      icon: "warning",
-      label: "Source changed",
-      textClass: "status-edited",
-      tone: "orange",
-    };
-  }
-
-  switch ((row.status ?? "").toUpperCase()) {
-    case "CONFIRMED":
-      return {
-        icon: "check_circle",
-        label: "Confirmed",
-        textClass: "status-confirmed",
-        tone: "secondary",
-      };
-    case "EDITED":
-    case "DRAFT":
-      return {
-        icon: "edit",
-        label: "Edited",
-        textClass: "status-edited",
-        tone: "orange",
-      };
-    case "PRETRANSLATED":
-      return {
-        icon: "bolt",
-        label: "Pretranslated",
-        textClass: "status-pretranslated",
-        tone: "primary",
-      };
-    case "GENERATED":
-      return {
-        icon: "auto_awesome",
-        label: "Generated",
-        textClass: "status-generated",
-        tone: "purple",
-      };
-    default:
-      return DEFAULT_STATUS_VISUAL;
-  }
 }
 
 function handleRowKeyDown(event: React.KeyboardEvent<HTMLElement>, onSelect: () => void) {

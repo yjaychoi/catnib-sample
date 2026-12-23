@@ -71,7 +71,8 @@ export function useDocumentTabData(
     activeDocumentBootstrap: bootstrap as DocumentEditorBootstrap | null,
     activeDocumentError:
       bootstrapQuery.error instanceof Error ? bootstrapQuery.error.message : null,
-    activeDocumentLoading: bootstrapQuery.isLoading || waitForPreferredSegmentation,
+    activeDocumentLoading:
+      bootstrapQuery.isLoading || (waitForPreferredSegmentation && !bootstrapQuery.isError),
     activeSegmentationId: segmentationId,
     documentRowsWindow: segmentsWindow,
     loadedDocumentRows: loadedRows,

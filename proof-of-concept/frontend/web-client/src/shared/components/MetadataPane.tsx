@@ -51,12 +51,16 @@ function MetadataRow({ label, value }: { label: string; value: string }) {
 export function MetadataPane({
   documentBootstrap,
   documentContext,
+  segmentCount,
   selectedDocumentSegment,
+  selectedRowStatus,
   selectedTmUnit,
   tm,
 }: {
   documentBootstrap: DocumentEditorBootstrap | null;
   documentContext: DocumentContext | null;
+  segmentCount: number;
+  selectedRowStatus: string | null;
   selectedDocumentSegment: DocumentSegmentSummary | null;
   selectedTmUnit: TranslationUnitSummary | null;
   tm: TranslationMemorySummary | null;
@@ -73,10 +77,7 @@ export function MetadataPane({
                 label="Source Lang"
                 value={documentBootstrap.document?.sourceLang ?? "--"}
               />
-              <MetadataRow
-                label="Segments"
-                value={String(documentBootstrap.activeSegmentation?.segmentCount ?? 0)}
-              />
+              <MetadataRow label="Segments" value={String(segmentCount)} />
             </MetadataSection>
 
             {documentContext &&
@@ -87,6 +88,7 @@ export function MetadataPane({
                 key={`${selectedDocumentSegment.segmentationId}:${selectedDocumentSegment.segmentId}`}
                 referenceData={documentBootstrap.referenceData}
                 selectedDocumentSegment={selectedDocumentSegment}
+                selectedRowStatus={selectedRowStatus}
               />
             ) : (
               <MetadataSection label="Selection">
@@ -94,7 +96,7 @@ export function MetadataPane({
                   label="Row"
                   value={selectedDocumentSegment ? String(selectedDocumentSegment.ordinal) : "--"}
                 />
-                <MetadataRow label="Status" value={selectedDocumentSegment?.status ?? "--"} />
+                <MetadataRow label="Status" value={selectedRowStatus ?? "--"} />
                 <MetadataRow label="String ID" value={selectedDocumentSegment?.stringId ?? "--"} />
                 <MetadataRow
                   label="Join"
@@ -126,7 +128,7 @@ export function MetadataPane({
           </>
         ) : (
           <div className="scaffold-message">
-            Right-pane metadata is active in OKP6. Open a document or TM tab to populate it.
+            Open a document or a translation memory to see its metadata.
           </div>
         )}
       </div>
@@ -138,10 +140,12 @@ function DocumentMetadataEditor({
   documentContext,
   referenceData,
   selectedDocumentSegment,
+  selectedRowStatus,
 }: {
   documentContext: DocumentContext;
   referenceData: DocumentReferenceDataSummary | undefined;
   selectedDocumentSegment: DocumentSegmentSummary;
+  selectedRowStatus: string | null;
 }) {
   const queryClient = useQueryClient();
   const annotationQuery = useGetDocumentSegmentAnnotation(
@@ -164,7 +168,7 @@ function DocumentMetadataEditor({
     <>
       <MetadataSection label="Selection">
         <MetadataRow label="Row" value={String(selectedDocumentSegment.ordinal ?? "--")} />
-        <MetadataRow label="Status" value={selectedDocumentSegment.status ?? "--"} />
+        <MetadataRow label="Status" value={selectedRowStatus ?? "--"} />
         <MetadataRow label="String ID" value={selectedDocumentSegment.stringId ?? "--"} />
         <MetadataRow
           label="Join"
