@@ -4,17 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catnib.poc.desktop.security.DesktopSecurityFilter;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
+import com.catnib.poc.desktop.test.SampleDocx;
 import com.catnib.poc.editor.dto.documentimport.DocumentImportSummary;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.dto.translationstep.TranslationStepDetail;
 import com.catnib.poc.platform.storage.transfer.BlobTransferDescriptorResponse;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.Objects;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,7 +53,10 @@ class DesktopDocumentImportIntegrationTest {
 
   @Test
   void importingSameNamedFileIntoDifferentProjectsDoesNotCollideOnAnchorKey() throws IOException {
-    byte[] sourcePackageBytes = createSampleDocx();
+    byte[] sourcePackageBytes =
+        SampleDocx.withParagraphs(
+            SampleDocx.run("고양이가 창가에 앉아 있다. 비가 그쳤다."),
+            SampleDocx.run("이 문장에는 ") + SampleDocx.boldRun("굵은 글씨") + SampleDocx.run("가 있다."));
     ProjectSummary firstProject = createProject("Project One");
     ProjectSummary secondProject = createProject("Project Two");
 
@@ -73,7 +73,10 @@ class DesktopDocumentImportIntegrationTest {
 
   @Test
   void desktopDraftUpdatesUsePortableWorkflowSql() throws IOException {
-    byte[] sourcePackageBytes = createSampleDocx();
+    byte[] sourcePackageBytes =
+        SampleDocx.withParagraphs(
+            SampleDocx.run("고양이가 창가에 앉아 있다. 비가 그쳤다."),
+            SampleDocx.run("이 문장에는 ") + SampleDocx.boldRun("굵은 글씨") + SampleDocx.run("가 있다."));
     ProjectSummary project = createProject("Draft Workflow Project");
     DocumentImportSummary importSummary =
         importDocument(project, "incoming/draft-proof.docx", sourcePackageBytes);
@@ -183,54 +186,5 @@ class DesktopDocumentImportIntegrationTest {
             .expectBody(ProjectSummary.class)
             .returnResult()
             .getResponseBody());
-  }
-
-  /** Builds a minimal two-paragraph Word document, so the test needs no external file. */
-  private static byte[] createSampleDocx() throws IOException {
-    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-    try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
-      writeEntry(
-          zip,
-          "[Content_Types].xml",
-          """
-          <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-            <Default Extension="xml" ContentType="application/xml"/>
-            <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-          </Types>
-          """);
-      writeEntry(
-          zip,
-          "_rels/.rels",
-          """
-          <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-            <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-          </Relationships>
-          """);
-      writeEntry(
-          zip,
-          "word/document.xml",
-          """
-          <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-            <w:body>
-              <w:p><w:r><w:t>고양이가 창가에 앉아 있다. 비가 그쳤다.</w:t></w:r></w:p>
-              <w:p>
-                <w:r><w:t xml:space="preserve">이 문장에는 </w:t></w:r>
-                <w:r><w:rPr><w:b/></w:rPr><w:t>굵은 글씨</w:t></w:r>
-                <w:r><w:t>가 있다.</w:t></w:r>
-              </w:p>
-            </w:body>
-          </w:document>
-          """);
-    }
-    return bytes.toByteArray();
-  }
-
-  private static void writeEntry(ZipOutputStream zip, String name, String xml) throws IOException {
-    zip.putNextEntry(new ZipEntry(name));
-    zip.write(
-        ("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" + xml)
-            .getBytes(StandardCharsets.UTF_8));
-    zip.closeEntry();
   }
 }
