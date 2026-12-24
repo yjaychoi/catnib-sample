@@ -4,6 +4,7 @@ import com.catnib.poc.editor.dto.translationstep.CreateTranslationStepCommand;
 import com.catnib.poc.editor.dto.translationstep.TranslationStepSummary;
 import com.catnib.poc.editor.usecase.translationstep.CreateTranslationStep;
 import com.catnib.poc.platform.security.RequireWriteScope;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,7 @@ public class CreateTranslationStepController {
   @PostMapping
   @RequireWriteScope
   @ResponseStatus(HttpStatus.CREATED)
+  @Operation(operationId = "createTranslationStep", summary = "Create translation step")
   TranslationStepSummary create(
       @PathVariable UUID projectId,
       @PathVariable UUID documentId,

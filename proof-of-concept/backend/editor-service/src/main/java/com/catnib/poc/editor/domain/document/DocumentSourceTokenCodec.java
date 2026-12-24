@@ -3,6 +3,7 @@ package com.catnib.poc.editor.domain.document;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import tools.jackson.core.type.TypeReference;
@@ -80,6 +81,66 @@ public final class DocumentSourceTokenCodec {
     return "tok:" + startOffset + ":" + endOffset;
   }
 
+  public static Optional<DocumentSourceToken> findToken(String value, String tokenId) {
+    return tokenize(value).stream().filter(token -> token.tokenId().equals(tokenId)).findFirst();
+  }
+
+  public static int consumeJoinableBoundaryEndOffset(String value, int startOffset) {
+    int cursor = startOffset;
+    for (DocumentSourceToken token : tokenize(value)) {
+      if (token.endOffset() <= cursor) {
+        continue;
+      }
+      if (token.startOffset() != cursor || !isJoinableBoundaryToken(token.value())) {
+        break;
+      }
+      cursor = token.endOffset();
+    }
+    return cursor;
+  }
+
+  public static Optional<String> joinableBoundaryText(
+      String value, int startOffset, int endOffset) {
+    if (startOffset < 0 || endOffset < startOffset) {
+      return Optional.empty();
+    }
+    if (startOffset == endOffset) {
+      return Optional.of("");
+    }
+
+    StringBuilder boundary = new StringBuilder();
+    int cursor = startOffset;
+    for (DocumentSourceToken token : tokenize(value)) {
+      if (token.endOffset() <= cursor) {
+        continue;
+      }
+      if (token.startOffset() >= endOffset) {
+        break;
+      }
+      if (token.startOffset() != cursor
+          || token.endOffset() > endOffset
+          || !isJoinableBoundaryToken(token.value())) {
+        return Optional.empty();
+      }
+      boundary.append(token.value());
+      cursor = token.endOffset();
+    }
+
+    return cursor == endOffset ? Optional.of(boundary.toString()) : Optional.empty();
+  }
+
+  public static boolean isExplicitLinebreakPlaceholderToken(String tokenValue) {
+    String trimmed = tokenValue.trim();
+    if (!trimmed.startsWith("<") || !trimmed.endsWith(">")) {
+      return false;
+    }
+    String lower = trimmed.toLowerCase(java.util.Locale.ROOT);
+    return lower.startsWith("<ph:")
+        && lower.contains("linebreak")
+        && lower.contains("_id=")
+        && lower.contains("_class=explicit-event");
+  }
+
   private static List<DocumentSourceToken> tokenizePlainSlice(String value, int baseOffset) {
     if (value.isEmpty()) {
       return List.of();
@@ -99,17 +160,13 @@ public final class DocumentSourceTokenCodec {
         tokens.add(
             new DocumentSourceToken(
                 tokenId(start, end), value.substring(tokenStart, cursor), start, end));
-      }
-      if (cursor >= value.length()) {
-        break;
+        if (cursor >= value.length()) {
+          break;
+        }
       }
 
       tokenStart = cursor;
       while (cursor < value.length() && !Character.isWhitespace(value.codePointAt(cursor))) {
-        int codePoint = value.codePointAt(cursor);
-        cursor += Character.charCount(codePoint);
-      }
-      while (cursor < value.length() && Character.isWhitespace(value.codePointAt(cursor))) {
         int codePoint = value.codePointAt(cursor);
         cursor += Character.charCount(codePoint);
       }
@@ -120,6 +177,11 @@ public final class DocumentSourceTokenCodec {
               tokenId(start, end), value.substring(tokenStart, cursor), start, end));
     }
     return tokens;
+  }
+
+  private static boolean isJoinableBoundaryToken(String tokenValue) {
+    return tokenValue.codePoints().allMatch(Character::isWhitespace)
+        || isExplicitLinebreakPlaceholderToken(tokenValue);
   }
 
   private static int findInlineMarkupEnd(String value, int startIndex) {

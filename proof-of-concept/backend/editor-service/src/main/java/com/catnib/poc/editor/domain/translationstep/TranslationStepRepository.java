@@ -2,6 +2,7 @@ package com.catnib.poc.editor.domain.translationstep;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -53,9 +54,9 @@ public interface TranslationStepRepository
       String targetLang,
       UUID sourceBranchId,
       UUID sourceSegmentationId,
+      String sourceSegmentationMode,
       UUID targetBranchId,
       String status,
-      boolean remapRequired,
       boolean hasSourceChanges,
       LatestArtifactMetadata latestArtifact) {}
 
@@ -63,6 +64,7 @@ public interface TranslationStepRepository
       UUID translationId,
       UUID sourceSegmentId,
       int ordinal,
+      String rowKind,
       String stringId,
       String sourceText,
       String sourceFingerprint,
@@ -74,7 +76,33 @@ public interface TranslationStepRepository
       String targetText,
       String status,
       boolean sourceChanged,
-      boolean remapRequired) {}
+      List<StepRowMembershipSnapshot> memberships) {}
+
+  record StepRowMembershipSnapshot(
+      UUID componentId,
+      int membershipOrdinal,
+      UUID reinsertionSlotId,
+      String baseStringId,
+      int lineageStartOffset,
+      int lineageEndOffset,
+      int sourceSliceStartOffset,
+      int sourceSliceEndOffset,
+      String sourceText,
+      String sourceFingerprint,
+      int targetSliceStartOffset,
+      int targetSliceEndOffset) {}
+
+  record StepRowCarryForward(
+      String targetText,
+      @Nullable String status,
+      boolean sourceChanged,
+      @Nullable String rowKind,
+      List<StepRowMembershipSnapshot> memberships) {
+
+    public static StepRowCarryForward target(String targetText) {
+      return new StepRowCarryForward(targetText, null, true, null, List.of());
+    }
+  }
 
   record MaterializedSlotSnapshot(UUID reinsertionSlotId, String targetText) {}
 
@@ -92,6 +120,9 @@ public interface TranslationStepRepository
 
   List<StepRowSnapshot> listRows(UUID stepId);
 
+  void saveDraftTranslation(
+      UUID tenantId, UUID userId, UUID stepId, SourceSegmentSeed sourceSegment, String targetText);
+
   void saveConfirmedTranslation(
       UUID tenantId, UUID userId, UUID stepId, SourceSegmentSeed sourceSegment, String targetText);
 
@@ -104,13 +135,39 @@ public interface TranslationStepRepository
       UUID stepId,
       UUID sourceBranchId,
       UUID sourceSegmentationId,
+      String sourceSegmentationMode,
       List<SourceSegmentSeed> currentSourceSegments);
+
+  void rebindStepToSegmentation(
+      UUID tenantId,
+      UUID userId,
+      UUID stepId,
+      UUID sourceBranchId,
+      UUID sourceSegmentationId,
+      String sourceSegmentationMode,
+      List<SourceSegmentSeed> currentSourceSegments,
+      Map<UUID, String> carriedTargetTextBySegmentId);
+
+  void rebindStepToSegmentationWithCarryPlan(
+      UUID tenantId,
+      UUID userId,
+      UUID stepId,
+      UUID sourceBranchId,
+      UUID sourceSegmentationId,
+      String sourceSegmentationMode,
+      List<SourceSegmentSeed> currentSourceSegments,
+      Map<UUID, StepRowCarryForward> carriedRowsBySegmentId);
 
   MaterializeStepResult materializeStep(
       UUID tenantId, UUID userId, StepSnapshot step, List<StepRowSnapshot> rows);
 
+  void syncStepTargetBranchProjection(UUID tenantId, UUID userId, UUID stepId);
+
+  /** Projects a step's current targets onto its target branch, if nothing has done so yet. */
+  void ensureTargetBranchProjection(UUID tenantId, UUID userId, UUID targetBranchId);
+
   void markDownstreamStepsStale(
-      UUID tenantId, UUID userId, UUID sourceBranchId, UUID excludedStepId);
+      UUID tenantId, UUID userId, UUID sourceBranchId, @Nullable UUID excludedStepId);
 
   List<MaterializedSlotSnapshot> listMaterializedSlots(UUID stepId);
 

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { WorkbenchController } from "../../app/useWorkbenchController";
 import { Icon } from "../../shared/components/Icon";
 import { ModalDialog } from "../../shared/components/ModalDialog";
@@ -15,6 +16,7 @@ export function WorkbenchDialogs({ controller }: { controller: WorkbenchControll
     pendingProjectName,
     projects,
     selectedProjectId,
+    stepWorkflowBusy,
     actions,
   } = controller;
 
@@ -118,6 +120,14 @@ export function WorkbenchDialogs({ controller }: { controller: WorkbenchControll
         selectedProjectId={selectedProjectId}
       />
     );
+  }
+
+  if (dialogState?.kind === "create-step") {
+    return <CreateTranslationStepDialog controller={controller} pending={stepWorkflowBusy} />;
+  }
+
+  if (dialogState?.kind === "export-step") {
+    return <ExportTranslationStepDialog controller={controller} pending={stepWorkflowBusy} />;
   }
 
   return null;
@@ -250,6 +260,203 @@ function ImportFilePicker({
         type="file"
       />
     </div>
+  );
+}
+
+function CreateTranslationStepDialog({
+  controller,
+  pending,
+}: {
+  controller: WorkbenchController;
+  pending: boolean;
+}) {
+  const dialogState = controller.dialogState;
+  const [targetLang, setTargetLang] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  if (dialogState?.kind !== "create-step") {
+    return null;
+  }
+
+  const modeLabel =
+    dialogState.mode === "pivot" ? "New Pivot Translation" : "New Target Language Translation";
+
+  async function handleSubmit() {
+    setError(null);
+    try {
+      await controller.actions.handleCreateStepSubmit({
+        name,
+        targetLang,
+      });
+    } catch (nextError) {
+      setError(
+        nextError instanceof Error ? nextError.message : "Unable to create translation step"
+      );
+    }
+  }
+
+  return (
+    <ModalDialog
+      actions={
+        <>
+          <button
+            className="dialog-button dialog-button--ghost"
+            onClick={() => controller.actions.setDialogState(null)}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            className="dialog-button dialog-button--primary"
+            disabled={pending || targetLang.trim().length === 0}
+            onClick={() => void handleSubmit()}
+            type="button"
+          >
+            {pending ? "Creating..." : "Create Translation"}
+          </button>
+        </>
+      }
+      description="Create a new document step from the selected workflow root without leaving the current shell context."
+      title={modeLabel}
+    >
+      <label className="dialog-field">
+        <span>Document</span>
+        <div className="dialog-static-value">{dialogState.documentName}</div>
+      </label>
+      <label className="dialog-field">
+        <span>Source workflow</span>
+        <div className="dialog-static-value">
+          {dialogState.workflowLabel ?? `${dialogState.sourceLang} > --`}
+        </div>
+      </label>
+      <label className="dialog-field">
+        <span>Target language</span>
+        <input
+          autoFocus
+          onChange={(event) => setTargetLang(event.target.value)}
+          placeholder="fr-FR"
+          value={targetLang}
+        />
+      </label>
+      <label className="dialog-field">
+        <span>Step name (optional)</span>
+        <input
+          onChange={(event) => setName(event.target.value)}
+          placeholder="en-US > fr-FR"
+          value={name}
+        />
+      </label>
+      {error ? <p className="dialog-error">{error}</p> : null}
+    </ModalDialog>
+  );
+}
+
+function ExportTranslationStepDialog({
+  controller,
+  pending,
+}: {
+  controller: WorkbenchController;
+  pending: boolean;
+}) {
+  const dialogState = controller.dialogState;
+  const [exportPath, setExportPath] = useState(
+    dialogState?.kind === "export-step" ? dialogState.defaultPath : ""
+  );
+  const [fileName, setFileName] = useState(
+    dialogState?.kind === "export-step" ? dialogState.defaultFileName : ""
+  );
+  const [selectedStepId, setSelectedStepId] = useState(
+    dialogState?.kind === "export-step" ? dialogState.stepId : ""
+  );
+  const [error, setError] = useState<string | null>(null);
+
+  if (dialogState?.kind !== "export-step") {
+    return null;
+  }
+
+  async function handleSubmit() {
+    setError(null);
+    try {
+      await controller.actions.handleExportStepSubmit({
+        exportPath,
+        fileName,
+        stepId: selectedStepId,
+      });
+    } catch (nextError) {
+      setError(
+        nextError instanceof Error ? nextError.message : "Unable to export translation step"
+      );
+    }
+  }
+
+  const selectedWorkflow =
+    dialogState.workflowOptions.find((option) => option.stepId === selectedStepId) ??
+    dialogState.workflowOptions[0];
+
+  return (
+    <ModalDialog
+      actions={
+        <>
+          <button
+            className="dialog-button dialog-button--ghost"
+            onClick={() => controller.actions.setDialogState(null)}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            className="dialog-button dialog-button--primary"
+            disabled={pending}
+            onClick={() => void handleSubmit()}
+            type="button"
+          >
+            {pending ? "Preparing..." : "Download Export"}
+          </button>
+        </>
+      }
+      description="Generate an export artifact for the selected handed-off step and download it through Catnib's descriptor-based transfer path."
+      title="Export Translation Step"
+    >
+      <label className="dialog-field">
+        <span>Document</span>
+        <div className="dialog-static-value">{dialogState.documentName}</div>
+      </label>
+      <label className="dialog-field">
+        <span>Language</span>
+        <select onChange={(event) => setSelectedStepId(event.target.value)} value={selectedStepId}>
+          {dialogState.workflowOptions.map((option) => (
+            <option key={option.stepId} value={option.stepId}>
+              {option.workflowLabel}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="dialog-field">
+        <span>Export path</span>
+        <input
+          onChange={(event) => setExportPath(event.target.value)}
+          placeholder="exports"
+          value={exportPath}
+        />
+      </label>
+      <label className="dialog-field">
+        <span>Selected workflow</span>
+        <div className="dialog-static-value">
+          {selectedWorkflow?.workflowLabel ?? dialogState.workflowLabel}
+        </div>
+      </label>
+      <label className="dialog-field">
+        <span>File name</span>
+        <input
+          autoFocus
+          onChange={(event) => setFileName(event.target.value)}
+          placeholder={dialogState.defaultFileName}
+          value={fileName}
+        />
+      </label>
+      {error ? <p className="dialog-error">{error}</p> : null}
+    </ModalDialog>
   );
 }
 

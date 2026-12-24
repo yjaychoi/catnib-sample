@@ -11,6 +11,28 @@ import {
 
 export type DialogState =
   | { kind: "create-project" }
+  | {
+      documentId: string;
+      documentName: string;
+      kind: "create-step";
+      mode: "pivot" | "target";
+      projectId: string;
+      sourceBranchId: string;
+      sourceLang: string;
+      stepId: string | null;
+      workflowLabel: string | null;
+    }
+  | {
+      defaultFileName: string;
+      defaultPath: string;
+      documentId: string;
+      documentName: string;
+      kind: "export-step";
+      projectId: string;
+      stepId: string;
+      workflowLabel: string;
+      workflowOptions: Array<{ stepId: string; workflowLabel: string }>;
+    }
   | { kind: "switch-project" }
   | { kind: "import-document" }
   | null;
@@ -33,7 +55,15 @@ type WorkbenchStoreState = {
   stringsFilter: string;
   actions: {
     closeTab: (tabId: string) => void;
-    openDocumentTab: (projectId: string, documentId: string, title: string) => void;
+    openDocumentTab: (
+      projectId: string,
+      documentId: string,
+      title: string,
+      options?: {
+        stepId?: string | null;
+        workflowLabel?: string | null;
+      }
+    ) => void;
     openTmTab: (tmId: string, title: string) => void;
     persistShell: () => void;
     setActiveTabId: (tabId: string | null) => void;
@@ -144,11 +174,14 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()((set, get) => ({
           ),
         };
       }),
-    openDocumentTab: (projectId, documentId, title) =>
+    openDocumentTab: (projectId, documentId, title, options) =>
       set((state) => {
-        const nextTab = createDocumentTab(projectId, documentId, title);
-        const existing = state.shell.openTabs.find((tab) => tab.id === nextTab.id);
-        const openTabs = existing ? state.shell.openTabs : [...state.shell.openTabs, nextTab];
+        const nextTab = createDocumentTab(projectId, documentId, title, options);
+        const existingIndex = state.shell.openTabs.findIndex((tab) => tab.id === nextTab.id);
+        const openTabs =
+          existingIndex < 0
+            ? [...state.shell.openTabs, nextTab]
+            : state.shell.openTabs.map((tab, index) => (index === existingIndex ? nextTab : tab));
 
         return {
           shell: saveCurrentProjectWorkspace(
@@ -222,7 +255,8 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()((set, get) => ({
       set((state) => ({
         shell: switchProjectWorkspace(state.shell, projectId),
       })),
-    setSelection: (selection) => set({ selection }),
+    setSelection: (selection) =>
+      set((state) => (sameSelection(state.selection, selection) ? state : { selection })),
     setShell: (shell) => set({ shell }),
     setStringsFilter: (stringsFilter) => set({ stringsFilter }),
     toggleLeftActivity: (activity) =>
@@ -265,3 +299,13 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()((set, get) => ({
       })),
   },
 }));
+
+function sameSelection(left: RowSelection, right: RowSelection): boolean {
+  if (left === right) {
+    return true;
+  }
+  if (left == null || right == null) {
+    return left == null && right == null;
+  }
+  return left.kind === right.kind && left.id === right.id;
+}

@@ -8,7 +8,6 @@ import com.catnib.poc.editor.dto.translationstep.ConfirmTranslationStepRowComman
 import com.catnib.poc.editor.dto.translationstep.TranslationStepRowSummary;
 import com.catnib.poc.editor.usecase.document.DocumentAccessSupport;
 import com.catnib.poc.platform.authz.ResourceAction;
-import com.catnib.poc.platform.exception.PublicBadRequestException;
 import com.catnib.poc.platform.exception.ResourceNotFoundException;
 import com.catnib.poc.platform.security.PrincipalContext;
 import java.util.List;
@@ -25,7 +24,6 @@ public class ConfirmTranslationStepRow {
 
   private final DocumentAccessSupport documentAccessSupport;
   private final TranslationStepRepository translationStepRepository;
-  private final TranslationStepReconciler translationStepReconciler;
   private final PrincipalContext principalContext;
   private final TranslationStepInlineValidator inlineValidator =
       new TranslationStepInlineValidator();
@@ -33,11 +31,9 @@ public class ConfirmTranslationStepRow {
   public ConfirmTranslationStepRow(
       DocumentAccessSupport documentAccessSupport,
       TranslationStepRepository translationStepRepository,
-      TranslationStepReconciler translationStepReconciler,
       PrincipalContext principalContext) {
     this.documentAccessSupport = documentAccessSupport;
     this.translationStepRepository = translationStepRepository;
-    this.translationStepReconciler = translationStepReconciler;
     this.principalContext = principalContext;
   }
 
@@ -54,25 +50,9 @@ public class ConfirmTranslationStepRow {
         translationStepRepository
             .findStep(document.getId(), stepId)
             .orElseThrow(() -> new ResourceNotFoundException("Translation step", stepId));
-    StepSnapshot reconciled =
-        translationStepReconciler.reconcile(project.getTenantId(), principalContext.userId(), step);
-    if (reconciled.remapRequired()) {
-      throw new PublicBadRequestException(
-          "This step requires an explicit remap before translations can be confirmed");
-    }
 
-    UUID activeSourceSegmentationId =
-        translationStepRepository
-            .findBranchState(reconciled.sourceBranchId())
-            .flatMap(branch -> java.util.Optional.ofNullable(branch.activeSegmentationId()))
-            .orElseThrow(
-                () ->
-                    new IllegalStateException(
-                        "Source branch "
-                            + reconciled.sourceBranchId()
-                            + " is missing an active segmentation"));
     List<SourceSegmentSeed> currentSourceSegments =
-        translationStepRepository.listSourceSegments(activeSourceSegmentationId);
+        translationStepRepository.listSourceSegments(step.sourceSegmentationId());
     Map<UUID, SourceSegmentSeed> bySegmentId =
         currentSourceSegments.stream()
             .collect(
@@ -87,17 +67,10 @@ public class ConfirmTranslationStepRow {
     inlineValidator.validate(
         targetText, sourceSegment.sourceText(), sourceSegment.fmtReinsertionCapable());
     translationStepRepository.saveConfirmedTranslation(
-        project.getTenantId(),
-        principalContext.userId(),
-        reconciled.stepId(),
-        sourceSegment,
-        targetText);
+        project.getTenantId(), principalContext.userId(), step.stepId(), sourceSegment, targetText);
     translationStepRepository.markDownstreamStepsStale(
-        project.getTenantId(),
-        principalContext.userId(),
-        reconciled.targetBranchId(),
-        reconciled.stepId());
-    return translationStepRepository.listRows(reconciled.stepId()).stream()
+        project.getTenantId(), principalContext.userId(), step.targetBranchId(), step.stepId());
+    return translationStepRepository.listRows(step.stepId()).stream()
         .filter(row -> row.sourceSegmentId().equals(sourceSegmentId))
         .findFirst()
         .map(TranslationStepRowSummary::fromSnapshot)

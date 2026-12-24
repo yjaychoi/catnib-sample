@@ -2,13 +2,14 @@ import { startTransition } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   documentIoService,
+  type DocumentImportSummary,
   useCreateProjectDocumentImport,
   type DocumentSummary,
 } from "../../api/generated";
 import {
   BlobTransferExecutionError,
   createBlobTransferClient,
-  type BlobTransferDescriptor as ClientBlobTransferDescriptor,
+  normalizeBlobTransferDescriptor,
 } from "../../api/storage/blobTransferClient";
 
 const blobTransferClient = createBlobTransferClient();
@@ -18,7 +19,14 @@ type UseImportWorkflowOptions = {
   importSourceLang: string;
   importTargetLang: string;
   onImportFailure: (message: string) => void;
-  onImportSuccess: (documents: Array<Pick<DocumentSummary, "id" | "name">>) => void;
+  onImportSuccess: (
+    documents: Array<
+      Pick<DocumentSummary, "id" | "name" | "sourceLang"> & {
+        initialTranslationStepId?: string | null;
+        workflowLabel?: string | null;
+      }
+    >
+  ) => void;
   projectId: string | null;
 };
 
@@ -40,7 +48,12 @@ export function useImportWorkflow({
     }
 
     try {
-      const importedDocuments: Array<Pick<DocumentSummary, "id" | "name">> = [];
+      const importedDocuments: Array<
+        Pick<DocumentSummary, "id" | "name" | "sourceLang"> & {
+          initialTranslationStepId?: string | null;
+          workflowLabel?: string | null;
+        }
+      > = [];
 
       for (const file of importFiles) {
         const documentName = importDocumentName(file);
@@ -60,10 +73,13 @@ export function useImportWorkflow({
           throw new Error("Import upload descriptor was missing from the control-plane response");
         }
 
-        await blobTransferClient.execute(normaliseDescriptor(uploadResponse.data.descriptor), {
-          body: file,
-          retries: 1,
-        });
+        await blobTransferClient.execute(
+          normalizeBlobTransferDescriptor(uploadResponse.data.descriptor ?? {}),
+          {
+            body: file,
+            retries: 1,
+          }
+        );
 
         const createResponse = await createDocumentImportMutation.mutateAsync({
           data: {
@@ -77,7 +93,10 @@ export function useImportWorkflow({
 
         importedDocuments.push({
           id: createResponse.data.documentId,
+          initialTranslationStepId: createResponse.data.initialTranslationStepId,
           name: documentName,
+          sourceLang: createResponse.data.sourceLang,
+          workflowLabel: workflowLabel(createResponse.data, importTargetLang.trim()),
         });
       }
 
@@ -109,6 +128,13 @@ export function useImportWorkflow({
   };
 }
 
+function workflowLabel(importSummary: DocumentImportSummary, targetLang: string): string | null {
+  if (!importSummary.sourceLang) {
+    return null;
+  }
+  return `${importSummary.sourceLang} > ${targetLang}`;
+}
+
 function buildImportBlobPath(fileName: string): string {
   return `incoming/${Date.now()}-${fileName.replace(/[^a-zA-Z0-9._-]+/g, "-")}`;
 }
@@ -119,34 +145,4 @@ function importDocumentName(file: File): string {
       ? file.webkitRelativePath
       : "";
   return relativePath.trim().length > 0 ? relativePath : file.name;
-}
-
-function normaliseDescriptor(descriptor: {
-  authRequirement?: string;
-  browserExecutable?: boolean;
-  expirationEnforced?: boolean;
-  expiresAt?: string | null;
-  headers?: Record<string, string>;
-  kind?: string;
-  method?: string;
-  payloadBase64?: string | null;
-  responseHeadersToCapture?: string[];
-  url?: string;
-}): ClientBlobTransferDescriptor {
-  if (!descriptor.kind || !descriptor.method || !descriptor.url || !descriptor.authRequirement) {
-    throw new Error("Blob transfer descriptor response was missing required fields");
-  }
-
-  return {
-    authRequirement: descriptor.authRequirement as ClientBlobTransferDescriptor["authRequirement"],
-    browserExecutable: descriptor.browserExecutable ?? false,
-    expirationEnforced: descriptor.expirationEnforced ?? false,
-    expiresAt: descriptor.expiresAt ?? null,
-    headers: descriptor.headers ?? {},
-    kind: descriptor.kind as ClientBlobTransferDescriptor["kind"],
-    method: descriptor.method as ClientBlobTransferDescriptor["method"],
-    payloadBase64: descriptor.payloadBase64 ?? null,
-    responseHeadersToCapture: descriptor.responseHeadersToCapture ?? [],
-    url: descriptor.url,
-  };
 }

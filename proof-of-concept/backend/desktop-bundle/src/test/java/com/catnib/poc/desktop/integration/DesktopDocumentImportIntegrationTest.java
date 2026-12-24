@@ -6,6 +6,7 @@ import com.catnib.poc.desktop.security.DesktopSecurityFilter;
 import com.catnib.poc.desktop.test.BaseDesktopIntegrationTest;
 import com.catnib.poc.editor.dto.documentimport.DocumentImportSummary;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
+import com.catnib.poc.editor.dto.translationstep.TranslationStepDetail;
 import com.catnib.poc.platform.storage.transfer.BlobTransferDescriptorResponse;
 import java.io.IOException;
 import java.net.URI;
@@ -67,6 +68,49 @@ class DesktopDocumentImportIntegrationTest {
     assertThat(secondImport.documentId()).isNotNull();
     assertThat(secondImport.documentId()).isNotEqualTo(firstImport.documentId());
     assertThat(secondImport.sourcePackageId()).isNotEqualTo(firstImport.sourcePackageId());
+  }
+
+  @Test
+  void desktopDraftUpdatesUsePortableWorkflowSql() throws IOException {
+    byte[] sourcePackageBytes = createSampleDocx();
+    ProjectSummary project = createProject("Draft Workflow Project");
+    DocumentImportSummary importSummary =
+        importDocument(project, "incoming/draft-proof.docx", sourcePackageBytes);
+
+    TranslationStepDetail detail =
+        Objects.requireNonNull(
+            webClient
+                .get()
+                .uri(
+                    "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}",
+                    project.id(),
+                    importSummary.documentId(),
+                    importSummary.initialTranslationStepId())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(TranslationStepDetail.class)
+                .returnResult()
+                .getResponseBody());
+    assertThat(detail.rows()).isNotEmpty();
+    assertThat(detail.rows()).allMatch(row -> "NOT_STARTED".equals(row.status()));
+
+    webClient
+        .patch()
+        .uri(
+            "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/translations/{segmentId}",
+            project.id(),
+            importSummary.documentId(),
+            importSummary.initialTranslationStepId(),
+            detail.rows().getFirst().sourceSegmentId())
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue("{\"targetText\":\"Desktop draft text.\"}")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.status")
+        .isEqualTo("DRAFT");
   }
 
   private DocumentImportSummary importDocument(

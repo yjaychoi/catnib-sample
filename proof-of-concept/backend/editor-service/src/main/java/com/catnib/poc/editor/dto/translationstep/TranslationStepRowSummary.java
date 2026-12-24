@@ -14,7 +14,6 @@ public record TranslationStepRowSummary(
     @Schema(description = "Current target text for the row") String targetText,
     @Schema(description = "Current row status") String status,
     @Schema(description = "Whether the row has upstream source changes") boolean sourceChanged,
-    @Schema(description = "Whether the row requires an explicit remap") boolean remapRequired,
     @Schema(description = "Whether the row can safely carry fmt reinsertion semantics")
         boolean fmtReinsertionCapable) {
 
@@ -28,7 +27,6 @@ public record TranslationStepRowSummary(
         row.targetText(),
         row.status(),
         row.sourceChanged(),
-        row.remapRequired(),
         row.fmtReinsertionCapable());
   }
 }

@@ -3462,6 +3462,15 @@ shell: explorer-driven imports require a target language, documents are grouped 
 and the right metadata pane reads/writes live `SegmentAnnotation` state keyed to the current row
 selection rather than shell fixtures.
 
+The active OKP7 baseline now owns the bound translation-step lane on top of that shell contract.
+Opening the same document under different workflow roots now persists separate step-bound tabs
+without breaking `catnib.shell.v1`; the breadcrumb row under the tab strip shows the active
+workflow label; the Explorer document context menu keeps `New target language translation`, `New
+pivot translation`, `Handoff`, and `Export` visible in fixed order; and longform/traditional
+document panes now use the real translation-step detail/update/confirm/handoff/export APIs for
+bound target editing. If the TM pane is not wired for true editing in this phase, it must render
+explicit read-only chrome rather than an editable-looking dead input.
+
 Frontend verification now uses Vitest + jsdom + React Testing Library for shell/component
 regression coverage, in addition to the existing storage-client and pure-model tests.
 
@@ -3814,9 +3823,9 @@ Document import flow semantics:
 | `GET` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/search-matches` | Get matching document-segment indices for jump-to-match, optionally within a filtered subset |
 | `GET` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation` | Get the current segment annotation |
 | `PUT` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/annotation` | Create or update the segment annotation |
-| `POST` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/split` | Split one segment at a validated source-token boundary |
-| `POST` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/join-next` | Join one segment with its immediate next sibling when the boundary is joinable |
-| `POST` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/resegment` | Rebuild the active source segmentation from persisted branch content |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/split` | Split one document-source-lane segment at a validated source-token boundary |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/join-next` | Join one document-source-lane segment with its immediate next sibling when the boundary is joinable |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/resegment` | Rebuild the document source lane from persisted branch content |
 
 Document editor read semantics:
 - all document routes stay project-scoped; there is no global saved-document browse surface
@@ -3831,6 +3840,12 @@ Document editor read semantics:
 - split requests use a deterministic `afterSourceTokenId` plus optional corroborating
   `canonicalOffset`; successful split/join/resegment mutations replace the active segmentation and
   return downstream-impact summaries (`affectedStepIds`, `staleTranslationCount`)
+- when those source-lane mutations rebase an upstream translation step, Catnib must also resync the
+  affected step's target branch projection and continue propagation into downstream steps in the
+  same write path
+- document-scoped split/join/resegment routes are reserved for the document source lane
+  (`TextBranch.activeSegmentationId`) only; they reject pivot/downstream or step-owned
+  segmentation ids
 - join-next is allowed only for same-slot adjacent rows; resegment rebuilds one active source
   segmentation from persisted branch-slot content without reopening the source package skeleton
 - invalid or out-of-scope `{segmentationId}` / `{segmentId}` paths fail with `404`
@@ -3841,6 +3856,10 @@ Document editor read semantics:
 |--------|----------|-------------|
 | `POST` | `/api/projects/{projectId}/documents/{documentId}/translation-steps` | Create a document-owned translation step |
 | `GET` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}` | Get translation-step detail, row state, and readiness |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/segmentations/{segmentationId}/segments/{segmentId}/split` | Split the current step source lane and immediately rebind the step to the new segmentation |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/segmentations/{segmentationId}/segments/{segmentId}/join-next` | Join the current step source lane and immediately rebind the step to the new segmentation |
+| `POST` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/segmentations/{segmentationId}/resegment` | Resegment the current step source lane and immediately rebind the step to the rebuilt segmentation |
+| `PATCH` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/translations/{segmentId}` | Persist draft text for one translation row without confirming it |
 | `PUT` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/translations/{segmentId}` | Confirm/update one translation row |
 | `POST` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/handoff` | Handoff a fully confirmed step and materialize its target branch |
 | `POST` | `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports` | Generate an export artifact for a handed-off step |
@@ -3848,6 +3867,110 @@ Document editor read semantics:
 
 Translation-step workflow semantics:
 - import creates the initial translation step automatically for the requested `targetLang`
+- each translation step's `sourceSegmentationId` is authoritative for that lane; sibling steps over
+  the same source branch remain independent
+- new steps start in `FOLLOW_BRANCH` mode against the current source-branch head; the first
+  step-lane split/join/resegment converts that step to `STEP_OWNED`
+- step-lane split/join/resegment mutate only the addressed step and keep the user on that step's
+  new authoritative segmentation; there is no detached-step reopen flow
+- `STEP_OWNED` means the step owns its boundary partitioning of the upstream source surface; it
+  does not detach that step from upstream source content
+- upstream source changes propagate synchronously on the upstream write path:
+  - `FOLLOW_BRANCH` steps adopt the current branch head segmentation
+  - `STEP_OWNED` steps keep their own local boundaries outside the affected interval, but the
+    affected interval is rebuilt automatically from persisted source-slice bindings and the new
+    upstream segmentation
+  - downstream rebase compares the new upstream source against the step's last bound row-owned
+    source-span memberships, not the original root branch head or display-only `source_string_id`;
+    translation cycles such as `A -> B -> A` must update downstream source rows back to the current
+    `A` value
+  - 1:1 upstream text edits patch downstream source text in place and preserve target text as stale
+    carry-forward content
+  - later downstream rows in the same reinsertion slot remain untouched when an earlier upstream
+    segment grows or shrinks; offset shifts alone must not empty, merge, duplicate, or stale those
+    unaffected rows
+  - unchanged upstream slots in a step-owned downstream lane are preserved byte-for-byte; an
+    upstream write in one slot must not spill over and rewrite, stale, join, duplicate, or empty
+    downstream rows in other unchanged slots
+  - unchanged upstream slots are preserved before source-surface or projection-alias planning runs;
+    local boundaries, source text, target text, status, and `sourceChanged` remain
+    byte-for-byte equivalent for the preserved slot
+  - even within a changed step-owned slot, only the overlapping upstream interval is rebuilt;
+    later local child rows in that slot that do not overlap the changed interval must remain split
+    and keep their preserved source text, target text, and row status
+  - split/join topology rewrites are scoped to the affected row-owned source spans; carry-forward
+    matching must not concatenate unrelated later rows into the changed segment
+  - document-source splits/joins keep source-lineage string IDs for display/debug continuity;
+    downstream/materialized step-owned splits/joins produce projection-alias IDs, but
+    `source_string_id` is not the rebase authority
+  - normalized rebase state is stored in `step_source_components` and
+    `step_translation_component_memberships`; joined downstream rows are represented by multiple
+    ordered row source spans, each membership stores source-slice start/end within its component, and
+    target text remains row-owned carry-forward content after later joins/splits
+  - joining separated same-base projection rows such as `tu2[0:240] + tu2[283:399]` must never
+    normalize to base `tu2`; that local join remains a projection alias so later upstream changes
+    to `tu2[0:240]` cannot absorb `tu2[283:399]`
+  - projection aliases may preserve local display partitioning only through an already matched row
+    source span: exact alias text preserves the row, child aliases that compose the current source
+    preserve local split children, and contained alias targets may be folded into an upstream join;
+    aliases must not fabricate prefix/suffix gap rows
+  - step-owned rebase first maps current rows to previous bound row source spans; projection aliases
+    are never allowed to choose the affected component by local coordinate overlap
+  - target carry-forward fallback is row/source-span scoped only; global same-slot offset-overlap
+    matching is not allowed, and projection aliases must not choose the affected upstream component
+  - branch-surface base rows remain ancestors for split descendants; split children inherit the
+    base row target instead of falling through to empty target content
+  - local projection aliases can carry target text only after the previous source-surface span is
+    selected through membership identity; local alias interval offsets must not be compared to
+    branch-surface offsets or display lineage intervals
+  - projection aliases used as split carry-forward are consumed by the rebuilt component; overlapping
+    unconsumed aliases are obsolete and must not be appended as extra rows
+  - local step-owned source split/join uses explicit carry-forward from the exact replaced rows:
+    split duplicates the replaced row target into both children, while join concatenates only the
+    two joined row targets in source order with the delimiter-aware boundary rule
+  - non-empty downstream-local targets must not be emptied by split/join rebinding; generic
+    component fallback is not allowed to override the exact local carry-forward map
+  - step-owned downstream rebases use current identity anchors for affected-interval selection,
+    not stale target-projection offsets; unchanged later same-slot rows survive even when their old
+    offsets overlap newly duplicated split-child text
+  - upstream join collapses the affected downstream interval to one row using delimiter-aware
+    target concatenation
+  - upstream joins also collapse affected regions made only of downstream projection-alias rows
+    when those aliases map into one joined current source component; preserving those local slices
+    would leave downstream source disconnected from the upstream projection
+  - upstream split first collapses the affected downstream interval, then duplicates that
+    carry-forward text to each new child row
+  - if upstream split children are edited or confirmed after a downstream step already exists, the
+    affected downstream region is rebuilt from the current upstream target projection rows; previous
+    affected downstream target text is concatenated once in old downstream row order and duplicated
+    onto every rebuilt affected row
+  - this split carry-forward rule also applies after upstream/downstream handoff materializes the
+    upstream target branch: downstream child rows must still inherit the parent carry-forward text
+    by row-owned source-span membership even if materialized source-segment offsets no longer
+    overlap the old unsplit row geometry, and downstream source text must follow the current
+    upstream target value even when that value cycles `A -> B -> A`
+  - shifted offsets caused by upstream target text getting shorter or longer are not by themselves
+    source topology changes; a full-row same-start replacement must not absorb later unchanged
+    components unless those components' source text belongs to the previous affected row text
+  - unchanged cross-component projection aliases are preserved during text-only upstream edits in
+    other rows; they are affected only when topology changes or their own source-span mappings
+    change
+  - if one of those child rows is split again later, the nearest enclosing ancestor row remains the
+    carry-forward source for the rebuilt grandchildren; stale overlap alone is not a sufficient
+    ancestry rule
+  - upstream join-then-split and other many-to-many interval changes follow the same
+    collapse-then-repartition rule
+- implicit row drafts persist through the `PATCH` route and remain a distinct backend row status
+  until `Confirm`
+- Catnib has no manual downstream-recovery workflow state; automatic downstream propagation either
+  completes transactionally or fails the triggering write path as a backend bug
+- `GET /translation-steps/{stepId}` is a pure read and must not reconcile, mutate, or advance
+  downstream state
+- document-target inline markup rendering is source-budget-aware:
+  - malformed or unrecognized markup stays plain text
+  - recognized tags within the source budget keep semantic chip colors
+  - recognized target-only tags render as protected neutral greyscale chips in both active editors
+    and read-only/inactive target rows
 - `handoff` is the translator-facing workflow action; internal materialization mechanics stay backend terminology only
 - export is allowed only for handed-off (`MATERIALIZED`) steps
 - export artifacts are generated by `document-io-service` and downloaded through the descriptor route above

@@ -68,9 +68,6 @@ function tokenizePlainSlice(value: string, baseOffset: number): DocumentSourceTo
     while (cursor < value.length && !isWhitespace(value.codePointAt(cursor))) {
       cursor += charCount(value.codePointAt(cursor));
     }
-    while (cursor < value.length && isWhitespace(value.codePointAt(cursor))) {
-      cursor += charCount(value.codePointAt(cursor));
-    }
     tokens.push(buildToken(value, tokenStart, cursor, baseOffset));
   }
 

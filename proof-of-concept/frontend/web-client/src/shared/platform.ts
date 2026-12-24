@@ -1,6 +1,9 @@
 type ModifierKeyEvent = {
+  altKey?: boolean;
   ctrlKey: boolean;
+  key?: string;
   metaKey: boolean;
+  shiftKey?: boolean;
 };
 
 export function isMacPlatform(): boolean {
@@ -23,10 +26,18 @@ export function isMacPlatform(): boolean {
   return /mac/i.test(platform);
 }
 
-export function isSplitModifierPressed(event: ModifierKeyEvent): boolean {
+export function isPrimaryModifierPressed(event: ModifierKeyEvent): boolean {
   return isMacPlatform() ? event.metaKey : event.ctrlKey;
 }
 
-export function splitModifierLabel(): "Command" | "Ctrl" {
+export function primaryModifierLabel(): "Command" | "Ctrl" {
   return isMacPlatform() ? "Command" : "Ctrl";
+}
+
+export function isSplitModifierPressed(event: ModifierKeyEvent): boolean {
+  return isPrimaryModifierPressed(event);
+}
+
+export function splitModifierLabel(): "Command" | "Ctrl" {
+  return primaryModifierLabel();
 }

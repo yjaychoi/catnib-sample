@@ -829,6 +829,23 @@ Implemented `OKP6` baseline:
   keyed to `(segmentationId, segmentId)` so stale async responses cannot overwrite a newer
   selection
 
+Implemented `OKP7` baseline:
+
+- step-bound document tabs now persist workflow-root context (`stepId` plus workflow label) while
+  preserving the existing `catnib.shell.v1` shell-storage contract
+- the breadcrumb row under the tab strip now shows the active workflow label for step-bound
+  document lanes
+- the Explorer document context menu now keeps `New target language translation`, `New pivot
+  translation`, `Handoff`, and `Export` visible in fixed order, with unavailable actions rendered
+  visibly disabled/greyed out rather than hidden or left looking clickable
+- longform and traditional document panes now bind the real translation-step detail, draft,
+  confirm, handoff, and export APIs into the active lane instead of using read-only target
+  scaffolds
+- active target editors now render protected inline tags as chips during editing and keep target
+  action icons inside the padded field chrome
+- if TM panes are not wired for true editing in this phase, they must render explicit read-only
+  target chrome rather than editable-looking dead inputs
+
 ### 10.3 Left Pane
 
 Phase 1 implements:
@@ -958,6 +975,8 @@ The authoritative placement rules are:
   - `Export`
 - these actions are document workflow actions, not Explorer-only actions; they will later also be
   reachable from header dropdowns and must not be modeled as left-pane-exclusive behavior
+- unavailable Explorer context-menu actions must still render as visibly greyed-out menu items with
+  disabled affordance; a silent no-op while preserving active visual styling is not acceptable
 - segmentation operations are owned by the center pane
 - export is available from:
   - document right click in the left-pane explorer
@@ -1080,6 +1099,8 @@ The stable editor/IO contract must preserve the behaviorally necessary pieces:
 - placeholder `_id`
 - placeholder `_class`
 - semantic `fmt` descriptors
+- source-legal overlapping format semantics keyed by visible `fmt` meaning rather than HTML-style
+  strict nesting order
 - raw-token multiplicity windows
 - `fmtReinsertionCapable`
 
@@ -1089,6 +1110,30 @@ The editor-side target-editing behavior must match the sample app exactly while 
 - no reflection in `editor-service`
 - code-point-safe editing
 - IME-safe editing
+
+Additional mandatory semantic rule:
+
+- document-format `fmt` tags model independent run-property semantics such as `size`, `fonts`,
+  `bold`, and `underline`; validation and export must accept source-legal overlap/crossing closure
+  patterns from Word/PowerPoint source topology as long as each semantic closes against the correct
+  visible descriptor
+- do **not** force translator-facing target text through an HTML-style LIFO nesting rule when the
+  source topology and reinsertion model treat these `fmt` semantics as independent active states
+
+Additional mandatory split/join boundary rule:
+
+- source-token modeling must expose boundary whitespace as standalone tokens instead of attaching
+  trailing spaces to the preceding word token
+- explicit line-break placeholders such as `<ph:linebreak;_id=...;_class=explicit-event/>` must be
+  treated as joinable boundary tokens in the same family as standalone whitespace for split/join
+  behavior
+- splitting after a word that is followed by whitespace must consume that whitespace out of both
+  resulting child source rows; neither child row should render the boundary space after the split
+- splitting at an explicit line-break placeholder must consume that placeholder out of both
+  resulting child source rows; neither child row should render the placeholder after the split
+- join, target carry-forward, materialization, and export must restore these consumed boundary
+  tokens exactly once from the source topology; they must not drop the delimiter and must not
+  duplicate it when either child target already includes the same boundary token
 
 For OKP4-style read-only document/TM panes before inline-tag editing lands:
 
@@ -1158,22 +1203,46 @@ Catnib must model downstream freshness at both:
 
 Required downstream rules:
 
-- every downstream translation row must retain explicit source-binding state to the upstream
-  source segment or source-segment set it was translated from
+- every downstream translation row must retain explicit row-owned source-span membership state to the
+  upstream source segment or source-segment set it was translated from; display `source_string_id`
+  values are not the rebase authority
+- downstream and other step-bound source lanes are step-owned, not detached:
+  - split / join / resegment remain available on the current source segmentation for that lane,
+    including pivot/downstream lanes
+  - each translation step owns its authoritative `sourceSegmentationId`; sibling steps over the
+    same upstream source remain independent
+  - the first step-lane segmentation mutation converts that step from `FOLLOW_BRANCH` to
+    `STEP_OWNED`
+  - step-lane mutations rebind the current step in place to the new segmentation instead of
+    creating a synthetic pause state for the current lane
+  - target editing, handoff/export, and other step-bound writes are gated only by real
+    stale/readiness rules, not by a synthetic detached-step mode
+  - the UI must not claim segmentation editing is unavailable on downstream lanes when the workflow
+    depends on those operations
+- `STEP_OWNED` means step-owned boundary partitioning only; it does not give the step permission to
+  detach from upstream source content
 - every downstream translation row must retain enough source snapshot identity to detect when the
   upstream source it depends on has changed
   - canonical source text
-  - source text hash/fingerprint or equivalent revision identity
+  - source text hash/fingerprint
   - upstream source segment identity set
 - if the upstream source changes while the downstream mapping remains 1:1:
   - Catnib must diff the new upstream source against the source currently bound to the downstream
     row
+  - the "previous" surface is the downstream step's last bound row/slice snapshot, not the
+    original root branch head; if upstream cycles `A -> B -> A`, downstream must show the current
+    `A` again instead of keeping stale `B`
   - patch the downstream row's visible source text in place to the new upstream value
   - preserve the downstream target text as editable carry-forward content
   - clear its confirmed state back to unconfirmed
   - mark that row `outdated` / `source changed`
   - mark the containing document/step as having source changes until all affected rows are
     reconfirmed
+  - later rows in the same reinsertion slot that were not edited upstream must remain untouched;
+    shifted offsets alone must not empty, merge, duplicate, or stale those unaffected rows
+  - unchanged upstream slots in a step-owned downstream lane are preserved before source-surface or
+    projection-alias planning runs; local boundaries, source text, target text, status,
+    and `sourceChanged` stay byte-for-byte equivalent for that slot
 - if the upstream source segmentation changes through split or merge:
   - Catnib must reconcile the downstream row set against the new upstream segmentation rather than
     merely leaving the old downstream source rows in place
@@ -1184,8 +1253,93 @@ Required downstream rules:
   - all affected downstream rows must be marked `outdated` and unconfirmed
   - previously translated downstream target text may survive only as non-authoritative carry-forward
     draft/review content; it must not remain confirmed after the source segmentation changes
-- if deterministic row-level remap is not possible, Catnib must escalate to an explicit
-  remap-required step/document state and block confirm/handoff/export until resolved
+- rewrite of the affected downstream interval is automatic and synchronous on the upstream write
+  path:
+  - if that write first rebases an intermediate step, Catnib must also resync that step's target
+    branch projection and continue propagation into deeper downstream steps in the same write chain
+  - affected intervals are topology-scoped by row-owned source spans; offset overlap alone must
+    not pull unrelated subsequent rows into the rewritten interval
+  - document-source splits/joins keep source-lineage string IDs for display/debug continuity;
+    downstream/materialized step-owned splits/joins produce projection-alias IDs, but component
+    memberships drive rebase selection
+  - normalized rebase state is stored as source components plus ordered row source spans; joined
+    downstream rows carry multiple span memberships instead of fake broad string IDs, each span
+    stores source-slice start/end within its component, and target text remains row-owned
+    carry-forward content
+  - joining separated same-base projection rows such as `tu2[0:240] + tu2[283:399]` must never
+    normalize to base `tu2`; that local join remains a projection alias so later upstream changes
+    to `tu2[0:240]` cannot absorb `tu2[283:399]`
+  - projection aliases may preserve local display partitioning only inside an already matched row
+    source span: exact alias text preserves the row, child aliases that compose the current source
+    preserve local split children, and contained alias targets may be folded into an upstream join;
+    aliases must not fabricate prefix/suffix gap rows
+  - step-owned rebase maps each current row to previous bound row source spans before consulting
+    projection aliases; projection-alias coordinates are display partitions only
+  - target carry-forward fallback is row/source-span scoped only; global same-slot offset-overlap
+    matching is not allowed, and projection aliases must not choose the affected upstream component
+  - branch-surface base rows remain ancestors for split descendants; split children inherit the
+    base row target instead of falling through to empty target content
+  - local projection aliases can carry target text only after the previous source-surface span is
+    selected through membership identity; local alias interval offsets must not be compared to
+    branch-surface offsets or display lineage intervals
+  - projection aliases used as split carry-forward are consumed by the rebuilt component; overlapping
+    unconsumed aliases are obsolete and must not be appended as extra rows
+  - local step-owned source split/join must preserve exact local target content before generic
+    component planning: split duplicates the replaced row target to both children, and join
+    concatenates only the two joined row targets with the delimiter-aware boundary rule
+  - non-empty downstream-local targets must not become empty during split/join rebinding unless the
+    replaced local row target was already empty
+  - step-owned downstream lanes must select affected rows by current identity anchors where
+    available, not by stale target-projection offsets alone; unchanged later rows stay visible even
+    if their old offset now overlaps duplicated split-child text
+  - `1:1` text change: patch downstream source text in place, preserve target text, mark stale
+  - join: concatenate affected downstream target texts in source order, inserting the joinable
+    source delimiter exactly once where required, and produce one downstream row
+  - join also applies when the affected downstream rows are all projection aliases: if they map
+    into one current joined upstream source component, Catnib must collapse them to the joined
+    projection row rather than keeping disconnected local slices
+  - split: first collapse the affected downstream rows to one carry-forward string, then duplicate
+    that string onto each new child row
+  - if upstream split children are later edited or confirmed, rebuilt affected downstream source
+    rows must come from the current upstream target projection; the affected old downstream targets
+    are concatenated once in old row order and the identical collapsed carry-forward is duplicated
+    onto each rebuilt affected row for translator cleanup
+  - that split carry-forward rule still applies after upstream/downstream handoff has materialized
+    the upstream target branch: rebuilt child rows must inherit the parent carry-forward target by
+    row-owned source-span membership even when materialized source offsets differ from the old
+    unsplit row, and the visible downstream source text must always match the current upstream
+    target value, including `A -> B -> A` cycles
+  - shifted target-projection offsets from shorter/longer upstream text are not enough to classify
+    later rows as affected; same-start replacement rows must not absorb later components unless
+    those components' source text is part of the previous affected source text
+  - unchanged cross-component projection aliases are preserved during text-only upstream edits in
+    other rows; they are affected only when topology changes or their own source-span mappings
+    change
+  - if one of those rebuilt child rows is split again later, the nearest enclosing ancestor row
+    remains the carry-forward source for the grandchildren; stale overlap alone is not enough
+  - join then split or other many-to-many interval changes: first collapse, then repartition by
+    the new upstream segmentation, duplicating the collapsed carry-forward text to each new row in
+    the rebuilt interval
+  - unchanged upstream slots in a step-owned downstream lane are preserved byte-for-byte; an
+    upstream write in one slot must not spill over and rewrite, stale, join, duplicate, or empty
+    downstream rows in other unchanged slots
+  - within a changed step-owned slot, only the overlapping upstream interval is rebuilt; later local
+    child rows in that same slot that remain outside the affected interval must stay split and keep
+    their preserved source text, target text, and row status
+- if an affected downstream row has no translated target content, Catnib must still mark that row
+  `outdated` / `source changed`; lack of carry-forward text is not a reason to leave the step
+  `ACTIVE`
+- Catnib has no manual downstream-recovery workflow. If automatic downstream propagation cannot
+  complete, the triggering upstream write must fail transactionally rather than leaving behind a
+  translator-facing recovery state
+- translation-step reads are pure reads. `GetTranslationStep` must not reconcile, mutate, or repair
+  stale state on demand
+- document-target inline markup rendering must use one focused/unfocused classification model:
+  - malformed or unrecognized markup stays plain text
+  - recognized tags that are present in the source budget render as the current semantic/color-coded
+    protected chips
+  - recognized target-only tags render as protected neutral greyscale chips in both active editors
+    and read-only/inactive target views
 
 This is the required behavior for the concrete pivot case:
 
@@ -1284,10 +1438,11 @@ The port requires Catnib-native coverage for:
 - blob-transfer-based import and export
 - DOCX/PPTX/XLSX import paths
 - split/join/resegment
+- split/join boundary-token behavior for standalone whitespace and explicit line-break placeholders
 - step creation/confirm/handoff/export
 - downstream pivot source-change detection and row-level reconciliation
 - deterministic 1:1 downstream source patching after upstream source-text edits
-- downstream row-set remap after upstream split/merge of source segments
+- downstream row-set automatic rewrite after upstream split/merge of source segments
 - inline chip editing
 - IME-safe editing
 - artifact download
@@ -1366,7 +1521,10 @@ editing in longform and traditional document layouts.
 ### OKP7
 
 Port the full step lane in the frontend and rewrite the sample-app regression matrix as
-Catnib-native coverage.
+Catnib-native coverage. This phase now includes workflow-root-aware document-tab persistence,
+breadcrumb step-context rendering, fixed-order Explorer workflow actions, bound target editing in
+longform/traditional document panes, and explicit TM read-only downgrade where true edit wiring is
+not yet in scope.
 
 ### OKP8
 

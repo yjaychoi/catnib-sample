@@ -15,6 +15,16 @@ export type InlineMarkupPart =
   | { type: "text"; value: string }
   | { type: "markup"; value: string; parsed: ParsedInlineMarkup };
 
+export type InlineMarkupChipTone =
+  | "yellow"
+  | "green"
+  | "teal"
+  | "blue"
+  | "indigo"
+  | "purple"
+  | "orange"
+  | "rose";
+
 const RESERVED_METADATA_KEYS = new Set(["_id", "_class"]);
 
 export function parseInlineMarkupToken(value: string): ParsedInlineMarkup | null {
@@ -107,6 +117,51 @@ export function tokenizeInlineMarkup(value: string): InlineMarkupPart[] {
   }
 
   return parts;
+}
+
+export function visibleInlineMarkupLabel(parsed: ParsedInlineMarkup): string {
+  const visibleSemantics = parsed.semantics.filter((field) => !field.metadata);
+  if (visibleSemantics.length === 0) {
+    return parsed.shape === "closing" ? `/${parsed.fallback}` : parsed.fallback;
+  }
+
+  let label = visibleSemantics
+    .map((field) => (field.value ? `${field.key}=${field.value}` : field.key))
+    .join(" · ");
+
+  if (parsed.kind === "ph") {
+    label = `ph ${label}`;
+  }
+  if (parsed.shape === "closing") {
+    label = `/${label}`;
+  }
+
+  return label;
+}
+
+export function resolveInlineMarkupChipTone(parsed: ParsedInlineMarkup): InlineMarkupChipTone {
+  const visibleSemantics = parsed.semantics
+    .filter((semantic) => !semantic.metadata)
+    .map((semantic) => `${semantic.key}:${semantic.value ?? ""}`)
+    .join("|");
+  const signature = visibleSemantics || `${parsed.kind}:${parsed.fallback}`;
+  const tones: InlineMarkupChipTone[] = [
+    "yellow",
+    "green",
+    "teal",
+    "blue",
+    "indigo",
+    "purple",
+    "orange",
+    "rose",
+  ];
+
+  let hash = 0;
+  for (let index = 0; index < signature.length; index += 1) {
+    hash = (hash * 31 + signature.charCodeAt(index)) >>> 0;
+  }
+
+  return tones[hash % tones.length];
 }
 
 export function serializeInlineMarkup(

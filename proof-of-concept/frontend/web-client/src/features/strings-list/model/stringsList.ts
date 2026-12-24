@@ -1,4 +1,4 @@
-import type { DocumentSegmentSummary } from "../../../api/generated";
+import type { DocumentSegmentSummary, TranslationStepRowSummary } from "../../../api/generated";
 import type { IconName } from "../../../shared/components/Icon";
 import { tokenizeInlineMarkup } from "../../../shared/inline/inlineMarkup";
 
@@ -55,18 +55,25 @@ function normaliseStatusIcon(status: string | undefined): IconName {
 }
 
 export function buildDocumentStringsListRows(
-  rows: DocumentSegmentSummary[] | undefined
+  rows: DocumentSegmentSummary[] | undefined,
+  stepRowsBySegmentId?: ReadonlyMap<string, TranslationStepRowSummary>
 ): StringsListRow[] {
-  return (rows ?? []).map((row) => ({
-    id: row.segmentId ?? String(row.ordinal ?? "segment"),
-    idLabel: row.stringId ?? String(row.ordinal ?? "?"),
-    kind: "document",
-    statusIcon: normaliseStatusIcon(row.status),
-    statusTone: normaliseStatusTone(row.status),
-    subtitle: null,
-    titleParts: summariseInlineMarkupParts(row.sourceText ?? "Untitled segment"),
-    title: summariseInlineMarkup(row.sourceText ?? "Untitled segment"),
-  }));
+  return (rows ?? []).map((row) => {
+    const stepRow =
+      row.segmentId && stepRowsBySegmentId ? stepRowsBySegmentId.get(row.segmentId) : undefined;
+    const status = stepRow?.status ?? row.status;
+
+    return {
+      id: row.segmentId ?? String(row.ordinal ?? "segment"),
+      idLabel: row.stringId ?? String(row.ordinal ?? "?"),
+      kind: "document",
+      statusIcon: normaliseStatusIcon(status),
+      statusTone: normaliseStatusTone(status),
+      subtitle: stepRow?.sourceChanged ? "Source changed" : null,
+      titleParts: summariseInlineMarkupParts(row.sourceText ?? "Untitled segment"),
+      title: summariseInlineMarkup(row.sourceText ?? "Untitled segment"),
+    };
+  });
 }
 
 export function buildTmStringsListRows(

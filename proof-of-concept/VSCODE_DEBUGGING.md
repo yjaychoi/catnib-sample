@@ -997,6 +997,31 @@ docker compose -f proof-of-concept/docker-compose.yml up -d
 4. Desktop mode: port 8085
 5. SaaS mode: port 8888 (Traefik gateway)
 
+### "Step workflow actions are missing or the document lane looks read-only"
+
+1. The current OKP7 primary workflow surface is the Explorer document right-click context menu.
+   Debug there first, not from a top-of-canvas workflow strip:
+   - `New target language translation`
+   - `New pivot translation`
+   - `Handoff`
+   - `Export`
+2. Set breakpoints in `useWorkbenchController.tsx`:
+   - `handleCreateStepSubmit(...)`
+   - `handleUpdateTranslationStepDraft(...)`
+   - `handleConfirmTranslationStepRow(...)`
+   - `handleHandoffTranslationStep(...)`
+   - `handleExportStepSubmit(...)`
+3. Verify the active document tab carries workflow-root context:
+   - `stepId`
+   - `workflowLabel`
+   - tab IDs remain unique per `(projectId, documentId, stepId|source)` so sibling workflow roots
+     do not collide under `catnib.shell.v1`
+4. If a document lane is step-bound, the breadcrumb row under the tab strip should show the active
+   workflow label (for example `ko-KR > en-US`)
+5. If the TM pane is what looks inert, that is expected for the current phase: debug
+   `TmPane.tsx` and verify it renders explicit read-only target chrome rather than a hidden dead
+   editable control
+
 ### "Invalid regex pattern" error (HTTP 400)
 
 Regex patterns are validated at the database layer (PCRE2 via `omni_regex` for PostgreSQL and `sqlean` for SQLite). If using `searchMode=REGEX`, ensure the pattern is valid PCRE2 regex:

@@ -53,10 +53,32 @@ Out of scope:
 - realtime already routes `DOCUMENT` authz through `editor-service`:
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/usecase/CheckResourceAccess.java`
   - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java`
+- OKP6 has already landed the document-editor baseline this plan must preserve through realtime and
+  cutover:
+  - real project/document routing for imported documents
+  - Explorer grouping under `sourceLang > targetLang` workflow roots
+  - source-token split / join-next / resegment interactions in the document panes
+  - right-pane live `SegmentAnnotation` editing with selection-scoped stale-response protection
 - the replacement shell is already the active frontend surface:
   - `proof-of-concept/frontend/web-client/src/App.tsx`
   - `proof-of-concept/frontend/web-client/src/app/App.tsx`
   - `proof-of-concept/frontend/web-client/src/shell/components/WorkbenchShell.tsx`
+- local SaaS import/runtime prerequisites have already changed underneath cutover:
+  - `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/storage/s3/S3ClientConfig.java`
+    now supports config-backed static credentials for LocalStack endpoint overrides
+  - local SaaS `editor-service` and `document-io-service` configs now provide dummy
+    `catnib.storage.s3.access-key` / `secret-key` values for LocalStack
+  - `proof-of-concept/backend/document-io-service/src/test/java/com/catnib/poc/documentio/DocumentImportUploadIntegrationTest.java`
+    now guards `POST /api/projects/{projectId}/document-imports/upload` without relying on exported
+    AWS credential system properties
+- shared SaaS datasource/RLS wiring now uses an explicit datasource toggle rather than piggybacking
+  on JPA enablement:
+  - `catnib.datasource.enabled` controls shared SaaS datasource/RLS wiring
+  - `document-io-service` keeps `catnib.datasource.enabled=true` while staying
+    `catnib.jpa.enabled=false`
+  - `realtime-hub` now explicitly sets `catnib.datasource.enabled=false`
+  - `proof-of-concept/backend/document-io-service/src/test/java/com/catnib/poc/documentio/DocumentIoStoreRlsIntegrationTest.java`
+    verifies PostgreSQL RLS persistence still works for document-io under JPA-disabled SaaS wiring
 - `OKP4.1` is now the explicit frontend hardening prerequisite for this plan:
   - Zustand client-state seam
   - React Query server-state seam
@@ -113,6 +135,9 @@ After this PR:
   - immediate workflow children are `sourceLang > targetLang` roots
   - importing a document creates the initial root automatically
   - only handed-off document instances expose pivot/export follow-up actions
+- realtime/cutover must preserve the OKP6 metadata freshness rule:
+  - right-pane metadata draft/query ownership stays keyed to stable row selection identity
+  - stale async responses for row A must not overwrite row B after the active selection changes
 - realtime/cutover must preserve row-level downstream source-change semantics established earlier:
   - whole-step stale is not sufficient on its own
   - affected downstream rows must carry explicit outdated/source-changed state
@@ -124,6 +149,11 @@ After this PR:
   documents, steps, readiness state, or workbench payloads
 - smoke validation must exercise real generated-client/project/document/workflow/runtime paths, not
   fixture-backed success states
+- cutover/runtime cleanup must preserve the new SaaS runtime contract:
+  - local SaaS descriptor issuance must not regress to requiring exported AWS credentials
+  - `catnib.datasource.enabled` and `catnib.jpa.enabled` remain separate controls
+  - stateless runtimes/tests must disable datasource wiring explicitly instead of relying on the
+    JPA flag as an implicit datasource off-switch
 - panel/view modeling and subscription handling must remain pane-location-agnostic through cutover
 - the shell-view taxonomy remains explicit through realtime and cutover:
   - context-adaptive
@@ -266,6 +296,11 @@ Accepted.
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/RealtimeRouteRegistry.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/security/TopicType.java`
 - `proof-of-concept/backend/realtime-hub/src/main/java/com/catnib/poc/realtime/event/EventBusSubscriber.java`
+- `proof-of-concept/backend/app-platform/src/main/java/com/catnib/poc/platform/config/RlsDataSourceConfig.java`
+- `proof-of-concept/backend/document-io-service/src/main/resources/application.yml`
+- `proof-of-concept/backend/realtime-hub/src/main/resources/application.yml`
+- `proof-of-concept/backend/document-io-service/src/test/java/com/catnib/poc/documentio/DocumentImportUploadIntegrationTest.java`
+- `proof-of-concept/backend/document-io-service/src/test/java/com/catnib/poc/documentio/DocumentIoStoreRlsIntegrationTest.java`
 - `proof-of-concept/frontend/web-client/src/app/*`
 - `proof-of-concept/frontend/web-client/src/shell/components/*`
 - `proof-of-concept/frontend/web-client/src/shell/state/*`
@@ -289,6 +324,11 @@ Backend tests:
 - anti-echo behavior tests if phase-1 review keeps sender exclusion
 - publish-after-commit verification for document events so rolled-back edits do not fan out
 - shared-envelope/resource-type compatibility coverage so document events do not bypass Catnib's existing typed realtime contracts
+- runtime contract regressions for the local SaaS import lane:
+  - descriptor issuance succeeds without exported AWS credentials
+  - editor-side `POST /api/projects/{projectId}/document-imports` continues to persist through the
+    editor -> document-io hop under PostgreSQL RLS with
+    `catnib.datasource.enabled=true` and `catnib.jpa.enabled=false`
 
 Frontend tests:
 
@@ -306,6 +346,9 @@ Runtime verification:
 cd proof-of-concept/backend
 ./gradlew :editor-service:test
 ./gradlew :realtime-hub:test
+./gradlew :editor-service:test --tests "com.catnib.poc.editor.DocumentImportIntegrationTest"
+./gradlew :document-io-service:test --tests "*DocumentImportUploadIntegrationTest"
+./gradlew :document-io-service:test --tests "*DocumentIoStoreRlsIntegrationTest"
 ./gradlew :desktop-bundle:test --tests "RealtimeEventFlowIntegrationTest"
 
 cd proof-of-concept/frontend/web-client
@@ -329,6 +372,11 @@ Manual verification:
 - verify the smoke-test modal succeeds on the replacement frontend
 - verify the smoke-test modal is exercising real document/workflow/runtime state rather than
   fixture-backed shell shortcuts
+- verify local SaaS import prerequisites remain intact while doing cutover/runtime checks:
+  - `POST /api/projects/{projectId}/document-imports/upload` succeeds without exported AWS
+    credentials
+  - `POST /api/projects/{projectId}/document-imports` succeeds without `app.tenant_id is not set`
+    errors from `document-io-service`
 - verify an end-to-end language-pair workflow example:
   - import `some_doc.xlsx` with `sourceLang=ko-KR` and `targetLang=en-US`
   - confirm the Explorer shows `ko-KR > en-US`
@@ -405,6 +453,8 @@ Expected rollback state:
 - the primary replacement route and smoke modal both operate on real project/document/workflow
   state rather than runtime fixture shortcuts
 - cutover preserves the required language-pair explorer model and handed-off pivot/export gating
+- cutover preserves selection-scoped metadata freshness so realtime or late async responses cannot
+  overwrite a newer row selection in the right pane
 - runtime and smoke copy expose `handoff` as the user-facing action and keep `materialize`
   internal-only
 - the dedicated step-workflow parity/regression PR is already green, so cutover is not carrying unresolved workflow parity debt
@@ -455,3 +505,34 @@ For OKP8 specifically, the consequences are:
 - the smoke modal is non-compliant if it validates only shell-local placeholder state
 - cutover/realtime cleanup must not introduce pane-location-bound abstractions just because this is
   the final integration PR
+
+## Addendum (2026-04-08)
+
+This plan is updated to reflect the verified OKP6 implementation report.
+
+State-sync consequences for OKP8:
+
+- OKP8 does not introduce the project/document route, language-pair Explorer roots, source-token
+  segmentation interactions, or right-pane metadata editing; those are already-landed OKP6
+  baseline behavior
+- OKP8 must preserve those behaviors during realtime subscription wiring, smoke coverage, and final
+  cutover rather than treating them as new scope
+- the selection-scoped metadata freshness rule from OKP6 is now an explicit cutover invariant:
+  late async responses or remote-update side effects must never let row A overwrite row B after
+  selection changes
+- the language-pair Explorer model remains an already-landed runtime behavior that smoke and
+  cutover verification must keep intact across browser, desktop, and Electron lanes
+
+## Addendum (2026-04-08, Runtime Contract Sync)
+
+This plan is also updated to reflect the later same-day runtime fixes that changed the cutover
+baseline:
+
+- local SaaS upload descriptor issuance now relies on repo-owned config-backed LocalStack dummy
+  credentials instead of manual AWS credential export
+- shared SaaS datasource/RLS wiring is now controlled by `catnib.datasource.enabled`, while
+  `catnib.jpa.enabled` controls JPA/auditing only
+- `document-io-service` is now an explicit JDBC-only SaaS runtime with datasource wiring enabled
+  and JPA disabled, and cutover/runtime verification must preserve that contract
+- `realtime-hub` is now an explicit no-datasource SaaS runtime and must keep
+  `catnib.datasource.enabled=false` through cutover cleanup

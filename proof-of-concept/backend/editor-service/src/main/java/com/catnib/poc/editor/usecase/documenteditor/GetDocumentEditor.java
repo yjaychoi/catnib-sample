@@ -73,15 +73,11 @@ public class GetDocumentEditor {
         DocumentSummary.from(
             document,
             activeState,
-            translationStepRepository.listSteps(document.getId()).stream()
-                .map(
-                    step ->
-                        new DocumentWorkflowRootSummary(
-                            step.stepId(),
-                            step.sourceLang(),
-                            step.targetLang(),
-                            step.status(),
-                            "MATERIALIZED".equalsIgnoreCase(step.status())))
+            documentRepository
+                .findWorkflowRootsByDocumentIds(java.util.List.of(document.getId()))
+                .getOrDefault(document.getId(), java.util.List.of())
+                .stream()
+                .map(DocumentWorkflowRootSummary::fromRoot)
                 .toList()),
         DocumentReferenceDataSummary.empty(),
         new DocumentSourceBranchSummary(

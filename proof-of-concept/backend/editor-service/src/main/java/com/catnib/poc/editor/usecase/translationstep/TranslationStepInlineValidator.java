@@ -1,12 +1,12 @@
 package com.catnib.poc.editor.usecase.translationstep;
 
 import com.catnib.poc.platform.exception.PublicBadRequestException;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Validates translator-facing inline-tag usage against the current source row's visible topology.
@@ -39,7 +39,7 @@ final class TranslationStepInlineValidator {
       sourceCounts.merge(tag.rawToken(), 1, Integer::sum);
     }
     Map<String, Integer> usedCounts = new LinkedHashMap<>();
-    ArrayDeque<String> openFormats = new ArrayDeque<>();
+    Map<String, ActiveFormat> activeFormatsBySemanticKey = new LinkedHashMap<>();
 
     for (InlineTag tag : targetTags) {
       int available = sourceCounts.getOrDefault(tag.rawToken(), 0);
@@ -66,31 +66,89 @@ final class TranslationStepInlineValidator {
                 "Self-closing format tags are not allowed: " + tag.rawToken());
           }
           if (tag.shape() == InlineTagShape.OPENING) {
-            openFormats.push(tag.payload());
+            String semanticKey = semanticKey(tag);
+            if (semanticKey == null || semanticKey.isBlank()) {
+              throw new PublicBadRequestException(
+                  "Opening format tag is missing semantic payload: " + tag.rawToken());
+            }
+            if (activeFormatsBySemanticKey.containsKey(semanticKey)) {
+              throw new PublicBadRequestException(
+                  "Target format tag reopens an already-active semantic: " + tag.rawToken());
+            }
+            activeFormatsBySemanticKey.put(
+                semanticKey, new ActiveFormat(semanticKey, closingRawToken(tag)));
           } else {
-            if (openFormats.isEmpty()) {
+            String semanticKey = semanticKey(tag);
+            if (semanticKey == null || semanticKey.isBlank()) {
+              throw new PublicBadRequestException(
+                  "Closing format tag is missing semantic payload: " + tag.rawToken());
+            }
+            ActiveFormat activeFormat = activeFormatsBySemanticKey.get(semanticKey);
+            if (activeFormat == null) {
               throw new PublicBadRequestException(
                   "Closing format tag has no matching opening tag: " + tag.rawToken());
             }
-            String expectedPayload = openFormats.pop();
-            if (!expectedPayload.equals(tag.payload())) {
+            if (!activeFormat.expectedClosingRawToken().equals(tag.rawToken())) {
               throw new PublicBadRequestException(
                   "Target format tags are not balanced at " + tag.rawToken());
             }
+            activeFormatsBySemanticKey.remove(semanticKey);
           }
         }
       }
     }
 
-    if (!openFormats.isEmpty()) {
+    if (!activeFormatsBySemanticKey.isEmpty()) {
       throw new PublicBadRequestException("Opening format tags remain unclosed");
     }
+  }
+
+  private static @Nullable String semanticKey(InlineTag tag) {
+    return tag.fields().stream()
+        .filter(field -> !field.metadata())
+        .map(PayloadField::key)
+        .findFirst()
+        .orElse(null);
+  }
+
+  private static String closingRawToken(InlineTag tag) {
+    return "</" + tag.kind().prefix() + ":" + serializePayload(visibleFields(tag.fields())) + ">";
+  }
+
+  private static List<PayloadField> visibleFields(List<PayloadField> fields) {
+    return fields.stream().filter(field -> !field.metadata()).toList();
+  }
+
+  private static String serializePayload(List<PayloadField> fields) {
+    List<String> encoded = new ArrayList<>(fields.size());
+    for (PayloadField field : fields) {
+      encoded.add(serializeField(field));
+    }
+    return String.join(";", encoded);
+  }
+
+  private static String serializeField(PayloadField field) {
+    if (field.value() == null) {
+      return field.key();
+    }
+    return field.key() + "=" + serializeValue(field.value());
+  }
+
+  private static String serializeValue(String value) {
+    if (value.indexOf(' ') >= 0 || value.indexOf(';') >= 0 || value.indexOf('=') >= 0) {
+      return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+    return value;
   }
 
   private enum InlineTagKind {
     FMT,
     PH,
-    CODE
+    CODE;
+
+    private String prefix() {
+      return name().toLowerCase(java.util.Locale.ROOT);
+    }
   }
 
   private enum InlineTagShape {
@@ -100,9 +158,19 @@ final class TranslationStepInlineValidator {
   }
 
   private record InlineTag(
-      InlineTagKind kind, InlineTagShape shape, String payload, String rawToken) {}
+      InlineTagKind kind,
+      InlineTagShape shape,
+      String payload,
+      String rawToken,
+      List<PayloadField> fields) {}
+
+  private record PayloadField(String key, @Nullable String value, boolean metadata) {}
+
+  private record ActiveFormat(String semanticKey, String expectedClosingRawToken) {}
 
   private static final class InlineTagParser {
+
+    private static final List<String> RESERVED_METADATA_KEYS = List.of("_id", "_class");
 
     private InlineTagParser() {}
 
@@ -162,6 +230,7 @@ final class TranslationStepInlineValidator {
         return Optional.empty();
       }
       String payload = inner.substring(separator + 1).trim();
+      List<PayloadField> fields = parsePayloadFields(payload);
       return Optional.of(
           new TagMatch(
               new InlineTag(
@@ -170,8 +239,131 @@ final class TranslationStepInlineValidator {
                       ? InlineTagShape.CLOSING
                       : selfClosing ? InlineTagShape.SELF_CLOSING : InlineTagShape.OPENING,
                   payload,
-                  rawToken),
+                  rawToken,
+                  fields),
               end + 1));
+    }
+
+    private static List<PayloadField> parsePayloadFields(String payload) {
+      if (payload == null || payload.isBlank()) {
+        return List.of();
+      }
+
+      List<PayloadField> fields = new ArrayList<>();
+      for (String part : splitOnSemicolons(payload)) {
+        String token = part.trim();
+        if (token.isEmpty()) {
+          continue;
+        }
+        int separator = findFieldSeparator(token);
+        if (separator < 0) {
+          fields.add(new PayloadField(token, null, RESERVED_METADATA_KEYS.contains(token)));
+          continue;
+        }
+
+        String key = token.substring(0, separator).trim();
+        if (key.isEmpty()) {
+          continue;
+        }
+
+        String rawValue = token.substring(separator + 1).trim();
+        fields.add(
+            new PayloadField(key, parseValue(rawValue), RESERVED_METADATA_KEYS.contains(key)));
+      }
+      return List.copyOf(fields);
+    }
+
+    private static List<String> splitOnSemicolons(String payload) {
+      List<String> out = new ArrayList<>();
+      StringBuilder current = new StringBuilder();
+      boolean inQuotes = false;
+      boolean escaped = false;
+
+      for (int index = 0; index < payload.length(); index++) {
+        char ch = payload.charAt(index);
+        if (inQuotes) {
+          current.append(ch);
+          if (escaped) {
+            escaped = false;
+          } else if (ch == '\\') {
+            escaped = true;
+          } else if (ch == '"') {
+            inQuotes = false;
+          }
+          continue;
+        }
+
+        if (ch == '"') {
+          inQuotes = true;
+          current.append(ch);
+          continue;
+        }
+        if (ch == ';') {
+          out.add(current.toString());
+          current.setLength(0);
+          continue;
+        }
+        current.append(ch);
+      }
+
+      out.add(current.toString());
+      return out;
+    }
+
+    private static int findFieldSeparator(String token) {
+      boolean inQuotes = false;
+      boolean escaped = false;
+      for (int index = 0; index < token.length(); index++) {
+        char ch = token.charAt(index);
+        if (inQuotes) {
+          if (escaped) {
+            escaped = false;
+          } else if (ch == '\\') {
+            escaped = true;
+          } else if (ch == '"') {
+            inQuotes = false;
+          }
+          continue;
+        }
+
+        if (ch == '"') {
+          inQuotes = true;
+          continue;
+        }
+        if (ch == '=') {
+          return index;
+        }
+      }
+      return -1;
+    }
+
+    private static String parseValue(String rawValue) {
+      if (rawValue.startsWith("\"") && rawValue.endsWith("\"") && rawValue.length() >= 2) {
+        return unescapeQuoted(rawValue.substring(1, rawValue.length() - 1));
+      }
+      return rawValue;
+    }
+
+    private static String unescapeQuoted(String value) {
+      StringBuilder out = new StringBuilder(value.length());
+      boolean escaped = false;
+      for (int index = 0; index < value.length(); index++) {
+        char ch = value.charAt(index);
+        if (escaped) {
+          out.append(ch);
+          escaped = false;
+          continue;
+        }
+        if (ch == '\\') {
+          escaped = true;
+          continue;
+        }
+        out.append(ch);
+      }
+      if (escaped) {
+        out.append('\\');
+      }
+      return out.toString();
     }
 
     private record TagMatch(InlineTag tag, int endIndex) {}

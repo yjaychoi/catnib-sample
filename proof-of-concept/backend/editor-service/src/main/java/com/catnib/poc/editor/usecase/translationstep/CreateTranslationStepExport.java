@@ -27,7 +27,6 @@ public class CreateTranslationStepExport {
 
   private final DocumentAccessSupport documentAccessSupport;
   private final TranslationStepRepository translationStepRepository;
-  private final TranslationStepReconciler translationStepReconciler;
   private final PrincipalContext principalContext;
   private final Function<GenerateExportArtifactRequest, GenerateExportArtifactResponse>
       generateExportArtifact;
@@ -35,14 +34,12 @@ public class CreateTranslationStepExport {
   public CreateTranslationStepExport(
       DocumentAccessSupport documentAccessSupport,
       TranslationStepRepository translationStepRepository,
-      TranslationStepReconciler translationStepReconciler,
       PrincipalContext principalContext,
       @Qualifier("generateExportArtifact")
           Function<GenerateExportArtifactRequest, GenerateExportArtifactResponse>
               generateExportArtifact) {
     this.documentAccessSupport = documentAccessSupport;
     this.translationStepRepository = translationStepRepository;
-    this.translationStepReconciler = translationStepReconciler;
     this.principalContext = principalContext;
     this.generateExportArtifact = generateExportArtifact;
   }
@@ -55,20 +52,18 @@ public class CreateTranslationStepExport {
         translationStepRepository
             .findStep(document.getId(), stepId)
             .orElseThrow(() -> new ResourceNotFoundException("Translation step", stepId));
-    StepSnapshot reconciled =
-        translationStepReconciler.reconcile(project.getTenantId(), principalContext.userId(), step);
 
-    if (!"MATERIALIZED".equalsIgnoreCase(reconciled.status())) {
+    if (!"MATERIALIZED".equalsIgnoreCase(step.status())) {
       throw new PublicBadRequestException(
           "Only handed-off translation steps can generate export artifacts");
     }
 
-    var materializedSlots = translationStepRepository.listMaterializedSlots(reconciled.stepId());
+    var materializedSlots = translationStepRepository.listMaterializedSlots(step.stepId());
     if (materializedSlots.isEmpty()) {
       throw new PublicBadRequestException("No handed-off slot state exists for this step");
     }
 
-    String fileName = suggestedFileName(document, reconciled, command.fileName());
+    String fileName = suggestedFileName(document, step, command.fileName());
     GenerateExportArtifactResponse response =
         generateExportArtifact.apply(
             GenerateExportArtifactRequest.newBuilder()
@@ -76,8 +71,8 @@ public class CreateTranslationStepExport {
                 .setUserId(principalContext.userId().toString())
                 .setDocumentId(document.getId().toString())
                 .setSourcePackageId(document.getSourcePackageId().toString())
-                .setTranslationStepId(reconciled.stepId().toString())
-                .setTargetLang(reconciled.targetLang())
+                .setTranslationStepId(step.stepId().toString())
+                .setTargetLang(step.targetLang())
                 .setSuggestedFileName(fileName)
                 .addAllMaterializedSlots(
                     materializedSlots.stream()
@@ -94,7 +89,7 @@ public class CreateTranslationStepExport {
     translationStepRepository.recordLatestExportArtifact(
         project.getTenantId(),
         principalContext.userId(),
-        reconciled.stepId(),
+        step.stepId(),
         new TranslationStepRepository.LatestArtifactMetadata(
             exportArtifactId,
             response.getFileName(),
@@ -102,9 +97,9 @@ public class CreateTranslationStepExport {
             response.getArtifactSizeBytes(),
             java.time.Instant.now()));
     return new TranslationStepExportSummary(
-        reconciled.stepId(),
+        step.stepId(),
         exportArtifactId,
-        reconciled.targetLang(),
+        step.targetLang(),
         response.getFileName(),
         response.getArtifactChecksum(),
         response.getArtifactSizeBytes());

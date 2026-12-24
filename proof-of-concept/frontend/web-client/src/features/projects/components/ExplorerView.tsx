@@ -7,6 +7,7 @@ import type {
 import { Icon } from "../../../shared/components/Icon";
 import { ScrollContainer } from "../../../shared/components/ScrollContainer";
 import { fileVisualForName } from "../../../shared/fileVisual";
+import { workflowInstanceKey } from "../model/workflowRoots";
 
 type ExplorerTreeNode =
   | {
@@ -25,7 +26,8 @@ type ExplorerTreeNode =
     }
   | {
       depth: number;
-      document: Pick<DocumentSummary, "id" | "name">;
+      document: DocumentSummary;
+      instanceKey: string;
       key: string;
       kind: "document";
       label: string;
@@ -33,23 +35,51 @@ type ExplorerTreeNode =
     };
 
 type ExplorerContextMenuState = {
-  document: Pick<DocumentSummary, "id" | "name">;
+  document: DocumentSummary;
   workflowRoot: DocumentWorkflowRootSummary;
   x: number;
   y: number;
 };
 
+type ExplorerActionKind = "create-target" | "create-pivot" | "handoff" | "export";
+
+type ExplorerAction = {
+  disabled: boolean;
+  kind: ExplorerActionKind;
+  label: string;
+  reason?: string;
+};
+
 export function ExplorerView({
-  activeDocumentId,
+  activeDocumentInstanceKey,
   currentProject,
   documents,
+  onCreateTranslationStep,
+  onExportTranslationStep,
+  onHandoffTranslationStep,
   onOpenDocument,
   onOpenProjectDialog,
 }: {
-  activeDocumentId: string | null;
+  activeDocumentInstanceKey: string | null;
   currentProject: ProjectSummary | null;
   documents: DocumentSummary[];
-  onOpenDocument: (documentSummary: Pick<DocumentSummary, "id" | "name">) => void;
+  onCreateTranslationStep: (
+    documentSummary: DocumentSummary,
+    workflowRoot: DocumentWorkflowRootSummary,
+    mode: "pivot" | "target"
+  ) => void;
+  onExportTranslationStep: (
+    documentSummary: DocumentSummary,
+    workflowRoot: DocumentWorkflowRootSummary
+  ) => void;
+  onHandoffTranslationStep: (
+    documentSummary: DocumentSummary,
+    workflowRoot: DocumentWorkflowRootSummary
+  ) => void;
+  onOpenDocument: (
+    documentSummary: DocumentSummary,
+    workflowRoot: DocumentWorkflowRootSummary
+  ) => void;
   onOpenProjectDialog: () => void;
 }) {
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
@@ -99,14 +129,14 @@ export function ExplorerView({
       <ScrollContainer axis="y" className="explorer-tree">
         {tree.map((node) => (
           <ExplorerNode
-            activeDocumentId={activeDocumentId}
+            activeDocumentInstanceKey={activeDocumentInstanceKey}
             collapsedFolders={collapsedFolders}
             key={node.key}
             node={node}
             onOpenContextMenu={(nextContextMenu) => setContextMenu(nextContextMenu)}
-            onOpenDocument={(documentSummary) => {
+            onOpenDocument={(documentSummary, workflowRoot) => {
               setContextMenu(null);
-              onOpenDocument(documentSummary);
+              onOpenDocument(documentSummary, workflowRoot);
             }}
             onToggleFolder={(folderKey) => {
               setCollapsedFolders((previous) => {
@@ -127,6 +157,9 @@ export function ExplorerView({
         <ExplorerDocumentContextMenu
           contextMenu={contextMenu}
           onClose={() => setContextMenu(null)}
+          onCreateTranslationStep={onCreateTranslationStep}
+          onExportTranslationStep={onExportTranslationStep}
+          onHandoffTranslationStep={onHandoffTranslationStep}
         />
       ) : null}
     </div>
@@ -134,18 +167,21 @@ export function ExplorerView({
 }
 
 function ExplorerNode({
-  activeDocumentId,
+  activeDocumentInstanceKey,
   collapsedFolders,
   node,
   onOpenContextMenu,
   onOpenDocument,
   onToggleFolder,
 }: {
-  activeDocumentId: string | null;
+  activeDocumentInstanceKey: string | null;
   collapsedFolders: Set<string>;
   node: ExplorerTreeNode;
   onOpenContextMenu: (contextMenu: ExplorerContextMenuState) => void;
-  onOpenDocument: (documentSummary: Pick<DocumentSummary, "id" | "name">) => void;
+  onOpenDocument: (
+    documentSummary: DocumentSummary,
+    workflowRoot: DocumentWorkflowRootSummary
+  ) => void;
   onToggleFolder: (folderKey: string) => void;
 }) {
   if (node.kind === "document") {
@@ -153,9 +189,9 @@ function ExplorerNode({
     return (
       <button
         className={`explorer-tree-row explorer-tree-row--document ${
-          node.document.id === activeDocumentId ? "sidebar-selected" : "hover-surface"
+          node.instanceKey === activeDocumentInstanceKey ? "sidebar-selected" : "hover-surface"
         }`}
-        onClick={() => onOpenDocument(node.document)}
+        onClick={() => onOpenDocument(node.document, node.workflowRoot)}
         onContextMenu={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -213,7 +249,7 @@ function ExplorerNode({
       {expanded
         ? node.children.map((child) => (
             <ExplorerNode
-              activeDocumentId={activeDocumentId}
+              activeDocumentInstanceKey={activeDocumentInstanceKey}
               collapsedFolders={collapsedFolders}
               key={child.key}
               node={child}
@@ -230,9 +266,25 @@ function ExplorerNode({
 function ExplorerDocumentContextMenu({
   contextMenu,
   onClose,
+  onCreateTranslationStep,
+  onExportTranslationStep,
+  onHandoffTranslationStep,
 }: {
   contextMenu: ExplorerContextMenuState;
   onClose: () => void;
+  onCreateTranslationStep: (
+    documentSummary: DocumentSummary,
+    workflowRoot: DocumentWorkflowRootSummary,
+    mode: "pivot" | "target"
+  ) => void;
+  onExportTranslationStep: (
+    documentSummary: DocumentSummary,
+    workflowRoot: DocumentWorkflowRootSummary
+  ) => void;
+  onHandoffTranslationStep: (
+    documentSummary: DocumentSummary,
+    workflowRoot: DocumentWorkflowRootSummary
+  ) => void;
 }) {
   const actions = buildContextMenuActions(contextMenu.workflowRoot);
 
@@ -254,13 +306,36 @@ function ExplorerDocumentContextMenu({
       <div className="explorer-context-menu__actions">
         {actions.map((action) => (
           <button
-            className="explorer-context-menu__action"
+            aria-disabled={action.disabled}
+            className={`explorer-context-menu__action ${
+              action.disabled ? "explorer-context-menu__action--disabled" : ""
+            }`}
+            disabled={action.disabled}
             key={action.label}
-            onClick={onClose}
+            title={action.disabled ? action.reason : undefined}
+            onClick={() => {
+              if (action.disabled) {
+                return;
+              }
+              switch (action.kind) {
+                case "create-target":
+                  onCreateTranslationStep(contextMenu.document, contextMenu.workflowRoot, "target");
+                  break;
+                case "create-pivot":
+                  onCreateTranslationStep(contextMenu.document, contextMenu.workflowRoot, "pivot");
+                  break;
+                case "handoff":
+                  onHandoffTranslationStep(contextMenu.document, contextMenu.workflowRoot);
+                  break;
+                case "export":
+                  onExportTranslationStep(contextMenu.document, contextMenu.workflowRoot);
+                  break;
+              }
+              onClose();
+            }}
             type="button"
           >
             <span>{action.label}</span>
-            <span className="explorer-context-menu__badge">{action.badge}</span>
           </button>
         ))}
       </div>
@@ -323,8 +398,9 @@ function insertDocumentNode(
     if (isLeaf) {
       current.children.push({
         depth: current.depth + 1,
-        document: { id: documentSummary.id, name: documentSummary.name },
-        key: `document:${rootNode.label}:${documentSummary.id}`,
+        document: documentSummary,
+        instanceKey: workflowInstanceKey(documentSummary.id, workflowRoot.stepId),
+        key: `document:${rootNode.label}:${documentSummary.id}:${workflowRoot.stepId ?? "source"}`,
         kind: "document",
         label: part,
         workflowRoot,
@@ -388,12 +464,41 @@ function fallbackWorkflowRoot(documentSummary: DocumentSummary): DocumentWorkflo
 }
 
 function buildContextMenuActions(workflowRoot: DocumentWorkflowRootSummary) {
-  const actions = [{ badge: "OKP7", label: "New target language translation" }];
-
-  if (workflowRoot.handoffComplete) {
-    actions.push({ badge: "OKP7", label: "New pivot translation" });
-    actions.push({ badge: "OKP7", label: "Export" });
-  }
-
-  return actions;
+  const handoffComplete = workflowRoot.handoffComplete ?? false;
+  const handoffReady = workflowRoot.handoffReady ?? false;
+  const exportReady = workflowRoot.exportReady ?? handoffComplete;
+  const readinessReason = workflowRoot.readinessReason ?? "This workflow root is not ready yet.";
+  return [
+    {
+      disabled: false,
+      kind: "create-target",
+      label: "New target language translation",
+    },
+    {
+      disabled: !exportReady,
+      kind: "create-pivot",
+      label: "New pivot translation",
+      reason: exportReady
+        ? undefined
+        : handoffComplete
+          ? readinessReason
+          : "Only handed-off translation steps can seed pivot translations.",
+    },
+    {
+      disabled: !handoffReady,
+      kind: "handoff",
+      label: "Handoff",
+      reason: handoffReady ? undefined : readinessReason,
+    },
+    {
+      disabled: !exportReady,
+      kind: "export",
+      label: "Export",
+      reason: exportReady
+        ? undefined
+        : handoffComplete
+          ? readinessReason
+          : "Only handed-off translation steps can export artifacts.",
+    },
+  ] satisfies ExplorerAction[];
 }

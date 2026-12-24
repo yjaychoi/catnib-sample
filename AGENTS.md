@@ -26,6 +26,7 @@ Coding conventions, patterns, and reference documentation for AI agents working 
 | [Integration Testing Standards](#integration-testing-standards) | **CRITICAL**: Use `@BaseSpringBootTest` to avoid footguns |
 | [Blob Storage Development Guidelines](#blob-storage-development-guidelines) | S3/FileSystem cross-deployment safety |
 | [Frontend Generated API Client Contract](#frontend-generated-api-client-contract) | Mandatory Orval/barrel/desktop-adapter rules |
+| [Frontend Hotkeys Contract](#frontend-hotkeys-contract) | Mandatory `react-hotkeys-hook` action registry/provider rules |
 | [Frontend Shell Fidelity And User-Facing Imported Identities](#frontend-shell-fidelity-and-user-facing-imported-identities) | Mockup-exact shell rules and no-UUID display IDs |
 | [JDBC Security Guidelines](#jdbc-security-guidelines) | Parameterized queries, SearchClause pattern |
 | [Transaction Guidelines](#transaction-guidelines) | Use case transactions, desktop bundle resolution |
@@ -767,6 +768,11 @@ service boundaries.
   `/api/projects/{projectId}/document-imports/upload`.
 - `editor-service` owns project-scoped document import kickoff at
   `/api/projects/{projectId}/document-imports`.
+- `editor-service` owns translation-step draft persistence at
+  `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/translations/{segmentId}`
+  via `PATCH` for implicit edited-but-not-confirmed row state.
+  Drafts are saved as typed, including unclosed tags. Only confirm and handoff validate inline tags,
+  and the web client keeps text whose save failed until it is saved.
 - `editor-service` owns document-scoped translation-step export kickoff at
   `/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports`.
 - `document-io-service` owns export-artifact download descriptor issuance at
@@ -1392,6 +1398,34 @@ Full rationale, file ownership, and generation flow live in `proof-of-concept/RE
 
 ---
 
+## Frontend Hotkeys Contract
+
+Frontend keyboard shortcuts must use the shared `react-hotkeys-hook` seam under:
+
+- `proof-of-concept/frontend/web-client/src/shared/hotkeys/*`
+
+Mandatory rules:
+
+- mount `AppHotkeysProvider` at the app root; do **not** wire ad hoc document-level hotkey
+  providers inside feature components
+- define stable action IDs plus default bindings in the shared hotkey registry; feature components
+  must bind by action ID, not by raw key strings
+- when a shortcut targets an IME-sensitive focused editor such as `contentEditable`, keep the
+  action definition and visible label in the shared hotkey layer but allow dispatch to stay on the
+  local editor `onKeyDown` path using the resolved action binding; do **not** force every editor
+  action through a document-level library listener
+- derive visible shortcut labels from the shared resolved binding (`useHotkeyActionLabel` /
+  formatter helpers), not from hardcoded `Ctrl+...` / `Command+...` strings in UI components
+- future per-user customizable hotkeys must flow through provider-level binding overrides keyed by
+  action ID; do **not** hide user-setting lookups inside feature components
+- platform-specific pointer gestures (for example `Command` / `Ctrl` click split behavior) remain
+  owned by shared platform helpers; a keyboard hotkey library does not replace pointer-gesture
+  policy
+- if scopes are introduced later, keep scope ownership in the shared hotkey layer rather than
+  hardcoding scope strings across unrelated components
+
+---
+
 ## Frontend State, Virtualization, And Shell Hardening Contract
 
 For the hardened Catnib workbench frontend (`OKP4.1` baseline):
@@ -1454,6 +1488,133 @@ For workbench-shell/editor-pane work that is driven by the repo mockups:
   right; do not place the disclosure chevron on the left where it changes tree alignment
 - the Explorer does not render a project-name root row; the active project name belongs in the
   header/modal workflow, not as a tree item above the documents
+- step-bound document context belongs to the existing shell chrome:
+  - the breadcrumb row under the tab strip shows the active workflow label for step-bound document
+    tabs
+  - do **not** add duplicate workflow strips, top-of-canvas language selectors, or redundant
+    `Source` / active-language buttons above translation segments
+- the Explorer document context menu keeps `New target language translation`, `New pivot
+  translation`, `Handoff`, and `Export` visible in that fixed order; unavailable actions stay
+  visible but must render as clearly greyed-out disabled menu items instead of being removed or
+  left looking clickable
+- step-bound pivot/downstream document lanes use Catnib's step-owned segmentation model:
+  - split / join / resegment remain available on the currently viewed source segmentation, including
+    pivot/downstream lanes
+  - document-scoped segmentation routes are reserved for the document source lane; step-bound lanes
+    must use the step-scoped translation-step segmentation routes
+  - the first step-lane segmentation mutation converts that step from `FOLLOW_BRANCH` to
+    `STEP_OWNED` and rebinds the step in place to the new segmentation
+  - sibling steps over the same upstream source remain independent; do **not** reuse shared
+    branch-head mutation paths for step-lane edits
+  - `STEP_OWNED` means step-owned boundary partitioning only; it never means detached source
+    content
+  - upstream source changes must propagate synchronously on the upstream write path into dependent
+    steps; do **not** reintroduce read-time reconciliation, detached-step, reopen-bound-step, or
+    marked-for-refresh UX on the current lane
+  - when a source-lane split/join/resegment rebases an affected step, Catnib must also resync that
+    step's target branch projection and continue propagation into deeper downstream steps in the
+    same write path; propagation must not stop at the first affected step
+  - a target branch projection costs one segment per row, so build it only while another step reads
+    the branch, when a step is created from it, or at handoff; delete superseded projections, but
+    never one that a step is still bound to, because PostgreSQL cascades that delete to the step
+  - downstream rebase change detection compares the new upstream source surface against the step's
+    last bound row-owned source-span memberships, not against the original root branch head or
+    display-only string IDs; source text cycles such as `A -> B -> A` must still update downstream
+    rows back to the current `A` value
+  - do **not** render fake `Segmentation editing unavailable here` chrome on downstream lanes
+- Catnib has no user-facing manual downstream-recovery state for translation steps:
+  - affected rows with unchanged or empty carry-forward target content must still become
+    `source changed` / stale when upstream source text or source geometry changes
+  - upstream 1:1 text edits patch downstream source text in place and preserve target text as stale
+    carry-forward content
+  - later rows in the same reinsertion slot must stay untouched when an earlier upstream segment
+    grows or shrinks; offset shifts alone must not empty, merge, duplicate, or stale unaffected
+    downstream rows
+  - unchanged upstream slots in a step-owned downstream lane must be preserved before source-surface
+    or projection-alias planning runs; row count, local boundaries, source text, target
+    text, status, and `sourceChanged` must stay byte-for-byte equivalent for that slot
+  - this preservation rule also applies inside a changed step-owned slot: later local child rows
+    that fall outside the affected upstream interval must keep their existing split boundaries,
+    source text, target text, and confirmed/draft state instead of being reset to branch-head
+    segmentation
+  - split/join topology rewrites are scoped to the affected row-owned source spans only; display
+    lineage, overlap, or carry-forward matching must never concatenate unrelated later rows into the changed
+    interval
+  - document-source splits/joins keep source-lineage string IDs for display/debug continuity;
+    downstream/materialized step-owned splits/joins produce projection-alias IDs, but
+    `source_string_id` is not the rebase authority
+  - `step_source_components` and `step_translation_component_memberships` are the authoritative
+    step-owned rebase model: rows own ordered source spans over source components, each membership
+    stores the source-slice start/end within its component, joined rows carry multiple ordered spans,
+    and target text remains row-owned carry-forward content
+  - joining separated same-base projection rows such as `tu2[0:240] + tu2[283:399]` must never
+    normalize to base `tu2`; that local join remains a projection alias so later upstream changes
+    to `tu2[0:240]` cannot absorb `tu2[283:399]`
+  - projection aliases may preserve local display partitioning only through their row source spans:
+    exact alias text preserves the row, child aliases that compose the current source preserve local
+    split children, and contained alias targets may be folded into an upstream join; aliases must not
+    fabricate prefix/suffix gap rows or select affected components by local offsets
+  - step-owned rebase must choose affected rows by intersecting previous row source spans with the
+    current authoritative source surface; do not walk projection-alias coordinates as if they were
+    source-lineage coordinates
+  - target carry-forward fallback is row/source-span scoped only; do not reintroduce global same-slot
+    offset-overlap matching, and never use a projection alias to select the affected upstream
+    component
+  - branch-surface base rows are valid ancestors for later split descendants; a base row target must
+    duplicate into split children instead of falling through to empty target content
+  - local projection aliases may carry target text only after a previous source-surface span is
+    selected through membership identity; do not compare local alias interval offsets to
+    branch-surface offsets or display lineage intervals
+  - projection aliases used as split carry-forward are consumed by that rebuilt component; an
+    overlapping unconsumed alias is obsolete and must not be re-appended as a separate row
+  - local step-owned source split/join must pass explicit row-level carry-forward into the rebind
+    path: split duplicates the replaced row's target to both children, and join concatenates only
+    the two joined row targets with the delimiter-aware boundary rule
+  - non-empty local step-owned target text must never be lost to generic carry-forward fallback
+    during split/join rebinding; empty carry-forward is valid only when the replaced/joined row was
+    already empty
+  - for step-owned downstream rebases, stable identity anchors must be evaluated on their matched
+    current source segment, not on stale target-projection offsets; a later unchanged row whose old
+    offset overlaps newly duplicated split-child text must still remain a separate preserved row
+  - upstream join collapses the affected downstream interval to one row using delimiter-aware target
+    concatenation
+  - an upstream join that maps multiple downstream projection-alias rows into one current source
+    component is still an affected topology region even if no source-lineage row participates; those
+    aliases must collapse to the joined upstream projection row instead of preserving disconnected
+    local slices
+  - upstream split first collapses the affected downstream interval, then duplicates the collapsed
+    carry-forward target text to each new child row
+  - when upstream split children are edited or confirmed after downstream creation, the affected
+    downstream region is rebuilt from the current upstream target projection rows; the old affected
+    downstream targets are concatenated once in previous downstream row order and that same
+    collapsed target is duplicated onto every rebuilt affected row
+  - this split carry-forward rule still applies after upstream and downstream handoff/materialized
+    target projections: child rows must inherit the parent carry-forward target by row-owned
+    source-span membership even when target-branch offsets change, and downstream source text must
+    always follow the current upstream target projection, including `A -> B -> A` translation cycles
+  - a shorter or longer upstream target may shift later target-projection offsets, but shifted
+    offsets are not a topology signal; a full-row same-start replacement must not grab later
+    components unless their source text is genuinely part of the previous affected row text
+  - an unchanged cross-component projection alias is not affected by a text-only upstream edit in
+    another row; it becomes affected only when source topology changes or one of its own source-span
+    mappings changes
+  - if one of those child rows is split again later, the nearest enclosing ancestor row remains the
+    carry-forward source for the rebuilt grandchildren; stale offset overlap alone is not a
+    sufficient lineage rule
+  - upstream join-then-split and other many-to-many interval changes follow the same
+    collapse-then-repartition rule
+  - if automatic downstream propagation cannot complete, fail the triggering write path as a
+    backend bug; do **not** surface a translator-facing manual recovery workflow
+- Explorer active highlight for document instances must be keyed to the workflow root plus
+  document instance, not the raw document ID, so opening one step does not highlight sibling
+  workflow instances of the same document
+- document-target inline rendering must classify tags consistently in focused and unfocused states:
+  - malformed or unrecognized markup stays plain text
+  - recognized tags that are present in the source budget keep semantic chip colors
+  - recognized target-only tags render as protected neutral greyscale chips instead of raw text or
+    semantic-colored chips
+- if a TM pane is not wired for true editing in the current phase, its target surface must render
+  explicit read-only chrome instead of an editable-looking inactive input
 - immediate children of the project root use the base left gutter; only deeper descendants
   accumulate extra indentation
 - the header project-name control uses normal foreground text, not a subdued/muted title treatment

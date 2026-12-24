@@ -50,6 +50,8 @@ public class CreateTranslationStep {
       sourceLang = document.getSourceLang();
     } else {
       UUID requestedSourceBranchId = command.sourceBranchId();
+      translationStepRepository.ensureTargetBranchProjection(
+          project.getTenantId(), principalContext.userId(), requestedSourceBranchId);
       var branchState =
           translationStepRepository
               .findBranchState(requestedSourceBranchId)
@@ -73,7 +75,7 @@ public class CreateTranslationStep {
       throw new PublicBadRequestException("Source segmentation contains no editable rows");
     }
 
-    var unused =
+    var created =
         translationStepRepository.createStep(
             project.getTenantId(),
             principalContext.userId(),
@@ -86,6 +88,9 @@ public class CreateTranslationStep {
                 sourceSegmentationId,
                 sourceSegments));
     return TranslationStepSummary.fromSnapshot(
-        translationStepRepository.listSteps(document.getId()).getLast());
+        translationStepRepository
+            .findStep(document.getId(), created.stepId())
+            .orElseThrow(
+                () -> new ResourceNotFoundException("Translation step", created.stepId())));
   }
 }

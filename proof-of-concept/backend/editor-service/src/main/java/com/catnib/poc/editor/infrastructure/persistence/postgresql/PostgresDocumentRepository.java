@@ -41,6 +41,9 @@ import tools.jackson.databind.ObjectMapper;
 public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UUID>
     implements DocumentRepository {
 
+  private static final String OWNER_SCOPE_BRANCH_HEAD = "BRANCH_HEAD";
+  private static final String OWNER_SCOPE_STEP = "STEP";
+
   private final JdbcTemplate jdbc;
   private final ObjectMapper objectMapper;
 
@@ -77,14 +80,16 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
         """
         INSERT INTO segmentation_versions(
           id, tenant_id, branch_id, language, rule_profile_id, parent_segmentation_id,
-          created_by_user_id, updated_by_user_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          owner_scope, owner_step_id, created_by_user_id, updated_by_user_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         segmentationId,
         tenantId,
         branchId,
         bootstrapData.sourceLang(),
         "import:slot-bootstrap",
+        null,
+        OWNER_SCOPE_BRANCH_HEAD,
         null,
         userId,
         userId);
@@ -154,7 +159,10 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
     String placeholders = String.join(",", java.util.Collections.nCopies(documentIds.size(), "?"));
     String sql =
         """
-        SELECT tb.document_id, tb.id AS source_branch_id, tb.active_segmentation_id, COUNT(s.id) AS segment_count
+        SELECT tb.document_id,
+               tb.id AS source_branch_id,
+               tb.active_segmentation_id,
+               COUNT(s.id) AS segment_count
         FROM text_branches tb
         LEFT JOIN segments s
           ON s.tenant_id = tb.tenant_id
@@ -191,6 +199,7 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
         WITH ordered AS (
           SELECT s.id,
                  s.segmentation_id,
+                 sv.branch_id,
                  s.ordinal,
                  s.status,
                  s.source_text_cache,
@@ -208,10 +217,15 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
         )
         SELECT id,
                segmentation_id,
+               branch_id,
                ordinal,
                status,
                source_text_cache,
                string_id,
+               end_reinsertion_slot_id,
+               end_token_offset,
+               next_start_reinsertion_slot_id,
+               next_start_token_offset,
                CASE
                  WHEN next_start_reinsertion_slot_id IS NULL THEN false
                  WHEN end_reinsertion_slot_id = next_start_reinsertion_slot_id
@@ -250,8 +264,14 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
     List<Map<String, @Nullable Object>> rows =
         executeQueryWithRegexErrorHandling(
             itemsSql, params, criteria.filterMode() == SearchMode.REGEX);
-    List<DocumentSegmentListItem> items =
-        rows.stream().map(PostgresDocumentRepository::segmentItemFromRow).toList();
+    Map<UUID, BranchSlotContentSnapshot> slotTexts =
+        rows.isEmpty()
+            ? Map.of()
+            : loadBranchSlotContent(RowValueExtractor.requireUuid(rows.getFirst(), "branch_id"));
+    List<DocumentSegmentListItem> items = new ArrayList<>(rows.size());
+    for (Map<String, @Nullable Object> row : rows) {
+      items.add(segmentItemFromRow(row, slotTexts));
+    }
 
     String countSql =
         """
@@ -391,9 +411,36 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
     String placeholders = String.join(",", java.util.Collections.nCopies(documentIds.size(), "?"));
     String sql =
         """
-        SELECT document_id, id AS step_id, source_lang, target_lang, status
-        FROM translation_steps
-        WHERE document_id IN (%s)
+        SELECT ts.document_id,
+               ts.id AS step_id,
+               ts.source_lang,
+               ts.target_lang,
+               ts.status,
+               CASE
+                 WHEN UPPER(ts.status) = 'MATERIALIZED' THEN FALSE
+                 WHEN ts.has_source_changes THEN FALSE
+                 WHEN COALESCE(row_flags.has_unconfirmed_rows, 0) = 1 THEN FALSE
+                 ELSE TRUE
+               END AS handoff_ready,
+               CASE
+                 WHEN UPPER(ts.status) = 'MATERIALIZED'
+                      AND NOT ts.has_source_changes THEN TRUE
+                 ELSE FALSE
+               END AS export_ready,
+               CASE
+                 WHEN ts.has_source_changes THEN 'Upstream source changes must be reconfirmed before handoff.'
+                 WHEN COALESCE(row_flags.has_unconfirmed_rows, 0) = 1 THEN 'Every row must be confirmed before handoff.'
+                 WHEN UPPER(ts.status) = 'MATERIALIZED' THEN 'Ready'
+                 ELSE 'Step is ready for handoff.'
+               END AS readiness_reason
+        FROM translation_steps ts
+        LEFT JOIN (
+          SELECT step_id,
+                 MAX(CASE WHEN UPPER(status) <> 'CONFIRMED' THEN 1 ELSE 0 END) AS has_unconfirmed_rows
+          FROM step_translations
+          GROUP BY step_id
+        ) row_flags ON row_flags.step_id = ts.id
+        WHERE ts.document_id IN (%s)
         ORDER BY document_id, created_at, id
         """
             .formatted(placeholders);
@@ -410,9 +457,52 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
                   RowValueExtractor.requireString(row, "source_lang"),
                   RowValueExtractor.requireString(row, "target_lang"),
                   RowValueExtractor.requireString(row, "status"),
-                  "MATERIALIZED".equalsIgnoreCase(RowValueExtractor.requireString(row, "status"))));
+                  "MATERIALIZED".equalsIgnoreCase(RowValueExtractor.requireString(row, "status")),
+                  booleanValue(row, "handoff_ready"),
+                  booleanValue(row, "export_ready"),
+                  RowValueExtractor.requireString(row, "readiness_reason")));
     }
     return roots;
+  }
+
+  @Override
+  public Optional<SegmentationVersionSnapshot> findSegmentationVersion(UUID segmentationId) {
+    List<Map<String, @Nullable Object>> rows =
+        jdbc.queryForList(
+            """
+            SELECT id,
+                   branch_id,
+                   language,
+                   owner_scope,
+                   owner_step_id,
+                   parent_segmentation_id
+            FROM segmentation_versions
+            WHERE id = ?
+            """,
+            segmentationId);
+    if (rows.isEmpty()) {
+      return Optional.empty();
+    }
+    Map<String, @Nullable Object> row = rows.getFirst();
+    return Optional.of(
+        new SegmentationVersionSnapshot(
+            RowValueExtractor.requireUuid(row, "id"),
+            RowValueExtractor.requireUuid(row, "branch_id"),
+            RowValueExtractor.requireString(row, "language"),
+            RowValueExtractor.requireString(row, "owner_scope"),
+            row.get("owner_step_id") instanceof UUID uuid ? uuid : null,
+            row.get("parent_segmentation_id") instanceof UUID uuid ? uuid : null));
+  }
+
+  private static boolean booleanValue(Map<String, @Nullable Object> row, String column) {
+    @Nullable Object value = row.get(column);
+    if (value instanceof Boolean bool) {
+      return bool;
+    }
+    if (value instanceof Number number) {
+      return number.intValue() != 0;
+    }
+    throw new IllegalStateException("Column '" + column + "' must be a boolean-compatible value");
   }
 
   @Override
@@ -451,7 +541,9 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
       UUID documentId,
       UUID segmentationId,
       UUID segmentId,
-      int splitOffset,
+      int requestedSplitOffset,
+      int leftEndOffset,
+      int rightStartOffset,
       String leftStringId,
       String rightStringId) {
     List<DocumentSegmentGeometry> currentSegments =
@@ -462,11 +554,12 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
       throw new IllegalArgumentException("Split is only supported within one reinsertion slot");
     }
     int segmentLength = current.sourceText().codePointCount(0, current.sourceText().length());
-    if (splitOffset <= 0 || splitOffset >= segmentLength) {
+    if (requestedSplitOffset <= 0 || requestedSplitOffset >= segmentLength) {
       throw new IllegalArgumentException("Split offset is outside the segment bounds");
     }
 
-    int absoluteSplitOffset = current.startTokenOffset() + splitOffset;
+    int absoluteLeftEndOffset = current.startTokenOffset() + leftEndOffset;
+    int absoluteRightStartOffset = current.startTokenOffset() + rightStartOffset;
     UUID newSegmentationId =
         insertSegmentationVersion(
             tenantId,
@@ -474,7 +567,9 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
             current.branchId(),
             current.language(),
             "manual:split",
-            segmentationId);
+            segmentationId,
+            OWNER_SCOPE_BRANCH_HEAD,
+            null);
     Map<UUID, SegmentAnnotationSnapshot> annotations =
         loadSegmentAnnotations(
             currentSegments.stream().map(DocumentSegmentGeometry::segmentId).toList());
@@ -494,11 +589,11 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
             nextOrdinal++,
             leftStringId,
             geometry.status(),
-            sliceByCodePoints(geometry.sourceText(), 0, splitOffset),
+            sliceByCodePoints(geometry.sourceText(), 0, leftEndOffset),
             geometry.startReinsertionSlotId(),
             geometry.startTokenOffset(),
             geometry.endReinsertionSlotId(),
-            absoluteSplitOffset);
+            absoluteLeftEndOffset);
         insertSegment(
             tenantId,
             userId,
@@ -507,9 +602,9 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
             nextOrdinal++,
             rightStringId,
             geometry.status(),
-            sliceByCodePoints(geometry.sourceText(), splitOffset, segmentLength),
+            sliceByCodePoints(geometry.sourceText(), rightStartOffset, segmentLength),
             geometry.startReinsertionSlotId(),
-            absoluteSplitOffset,
+            absoluteRightStartOffset,
             geometry.endReinsertionSlotId(),
             geometry.endTokenOffset());
         continue;
@@ -545,8 +640,118 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
         current.segmentId(),
         leftSegmentId,
         rightSegmentId,
-        splitOffset,
-        splitOffset);
+        leftEndOffset,
+        rightStartOffset);
+  }
+
+  @Override
+  public SplitDocumentSegmentResult splitStepSegmentation(
+      UUID tenantId,
+      UUID userId,
+      UUID ownerStepId,
+      UUID documentId,
+      UUID segmentationId,
+      UUID segmentId,
+      int requestedSplitOffset,
+      int leftEndOffset,
+      int rightStartOffset,
+      String leftStringId,
+      String rightStringId) {
+    List<DocumentSegmentGeometry> currentSegments =
+        loadSegmentationSegments(documentId, segmentationId);
+    int segmentIndex = indexOfSegment(currentSegments, segmentId);
+    DocumentSegmentGeometry current = currentSegments.get(segmentIndex);
+    if (!current.startReinsertionSlotId().equals(current.endReinsertionSlotId())) {
+      throw new IllegalArgumentException("Split is only supported within one reinsertion slot");
+    }
+    int segmentLength = current.sourceText().codePointCount(0, current.sourceText().length());
+    if (requestedSplitOffset <= 0 || requestedSplitOffset >= segmentLength) {
+      throw new IllegalArgumentException("Split offset is outside the segment bounds");
+    }
+
+    int absoluteLeftEndOffset = current.startTokenOffset() + leftEndOffset;
+    int absoluteRightStartOffset = current.startTokenOffset() + rightStartOffset;
+    UUID newSegmentationId =
+        insertSegmentationVersion(
+            tenantId,
+            userId,
+            current.branchId(),
+            current.language(),
+            "manual:split",
+            segmentationId,
+            OWNER_SCOPE_STEP,
+            ownerStepId);
+    Map<UUID, SegmentAnnotationSnapshot> annotations =
+        loadSegmentAnnotations(
+            currentSegments.stream().map(DocumentSegmentGeometry::segmentId).toList());
+    Map<UUID, UUID> unchangedSegmentIds = new LinkedHashMap<>();
+    UUID leftSegmentId = UUID.randomUUID();
+    UUID rightSegmentId = UUID.randomUUID();
+    int nextOrdinal = 1;
+
+    for (int index = 0; index < currentSegments.size(); index += 1) {
+      DocumentSegmentGeometry geometry = currentSegments.get(index);
+      if (index == segmentIndex) {
+        insertSegment(
+            tenantId,
+            userId,
+            newSegmentationId,
+            leftSegmentId,
+            nextOrdinal++,
+            leftStringId,
+            geometry.status(),
+            sliceByCodePoints(geometry.sourceText(), 0, leftEndOffset),
+            geometry.startReinsertionSlotId(),
+            geometry.startTokenOffset(),
+            geometry.endReinsertionSlotId(),
+            absoluteLeftEndOffset);
+        insertSegment(
+            tenantId,
+            userId,
+            newSegmentationId,
+            rightSegmentId,
+            nextOrdinal++,
+            rightStringId,
+            geometry.status(),
+            sliceByCodePoints(geometry.sourceText(), rightStartOffset, segmentLength),
+            geometry.startReinsertionSlotId(),
+            absoluteRightStartOffset,
+            geometry.endReinsertionSlotId(),
+            geometry.endTokenOffset());
+        continue;
+      }
+
+      UUID newSegmentId = UUID.randomUUID();
+      unchangedSegmentIds.put(geometry.segmentId(), newSegmentId);
+      insertSegment(
+          tenantId,
+          userId,
+          newSegmentationId,
+          newSegmentId,
+          nextOrdinal++,
+          geometry.stringId(),
+          geometry.status(),
+          geometry.sourceText(),
+          geometry.startReinsertionSlotId(),
+          geometry.startTokenOffset(),
+          geometry.endReinsertionSlotId(),
+          geometry.endTokenOffset());
+    }
+
+    copyUnchangedAnnotations(tenantId, userId, newSegmentationId, annotations, unchangedSegmentIds);
+    duplicateAnnotation(
+        tenantId, userId, newSegmentationId, annotations.get(current.segmentId()), leftSegmentId);
+    duplicateAnnotation(
+        tenantId, userId, newSegmentationId, annotations.get(current.segmentId()), rightSegmentId);
+
+    return new SplitDocumentSegmentResult(
+        current.branchId(),
+        newSegmentationId,
+        current.segmentId(),
+        leftSegmentId,
+        rightSegmentId,
+        leftEndOffset,
+        rightStartOffset);
   }
 
   @Override
@@ -566,10 +771,17 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
 
     DocumentSegmentGeometry current = currentSegments.get(segmentIndex);
     DocumentSegmentGeometry next = currentSegments.get(segmentIndex + 1);
-    if (!current.endReinsertionSlotId().equals(next.startReinsertionSlotId())
-        || current.endTokenOffset() != next.startTokenOffset()) {
-      throw new IllegalArgumentException("Only same-slot adjacent joins are allowed");
-    }
+    Map<UUID, BranchSlotContentSnapshot> slotTexts = loadBranchSlotContent(current.branchId());
+    String boundaryText =
+        joinBoundaryText(
+                current.endReinsertionSlotId(),
+                next.startReinsertionSlotId(),
+                current.endTokenOffset(),
+                next.startTokenOffset(),
+                slotTexts)
+            .orElseThrow(
+                () ->
+                    new IllegalArgumentException("Only joinable same-slot boundaries are allowed"));
 
     UUID newSegmentationId =
         insertSegmentationVersion(
@@ -578,7 +790,9 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
             current.branchId(),
             current.language(),
             "manual:join",
-            segmentationId);
+            segmentationId,
+            OWNER_SCOPE_BRANCH_HEAD,
+            null);
     Map<UUID, SegmentAnnotationSnapshot> annotations =
         loadSegmentAnnotations(
             currentSegments.stream().map(DocumentSegmentGeometry::segmentId).toList());
@@ -597,7 +811,7 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
             nextOrdinal++,
             mergedStringId,
             current.status(),
-            current.sourceText() + next.sourceText(),
+            current.sourceText() + boundaryText + next.sourceText(),
             current.startReinsertionSlotId(),
             current.startTokenOffset(),
             next.endReinsertionSlotId(),
@@ -638,6 +852,103 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
   }
 
   @Override
+  public JoinDocumentSegmentResult joinStepSegmentationWithNext(
+      UUID tenantId,
+      UUID userId,
+      UUID ownerStepId,
+      UUID documentId,
+      UUID segmentationId,
+      UUID segmentId,
+      String mergedStringId) {
+    List<DocumentSegmentGeometry> currentSegments =
+        loadSegmentationSegments(documentId, segmentationId);
+    int segmentIndex = indexOfSegment(currentSegments, segmentId);
+    if (segmentIndex >= currentSegments.size() - 1) {
+      throw new IllegalArgumentException("The selected segment has no next sibling");
+    }
+
+    DocumentSegmentGeometry current = currentSegments.get(segmentIndex);
+    DocumentSegmentGeometry next = currentSegments.get(segmentIndex + 1);
+    Map<UUID, BranchSlotContentSnapshot> slotTexts = loadBranchSlotContent(current.branchId());
+    String boundaryText =
+        joinBoundaryText(
+                current.endReinsertionSlotId(),
+                next.startReinsertionSlotId(),
+                current.endTokenOffset(),
+                next.startTokenOffset(),
+                slotTexts)
+            .orElseThrow(
+                () ->
+                    new IllegalArgumentException("Only joinable same-slot boundaries are allowed"));
+
+    UUID newSegmentationId =
+        insertSegmentationVersion(
+            tenantId,
+            userId,
+            current.branchId(),
+            current.language(),
+            "manual:join",
+            segmentationId,
+            OWNER_SCOPE_STEP,
+            ownerStepId);
+    Map<UUID, SegmentAnnotationSnapshot> annotations =
+        loadSegmentAnnotations(
+            currentSegments.stream().map(DocumentSegmentGeometry::segmentId).toList());
+    Map<UUID, UUID> unchangedSegmentIds = new LinkedHashMap<>();
+    UUID mergedSegmentId = UUID.randomUUID();
+    int nextOrdinal = 1;
+
+    for (int index = 0; index < currentSegments.size(); index += 1) {
+      DocumentSegmentGeometry geometry = currentSegments.get(index);
+      if (index == segmentIndex) {
+        insertSegment(
+            tenantId,
+            userId,
+            newSegmentationId,
+            mergedSegmentId,
+            nextOrdinal++,
+            mergedStringId,
+            current.status(),
+            current.sourceText() + boundaryText + next.sourceText(),
+            current.startReinsertionSlotId(),
+            current.startTokenOffset(),
+            next.endReinsertionSlotId(),
+            next.endTokenOffset());
+        index += 1;
+        continue;
+      }
+
+      UUID newSegmentId = UUID.randomUUID();
+      unchangedSegmentIds.put(geometry.segmentId(), newSegmentId);
+      insertSegment(
+          tenantId,
+          userId,
+          newSegmentationId,
+          newSegmentId,
+          nextOrdinal++,
+          geometry.stringId(),
+          geometry.status(),
+          geometry.sourceText(),
+          geometry.startReinsertionSlotId(),
+          geometry.startTokenOffset(),
+          geometry.endReinsertionSlotId(),
+          geometry.endTokenOffset());
+    }
+
+    copyUnchangedAnnotations(tenantId, userId, newSegmentationId, annotations, unchangedSegmentIds);
+    mergeAnnotation(
+        tenantId,
+        userId,
+        newSegmentationId,
+        annotations.get(current.segmentId()),
+        annotations.get(next.segmentId()),
+        mergedSegmentId);
+
+    return new JoinDocumentSegmentResult(
+        current.branchId(), newSegmentationId, next.segmentId(), mergedSegmentId);
+  }
+
+  @Override
   public DocumentSegmentationMutationResult resegmentDocument(
       UUID tenantId, UUID userId, UUID documentId, UUID segmentationId) {
     List<DocumentSegmentGeometry> currentSegments =
@@ -650,7 +961,14 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
     UUID branchId = first.branchId();
     UUID newSegmentationId =
         insertSegmentationVersion(
-            tenantId, userId, branchId, first.language(), "resegment:slot-reset", segmentationId);
+            tenantId,
+            userId,
+            branchId,
+            first.language(),
+            "resegment:slot-reset",
+            segmentationId,
+            OWNER_SCOPE_BRANCH_HEAD,
+            null);
     Map<UUID, SegmentAnnotationSnapshot> annotations =
         loadSegmentAnnotations(
             currentSegments.stream().map(DocumentSegmentGeometry::segmentId).toList());
@@ -705,6 +1023,83 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
     }
 
     updateActiveSegmentation(branchId, newSegmentationId, userId);
+    return new DocumentSegmentationMutationResult(branchId, newSegmentationId);
+  }
+
+  @Override
+  public DocumentSegmentationMutationResult resegmentStepSegmentation(
+      UUID tenantId, UUID userId, UUID ownerStepId, UUID documentId, UUID segmentationId) {
+    List<DocumentSegmentGeometry> currentSegments =
+        loadSegmentationSegments(documentId, segmentationId);
+    if (currentSegments.isEmpty()) {
+      throw new IllegalArgumentException("Segmentation contains no editable rows");
+    }
+
+    DocumentSegmentGeometry first = currentSegments.getFirst();
+    UUID branchId = first.branchId();
+    UUID newSegmentationId =
+        insertSegmentationVersion(
+            tenantId,
+            userId,
+            branchId,
+            first.language(),
+            "resegment:slot-reset",
+            segmentationId,
+            OWNER_SCOPE_STEP,
+            ownerStepId);
+    Map<UUID, SegmentAnnotationSnapshot> annotations =
+        loadSegmentAnnotations(
+            currentSegments.stream().map(DocumentSegmentGeometry::segmentId).toList());
+    Map<UUID, BranchSlotContentSnapshot> slots = loadBranchSlotContent(branchId);
+    Set<UUID> orderedSlotIds = new LinkedHashSet<>();
+    Map<UUID, String> slotStringIds = new LinkedHashMap<>();
+    for (DocumentSegmentGeometry geometry : currentSegments) {
+      orderedSlotIds.add(geometry.startReinsertionSlotId());
+      slotStringIds.putIfAbsent(
+          geometry.startReinsertionSlotId(), baseStringId(geometry.stringId()));
+    }
+
+    int nextOrdinal = 1;
+    for (UUID slotId : orderedSlotIds) {
+      BranchSlotContentSnapshot slot = slots.get(slotId);
+      if (slot == null) {
+        throw new IllegalStateException("Missing branch slot content for " + slotId);
+      }
+
+      UUID newSegmentId = UUID.randomUUID();
+      int fullLength = slot.plainText().codePointCount(0, slot.plainText().length());
+      insertSegment(
+          tenantId,
+          userId,
+          newSegmentationId,
+          newSegmentId,
+          nextOrdinal++,
+          slotStringIds.getOrDefault(slotId, "slot-" + slotId),
+          "NEW",
+          slot.plainText(),
+          slotId,
+          0,
+          slotId,
+          fullLength);
+
+      currentSegments.stream()
+          .filter(
+              geometry ->
+                  geometry.startReinsertionSlotId().equals(slotId)
+                      && geometry.endReinsertionSlotId().equals(slotId)
+                      && geometry.startTokenOffset() == 0
+                      && geometry.endTokenOffset() == fullLength)
+          .findFirst()
+          .ifPresent(
+              geometry ->
+                  duplicateAnnotation(
+                      tenantId,
+                      userId,
+                      newSegmentationId,
+                      annotations.get(geometry.segmentId()),
+                      newSegmentId));
+    }
+
     return new DocumentSegmentationMutationResult(branchId, newSegmentationId);
   }
 
@@ -775,14 +1170,16 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
       UUID branchId,
       String language,
       String ruleProfileId,
-      UUID parentSegmentationId) {
+      UUID parentSegmentationId,
+      String ownerScope,
+      @Nullable UUID ownerStepId) {
     UUID newSegmentationId = UUID.randomUUID();
     jdbc.update(
         """
         INSERT INTO segmentation_versions(
           id, tenant_id, branch_id, language, rule_profile_id, parent_segmentation_id,
-          created_by_user_id, updated_by_user_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          owner_scope, owner_step_id, created_by_user_id, updated_by_user_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         newSegmentationId,
         tenantId,
@@ -790,6 +1187,8 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
         language,
         ruleProfileId,
         parentSegmentationId,
+        ownerScope,
+        ownerStepId,
         userId,
         userId);
     return newSegmentationId;
@@ -1009,7 +1408,9 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
   private @Nullable DocumentActiveState findActiveStateRow(UUID documentId) {
     String sql =
         """
-        SELECT tb.id AS source_branch_id, tb.active_segmentation_id, COUNT(s.id) AS segment_count
+        SELECT tb.id AS source_branch_id,
+               tb.active_segmentation_id,
+               COUNT(s.id) AS segment_count
         FROM text_branches tb
         LEFT JOIN segments s
           ON s.tenant_id = tb.tenant_id
@@ -1034,7 +1435,36 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
             .longValue());
   }
 
-  private static DocumentSegmentListItem segmentItemFromRow(Map<String, @Nullable Object> row) {
+  private DocumentSegmentListItem segmentItemFromRow(
+      Map<String, @Nullable Object> row, Map<UUID, BranchSlotContentSnapshot> slotTexts) {
+    UUID endSlotId = RowValueExtractor.requireUuid(row, "end_reinsertion_slot_id");
+    UUID nextStartSlotId =
+        row.get("next_start_reinsertion_slot_id") == null
+            ? null
+            : UUID.fromString(row.get("next_start_reinsertion_slot_id").toString());
+    boolean joinAllowed = false;
+    String joinBlockedReason;
+    if (nextStartSlotId == null) {
+      joinBlockedReason = "No next segment";
+    } else if (joinBoundaryText(
+            endSlotId,
+            nextStartSlotId,
+            Objects.requireNonNull(
+                jdbcInt(row.get("end_token_offset")), "end_token_offset must not be null"),
+            Objects.requireNonNull(
+                jdbcInt(row.get("next_start_token_offset")),
+                "next_start_token_offset must not be null"),
+            slotTexts)
+        .isPresent()) {
+      joinAllowed = true;
+      joinBlockedReason = null;
+    } else {
+      joinBlockedReason =
+          endSlotId.equals(nextStartSlotId)
+              ? "Boundary content cannot be joined"
+              : "Cross-slot joins are not allowed";
+    }
+
     return new DocumentSegmentListItem(
         RowValueExtractor.requireUuid(row, "id"),
         RowValueExtractor.requireUuid(row, "segmentation_id"),
@@ -1042,8 +1472,25 @@ public class PostgresDocumentRepository extends SimpleJpaRepository<Document, UU
         RowValueExtractor.requireString(row, "status"),
         RowValueExtractor.requireString(row, "source_text_cache"),
         RowValueExtractor.requireString(row, "string_id"),
-        Boolean.TRUE.equals(row.get("join_allowed_with_next")),
-        row.get("join_blocked_reason") != null ? row.get("join_blocked_reason").toString() : null);
+        joinAllowed,
+        joinBlockedReason);
+  }
+
+  private Optional<String> joinBoundaryText(
+      UUID endSlotId,
+      @Nullable UUID nextStartSlotId,
+      int endTokenOffset,
+      int nextStartTokenOffset,
+      Map<UUID, BranchSlotContentSnapshot> slotTexts) {
+    if (nextStartSlotId == null || !endSlotId.equals(nextStartSlotId)) {
+      return Optional.empty();
+    }
+    BranchSlotContentSnapshot slot = slotTexts.get(endSlotId);
+    if (slot == null) {
+      return Optional.empty();
+    }
+    return DocumentSourceTokenCodec.joinableBoundaryText(
+        slot.plainText(), endTokenOffset, nextStartTokenOffset);
   }
 
   private record SearchClause(String sql, List<Object> params) {

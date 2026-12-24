@@ -1,5 +1,6 @@
 import type { WorkbenchController } from "../../app/useWorkbenchController";
 import { ExplorerView } from "../../features/projects/components/ExplorerView";
+import { workflowInstanceKey } from "../../features/projects/model/workflowRoots";
 import { StringsListView } from "../../features/strings-list/components/StringsListView";
 import { TmManagementView } from "../../features/tm/components/TmManagementView";
 import { Icon } from "../../shared/components/Icon";
@@ -82,9 +83,18 @@ export function WorkbenchLeftPane({ controller }: { controller: WorkbenchControl
 
         {shell.selectedActivity === "explorer" ? (
           <ExplorerView
-            activeDocumentId={activeTab?.kind === "document" ? activeTab.documentId : null}
+            activeDocumentInstanceKey={
+              activeTab?.kind === "document"
+                ? workflowInstanceKey(activeTab.documentId, activeTab.stepId ?? undefined)
+                : null
+            }
             currentProject={currentProject}
             documents={controller.projectDocuments}
+            onCreateTranslationStep={actions.openCreateTranslationStepDialog}
+            onExportTranslationStep={actions.openExportStepDialog}
+            onHandoffTranslationStep={(documentSummary, workflowRoot) =>
+              void actions.handoffTranslationStep(documentSummary, workflowRoot)
+            }
             onOpenDocument={actions.openDocumentTab}
             onOpenProjectDialog={() => actions.setDialogState({ kind: "switch-project" })}
           />

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 /** Shared path-scoping and authorization support for project-scoped document editor endpoints. */
 @Service
 public class DocumentAccessSupport {
+  private static final String OWNER_SCOPE_BRANCH_HEAD = "BRANCH_HEAD";
 
   private final ProjectRepository projectRepository;
   private final DocumentRepository documentRepository;
@@ -67,6 +68,19 @@ public class DocumentAccessSupport {
 
   public void requireSegmentation(Document document, UUID segmentationId) {
     if (!documentRepository.segmentationBelongsToDocument(document.getId(), segmentationId)) {
+      throw new ResourceNotFoundException("Segmentation", segmentationId);
+    }
+  }
+
+  public void requireDocumentSourceLaneSegmentation(Document document, UUID segmentationId) {
+    requireSegmentation(document, segmentationId);
+    DocumentActiveState activeState = requireActiveState(document);
+    DocumentRepository.SegmentationVersionSnapshot segmentation =
+        documentRepository
+            .findSegmentationVersion(segmentationId)
+            .orElseThrow(() -> new ResourceNotFoundException("Segmentation", segmentationId));
+    if (!OWNER_SCOPE_BRANCH_HEAD.equals(segmentation.ownerScope())
+        || !activeState.sourceBranchId().equals(segmentation.branchId())) {
       throw new ResourceNotFoundException("Segmentation", segmentationId);
     }
   }

@@ -10,7 +10,11 @@ import { usePagedWindow } from "../../shared/pagination/usePagedWindow";
 
 const DOCUMENT_PAGE_SIZE = 100;
 
-export function useDocumentTabData(activeDocumentTab: DocumentShellTab | null) {
+export function useDocumentTabData(
+  activeDocumentTab: DocumentShellTab | null,
+  preferredSegmentationId?: string | null,
+  waitForPreferredSegmentation = false
+) {
   const bootstrapQuery = useGetProjectDocumentEditor(
     activeDocumentTab?.projectId ?? "",
     activeDocumentTab?.documentId ?? "",
@@ -23,14 +27,17 @@ export function useDocumentTabData(activeDocumentTab: DocumentShellTab | null) {
   );
 
   const bootstrap = bootstrapQuery.data?.data ?? null;
-  const segmentationId =
+  const bootstrapSegmentationId =
     bootstrap?.activeSegmentation?.segmentationId ??
     bootstrap?.document?.activeSegmentationId ??
     null;
+  const segmentationId = preferredSegmentationId ?? bootstrapSegmentationId;
+  const useBootstrapInitialPage =
+    segmentationId != null && segmentationId === bootstrapSegmentationId;
 
   const segmentsWindow = usePagedWindow<DocumentSegmentSummary>({
-    enabled: activeDocumentTab != null && segmentationId != null,
-    initialPage: bootstrap?.segments,
+    enabled: activeDocumentTab != null && segmentationId != null && !waitForPreferredSegmentation,
+    initialPage: useBootstrapInitialPage ? bootstrap?.segments : undefined,
     pageSize: DOCUMENT_PAGE_SIZE,
     queryKey: [
       "document-segments",
@@ -64,7 +71,7 @@ export function useDocumentTabData(activeDocumentTab: DocumentShellTab | null) {
     activeDocumentBootstrap: bootstrap as DocumentEditorBootstrap | null,
     activeDocumentError:
       bootstrapQuery.error instanceof Error ? bootstrapQuery.error.message : null,
-    activeDocumentLoading: bootstrapQuery.isLoading,
+    activeDocumentLoading: bootstrapQuery.isLoading || waitForPreferredSegmentation,
     activeSegmentationId: segmentationId,
     documentRowsWindow: segmentsWindow,
     loadedDocumentRows: loadedRows,

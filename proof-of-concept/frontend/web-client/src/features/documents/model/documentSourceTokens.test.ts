@@ -7,10 +7,16 @@ describe("tokenizeDocumentSourceText", () => {
       tokenizeDocumentSourceText("Alpha <ph:linebreak;_id=7;_class=explicit-event/>Beta")
     ).toEqual([
       {
-        endOffset: 6,
+        endOffset: 5,
         startOffset: 0,
-        tokenId: "tok:0:6",
-        value: "Alpha ",
+        tokenId: "tok:0:5",
+        value: "Alpha",
+      },
+      {
+        endOffset: 6,
+        startOffset: 5,
+        tokenId: "tok:5:6",
+        value: " ",
       },
       {
         endOffset: 49,
@@ -30,10 +36,16 @@ describe("tokenizeDocumentSourceText", () => {
   it("uses code-point offsets instead of UTF-16 code-unit offsets", () => {
     expect(tokenizeDocumentSourceText("A😀 B")).toEqual([
       {
-        endOffset: 3,
+        endOffset: 2,
         startOffset: 0,
-        tokenId: "tok:0:3",
-        value: "A😀 ",
+        tokenId: "tok:0:2",
+        value: "A😀",
+      },
+      {
+        endOffset: 3,
+        startOffset: 2,
+        tokenId: "tok:2:3",
+        value: " ",
       },
       {
         endOffset: 4,

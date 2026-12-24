@@ -1,19 +1,23 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import type { ParsedInlineMarkup } from "../inline/inlineMarkup";
+import { resolveInlineMarkupChipTone, type ParsedInlineMarkup } from "../inline/inlineMarkup";
 
 export function InlineMarkupChip({
   parsed,
   rawToken,
+  toneMode = "semantic",
   className,
   ...rest
 }: HTMLAttributes<HTMLSpanElement> & {
   parsed: ParsedInlineMarkup;
   rawToken?: string;
+  toneMode?: "neutral" | "semantic";
 }) {
   const classes = [
     "inline-markup-chip",
     `inline-markup-chip-${parsed.shape}`,
-    `inline-markup-chip--tone-${resolveChipTone(parsed)}`,
+    toneMode === "neutral"
+      ? "inline-markup-chip--tone-neutral"
+      : `inline-markup-chip--tone-${resolveInlineMarkupChipTone(parsed)}`,
     className,
   ]
     .filter(Boolean)
@@ -24,33 +28,6 @@ export function InlineMarkupChip({
       {renderInlineMarkup(parsed)}
     </span>
   );
-}
-
-type ChipTone = "yellow" | "green" | "teal" | "blue" | "indigo" | "purple" | "orange" | "rose";
-
-function resolveChipTone(parsed: ParsedInlineMarkup): ChipTone {
-  const visibleSemantics = parsed.semantics
-    .filter((semantic) => !semantic.metadata)
-    .map((semantic) => `${semantic.key}:${semantic.value ?? ""}`)
-    .join("|");
-  const signature = visibleSemantics || `${parsed.kind}:${parsed.fallback}`;
-  const tones: ChipTone[] = [
-    "yellow",
-    "green",
-    "teal",
-    "blue",
-    "indigo",
-    "purple",
-    "orange",
-    "rose",
-  ];
-
-  let hash = 0;
-  for (let index = 0; index < signature.length; index += 1) {
-    hash = (hash * 31 + signature.charCodeAt(index)) >>> 0;
-  }
-
-  return tones[hash % tones.length];
 }
 
 function renderInlineMarkup(parsed: ParsedInlineMarkup): ReactNode {

@@ -11,10 +11,22 @@ public record DocumentWorkflowRootSummary(
     @Schema(description = "Target language for the workflow root") String targetLang,
     @Schema(description = "Current translation-step status") String status,
     @Schema(description = "Whether the workflow root has already been handed off")
-        boolean handoffComplete) {
+        boolean handoffComplete,
+    @Schema(description = "Whether the workflow root can be handed off right now")
+        boolean handoffReady,
+    @Schema(description = "Whether the workflow root can be exported right now")
+        boolean exportReady,
+    @Schema(description = "Human-readable workflow readiness reason") String readinessReason) {
 
   public static DocumentWorkflowRootSummary fromRoot(DocumentWorkflowRoot root) {
     return new DocumentWorkflowRootSummary(
-        root.stepId(), root.sourceLang(), root.targetLang(), root.status(), root.handoffComplete());
+        root.stepId(),
+        root.sourceLang(),
+        root.targetLang(),
+        root.status(),
+        root.handoffComplete(),
+        root.handoffReady(),
+        root.exportReady(),
+        root.readinessReason());
   }
 }

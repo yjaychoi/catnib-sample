@@ -18,7 +18,9 @@ export interface DocumentShellTab {
   kind: "document";
   projectId: string;
   rightPaneKind: "metadata";
+  stepId: string | null;
   title: string;
+  workflowLabel: string | null;
 }
 
 export interface TmShellTab {
@@ -151,16 +153,23 @@ export function getAvailablePanelViews(
 export function createDocumentTab(
   projectId: string,
   documentId: string,
-  title: string
+  title: string,
+  options?: {
+    stepId?: string | null;
+    workflowLabel?: string | null;
+  }
 ): DocumentShellTab {
+  const stepId = options?.stepId ?? null;
   return {
     bottomPanelViews: ["preview", "comments", "problems"],
     documentId,
-    id: `document:${projectId}:${documentId}`,
+    id: `document:${projectId}:${documentId}:${stepId ?? "source"}`,
     kind: "document",
     projectId,
     rightPaneKind: "metadata",
+    stepId,
     title,
+    workflowLabel: options?.workflowLabel ?? null,
   };
 }
 

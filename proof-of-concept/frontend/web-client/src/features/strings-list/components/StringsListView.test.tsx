@@ -15,7 +15,9 @@ describe("StringsListView", () => {
           kind: "document",
           projectId: "project-1",
           rightPaneKind: "metadata",
+          stepId: null,
           title: "manual.xliff",
+          workflowLabel: null,
         }}
         onSelectRow={onSelectRow}
         rows={[

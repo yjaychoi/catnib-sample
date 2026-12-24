@@ -5,6 +5,15 @@ import {
   type ParsedInlineMarkup,
 } from "./inlineMarkup";
 
+export type ClassifiedTargetInlinePart =
+  | { type: "text"; value: string }
+  | {
+      parsed: ParsedInlineMarkup;
+      tone: "neutral" | "semantic";
+      type: "markup";
+      value: string;
+    };
+
 export function isReinsertionSupportedSourceTag(
   parsed: ParsedInlineMarkup | null
 ): parsed is ParsedInlineMarkup {
@@ -88,4 +97,49 @@ export function findExceededInsertedRawToken(
   }
 
   return null;
+}
+
+export function classifyTargetInlineParts(
+  value: string,
+  allowedRawTokenCounts?: ReadonlyMap<string, number>
+): ClassifiedTargetInlinePart[] {
+  const parts: ClassifiedTargetInlinePart[] = [];
+  const remainingRawTokenCounts = new Map(allowedRawTokenCounts ?? []);
+
+  for (const part of tokenizeInlineMarkup(value)) {
+    if (part.type === "markup") {
+      const available = remainingRawTokenCounts.get(part.value) ?? 0;
+      if (available > 0) {
+        remainingRawTokenCounts.set(part.value, available - 1);
+        parts.push({
+          parsed: part.parsed,
+          tone: "semantic",
+          type: "markup",
+          value: part.value,
+        });
+        continue;
+      }
+
+      parts.push({
+        parsed: part.parsed,
+        tone: "neutral",
+        type: "markup",
+        value: part.value,
+      });
+      continue;
+    }
+
+    if (!part.value) {
+      continue;
+    }
+
+    const previous = parts.at(-1);
+    if (previous?.type === "text") {
+      previous.value += part.value;
+    } else {
+      parts.push({ type: "text", value: part.value });
+    }
+  }
+
+  return parts;
 }

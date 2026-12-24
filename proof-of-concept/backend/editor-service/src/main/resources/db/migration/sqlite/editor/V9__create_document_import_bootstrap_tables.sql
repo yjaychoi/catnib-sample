@@ -43,6 +43,8 @@ CREATE TABLE segmentation_versions (
     language TEXT NOT NULL,
     rule_profile_id TEXT NOT NULL,
     parent_segmentation_id BLOB(16),
+    owner_scope TEXT NOT NULL DEFAULT 'BRANCH_HEAD',
+    owner_step_id BLOB(16),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     created_by_user_id BLOB(16) NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -103,5 +105,7 @@ CREATE TABLE segment_annotations (
 CREATE INDEX idx_text_branches_tenant_document ON text_branches (tenant_id, document_id);
 CREATE INDEX idx_branch_slot_content_tenant_branch ON branch_slot_content (tenant_id, branch_id);
 CREATE INDEX idx_segmentation_versions_tenant_branch ON segmentation_versions (tenant_id, branch_id);
+CREATE INDEX idx_segmentation_versions_tenant_owner_step
+    ON segmentation_versions (tenant_id, owner_step_id);
 CREATE INDEX idx_segments_tenant_segmentation ON segments (tenant_id, segmentation_id);
 CREATE INDEX idx_segment_annotations_tenant_segment ON segment_annotations (tenant_id, segment_id);

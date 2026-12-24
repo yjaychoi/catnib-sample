@@ -15,12 +15,16 @@ import com.catnib.poc.contracts.documentio.ImportSourcePackageRequest;
 import com.catnib.poc.contracts.documentio.ImportSourcePackageResponse;
 import com.catnib.poc.contracts.documentio.PackagePartSummary;
 import com.catnib.poc.contracts.documentio.ReinsertionSlotSummary;
+import com.catnib.poc.editor.domain.document.DocumentSourceTokenCodec;
 import com.catnib.poc.editor.domain.project.ProjectRepository;
 import com.catnib.poc.editor.dto.documentimport.DocumentImportSummary;
+import com.catnib.poc.editor.dto.documentsegment.ResegmentDocumentSummary;
+import com.catnib.poc.editor.dto.documentsegment.SplitDocumentSegmentSummary;
 import com.catnib.poc.editor.dto.project.ProjectSummary;
 import com.catnib.poc.editor.dto.translationstep.TranslationStepDetail;
 import com.catnib.poc.editor.dto.translationstep.TranslationStepExportSummary;
 import com.catnib.poc.editor.dto.translationstep.TranslationStepHandoffSummary;
+import com.catnib.poc.editor.dto.translationstep.TranslationStepRowSummary;
 import com.catnib.poc.editor.usecase.authz.EditorRoleBindingStore;
 import com.catnib.poc.platform.authz.ResourceType;
 import com.catnib.poc.platform.authz.RoleBindingQuery;
@@ -28,6 +32,7 @@ import com.catnib.poc.platform.jdbc.RowValueExtractor;
 import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,6 +41,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -324,6 +330,25 @@ class DocumentImportIntegrationTest extends AbstractEditorPostgresTest {
                 .returnResult()
                 .getResponseBody());
     assertThat(initialStep.rows()).hasSize(2);
+    assertThat(initialStep.rows()).allMatch(row -> "NOT_STARTED".equals(row.status()));
+
+    webTestClient
+        .patch()
+        .uri(
+            "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/translations/{segmentId}",
+            project.id(),
+            importSummary.documentId(),
+            importSummary.initialTranslationStepId(),
+            initialStep.rows().get(0).sourceSegmentId())
+        .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue("{\"targetText\":\"The first sentence draft.\"}")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.status")
+        .isEqualTo("DRAFT");
 
     webTestClient
         .put()
@@ -397,6 +422,237 @@ class DocumentImportIntegrationTest extends AbstractEditorPostgresTest {
     verify(generateExportArtifact).apply(any(GenerateExportArtifactRequest.class));
   }
 
+  @Test
+  void splitAndResegmentPreserveUnchangedConfirmedRowsWhenRefreshingStepDetail() {
+    ProjectSummary project = createProject("Step Recovery Project");
+    DocumentImportSummary importSummary =
+        importDocument(
+            project.id(),
+            "incoming/step-recovery.docx",
+            "step-recovery.docx",
+            "ko-KR",
+            "en-US",
+            List.of("첫 번째 문장입니다. 이어지는 절이 있습니다.", "두 번째 문장입니다."));
+
+    TranslationStepDetail initialStep =
+        getTranslationStep(
+            project.id(), importSummary.documentId(), importSummary.initialTranslationStepId());
+    TranslationStepRowSummary firstRow = rowByStringId(initialStep, "slot-1");
+    TranslationStepRowSummary secondRow = rowByStringId(initialStep, "slot-2");
+
+    confirmRow(
+        project.id(),
+        importSummary.documentId(),
+        importSummary.initialTranslationStepId(),
+        firstRow.sourceSegmentId(),
+        "The first sentence. There is a follow-up clause.");
+    confirmRow(
+        project.id(),
+        importSummary.documentId(),
+        importSummary.initialTranslationStepId(),
+        secondRow.sourceSegmentId(),
+        "The second sentence.");
+
+    String splitTokenId =
+        DocumentSourceTokenCodec.tokenize(firstRow.sourceText()).stream()
+            .filter(token -> token.value().contains("문장입니다."))
+            .findFirst()
+            .orElseThrow()
+            .tokenId();
+
+    SplitDocumentSegmentSummary splitSummary =
+        Objects.requireNonNull(
+            webTestClient
+                .post()
+                .uri(
+                    "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/split",
+                    project.id(),
+                    importSummary.documentId(),
+                    importSummary.activeSegmentationId(),
+                    firstRow.sourceSegmentId())
+                .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(
+                    """
+                    {
+                      "afterSourceTokenId": "%s",
+                      "coordinateSpace": "UNICODE_CODE_POINT_END_EXCLUSIVE"
+                    }
+                    """
+                        .formatted(splitTokenId))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(SplitDocumentSegmentSummary.class)
+                .returnResult()
+                .getResponseBody());
+
+    assertThat(splitSummary.staleTranslationCount()).isEqualTo(1);
+
+    TranslationStepDetail splitStep =
+        getTranslationStep(
+            project.id(), importSummary.documentId(), importSummary.initialTranslationStepId());
+    TranslationStepRowSummary preservedRow = rowByStringId(splitStep, "slot-2");
+
+    assertThat(splitStep.rows()).hasSize(3);
+    assertThat(preservedRow.targetText()).isEqualTo("The second sentence.");
+    assertThat(preservedRow.status()).isEqualTo("CONFIRMED");
+    assertThat(preservedRow.sourceChanged()).isFalse();
+    assertThat(
+            splitStep.rows().stream()
+                .filter(row -> row.stringId().startsWith("slot-1["))
+                .allMatch(TranslationStepRowSummary::sourceChanged))
+        .isTrue();
+
+    ResegmentDocumentSummary resegmented =
+        Objects.requireNonNull(
+            webTestClient
+                .post()
+                .uri(
+                    "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/resegment",
+                    project.id(),
+                    importSummary.documentId(),
+                    splitSummary.segmentationId())
+                .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(ResegmentDocumentSummary.class)
+                .returnResult()
+                .getResponseBody());
+
+    assertThat(resegmented.staleTranslationCount()).isEqualTo(1);
+
+    TranslationStepDetail resegmentedStep =
+        getTranslationStep(
+            project.id(), importSummary.documentId(), importSummary.initialTranslationStepId());
+    TranslationStepRowSummary recoveredRow = rowByStringId(resegmentedStep, "slot-2");
+
+    assertThat(resegmentedStep.rows()).hasSize(2);
+    assertThat(recoveredRow.targetText()).isEqualTo("The second sentence.");
+    assertThat(recoveredRow.status()).isEqualTo("CONFIRMED");
+    assertThat(recoveredRow.sourceChanged()).isFalse();
+  }
+
+  @Test
+  void exportRequestRestoresConsumedBoundaryLinebreakBetweenSplitRows() {
+    UUID exportArtifactId = UUID.randomUUID();
+    String linebreak = "<ph:linebreak;_id=1;_class=explicit-event/>";
+    ProjectSummary project = createProject("Export Boundary Project");
+    when(generateExportArtifact.apply(any()))
+        .thenReturn(
+            GenerateExportArtifactResponse.newBuilder()
+                .setExportArtifactId(exportArtifactId.toString())
+                .setBlobKey("tenants/x/source-packages/y/exports/z/proof-en-US.docx")
+                .setArtifactChecksum("checksum-1")
+                .setArtifactSizeBytes(128)
+                .setFileName("proof-en-US.docx")
+                .build());
+
+    DocumentImportSummary importSummary =
+        importDocument(
+            project.id(),
+            "incoming/export-boundary.docx",
+            "export-boundary.docx",
+            "ko-KR",
+            "en-US",
+            List.of("Alpha" + linebreak + "Beta"));
+
+    TranslationStepDetail initialStep =
+        getTranslationStep(
+            project.id(), importSummary.documentId(), importSummary.initialTranslationStepId());
+    String splitTokenId =
+        DocumentSourceTokenCodec.tokenize(initialStep.rows().get(0).sourceText()).stream()
+            .filter(
+                token ->
+                    DocumentSourceTokenCodec.isExplicitLinebreakPlaceholderToken(token.value()))
+            .findFirst()
+            .orElseThrow()
+            .tokenId();
+
+    SplitDocumentSegmentSummary splitSummary =
+        Objects.requireNonNull(
+            webTestClient
+                .post()
+                .uri(
+                    "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/segments/{segmentId}/split",
+                    project.id(),
+                    importSummary.documentId(),
+                    importSummary.activeSegmentationId(),
+                    initialStep.rows().get(0).sourceSegmentId())
+                .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(
+                    """
+                    {
+                      "afterSourceTokenId": "%s",
+                      "coordinateSpace": "UNICODE_CODE_POINT_END_EXCLUSIVE"
+                    }
+                    """
+                        .formatted(splitTokenId))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(SplitDocumentSegmentSummary.class)
+                .returnResult()
+                .getResponseBody());
+
+    TranslationStepDetail splitStep =
+        getTranslationStep(
+            project.id(), importSummary.documentId(), importSummary.initialTranslationStepId());
+    assertThat(splitStep.rows()).hasSize(2);
+    assertThat(splitStep.rows().get(0).sourceText()).isEqualTo("Alpha");
+    assertThat(splitStep.rows().get(1).sourceText()).isEqualTo("Beta");
+
+    confirmRow(
+        project.id(),
+        importSummary.documentId(),
+        importSummary.initialTranslationStepId(),
+        splitStep.rows().get(0).sourceSegmentId(),
+        "Bonjour");
+    confirmRow(
+        project.id(),
+        importSummary.documentId(),
+        importSummary.initialTranslationStepId(),
+        splitStep.rows().get(1).sourceSegmentId(),
+        "Monde");
+
+    webTestClient
+        .post()
+        .uri(
+            "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/handoff",
+            project.id(),
+            importSummary.documentId(),
+            importSummary.initialTranslationStepId())
+        .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    webTestClient
+        .post()
+        .uri(
+            "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/exports",
+            project.id(),
+            importSummary.documentId(),
+            importSummary.initialTranslationStepId())
+        .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue("{\"fileName\":\"proof-en-US.docx\"}")
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    ArgumentCaptor<GenerateExportArtifactRequest> requestCaptor =
+        ArgumentCaptor.forClass(GenerateExportArtifactRequest.class);
+    verify(generateExportArtifact).apply(requestCaptor.capture());
+    GenerateExportArtifactRequest request = requestCaptor.getValue();
+    assertThat(request.getMaterializedSlotsCount()).isEqualTo(1);
+    assertThat(request.getMaterializedSlots(0).getTargetText())
+        .isEqualTo("Bonjour" + linebreak + "Monde");
+    assertThat(splitSummary.leftEndOffset()).isLessThan(splitSummary.rightStartOffset());
+  }
+
   private ProjectSummary createProject(String name) {
     ProjectSummary body =
         webTestClient
@@ -413,6 +669,107 @@ class DocumentImportIntegrationTest extends AbstractEditorPostgresTest {
             .getResponseBody();
     assertThat(body).isNotNull();
     return Objects.requireNonNull(body);
+  }
+
+  private DocumentImportSummary importDocument(
+      UUID projectId,
+      String blobPath,
+      String documentName,
+      String sourceLang,
+      String targetLang,
+      List<String> sourceRows) {
+    UUID sourcePackageId = UUID.randomUUID();
+    PackagePartSummary.Builder packagePart =
+        PackagePartSummary.newBuilder()
+            .setPackagePartId(UUID.randomUUID().toString())
+            .setName("word/document.xml")
+            .setOrdinal(1)
+            .setReinsertionSlotCount(sourceRows.size());
+    for (int index = 0; index < sourceRows.size(); index += 1) {
+      packagePart.addReinsertionSlots(slotSummary(index + 1, sourceRows.get(index)));
+    }
+    when(importSourcePackage.apply(any()))
+        .thenReturn(
+            ImportSourcePackageResponse.newBuilder()
+                .setSourcePackageId(sourcePackageId.toString())
+                .setFormatKind("docx")
+                .setSkeletonChecksum("checksum-" + documentName)
+                .build());
+    when(getSourcePackageTopology.apply(any()))
+        .thenReturn(
+            GetSourcePackageTopologyResponse.newBuilder()
+                .setSourcePackageId(sourcePackageId.toString())
+                .setSourceLang(sourceLang)
+                .setFormatKind("docx")
+                .addPackageParts(packagePart.build())
+                .build());
+
+    return Objects.requireNonNull(
+        webTestClient
+            .post()
+            .uri("/api/projects/{projectId}/document-imports", projectId)
+            .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(
+                """
+                {
+                  "blobPath": "%s",
+                  "documentName": "%s",
+                  "sourceLang": "%s",
+                  "targetLang": "%s"
+                }
+                """
+                    .formatted(blobPath, documentName, sourceLang, targetLang))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .expectBody(DocumentImportSummary.class)
+            .returnResult()
+            .getResponseBody());
+  }
+
+  private TranslationStepDetail getTranslationStep(UUID projectId, UUID documentId, UUID stepId) {
+    return Objects.requireNonNull(
+        webTestClient
+            .get()
+            .uri(
+                "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}",
+                projectId,
+                documentId,
+                stepId)
+            .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(TranslationStepDetail.class)
+            .returnResult()
+            .getResponseBody());
+  }
+
+  private void confirmRow(
+      UUID projectId, UUID documentId, UUID stepId, UUID sourceSegmentId, String targetText) {
+    webTestClient
+        .put()
+        .uri(
+            "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/translations/{segmentId}",
+            projectId,
+            documentId,
+            stepId,
+            sourceSegmentId)
+        .headers(headers -> headers.setBearerAuth(OWNER_WRITE_TOKEN))
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue("{\"targetText\":\"" + targetText + "\"}")
+        .exchange()
+        .expectStatus()
+        .isOk();
+  }
+
+  private static TranslationStepRowSummary rowByStringId(
+      TranslationStepDetail detail, String stringId) {
+    return detail.rows().stream()
+        .filter(row -> stringId.equals(row.stringId()))
+        .findFirst()
+        .orElseThrow(() -> new IllegalStateException("Missing translation row for " + stringId));
   }
 
   private ReinsertionSlotSummary slotSummary(int ordinal, String sourcePlainText) {

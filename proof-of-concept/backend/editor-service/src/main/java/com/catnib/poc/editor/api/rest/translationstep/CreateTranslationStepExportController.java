@@ -4,6 +4,7 @@ import com.catnib.poc.editor.dto.translationstep.CreateTranslationStepExportComm
 import com.catnib.poc.editor.dto.translationstep.TranslationStepExportSummary;
 import com.catnib.poc.editor.usecase.translationstep.CreateTranslationStepExport;
 import com.catnib.poc.platform.security.RequireWriteScope;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +22,9 @@ public class CreateTranslationStepExportController {
 
   @PostMapping("/{stepId}/exports")
   @RequireWriteScope
+  @Operation(
+      operationId = "createTranslationStepExport",
+      summary = "Create translation-step export")
   TranslationStepExportSummary create(
       @PathVariable UUID projectId,
       @PathVariable UUID documentId,

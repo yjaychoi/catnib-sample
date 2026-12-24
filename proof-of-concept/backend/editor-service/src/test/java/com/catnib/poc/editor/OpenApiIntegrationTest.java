@@ -28,6 +28,10 @@ import com.catnib.poc.editor.usecase.translationstep.CreateTranslationStep;
 import com.catnib.poc.editor.usecase.translationstep.CreateTranslationStepExport;
 import com.catnib.poc.editor.usecase.translationstep.GetTranslationStep;
 import com.catnib.poc.editor.usecase.translationstep.HandoffTranslationStep;
+import com.catnib.poc.editor.usecase.translationstep.JoinTranslationStepSourceSegmentWithNext;
+import com.catnib.poc.editor.usecase.translationstep.ResegmentTranslationStepSource;
+import com.catnib.poc.editor.usecase.translationstep.SplitTranslationStepSourceSegment;
+import com.catnib.poc.editor.usecase.translationstep.UpdateTranslationStepDraft;
 import com.catnib.poc.platform.test.BaseSpringBootNoKafkaTest;
 import com.catnib.poc.platform.test.OpenApiProbeTestConfiguration;
 import com.catnib.poc.platform.test.OpenApiPublicContractAssertions;
@@ -167,11 +171,27 @@ class OpenApiIntegrationTest {
 
   @SuppressWarnings("UnusedVariable")
   @MockitoBean
+  private UpdateTranslationStepDraft updateTranslationStepDraft;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
   private HandoffTranslationStep handoffTranslationStep;
 
   @SuppressWarnings("UnusedVariable")
   @MockitoBean
   private CreateTranslationStepExport createTranslationStepExport;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private SplitTranslationStepSourceSegment splitTranslationStepSourceSegment;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private JoinTranslationStepSourceSegmentWithNext joinTranslationStepSourceSegmentWithNext;
+
+  @SuppressWarnings("UnusedVariable")
+  @MockitoBean
+  private ResegmentTranslationStepSource resegmentTranslationStepSource;
 
   @Autowired private ApplicationContext applicationContext;
   @Autowired private OpenApiRequestContextProbe openApiRequestContextProbe;
@@ -281,6 +301,15 @@ class OpenApiIntegrationTest {
               assertThat(body)
                   .contains(
                       "/api/projects/{projectId}/documents/{documentId}/segmentations/{segmentationId}/resegment");
+              assertThat(body)
+                  .contains(
+                      "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/segmentations/{segmentationId}/segments/{segmentId}/split");
+              assertThat(body)
+                  .contains(
+                      "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/segmentations/{segmentationId}/segments/{segmentId}/join-next");
+              assertThat(body)
+                  .contains(
+                      "/api/projects/{projectId}/documents/{documentId}/translation-steps/{stepId}/segmentations/{segmentationId}/resegment");
               assertThat(body).contains("DocumentEditorBootstrap");
               assertThat(body).contains("DocumentSegmentAnnotationSummary");
               assertThat(body).contains("SplitDocumentSegmentSummary");

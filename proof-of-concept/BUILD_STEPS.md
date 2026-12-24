@@ -646,6 +646,14 @@ Feature code should import only from `src/api/generated` and rely on the shared 
 After P27, regenerated TM clients will reference `TranslationUnitVariantSummary` as the public TU
 variant schema instead of the domain embeddable type.
 
+Current workflow-lane guardrails after OKP7:
+- the Explorer document right-click context menu is the current primary surface for
+  `New target language translation`, `New pivot translation`, `Handoff`, and `Export`
+- step-bound document tabs persist `stepId` plus workflow label context without changing the
+  persisted `catnib.shell.v1` storage key
+- TM panes that are not wired for true editing must render explicit read-only target chrome rather
+  than editable-looking dead inputs
+
 ### Step 2: Run Web Client (Vite Dev Server)
 
 ```bash
@@ -1194,6 +1202,8 @@ Output: `desktop-bundle/build/libs/desktop-bundle-0.0.1-SNAPSHOT.jar`
 
 ```bash
 cd proof-of-concept/frontend/web-client
+npm test
+npm run lint
 npm run build
 ```
 

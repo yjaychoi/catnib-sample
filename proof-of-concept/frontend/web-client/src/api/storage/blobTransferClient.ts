@@ -24,6 +24,19 @@ export interface BlobTransferDescriptor {
   responseHeadersToCapture?: string[];
 }
 
+export type RawBlobTransferDescriptor = {
+  authRequirement?: string;
+  browserExecutable?: boolean;
+  expirationEnforced?: boolean;
+  expiresAt?: string | null;
+  headers?: Record<string, string>;
+  kind?: string;
+  method?: string;
+  payloadBase64?: string | null;
+  responseHeadersToCapture?: string[];
+  url?: string;
+};
+
 export interface BlobTransferCapabilities {
   multipartUploadSupported: boolean;
 }
@@ -110,6 +123,27 @@ export class BlobTransferExecutionError extends Error {
 type HttpClient = {
   request<T = unknown>(config: AxiosRequestConfig): Promise<AxiosResponse<T>>;
 };
+
+export function normalizeBlobTransferDescriptor(
+  descriptor: RawBlobTransferDescriptor
+): BlobTransferDescriptor {
+  if (!descriptor.kind || !descriptor.method || !descriptor.url || !descriptor.authRequirement) {
+    throw new Error("Blob transfer descriptor response was missing required fields");
+  }
+
+  return {
+    authRequirement: descriptor.authRequirement as BlobTransferDescriptor["authRequirement"],
+    browserExecutable: descriptor.browserExecutable ?? false,
+    expirationEnforced: descriptor.expirationEnforced ?? false,
+    expiresAt: descriptor.expiresAt ?? null,
+    headers: descriptor.headers ?? {},
+    kind: descriptor.kind as BlobTransferDescriptor["kind"],
+    method: descriptor.method as BlobTransferDescriptor["method"],
+    payloadBase64: descriptor.payloadBase64 ?? null,
+    responseHeadersToCapture: descriptor.responseHeadersToCapture ?? [],
+    url: descriptor.url,
+  };
+}
 
 function normalizeResponseHeaders(headers: unknown): Record<string, string> {
   if (!headers || typeof headers !== "object") {

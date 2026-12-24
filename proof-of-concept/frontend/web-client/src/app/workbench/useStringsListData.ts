@@ -1,5 +1,9 @@
 import { useMemo } from "react";
-import { getDocumentSegments, type DocumentSegmentSummary } from "../../api/generated";
+import {
+  getDocumentSegments,
+  type DocumentSegmentSummary,
+  type TranslationStepRowSummary,
+} from "../../api/generated";
 import { tmService } from "../../api/generated";
 import {
   buildDocumentStringsListRows,
@@ -16,6 +20,7 @@ type UseStringsListDataOptions = {
   activeSegmentationId: string | null;
   activeTab: ShellTab | null;
   selectedActivity: string;
+  stepRowsBySegmentId?: ReadonlyMap<string, TranslationStepRowSummary>;
   stringsFilter: string;
 };
 
@@ -23,6 +28,7 @@ export function useStringsListData({
   activeSegmentationId,
   activeTab,
   selectedActivity,
+  stepRowsBySegmentId,
   stringsFilter,
 }: UseStringsListDataOptions) {
   const filter = normaliseFilter(stringsFilter);
@@ -90,14 +96,21 @@ export function useStringsListData({
 
     if (activeTab.kind === "document") {
       return buildDocumentStringsListRows(
-        documentRowsWindow.loadedItems.filter(Boolean) as DocumentSegmentSummary[]
+        documentRowsWindow.loadedItems.filter(Boolean) as DocumentSegmentSummary[],
+        stepRowsBySegmentId
       );
     }
 
     return buildTmStringsListRows(
       tmRowsWindow.loadedItems.filter(Boolean) as TranslationUnitSummary[]
     );
-  }, [activeTab, documentRowsWindow.loadedItems, stringsModeActive, tmRowsWindow.loadedItems]);
+  }, [
+    activeTab,
+    documentRowsWindow.loadedItems,
+    stepRowsBySegmentId,
+    stringsModeActive,
+    tmRowsWindow.loadedItems,
+  ]);
 
   const stringsRowsWindow = useMemo<PageWindowResult<StringsListRow>>(() => {
     const sourceWindow = activeTab?.kind === "document" ? documentRowsWindow : tmRowsWindow;
@@ -106,14 +119,19 @@ export function useStringsListData({
       items:
         activeTab?.kind === "document"
           ? sourceWindow.items.map((item) =>
-              item ? buildDocumentStringsListRows([item as DocumentSegmentSummary])[0] : undefined
+              item
+                ? buildDocumentStringsListRows(
+                    [item as DocumentSegmentSummary],
+                    stepRowsBySegmentId
+                  )[0]
+                : undefined
             )
           : sourceWindow.items.map((item) =>
               item ? buildTmStringsListRows([item as TranslationUnitSummary])[0] : undefined
             ),
       loadedItems: rows,
     };
-  }, [activeTab?.kind, documentRowsWindow, rows, tmRowsWindow]);
+  }, [activeTab?.kind, documentRowsWindow, rows, stepRowsBySegmentId, tmRowsWindow]);
 
   return {
     stringsRows: rows as StringsListRow[],

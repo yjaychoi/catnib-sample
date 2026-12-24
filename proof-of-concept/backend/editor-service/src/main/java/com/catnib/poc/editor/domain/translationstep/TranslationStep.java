@@ -34,14 +34,14 @@ public class TranslationStep extends BaseEntity {
   @Column(name = "source_segmentation_id", nullable = false)
   private UUID sourceSegmentationId;
 
+  @Column(name = "source_segmentation_mode", nullable = false)
+  private String sourceSegmentationMode;
+
   @Column(name = "target_branch_id", nullable = false)
   private UUID targetBranchId;
 
   @Column(nullable = false)
   private String status;
-
-  @Column(name = "remap_required", nullable = false)
-  private boolean remapRequired;
 
   @Column(name = "has_source_changes", nullable = false)
   private boolean hasSourceChanges;
@@ -71,6 +71,7 @@ public class TranslationStep extends BaseEntity {
       String targetLang,
       UUID sourceBranchId,
       UUID sourceSegmentationId,
+      String sourceSegmentationMode,
       UUID targetBranchId,
       String status) {
     this(
@@ -81,9 +82,9 @@ public class TranslationStep extends BaseEntity {
         targetLang,
         sourceBranchId,
         sourceSegmentationId,
+        sourceSegmentationMode,
         targetBranchId,
         status,
-        false,
         false,
         null,
         null,
@@ -100,9 +101,9 @@ public class TranslationStep extends BaseEntity {
       String targetLang,
       UUID sourceBranchId,
       UUID sourceSegmentationId,
+      String sourceSegmentationMode,
       UUID targetBranchId,
       String status,
-      boolean remapRequired,
       boolean hasSourceChanges,
       @Nullable UUID latestExportArtifactId,
       @Nullable String latestExportFileName,
@@ -117,9 +118,9 @@ public class TranslationStep extends BaseEntity {
     this.sourceBranchId = Objects.requireNonNull(sourceBranchId, "sourceBranchId must not be null");
     this.sourceSegmentationId =
         Objects.requireNonNull(sourceSegmentationId, "sourceSegmentationId must not be null");
+    this.sourceSegmentationMode = requireNonBlank(sourceSegmentationMode, "sourceSegmentationMode");
     this.targetBranchId = Objects.requireNonNull(targetBranchId, "targetBranchId must not be null");
     this.status = requireNonBlank(status, "status");
-    this.remapRequired = remapRequired;
     this.hasSourceChanges = hasSourceChanges;
     this.latestExportArtifactId = latestExportArtifactId;
     this.latestExportFileName = normalizeOptional(latestExportFileName);
@@ -156,16 +157,16 @@ public class TranslationStep extends BaseEntity {
     return sourceSegmentationId;
   }
 
+  public String getSourceSegmentationMode() {
+    return sourceSegmentationMode;
+  }
+
   public UUID getTargetBranchId() {
     return targetBranchId;
   }
 
   public String getStatus() {
     return status;
-  }
-
-  public boolean isRemapRequired() {
-    return remapRequired;
   }
 
   public boolean hasSourceChanges() {

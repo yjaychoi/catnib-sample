@@ -64,7 +64,9 @@ function sanitizeTab(raw: unknown): ShellTab | null {
       kind: "document",
       projectId: raw.projectId,
       rightPaneKind: "metadata",
+      stepId: asString(raw.stepId),
       title: raw.title,
+      workflowLabel: asString(raw.workflowLabel),
     };
   }
 

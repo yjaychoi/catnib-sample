@@ -59,6 +59,10 @@
   --c-inline-chip-rose-closing-bg: #d1bcc6;
   --c-inline-chip-rose-self-bg: #d5c1cb;
   --c-inline-chip-rose-text: #54404c;
+  --c-inline-chip-neutral-opening-bg: #d4d0c8;
+  --c-inline-chip-neutral-closing-bg: #cbc7bf;
+  --c-inline-chip-neutral-self-bg: #d0ccc4;
+  --c-inline-chip-neutral-text: #4f4b45;
   --header-height: 35px;
   color-scheme: light;
   font-family:
@@ -138,6 +142,10 @@
   --c-inline-chip-rose-closing-bg: #43333e;
   --c-inline-chip-rose-self-bg: #473640;
   --c-inline-chip-rose-text: #e0c5d6;
+  --c-inline-chip-neutral-opening-bg: #4a4842;
+  --c-inline-chip-neutral-closing-bg: #43413b;
+  --c-inline-chip-neutral-self-bg: #47453f;
+  --c-inline-chip-neutral-text: #d0ccc3;
   color-scheme: dark;
 }
 
@@ -1464,6 +1472,7 @@ textarea:focus {
   color: var(--c-text);
   font-size: 0.74rem;
   text-align: left;
+  cursor: pointer;
 }
 
 .explorer-context-menu__action:hover {
@@ -1472,6 +1481,18 @@ textarea:focus {
 
 .dark .explorer-context-menu__action:hover {
   background-color: rgba(255, 255, 255, 0.05);
+}
+
+.explorer-context-menu__action:disabled,
+.explorer-context-menu__action--disabled {
+  color: var(--c-text-subtle);
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+.explorer-context-menu__action:disabled:hover,
+.explorer-context-menu__action--disabled:hover {
+  background-color: transparent;
 }
 
 .explorer-context-menu__badge {
@@ -1630,6 +1651,10 @@ textarea:focus {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.breadcrumbs__workflow {
+  color: var(--c-primary);
 }
 
 .center-canvas {
@@ -2505,7 +2530,9 @@ textarea:focus {
   position: relative;
 }
 
-.editor-target-frame__textarea {
+.editor-target-frame__textarea,
+.editor-target-frame__readonly,
+.target-inline-editor {
   width: 100%;
   min-height: 116px;
   padding: 8px 12px 24px;
@@ -2514,11 +2541,65 @@ textarea:focus {
   background: var(--c-input);
   color: var(--c-text);
   line-height: 1.45;
+}
+
+.editor-target-frame__textarea {
   resize: none;
 }
 
-.editor-target-frame__textarea--compact {
+.editor-target-frame__textarea--compact,
+.editor-target-frame__readonly--compact {
   min-height: 84px;
+}
+
+.editor-target-frame__readonly {
+  display: flex;
+  align-items: flex-start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.target-inline-editor {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.target-inline-editor:focus {
+  border-color: var(--c-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-primary) 55%, transparent);
+}
+
+.target-inline-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--c-text-muted);
+}
+
+.target-inline-editor [data-inline-text="true"] {
+  white-space: pre-wrap;
+}
+
+.target-inline-chip {
+  cursor: default;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.target-inline-chip[data-inline-selected="true"] {
+  background: color-mix(in srgb, var(--c-primary) 78%, var(--c-canvas));
+  color: var(--c-text-on-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--c-primary) 28%, transparent);
+}
+
+.target-inline-chip[data-inline-selected="true"] .inline-markup-separator,
+.target-inline-chip[data-inline-selected="true"] .inline-markup-kind,
+.target-inline-chip[data-inline-selected="true"] .inline-markup-slash {
+  opacity: 0.92;
+}
+
+.target-inline-editor-disabled {
+  background: color-mix(in srgb, var(--c-text-muted) 8%, var(--c-input));
+  color: var(--c-text-muted);
 }
 
 .editor-target-frame__actions {
@@ -2592,6 +2673,16 @@ textarea:focus {
   color: var(--c-orange);
   font-size: 0.66rem;
   line-height: 1.2;
+}
+
+.document-row-actions__badge--warning {
+  background: color-mix(in srgb, var(--c-orange) 16%, var(--c-card));
+  color: var(--c-orange);
+}
+
+.document-row-actions__badge--error {
+  background: color-mix(in srgb, var(--c-purple) 16%, var(--c-card));
+  color: var(--c-purple);
 }
 
 .inline-aware-text {
@@ -2938,6 +3029,13 @@ textarea:focus {
   --inline-chip-closing-bg: var(--c-inline-chip-rose-closing-bg);
   --inline-chip-self-bg: var(--c-inline-chip-rose-self-bg);
   --inline-chip-text: var(--c-inline-chip-rose-text);
+}
+
+.inline-markup-chip--tone-neutral {
+  --inline-chip-opening-bg: var(--c-inline-chip-neutral-opening-bg);
+  --inline-chip-closing-bg: var(--c-inline-chip-neutral-closing-bg);
+  --inline-chip-self-bg: var(--c-inline-chip-neutral-self-bg);
+  --inline-chip-text: var(--c-inline-chip-neutral-text);
 }
 
 .dark .file-icon--document {

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.repository.NoRepositoryBean;
@@ -56,7 +57,14 @@ public interface DocumentRepository
 
   /** Immutable workflow-root summary used by project-scoped document browse surfaces. */
   record DocumentWorkflowRoot(
-      UUID stepId, String sourceLang, String targetLang, String status, boolean handoffComplete) {}
+      UUID stepId,
+      String sourceLang,
+      String targetLang,
+      String status,
+      boolean handoffComplete,
+      boolean handoffReady,
+      boolean exportReady,
+      String readinessReason) {}
 
   /** Geometry and cached text for one editable segment row. */
   record DocumentSegmentGeometry(
@@ -76,6 +84,15 @@ public interface DocumentRepository
 
   /** Mutation result for split/join/resegment operations that replace the active segmentation. */
   record DocumentSegmentationMutationResult(UUID branchId, UUID segmentationId) {}
+
+  /** Persisted metadata for one immutable segmentation version. */
+  record SegmentationVersionSnapshot(
+      UUID segmentationId,
+      UUID branchId,
+      String language,
+      String ownerScope,
+      @Nullable UUID ownerStepId,
+      @Nullable UUID parentSegmentationId) {}
 
   /** Split-specific result describing the new sibling rows. */
   record SplitDocumentSegmentResult(
@@ -116,6 +133,9 @@ public interface DocumentRepository
   Map<UUID, List<DocumentWorkflowRoot>> findWorkflowRootsByDocumentIds(
       Collection<UUID> documentIds);
 
+  /** Loads one immutable segmentation-version snapshot. */
+  Optional<SegmentationVersionSnapshot> findSegmentationVersion(UUID segmentationId);
+
   /** Loads one editable segment row and its geometry for mutation validation. */
   Optional<DocumentSegmentGeometry> findSegmentGeometry(
       UUID documentId, UUID segmentationId, UUID segmentId);
@@ -127,7 +147,23 @@ public interface DocumentRepository
       UUID documentId,
       UUID segmentationId,
       UUID segmentId,
-      int splitOffset,
+      int requestedSplitOffset,
+      int leftEndOffset,
+      int rightStartOffset,
+      String leftStringId,
+      String rightStringId);
+
+  /** Creates a new step-owned segmentation version by splitting the current step source row. */
+  SplitDocumentSegmentResult splitStepSegmentation(
+      UUID tenantId,
+      UUID userId,
+      UUID ownerStepId,
+      UUID documentId,
+      UUID segmentationId,
+      UUID segmentId,
+      int requestedSplitOffset,
+      int leftEndOffset,
+      int rightStartOffset,
       String leftStringId,
       String rightStringId);
 
@@ -140,9 +176,23 @@ public interface DocumentRepository
       UUID segmentId,
       String mergedStringId);
 
+  /** Creates a new step-owned segmentation version by joining the current step source row. */
+  JoinDocumentSegmentResult joinStepSegmentationWithNext(
+      UUID tenantId,
+      UUID userId,
+      UUID ownerStepId,
+      UUID documentId,
+      UUID segmentationId,
+      UUID segmentId,
+      String mergedStringId);
+
   /**
    * Rebuilds the active source segmentation for one document from persisted branch content only.
    */
   DocumentSegmentationMutationResult resegmentDocument(
       UUID tenantId, UUID userId, UUID documentId, UUID segmentationId);
+
+  /** Creates a new step-owned segmentation version by resegmenting the current step source lane. */
+  DocumentSegmentationMutationResult resegmentStepSegmentation(
+      UUID tenantId, UUID userId, UUID ownerStepId, UUID documentId, UUID segmentationId);
 }

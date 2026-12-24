@@ -22,7 +22,6 @@ public class HandoffTranslationStep {
 
   private final DocumentAccessSupport documentAccessSupport;
   private final TranslationStepRepository translationStepRepository;
-  private final TranslationStepReconciler translationStepReconciler;
   private final PrincipalContext principalContext;
   private final TranslationStepInlineValidator inlineValidator =
       new TranslationStepInlineValidator();
@@ -30,11 +29,9 @@ public class HandoffTranslationStep {
   public HandoffTranslationStep(
       DocumentAccessSupport documentAccessSupport,
       TranslationStepRepository translationStepRepository,
-      TranslationStepReconciler translationStepReconciler,
       PrincipalContext principalContext) {
     this.documentAccessSupport = documentAccessSupport;
     this.translationStepRepository = translationStepRepository;
-    this.translationStepReconciler = translationStepReconciler;
     this.principalContext = principalContext;
   }
 
@@ -45,24 +42,14 @@ public class HandoffTranslationStep {
         translationStepRepository
             .findStep(document.getId(), stepId)
             .orElseThrow(() -> new ResourceNotFoundException("Translation step", stepId));
-    StepSnapshot reconciled =
-        translationStepReconciler.reconcile(project.getTenantId(), principalContext.userId(), step);
-    if (reconciled.remapRequired()) {
-      throw new PublicBadRequestException(
-          "This step requires an explicit remap before it can be handed off");
-    }
 
-    List<StepRowSnapshot> rows = translationStepRepository.listRows(reconciled.stepId());
+    List<StepRowSnapshot> rows = translationStepRepository.listRows(step.stepId());
     if (rows.isEmpty()) {
       throw new PublicBadRequestException("This step has no rows to hand off");
     }
     if (rows.stream().anyMatch(StepRowSnapshot::sourceChanged)) {
       throw new PublicBadRequestException(
           "Upstream source changes must be reconfirmed before handoff");
-    }
-    if (rows.stream().anyMatch(StepRowSnapshot::remapRequired)) {
-      throw new PublicBadRequestException(
-          "This step requires an explicit remap before it can be handed off");
     }
     if (rows.stream().anyMatch(row -> !"CONFIRMED".equalsIgnoreCase(row.status()))) {
       throw new PublicBadRequestException("Every row must be confirmed before handoff");
@@ -73,16 +60,10 @@ public class HandoffTranslationStep {
 
     var materialized =
         translationStepRepository.materializeStep(
-            project.getTenantId(), principalContext.userId(), reconciled, rows);
+            project.getTenantId(), principalContext.userId(), step, rows);
     translationStepRepository.markDownstreamStepsStale(
-        project.getTenantId(),
-        principalContext.userId(),
-        reconciled.targetBranchId(),
-        reconciled.stepId());
+        project.getTenantId(), principalContext.userId(), step.targetBranchId(), step.stepId());
     return new TranslationStepHandoffSummary(
-        reconciled.stepId(),
-        reconciled.targetBranchId(),
-        materialized.targetSegmentationId(),
-        "MATERIALIZED");
+        step.stepId(), step.targetBranchId(), materialized.targetSegmentationId(), "MATERIALIZED");
   }
 }

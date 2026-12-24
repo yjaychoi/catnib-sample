@@ -9,9 +9,13 @@ export function WorkbenchCenterPane({ controller }: { controller: WorkbenchContr
     activeDocumentContext,
     activeDocumentError,
     activeDocumentLoading,
+    activeStepDetail,
+    activeStepError,
+    activeStepLoading,
     activeTab,
     activeTmSummary,
     activeTmUnitsLoading,
+    activeWorkflowLabel,
     currentProject,
     documentInteractionBusy,
     documentInteractionError,
@@ -19,6 +23,8 @@ export function WorkbenchCenterPane({ controller }: { controller: WorkbenchContr
     documentRowsWindow,
     selection,
     shell,
+    stepRowsBySegmentId,
+    stepWorkflowBusy,
     tmUnitsWindow,
     actions,
   } = controller;
@@ -27,16 +33,20 @@ export function WorkbenchCenterPane({ controller }: { controller: WorkbenchContr
     <main className="center-shell">
       <div className="toolbar-strip">
         <div className="breadcrumbs">
-          {buildBreadcrumbs(currentProject?.name ?? "projects", activeTab?.title ?? null).map(
-            (crumb, index) => (
-              <span className="breadcrumbs__segment" key={`${crumb}-${index}`}>
-                {index > 0 ? (
-                  <Icon className="breadcrumbs__icon icon-sm" name="chevron_right" />
-                ) : null}
-                <span>{crumb}</span>
+          {buildBreadcrumbs(
+            currentProject?.name ?? "projects",
+            activeTab?.title ?? null,
+            activeWorkflowLabel
+          ).map((crumb, index) => (
+            <span className="breadcrumbs__segment" key={`${crumb.label}-${index}`}>
+              {index > 0 ? (
+                <Icon className="breadcrumbs__icon icon-sm" name="chevron_right" />
+              ) : null}
+              <span className={crumb.kind === "workflow" ? "breadcrumbs__workflow" : undefined}>
+                {crumb.label}
               </span>
-            )
-          )}
+            </span>
+          ))}
         </div>
         <div className="toolbar-actions">
           {activeTab?.kind === "document" ? (
@@ -90,6 +100,9 @@ export function WorkbenchCenterPane({ controller }: { controller: WorkbenchContr
             error={activeDocumentError}
             isLoading={activeDocumentLoading}
             layoutVariant={shell.layoutVariant}
+            onConfirmTranslationStepRow={(segmentId, targetText, nextSegmentId) =>
+              actions.confirmTranslationStepRow(segmentId, targetText, nextSegmentId)
+            }
             onJoinNextRow={(row) =>
               row.segmentId ? actions.joinNextDocumentSegment(row.segmentId) : Promise.resolve()
             }
@@ -101,8 +114,17 @@ export function WorkbenchCenterPane({ controller }: { controller: WorkbenchContr
             onSplitRowToken={(row, token) =>
               row.segmentId ? actions.splitDocumentSegment(row.segmentId, token) : Promise.resolve()
             }
+            onUpdateTranslationStepDraft={(segmentId, targetText) =>
+              actions.updateTranslationStepDraft(segmentId, targetText)
+            }
             rowsWindow={documentRowsWindow}
             selectedRowId={selection?.kind === "document" ? selection.id : null}
+            stepDetail={activeStepDetail}
+            stepEditingEnabled={activeDocumentContext?.stepId != null && activeStepError == null}
+            stepError={activeStepError}
+            stepLoading={activeStepLoading}
+            stepRowsBySegmentId={stepRowsBySegmentId}
+            stepWorkflowBusy={stepWorkflowBusy}
           />
         ) : (
           <TmPane
@@ -130,9 +152,17 @@ function EmptyWorkbenchState() {
   );
 }
 
-function buildBreadcrumbs(projectName: string, activeTitle: string | null): string[] {
+function buildBreadcrumbs(
+  projectName: string,
+  activeTitle: string | null,
+  workflowLabel: string | null
+): Array<{ kind: "path" | "workflow"; label: string }> {
   if (!activeTitle) {
-    return [projectName];
+    return [{ kind: "path", label: projectName }];
   }
-  return [projectName, ...activeTitle.split("/").filter(Boolean)];
+  const pathParts = [projectName, ...activeTitle.split("/").filter(Boolean)].map((label) => ({
+    kind: "path" as const,
+    label,
+  }));
+  return workflowLabel ? [...pathParts, { kind: "workflow", label: workflowLabel }] : pathParts;
 }

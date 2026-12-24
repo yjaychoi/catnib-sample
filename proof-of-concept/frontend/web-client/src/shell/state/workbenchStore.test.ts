@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SHELL_SNAPSHOT } from "./shellTypes";
 import { useWorkbenchStore } from "./workbenchStore";
 
@@ -31,11 +31,17 @@ describe("workbench store", () => {
     const { actions } = useWorkbenchStore.getState();
 
     actions.setSelectedProjectId("project-a");
-    actions.openDocumentTab("project-a", "document-1", "Manual One");
+    actions.openDocumentTab("project-a", "document-1", "Manual One", {
+      stepId: "step-1",
+      workflowLabel: "ko-KR > en-US",
+    });
     actions.openTmTab("tm-1", "TM One");
 
     actions.setSelectedProjectId("project-b");
-    actions.openDocumentTab("project-b", "document-2", "Manual Two");
+    actions.openDocumentTab("project-b", "document-2", "Manual Two", {
+      stepId: "step-2",
+      workflowLabel: "ko-KR > fr-FR",
+    });
 
     actions.setSelectedProjectId("project-a");
 
@@ -43,11 +49,11 @@ describe("workbench store", () => {
 
     expect(shell.selectedProjectId).toBe("project-a");
     expect(shell.openTabs.map((tab) => tab.id)).toEqual([
-      "document:project-a:document-1",
+      "document:project-a:document-1:step-1",
       "tm:tm-1",
     ]);
     expect(shell.projectTabsByProjectId["project-b"]?.openTabs.map((tab) => tab.id)).toEqual([
-      "document:project-b:document-2",
+      "document:project-b:document-2:step-2",
     ]);
   });
 
@@ -60,5 +66,21 @@ describe("workbench store", () => {
 
     actions.toggleLeftActivity("strings");
     expect(useWorkbenchStore.getState().shell.left.visible).toBe(false);
+  });
+
+  it("does not publish a new store state when the same row selection is written twice", () => {
+    const { actions } = useWorkbenchStore.getState();
+    const listener = vi.fn();
+    const unsubscribe = useWorkbenchStore.subscribe(listener);
+
+    try {
+      actions.setSelection({ id: "segment-2", kind: "document" });
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      actions.setSelection({ id: "segment-2", kind: "document" });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
   });
 });

@@ -170,7 +170,7 @@ function TmLongformRow({
           </div>
           <div className="editor-longform__target">
             <TmTargetFrame
-              liveHint="Live write"
+              liveHint="Read-only"
               ordinal={displayOrdinal(unit, index)}
               value={unit.variants?.[0]?.targetSeg ?? ""}
             />
@@ -229,7 +229,7 @@ function TmTraditionalRow({
           {active ? (
             <TmTargetFrame
               compact
-              liveHint="Live write"
+              liveHint="Read-only"
               ordinal={displayOrdinal(unit, index)}
               value={unit.variants?.[0]?.targetSeg ?? ""}
             />
@@ -255,13 +255,18 @@ function TmTargetFrame({
 }) {
   return (
     <div className="editor-target-frame">
-      <textarea
+      <div
         aria-label={`Read-only TM target ${ordinal}`}
-        className={`editor-target-frame__textarea textarea-autoexpand ${compact ? "editor-target-frame__textarea--compact" : ""}`}
-        placeholder={compact ? "Type translation..." : "Enter translation..."}
-        readOnly
-        value={value}
-      />
+        className={`editor-target-frame__readonly ${compact ? "editor-target-frame__readonly--compact" : ""}`}
+      >
+        {value ? (
+          <InlineAwareText value={value} />
+        ) : (
+          <span className="editor-grid__placeholder">
+            {compact ? "Read-only target..." : "Read-only target"}
+          </span>
+        )}
+      </div>
       <div className="editor-target-frame__actions editor-target-frame__actions--hint-only">
         <span className="editor-target-frame__hint">{liveHint}</span>
       </div>

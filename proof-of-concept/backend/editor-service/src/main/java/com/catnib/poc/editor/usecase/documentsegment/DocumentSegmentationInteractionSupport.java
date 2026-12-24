@@ -1,6 +1,6 @@
 package com.catnib.poc.editor.usecase.documentsegment;
 
-import com.catnib.poc.editor.domain.document.DocumentRepository.DocumentSegmentGeometry;
+import com.catnib.poc.editor.domain.document.DocumentSourceToken;
 import com.catnib.poc.editor.domain.document.DocumentSourceTokenCodec;
 import com.catnib.poc.editor.domain.translationstep.TranslationStepRepository;
 import com.catnib.poc.platform.exception.PublicBadRequestException;
@@ -12,9 +12,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Shared validation and downstream-impact helpers for document segmentation mutations. */
 @Service
-class DocumentSegmentationInteractionSupport {
+public class DocumentSegmentationInteractionSupport {
 
-  record ImpactSummary(List<UUID> affectedStepIds, int staleTranslationCount) {}
+  public record ImpactSummary(List<UUID> affectedStepIds, int staleTranslationCount) {}
+
+  public record SplitBoundary(int requestedOffset, int leftEndOffset, int rightStartOffset) {}
 
   private final TranslationStepRepository translationStepRepository;
 
@@ -22,46 +24,42 @@ class DocumentSegmentationInteractionSupport {
     this.translationStepRepository = translationStepRepository;
   }
 
-  int resolveSplitOffset(
+  public SplitBoundary resolveSplitBoundary(
       String sourceText, String afterSourceTokenId, @Nullable Integer canonicalOffset) {
-    int tokenOffset;
-    try {
-      tokenOffset = DocumentSourceTokenCodec.tokenEndOffset(afterSourceTokenId);
-    } catch (IllegalArgumentException e) {
-      throw new PublicBadRequestException(
-          e.getMessage() != null ? e.getMessage() : "Invalid source token id");
-    }
-
-    boolean validBoundary =
-        DocumentSourceTokenCodec.tokenize(sourceText).stream()
-            .anyMatch(token -> token.endOffset() == tokenOffset);
-    if (!validBoundary) {
-      throw new PublicBadRequestException("Split token does not align to a valid source boundary");
-    }
-    if (canonicalOffset != null && canonicalOffset.intValue() != tokenOffset) {
+    DocumentSourceToken token =
+        DocumentSourceTokenCodec.findToken(sourceText, afterSourceTokenId)
+            .orElseThrow(
+                () ->
+                    new PublicBadRequestException(
+                        "Invalid source token id: " + afterSourceTokenId));
+    int requestedOffset = token.endOffset();
+    if (canonicalOffset != null && canonicalOffset.intValue() != requestedOffset) {
       throw new PublicBadRequestException("canonicalOffset did not match the selected split token");
     }
-    return tokenOffset;
-  }
 
-  String leftStringId(DocumentSegmentGeometry geometry, int splitOffset) {
-    return derivedStringId(
-        geometry.stringId(),
-        geometry.startTokenOffset(),
-        geometry.startTokenOffset() + splitOffset);
-  }
+    int sourceLength = sourceText.codePointCount(0, sourceText.length());
+    int leftEndOffset = requestedOffset;
+    int rightStartOffset;
+    if (DocumentSourceTokenCodec.isExplicitLinebreakPlaceholderToken(token.value())) {
+      leftEndOffset = token.startOffset();
+      rightStartOffset =
+          DocumentSourceTokenCodec.consumeJoinableBoundaryEndOffset(
+              sourceText, token.startOffset());
+    } else {
+      rightStartOffset =
+          DocumentSourceTokenCodec.consumeJoinableBoundaryEndOffset(sourceText, requestedOffset);
+    }
 
-  String rightStringId(DocumentSegmentGeometry geometry, int splitOffset) {
-    return derivedStringId(
-        geometry.stringId(), geometry.startTokenOffset() + splitOffset, geometry.endTokenOffset());
-  }
-
-  String mergedStringId(DocumentSegmentGeometry current) {
-    return baseStringId(current.stringId());
+    if (leftEndOffset <= 0
+        || rightStartOffset >= sourceLength
+        || leftEndOffset > rightStartOffset) {
+      throw new PublicBadRequestException("Split token does not align to a valid source boundary");
+    }
+    return new SplitBoundary(requestedOffset, leftEndOffset, rightStartOffset);
   }
 
   @Transactional(readOnly = true)
-  ImpactSummary impactSummary(UUID documentId, UUID branchId) {
+  public ImpactSummary impactSummary(UUID documentId, UUID branchId) {
     var affectedSteps =
         translationStepRepository.listSteps(documentId).stream()
             .filter(step -> step.sourceBranchId().equals(branchId))
@@ -78,14 +76,5 @@ class DocumentSegmentationInteractionSupport {
     return new ImpactSummary(
         affectedSteps.stream().map(TranslationStepRepository.StepSnapshot::stepId).toList(),
         staleTranslationCount);
-  }
-
-  private static String derivedStringId(String sourceStringId, int startOffset, int endOffset) {
-    String base = baseStringId(sourceStringId);
-    return base + "[" + startOffset + ":" + endOffset + "]";
-  }
-
-  private static String baseStringId(String value) {
-    return value.replaceFirst("\\[\\d+:\\d+\\]$", "");
   }
 }

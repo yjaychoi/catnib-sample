@@ -16,8 +16,6 @@ public record TranslationStepSummary(
     @Schema(description = "Source segmentation ID") UUID sourceSegmentationId,
     @Schema(description = "Target branch ID") UUID targetBranchId,
     @Schema(description = "Current step status") String status,
-    @Schema(description = "Whether the step needs an explicit remap before confirmation or handoff")
-        boolean remapRequired,
     @Schema(description = "Whether the step has upstream source changes pending reconfirmation")
         boolean hasSourceChanges,
     @Schema(description = "Latest export artifact metadata, when one exists")
@@ -34,7 +32,6 @@ public record TranslationStepSummary(
         stepSnapshot.sourceSegmentationId(),
         stepSnapshot.targetBranchId(),
         stepSnapshot.status(),
-        stepSnapshot.remapRequired(),
         stepSnapshot.hasSourceChanges(),
         ExportArtifactSummary.fromLatestArtifact(stepSnapshot.latestArtifact()));
   }

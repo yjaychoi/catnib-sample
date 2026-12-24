@@ -39,6 +39,31 @@ describe("shell persistence", () => {
     expect(snapshot.projectTabsByProjectId).toEqual({});
   });
 
+  it("preserves workflow-root document tab context when present", () => {
+    const snapshot = sanitizeShellSnapshot({
+      activeTabId: "document:project-a:document-1:step-1",
+      openTabs: [
+        {
+          documentId: "document-1",
+          id: "document:project-a:document-1:step-1",
+          kind: "document",
+          projectId: "project-a",
+          stepId: "step-1",
+          title: "manual.xliff",
+          workflowLabel: "ko-KR > en-US",
+        },
+      ],
+      selectedActivity: "explorer",
+      theme: "dark",
+    });
+
+    expect(snapshot.openTabs[0]).toMatchObject({
+      documentId: "document-1",
+      stepId: "step-1",
+      workflowLabel: "ko-KR > en-US",
+    });
+  });
+
   it("writes the snapshot back to storage", () => {
     const storage = {
       getItem: vi.fn(),
